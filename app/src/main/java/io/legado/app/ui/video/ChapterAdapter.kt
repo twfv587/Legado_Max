@@ -1,6 +1,7 @@
 package io.legado.app.ui.video
 
 import android.annotation.SuppressLint
+import android.content.res.ColorStateList
 import android.view.LayoutInflater
 import android.view.View
 import android.view.ViewGroup
@@ -63,11 +64,15 @@ class ChapterAdapter(
 
         fun bind(chapter: BookChapter, isSelected: Boolean) {
             tvChapterName.text = chapter.title
-            if (isSelected) {
-                tvChapterName.setTextColor(accentColor)
+            tvChapterName.backgroundTintList = if (isSelected) {
+                ColorStateList.valueOf(accentColor)
             } else {
-                tvChapterName.setTextColor(ContextCompat.getColor(itemView.context,R.color.primaryText))
+                null
             }
+            tvChapterName.setTextColor(
+                if (isSelected) android.graphics.Color.WHITE
+                else ContextCompat.getColor(itemView.context, R.color.primaryText),
+            )
             itemView.setOnClickListener {
                 val previousPosition = selectedPosition
                 selectedPosition = bindingAdapterPosition
