@@ -105,6 +105,13 @@ internal fun mediaExtensionOfUrl(url: String): String? = when (mediaMimeTypeOfUr
     else -> null
 }
 
+private val MRDS_TS_PATH = Regex("/videos\\d*/.*\\.ts$", RegexOption.IGNORE_CASE)
+private val MRDS_HOSTS = listOf(
+    "tx.doudou520.online",
+    "tx-vv.doudou520.online",
+    "ts.zhixunkeji.xyz",
+)
+
 /**
  * MRDS HLS 分片故障切换。
  * 仅处理 /videos.../*.ts；播放列表、密钥、AVJOY、普通 HLS 与 MP4 不改地址。
@@ -183,14 +190,6 @@ private class MrdsFailoverDataSourceFactory(
             return result.toList()
         }
 
-        companion object {
-            val MRDS_TS_PATH = Regex("/videos\\d*/.*\\.ts$", RegexOption.IGNORE_CASE)
-            val MRDS_HOSTS = listOf(
-                "tx.doudou520.online",
-                "tx-vv.doudou520.online",
-                "ts.zhixunkeji.xyz",
-            )
-        }
     }
 }
 
