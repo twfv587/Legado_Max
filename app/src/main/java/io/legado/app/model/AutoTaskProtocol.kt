@@ -1,8 +1,12 @@
 package io.legado.app.model
 
+import android.Manifest
 import android.content.Context
+import android.content.pm.PackageManager
+import android.os.Build
 import androidx.core.app.NotificationCompat
 import androidx.core.app.NotificationManagerCompat
+import androidx.core.content.ContextCompat
 import io.legado.app.R
 import io.legado.app.constant.AppConst
 import io.legado.app.constant.NotificationId
@@ -189,7 +193,7 @@ object AutoTaskProtocol {
             .setOnlyAlertOnce(true)
             .setPriority(priority)
             .build()
-        NotificationManagerCompat.from(context).notify(notifyId, notification)
+        postNotification(context, notifyId, notification)
         return "通知: $title"
     }
 
@@ -220,7 +224,25 @@ object AutoTaskProtocol {
             .setAutoCancel(true)
             .setOnlyAlertOnce(true)
             .build()
-        NotificationManagerCompat.from(context).notify(notifyId, notification)
+        postNotification(context, notifyId, notification)
+    }
+
+    private fun postNotification(
+        context: Context,
+        notifyId: Int,
+        notification: android.app.Notification
+    ) {
+        if (Build.VERSION.SDK_INT >= Build.VERSION_CODES.TIRAMISU &&
+            ContextCompat.checkSelfPermission(
+                context,
+                Manifest.permission.POST_NOTIFICATIONS
+            ) != PackageManager.PERMISSION_GRANTED
+        ) {
+            return
+        }
+        runCatching {
+            NotificationManagerCompat.from(context).notify(notifyId, notification)
+        }
     }
 
     private fun buildSummary(
