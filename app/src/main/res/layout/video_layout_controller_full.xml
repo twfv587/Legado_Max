@@ -34,12 +34,44 @@
         android:layout_width="match_parent"
         android:layout_height="wrap_content"
         android:layout_alignParentBottom="true"
-        android:background="#80000000"
+        android:background="#66000000"
         android:gravity="center_vertical"
         android:orientation="horizontal"
         android:paddingBottom="12dp"
         android:visibility="invisible"
         tools:visibility="visible">
+
+        <TextView
+            android:id="@+id/video_title"
+            android:layout_width="match_parent"
+            android:layout_height="wrap_content"
+            android:layout_marginStart="18dp"
+            android:layout_marginEnd="18dp"
+            android:ellipsize="end"
+            android:maxLines="1"
+            android:textColor="#ffffff"
+            android:textSize="18sp"
+            android:textStyle="bold"
+            app:layout_constraintTop_toTopOf="parent"
+            app:layout_constraintStart_toStartOf="parent"
+            app:layout_constraintEnd_toEndOf="parent"
+            tools:text="视频标题" />
+
+        <TextView
+            android:id="@+id/video_subtitle"
+            android:layout_width="match_parent"
+            android:layout_height="wrap_content"
+            android:layout_marginStart="18dp"
+            android:layout_marginTop="4dp"
+            android:layout_marginEnd="18dp"
+            android:ellipsize="end"
+            android:maxLines="1"
+            android:textColor="#cccccc"
+            android:textSize="14sp"
+            app:layout_constraintTop_toBottomOf="@+id/video_title"
+            app:layout_constraintStart_toStartOf="parent"
+            app:layout_constraintEnd_toEndOf="parent"
+            tools:text="当前分卷 / 当前选集" />
 
         <TextView
             android:id="@+id/current"
@@ -49,7 +81,7 @@
             android:text="00:00"
             android:textColor="#ffffff"
             app:layout_constraintStart_toStartOf="parent"
-            app:layout_constraintTop_toTopOf="parent"
+            app:layout_constraintTop_toBottomOf="@+id/video_subtitle"
             tools:ignore="HardcodedText" />
 
         <TextView
@@ -86,7 +118,7 @@
             android:thumb="@drawable/video_seek_thumb"
             app:layout_constraintEnd_toStartOf="@+id/rotate_screen"
             app:layout_constraintStart_toStartOf="parent"
-            app:layout_constraintTop_toBottomOf="@+id/sprit" />
+            app:layout_constraintTop_toBottomOf="@+id/current" />
 
         <!-- 进度条右侧：纵向/横向全屏切换 -->
         <ImageView
@@ -215,7 +247,25 @@
             android:layout_marginEnd="16dp"
             android:gravity="center"
             android:minEms="2"
+            android:minHeight="54dp"
+            android:drawablePadding="4dp"
+            android:drawableTop="@drawable/ic_chapter_list"
             android:text="选集"
+            android:textColor="#ffffff"
+            app:layout_constraintEnd_toStartOf="@+id/playback_speed"
+            app:layout_constraintTop_toBottomOf="@+id/progress" />
+
+        <TextView
+            android:id="@+id/float_window"
+            android:layout_width="wrap_content"
+            android:layout_height="wrap_content"
+            android:layout_marginEnd="16dp"
+            android:gravity="center"
+            android:minEms="2"
+            android:minHeight="54dp"
+            android:drawablePadding="4dp"
+            android:drawableTop="@drawable/ic_float_window"
+            android:text="小窗"
             android:textColor="#ffffff"
             app:layout_constraintEnd_toStartOf="@+id/playback_speed"
             app:layout_constraintTop_toBottomOf="@+id/progress" />
@@ -227,6 +277,9 @@
             android:layout_marginEnd="32dp"
             android:gravity="center"
             android:minEms="2"
+            android:minHeight="54dp"
+            android:drawablePadding="4dp"
+            android:drawableTop="@drawable/ic_speed_control"
             android:text="倍速"
             android:textColor="#ffffff"
             app:layout_constraintEnd_toEndOf="parent"
