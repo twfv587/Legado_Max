@@ -27,8 +27,7 @@ import android.widget.LinearLayout
 import android.widget.SeekBar
 import android.widget.TextView
 import androidx.appcompat.app.AppCompatActivity
-import androidx.core.view.ViewCompat
-import androidx.core.view.WindowInsetsCompat
+import androidx.constraintlayout.widget.ConstraintLayout
 import androidx.appcompat.widget.SwitchCompat
 import com.shuyu.gsyvideoplayer.listener.LockClickListener
 import com.shuyu.gsyvideoplayer.utils.CommonUtil
@@ -829,21 +828,35 @@ class VideoPlayer : StandardGSYVideoPlayer {
     }
 
     /**
-     * 顶栏背景延伸到状态栏区域，内容区按系统实际 inset 下移，
-     * 避免不同设备/横竖屏下时间、电量和操作按钮被状态栏遮挡。
+     * 横屏全屏顶栏与屏幕顶部留出独立安全间距；竖屏全屏隐藏顶栏和标题信息，
+     * 并将快捷跳转按钮放到进度条正上方。
      */
-    private fun applyFullscreenTopInsets() {
-        val topBar = findViewById<FrameLayout>(R.id.layout_top) ?: return
-        ViewCompat.setOnApplyWindowInsetsListener(topBar) { view, insets ->
-            val topInset = insets.getInsets(WindowInsetsCompat.Type.statusBars()).top
-            val baseHeight = (48 * resources.displayMetrics.density).toInt()
-            view.setPadding(view.paddingLeft, topInset, view.paddingRight, view.paddingBottom)
-            view.layoutParams = view.layoutParams.apply {
-                height = baseHeight + topInset
+    private fun applyFullscreenOrientationLayout() {
+        val isPortrait = resources.configuration.orientation == Configuration.ORIENTATION_PORTRAIT
+        findViewById<View>(R.id.layout_top)?.visibility = if (isPortrait) GONE else VISIBLE
+        findViewById<View>(R.id.top_divider)?.visibility = if (isPortrait) GONE else VISIBLE
+        findViewById<TextView>(R.id.video_title)?.visibility = if (isPortrait) GONE else VISIBLE
+        findViewById<TextView>(R.id.video_subtitle)?.visibility = if (isPortrait) GONE else VISIBLE
+
+        val quickJump = findViewById<LinearLayout>(R.id.quick_jump_container)
+        val progress = findViewById<SeekBar>(R.id.progress)
+        if (isPortrait && quickJump != null && progress != null) {
+            val quickParams = quickJump.layoutParams as? ConstraintLayout.LayoutParams
+            val progressParams = progress.layoutParams as? ConstraintLayout.LayoutParams
+            if (quickParams != null && progressParams != null) {
+                quickParams.topToBottom = R.id.current
+                quickParams.bottomToTop = R.id.progress
+                quickParams.startToStart = ConstraintLayout.LayoutParams.PARENT_ID
+                quickParams.endToEnd = ConstraintLayout.LayoutParams.PARENT_ID
+                quickParams.topToTop = ConstraintLayout.LayoutParams.UNSET
+                quickParams.bottomToBottom = ConstraintLayout.LayoutParams.UNSET
+                quickJump.layoutParams = quickParams
+
+                progressParams.topToBottom = R.id.quick_jump_container
+                progressParams.topToTop = ConstraintLayout.LayoutParams.UNSET
+                progress.layoutParams = progressParams
             }
-            insets
         }
-        ViewCompat.requestApplyInsets(topBar)
     }
 
     private fun initFullscreenExtras() {
@@ -852,7 +865,7 @@ class VideoPlayer : StandardGSYVideoPlayer {
             rotateFullscreen()
         }
         updateFullscreenMetadata()
-        applyFullscreenTopInsets()
+        applyFullscreenOrientationLayout()
         findViewById<View>(R.id.float_window)?.setOnClickListener {
             (CommonUtil.scanForActivity(context) as? VideoPlayerActivity)?.startFloatingWindow()
         }
