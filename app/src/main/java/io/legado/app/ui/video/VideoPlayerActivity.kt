@@ -267,7 +267,7 @@ class VideoPlayerActivity :
     private fun initView() {
         viewModel.upStarMenuData.observe(this) { upStarMenu() }
         binding.root.setBackgroundColor(backgroundColor)
-        binding.btnSpeed.setOnClickListener { playerView.showSpeedDialog() }
+        binding.btnSpeed.setOnClickListener { showSpeedSheet() }
         binding.btnPortrait.setOnClickListener { enterPortraitFullscreen() }
         binding.btnFloat.setOnClickListener { startFloatingWindow() }
         // 快捷跳转只依赖"当前播放会话 + 开关"，和有没有书籍详情无关：
@@ -544,6 +544,22 @@ class VideoPlayerActivity :
      * NG-style Compose episode drawer. The chapter grouping is only a UI projection;
      * actual playback remains on Max's existing VideoPlayer/VideoPlay pipeline.
      */
+    private fun showSpeedSheet() {
+        binding.episodeSheetHost.visible()
+        binding.episodeSheetHost.setContent {
+            LegadoTheme {
+                MaxVideoSpeedSheet(
+                    currentSpeed = playerView.getPlaybackSpeed(),
+                    onSelect = { speed ->
+                        playerView.applyPlaybackSpeedFromSheet(speed)
+                        binding.episodeSheetHost.gone()
+                    },
+                    onDismiss = { binding.episodeSheetHost.gone() }
+                )
+            }
+        }
+    }
+
     private fun showEpisodeSheet() {
         val groups = videoEpisodeGroups(
             VideoPlay.toc.orEmpty(),
