@@ -836,7 +836,13 @@ class VideoPlayer : StandardGSYVideoPlayer {
         findViewById<TextView>(R.id.video_title)?.text =
             VideoPlay.book?.name ?: VideoPlay.videoTitle.orEmpty()
         findViewById<TextView>(R.id.video_subtitle)?.apply {
-            text = VideoPlay.episodes?.getOrNull(VideoPlay.chapterInVolumeIndex)?.title.orEmpty()
+            val volumeTitle = VideoPlay.volumes.getOrNull(VideoPlay.durVolumeIndex)?.title.orEmpty()
+            val episodeTitle = VideoPlay.episodes?.getOrNull(VideoPlay.chapterInVolumeIndex)?.title.orEmpty()
+            text = when {
+                volumeTitle.isNotBlank() && episodeTitle.isNotBlank() -> "$volumeTitle  ·  $episodeTitle"
+                episodeTitle.isNotBlank() -> episodeTitle
+                else -> volumeTitle
+            }
             visibility = if (text.isBlank()) GONE else VISIBLE
         }
         findViewById<View>(R.id.float_window)?.setOnClickListener {
