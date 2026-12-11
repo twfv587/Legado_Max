@@ -373,6 +373,7 @@ class VideoPlayer : StandardGSYVideoPlayer {
 
     override fun onPrepared() {
         super.onPrepared()
+        updateFullscreenMetadata()
         // 确保切换章节后静音状态仍然生效
         // onPrepared 是播放器完全准备好之后的回调，此时 ExoPlayer 已存在，可直接设置音量
         setMute(VideoPlay.mutePlay)
@@ -833,6 +834,18 @@ class VideoPlayer : StandardGSYVideoPlayer {
         findViewById<ImageView>(R.id.rotate_screen)?.setOnClickListener {
             rotateFullscreen()
         }
+        updateFullscreenMetadata()
+        findViewById<View>(R.id.float_window)?.setOnClickListener {
+            (CommonUtil.scanForActivity(context) as? VideoPlayerActivity)?.startFloatingWindow()
+        }
+        tvClock = findViewById(R.id.tv_clock)
+        batteryView = findViewById(R.id.battery_indicator)
+        startStatusTimer()
+    }
+
+    /** 更新全屏标题与当前分卷/选集信息，切换章节后也会同步刷新。 */
+    private fun updateFullscreenMetadata() {
+        if (!mIfCurrentIsFullscreen) return
         findViewById<TextView>(R.id.video_title)?.text =
             VideoPlay.book?.name ?: VideoPlay.videoTitle.orEmpty()
         findViewById<TextView>(R.id.video_subtitle)?.apply {
@@ -845,12 +858,6 @@ class VideoPlayer : StandardGSYVideoPlayer {
             }
             visibility = if (text.isBlank()) GONE else VISIBLE
         }
-        findViewById<View>(R.id.float_window)?.setOnClickListener {
-            (CommonUtil.scanForActivity(context) as? VideoPlayerActivity)?.startFloatingWindow()
-        }
-        tvClock = findViewById(R.id.tv_clock)
-        batteryView = findViewById(R.id.battery_indicator)
-        startStatusTimer()
     }
 
     private fun startStatusTimer() {
