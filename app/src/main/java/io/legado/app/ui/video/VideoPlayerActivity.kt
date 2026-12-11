@@ -276,8 +276,15 @@ class VideoPlayerActivity :
         updateQuickJumpButtonsState()
         val book = VideoPlay.book
         if (book == null) {
-            binding.data.invisible()
-            binding.chaptersContainer.invisible()
+            // 没有书籍详情时仍保留播放器快捷跳转区域，其余详情内容隐藏。
+            binding.data.visible()
+            binding.ivCover.gone()
+            binding.tvName.gone()
+            binding.tvAuthor.gone()
+            binding.playActions.gone()
+            binding.chaptersContainer.gone()
+            binding.tvIntroTitle.gone()
+            binding.scrollViewR.gone()
             return
         }
         showBook(book)
