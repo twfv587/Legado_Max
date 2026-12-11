@@ -524,11 +524,7 @@ class VideoPlayerActivity :
     }
 
     private fun showToc(toc: List<BookChapter>) {
-        binding.ivChapter.setOnClickListener {
-            VideoPlay.book?.bookUrl?.let {
-                tocActivityResult.launch(it)
-            }
-        }
+        binding.ivChapter.setOnClickListener { showEpisodeSheet() }
         val recyclerView = binding.chapters
         val layoutManager = LinearLayoutManager(this, LinearLayoutManager.HORIZONTAL, false)
         recyclerView.layoutManager = layoutManager
@@ -542,6 +538,46 @@ class VideoPlayerActivity :
         }
         recyclerView.adapter = adapter
         scrollToDurChapter(recyclerView, VideoPlay.chapterInVolumeIndex)
+    }
+
+    /**
+     * NG-style Compose episode drawer. The chapter grouping is only a UI projection;
+     * actual playback remains on Max's existing VideoPlayer/VideoPlay pipeline.
+     */
+    private fun showEpisodeSheet() {
+        val groups = videoEpisodeGroups(
+            VideoPlay.toc.orEmpty(),
+            { it.isVolume },
+            { it.url.isNotBlank() && !it.url.startsWith(it.title) }
+        )
+        if (groups.isEmpty()) return
+        binding.episodeSheetHost.visible()
+        binding.episodeSheetHost.setContent {
+            LegadoTheme {
+                VideoEpisodeSheet(
+                    groups = groups,
+                    currentVolume = VideoPlay.durVolumeIndex,
+                    currentEpisode = VideoPlay.chapterInVolumeIndex,
+                    currentDuration = playerView.currentPositionWhenPlaying.toLong(),
+                    onSelect = { volumeIndex, episodeIndex ->
+                        binding.episodeSheetHost.gone()
+                        selectEpisodeFromSheet(volumeIndex, episodeIndex)
+                    },
+                    onDismiss = { binding.episodeSheetHost.gone() }
+                )
+            }
+        }
+    }
+
+    private fun selectEpisodeFromSheet(volumeIndex: Int, episodeIndex: Int) {
+        if (VideoPlay.volumes.isNotEmpty()) {
+            VideoPlay.durVolumeIndex = volumeIndex
+        }
+        VideoPlay.chapterInVolumeIndex = episodeIndex
+        if (VideoPlay.volumes.isNotEmpty()) VideoPlay.upEpisodes()
+        VideoPlay.saveRead(0)
+        upView()
+        VideoPlay.startPlay(playerView)
     }
 
     private fun showVolumes(volumes: List<BookChapter>) {
