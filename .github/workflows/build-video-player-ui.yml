@@ -4,6 +4,7 @@ on:
   push:
     branches:
       - video-player-ui-only
+      - video-player-ng-ui-port
   workflow_dispatch:
 
 permissions:
