@@ -571,9 +571,9 @@ object VideoPlay : CoroutineScope by MainScope() {
     /**
      * 暂停播放
      */
-    fun onPause() {
+    fun onPause(keepPlaying: Boolean = false) {
         flushReadTime()
-        if (videoManager.listener() != null) {
+        if (!keepPlaying && videoManager.listener() != null) {
             videoManager.listener().onVideoPause()
         }
     }
