@@ -116,24 +116,9 @@
             android:paddingBottom="8dp"
             android:progressDrawable="@drawable/video_seek_progress"
             android:thumb="@drawable/video_seek_thumb"
-            app:layout_constraintEnd_toStartOf="@+id/rotate_screen"
+            app:layout_constraintEnd_toEndOf="parent"
             app:layout_constraintStart_toStartOf="parent"
             app:layout_constraintTop_toBottomOf="@+id/current" />
-
-        <!-- 进度条右侧：纵向/横向全屏切换 -->
-        <ImageView
-            android:id="@+id/rotate_screen"
-            android:layout_width="32dp"
-            android:layout_height="32dp"
-            android:layout_marginEnd="8dp"
-            android:contentDescription="@string/video_rotate_screen"
-            android:padding="6dp"
-            android:scaleType="centerInside"
-            android:src="@drawable/ic_rotate_screen"
-            app:layout_constraintBottom_toBottomOf="@+id/progress"
-            app:layout_constraintEnd_toEndOf="parent"
-            app:layout_constraintTop_toTopOf="@+id/progress"
-            app:tint="@android:color/white" />
 
         <ImageView
             android:id="@+id/start"
@@ -389,6 +374,16 @@
             android:textColor="@android:color/white"
             android:textSize="18sp"
             tools:ignore="RtlSymmetry" />
+
+        <ImageView
+            android:id="@+id/rotate_screen"
+            android:layout_width="40dp"
+            android:layout_height="48dp"
+            android:contentDescription="@string/video_rotate_screen"
+            android:padding="10dp"
+            android:scaleType="centerInside"
+            android:src="@drawable/ic_rotate_screen"
+            app:tint="@android:color/white" />
 
         <!-- 时间与电量：放在右上角三点菜单左侧，电量只画填充条不显示数字 -->
         <LinearLayout
