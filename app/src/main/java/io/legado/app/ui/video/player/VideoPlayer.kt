@@ -840,23 +840,36 @@ class VideoPlayer : StandardGSYVideoPlayer {
 
         val quickJump = findViewById<LinearLayout>(R.id.quick_jump_container)
         val progress = findViewById<SeekBar>(R.id.progress)
-        if (isPortrait && quickJump != null && progress != null) {
+        if (quickJump != null && progress != null) {
             val quickParams = quickJump.layoutParams as? ConstraintLayout.LayoutParams
             val progressParams = progress.layoutParams as? ConstraintLayout.LayoutParams
             if (quickParams != null && progressParams != null) {
-                quickParams.topToBottom = R.id.current
-                quickParams.bottomToTop = R.id.progress
-                quickParams.startToStart = ConstraintLayout.LayoutParams.PARENT_ID
-                quickParams.endToEnd = ConstraintLayout.LayoutParams.PARENT_ID
-                quickParams.topToTop = ConstraintLayout.LayoutParams.UNSET
-                quickParams.bottomToBottom = ConstraintLayout.LayoutParams.UNSET
-                quickJump.layoutParams = quickParams
-
-                progressParams.topToBottom = R.id.quick_jump_container
+                if (isPortrait) {
+                    quickParams.topToBottom = R.id.current
+                    quickParams.bottomToTop = R.id.progress
+                    quickParams.startToStart = ConstraintLayout.LayoutParams.PARENT_ID
+                    quickParams.endToEnd = ConstraintLayout.LayoutParams.PARENT_ID
+                    quickParams.topToTop = ConstraintLayout.LayoutParams.UNSET
+                    quickParams.bottomToBottom = ConstraintLayout.LayoutParams.UNSET
+                    progressParams.topToBottom = R.id.quick_jump_container
+                } else {
+                    quickParams.topToBottom = R.id.episode_list
+                    quickParams.bottomToBottom = ConstraintLayout.LayoutParams.PARENT_ID
+                    quickParams.topToTop = ConstraintLayout.LayoutParams.UNSET
+                    quickParams.bottomToTop = ConstraintLayout.LayoutParams.UNSET
+                    progressParams.topToBottom = R.id.current
+                }
                 progressParams.topToTop = ConstraintLayout.LayoutParams.UNSET
+                quickJump.layoutParams = quickParams
                 progress.layoutParams = progressParams
             }
         }
+    }
+
+    /** 供 Activity 在横竖屏配置变化后刷新全屏控件位置。 */
+    fun updateFullscreenOrientationLayout() {
+        if (!mIfCurrentIsFullscreen) return
+        applyFullscreenOrientationLayout()
     }
 
     private fun initFullscreenExtras() {
