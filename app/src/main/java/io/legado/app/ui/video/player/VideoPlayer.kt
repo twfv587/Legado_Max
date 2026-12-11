@@ -353,6 +353,21 @@ class VideoPlayer : StandardGSYVideoPlayer {
         }
     }
 
+    /** NG 风格速度面板使用同一套 GSY 播放速度与弹幕同步逻辑。 */
+    fun getPlaybackSpeed(): Float = playSpeed
+
+    fun applyPlaybackSpeedFromSheet(speed: Float) {
+        if (!mHadPlay) return
+        playSpeed = speed
+        setVideoSpeed(speed)
+        if (speed != 1.0f) {
+            playbackSpeed?.text = "${speed}X"
+            showOverlayTip("${speed}倍播放中", 2000)
+        } else {
+            playbackSpeed?.text = "倍速"
+        }
+    }
+
     /** 跳过片尾已触发标志，防止重复触发 */
     private var skipOutroTriggered = false
 
