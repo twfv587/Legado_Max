@@ -281,6 +281,12 @@ class VideoPlayerActivity :
             return
         }
         showBook(book)
+        // NG 风格 Compose 详情区接管标题、作者、功能入口和分卷/选集；
+        // 原生简介容器继续保留，确保 HTML/WebView/Markdown 简介行为不变。
+        binding.tvName.gone()
+        binding.tvAuthor.gone()
+        binding.playActions.gone()
+        binding.chaptersContainer.gone()
         if (VideoPlay.episodes.isNullOrEmpty()) {
             binding.chapters.gone()
         } else {
@@ -292,6 +298,34 @@ class VideoPlayerActivity :
         } else {
             binding.volumes.visible()
             showVolumes(VideoPlay.volumes)
+        }
+        renderInfoPanel()
+    }
+
+    private fun renderInfoPanel() {
+        val book = VideoPlay.book ?: run {
+            binding.infoPanelHost.gone()
+            return
+        }
+        binding.infoPanelHost.visible()
+        binding.infoPanelHost.setContent {
+            LegadoTheme {
+                VideoInfoPanel(
+                    title = book.name,
+                    author = book.getRealAuthor(),
+                    volumes = VideoPlay.volumes.toList(),
+                    episodes = VideoPlay.episodes.orEmpty().toList(),
+                    currentVolume = VideoPlay.durVolumeIndex,
+                    currentEpisode = VideoPlay.chapterInVolumeIndex,
+                    speed = playerView.getPlaybackSpeed(),
+                    onVolume = { index -> selectEpisodeFromSheet(index, 0) },
+                    onEpisode = { index -> selectEpisodeFromSheet(VideoPlay.durVolumeIndex, index) },
+                    onSpeed = { showSpeedSheet() },
+                    onPortrait = { enterPortraitFullscreen() },
+                    onFloat = { startFloatingWindow() },
+                    onAllEpisodes = { showEpisodeSheet() }
+                )
+            }
         }
     }
 
@@ -594,6 +628,7 @@ class VideoPlayerActivity :
         VideoPlay.saveRead(0)
         upView()
         VideoPlay.startPlay(playerView)
+        renderInfoPanel()
     }
 
     private fun showVolumes(volumes: List<BookChapter>) {
