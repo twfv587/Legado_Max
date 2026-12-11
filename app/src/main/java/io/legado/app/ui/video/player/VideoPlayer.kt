@@ -35,6 +35,7 @@ import io.legado.app.R
 import io.legado.app.lib.theme.accentColor
 import io.legado.app.model.VideoPlay
 import io.legado.app.ui.video.config.SettingsDialog
+import io.legado.app.ui.video.VideoPlayerActivity
 import io.legado.app.utils.showDialogFragment
 import master.flame.danmaku.controller.DrawHandler
 import master.flame.danmaku.danmaku.loader.IllegalDataException
@@ -817,6 +818,15 @@ class VideoPlayer : StandardGSYVideoPlayer {
         findViewById<ImageView>(R.id.rotate_screen)?.setOnClickListener {
             rotateFullscreen()
         }
+        findViewById<TextView>(R.id.video_title)?.text =
+            VideoPlay.book?.name ?: VideoPlay.videoTitle.orEmpty()
+        findViewById<TextView>(R.id.video_subtitle)?.apply {
+            text = VideoPlay.episodes?.getOrNull(VideoPlay.chapterInVolumeIndex)?.title.orEmpty()
+            visibility = if (text.isBlank()) GONE else VISIBLE
+        }
+        findViewById<View>(R.id.float_window)?.setOnClickListener {
+            (CommonUtil.scanForActivity(context) as? VideoPlayerActivity)?.startFloatingWindow()
+        }
         tvClock = findViewById(R.id.tv_clock)
         batteryView = findViewById(R.id.battery_indicator)
         startStatusTimer()
@@ -1035,7 +1045,7 @@ class VideoPlayer : StandardGSYVideoPlayer {
         }
     }
 
-    private fun showSpeedDialog() {
+    fun showSpeedDialog() {
         if (!mHadPlay) {
             return
         }
