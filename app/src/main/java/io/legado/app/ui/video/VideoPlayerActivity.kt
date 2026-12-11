@@ -267,6 +267,9 @@ class VideoPlayerActivity :
     private fun initView() {
         viewModel.upStarMenuData.observe(this) { upStarMenu() }
         binding.root.setBackgroundColor(backgroundColor)
+        binding.btnSpeed.setOnClickListener { playerView.showSpeedDialog() }
+        binding.btnPortrait.setOnClickListener { enterPortraitFullscreen() }
+        binding.btnFloat.setOnClickListener { startFloatingWindow() }
         // 快捷跳转只依赖"当前播放会话 + 开关"，和有没有书籍详情无关：
         // 订阅源视频、java.openVideoPlayer 直链、书籍信息取不到（详情区为空）时同样要显示，
         // 所以必须在 book 判空之前装配，避免这些入口直接 return 掉
@@ -600,6 +603,19 @@ class VideoPlayerActivity :
         }
     }
 
+    private fun enterPortraitFullscreen() {
+        if (isFullScreen) return
+        isFullScreen = true
+        orientation = requestedOrientation
+        toggleSystemBar(false)
+        requestedOrientation = ActivityInfo.SCREEN_ORIENTATION_SENSOR_PORTRAIT
+        supportActionBar?.hide()
+        binding.chaptersContainer.gone()
+        binding.data.gone()
+        binding.quickJumpButtons.gone()
+        playerView.startWindowFullscreen(this, false, false)
+    }
+
     private fun toggleFullScreen() {
         isFullScreen = !isFullScreen
         toggleSystemBar(!isFullScreen)
@@ -856,7 +872,7 @@ class VideoPlayerActivity :
         )
     }
 
-    private fun startFloatingWindow() {
+    internal fun startFloatingWindow() {
         VideoPlay.savePlayState(playerView)
         // 启动悬浮窗服务
         val intent = Intent(this, VideoPlayService::class.java).apply {
