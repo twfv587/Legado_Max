@@ -587,6 +587,7 @@ class VideoPlayerActivity :
                     onSelect = { speed ->
                         playerView.applyPlaybackSpeedFromSheet(speed)
                         binding.episodeSheetHost.gone()
+                        renderInfoPanel()
                     },
                     onDismiss = { binding.episodeSheetHost.gone() }
                 )
