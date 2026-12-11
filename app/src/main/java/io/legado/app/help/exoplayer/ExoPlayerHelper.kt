@@ -12,6 +12,7 @@ import androidx.media3.datasource.DataSpec
 import androidx.media3.datasource.DefaultDataSource
 import androidx.media3.datasource.FileDataSource
 import androidx.media3.datasource.ResolvingDataSource
+import androidx.media3.datasource.TransferListener
 import androidx.media3.datasource.cache.Cache
 import androidx.media3.datasource.cache.CacheDataSink
 import androidx.media3.datasource.cache.CacheDataSource
@@ -47,6 +48,7 @@ import io.legado.app.utils.isJsonArray
 import okhttp3.CacheControl
 import splitties.init.appCtx
 import java.io.File
+import java.io.IOException
 import java.net.URI
 import java.util.concurrent.ConcurrentHashMap
 import java.util.concurrent.Executor
@@ -101,6 +103,95 @@ internal fun mediaExtensionOfUrl(url: String): String? = when (mediaMimeTypeOfUr
     MimeTypes.APPLICATION_MPD -> "mpd"
     MimeTypes.APPLICATION_SS -> "ism"
     else -> null
+}
+
+/**
+ * MRDS HLS 分片故障切换。
+ * 仅处理 /videos.../*.ts；播放列表、密钥、AVJOY、普通 HLS 与 MP4 不改地址。
+ * 替换 host 时保留 DataSpec 的 Range、请求方法、请求体、headers 与 query 参数。
+ */
+@SuppressLint("UnsafeOptInUsageError")
+private class MrdsFailoverDataSourceFactory(
+    private val upstreamFactory: DataSource.Factory,
+) : DataSource.Factory {
+
+    override fun createDataSource(): DataSource = MrdsFailoverDataSource(upstreamFactory)
+
+    private class MrdsFailoverDataSource(
+        private val upstreamFactory: DataSource.Factory,
+    ) : DataSource {
+        private val transferListeners = mutableListOf<TransferListener>()
+        private var activeDataSource: DataSource? = null
+
+        override fun addTransferListener(transferListener: TransferListener) {
+            transferListeners.add(transferListener)
+            activeDataSource?.addTransferListener(transferListener)
+        }
+
+        @Throws(IOException::class)
+        override fun open(dataSpec: DataSpec): Long {
+            close()
+            val requestUri = dataSpec.uri
+            var lastError: IOException? = null
+
+            for (candidateUri in candidateUris(requestUri)) {
+                val candidate = upstreamFactory.createDataSource()
+                transferListeners.forEach(candidate::addTransferListener)
+                val candidateSpec = if (candidateUri == requestUri) dataSpec
+                    else dataSpec.buildUpon().setUri(candidateUri).build()
+                try {
+                    val length = candidate.open(candidateSpec)
+                    activeDataSource = candidate
+                    return length
+                } catch (error: IOException) {
+                    lastError = error
+                    runCatching { candidate.close() }
+                }
+            }
+            throw lastError ?: IOException("MRDS 分片请求失败")
+        }
+
+        @Throws(IOException::class)
+        override fun read(buffer: ByteArray, offset: Int, length: Int): Int =
+            activeDataSource?.read(buffer, offset, length)
+                ?: throw IOException("MRDS 数据源尚未打开")
+
+        override fun getUri(): Uri? = activeDataSource?.uri
+
+        override fun getResponseHeaders(): Map<String, List<String>> =
+            activeDataSource?.responseHeaders ?: emptyMap()
+
+        @Throws(IOException::class)
+        override fun close() {
+            val current = activeDataSource
+            activeDataSource = null
+            current?.close()
+        }
+
+        private fun candidateUris(uri: Uri): List<Uri> {
+            val path = uri.path.orEmpty()
+            val isMrdsTs = uri.scheme in listOf("http", "https") && MRDS_TS_PATH.matches(path)
+            if (!isMrdsTs) return listOf(uri)
+
+            val result = LinkedHashSet<Uri>()
+            result.add(uri)
+            MRDS_HOSTS.forEach { host ->
+                if (!host.equals(uri.host, ignoreCase = true)) {
+                    result.add(uri.buildUpon().host(host).build())
+                }
+            }
+            return result.toList()
+        }
+
+        private companion object {
+            val MRDS_TS_PATH = Regex("/videos\\d*/.*\\.ts$", RegexOption.IGNORE_CASE)
+            val MRDS_HOSTS = listOf(
+                "tx.doudou520.online",
+                "tx-vv.doudou520.online",
+                "ts.zhixunkeji.xyz",
+            )
+        }
+    }
 }
 
 @Suppress("unused")
@@ -196,7 +287,7 @@ object ExoPlayerHelper {
         // 使用自定义的CacheDataSource以支持设置UA
         CacheDataSource.Factory()
             .setCache(playbackCache)
-            .setUpstreamDataSourceFactory(okhttpDataFactory)
+            .setUpstreamDataSourceFactory(MrdsFailoverDataSourceFactory(okhttpDataFactory))
             .setCacheReadDataSourceFactory(FileDataSource.Factory())
             .setCacheWriteDataSinkFactory(
                 CacheDataSink.Factory()
@@ -563,7 +654,7 @@ object ExoPlayerHelper {
         // 避免"只是播放"在书籍缓存目录里凭空建出空目录；
         // 本地文件/内容 URI 不短路，仍走下面的缓存数据源（读侧 FileDataSource、未命中由上游的数据源按 scheme 读）
         if (!writable && !targetCacheDir.exists() && isHttpUrl(url)) {
-            return okhttpDataFactory(headers)
+            return MrdsFailoverDataSourceFactory(okhttpDataFactory(headers))
         }
         return mediaCacheDataSourceFactory(headers, targetCacheDir, writable, ignoreCacheError = true)
     }
@@ -588,7 +679,11 @@ object ExoPlayerHelper {
         val dataCache = simpleCache(cacheDir, cacheMaxBytes(cacheDir))
         return CacheDataSource.Factory()
             .setCache(dataCache)
-            .setUpstreamDataSourceFactory(DefaultDataSource.Factory(appCtx, okhttpDataFactory(headers)))
+            .setUpstreamDataSourceFactory(
+                MrdsFailoverDataSourceFactory(
+                    DefaultDataSource.Factory(appCtx, okhttpDataFactory(headers)),
+                ),
+            )
             .setCacheReadDataSourceFactory(FileDataSource.Factory())
             .apply {
                 if (ignoreCacheError) {
