@@ -558,7 +558,7 @@ class VideoPlayerActivity :
                     groups = groups,
                     currentVolume = VideoPlay.durVolumeIndex,
                     currentEpisode = VideoPlay.chapterInVolumeIndex,
-                    currentDuration = playerView.currentPositionWhenPlaying.toLong(),
+                    currentDuration = playerView.getCurrentPositionWhenPlaying().toLong(),
                     onSelect = { volumeIndex, episodeIndex ->
                         binding.episodeSheetHost.gone()
                         selectEpisodeFromSheet(volumeIndex, episodeIndex)
