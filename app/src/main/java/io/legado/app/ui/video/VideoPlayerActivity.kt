@@ -970,7 +970,9 @@ class VideoPlayerActivity :
      */
     override fun onPause() {
         super.onPause()
-        VideoPlay.onPause()
+        val keepPortraitAudio = isFullScreen &&
+            resources.configuration.orientation == Configuration.ORIENTATION_PORTRAIT
+        VideoPlay.onPause(keepPlaying = keepPortraitAudio)
     }
 
     /**
