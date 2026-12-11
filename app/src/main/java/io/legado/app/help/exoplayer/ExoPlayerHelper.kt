@@ -183,7 +183,7 @@ private class MrdsFailoverDataSourceFactory(
             return result.toList()
         }
 
-        private companion object {
+        companion object {
             val MRDS_TS_PATH = Regex("/videos\\d*/.*\\.ts$", RegexOption.IGNORE_CASE)
             val MRDS_HOSTS = listOf(
                 "tx.doudou520.online",
