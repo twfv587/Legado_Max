@@ -91,7 +91,7 @@
                 <ImageView
                     android:layout_width="32dp"
                     android:layout_height="32dp"
-                    android:contentDescription="@string/video_speed"
+                    android:contentDescription="倍速"
                     android:src="@drawable/ic_speed_control"
                     app:tint="@color/primaryText" />
 
@@ -145,7 +145,7 @@
                 <ImageView
                     android:layout_width="32dp"
                     android:layout_height="32dp"
-                    android:contentDescription="@string/menu_float_window"
+                    android:contentDescription="小窗"
                     android:src="@drawable/ic_float_window"
                     app:tint="@color/primaryText" />
 
