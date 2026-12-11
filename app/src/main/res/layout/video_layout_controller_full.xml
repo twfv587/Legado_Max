@@ -34,12 +34,44 @@
         android:layout_width="match_parent"
         android:layout_height="wrap_content"
         android:layout_alignParentBottom="true"
-        android:background="#80000000"
+        android:background="#66000000"
         android:gravity="center_vertical"
         android:orientation="horizontal"
         android:paddingBottom="12dp"
         android:visibility="invisible"
         tools:visibility="visible">
+
+        <TextView
+            android:id="@+id/video_title"
+            android:layout_width="match_parent"
+            android:layout_height="wrap_content"
+            android:layout_marginStart="18dp"
+            android:layout_marginEnd="18dp"
+            android:ellipsize="end"
+            android:maxLines="1"
+            android:textColor="#ffffff"
+            android:textSize="18sp"
+            android:textStyle="bold"
+            app:layout_constraintTop_toTopOf="parent"
+            app:layout_constraintStart_toStartOf="parent"
+            app:layout_constraintEnd_toEndOf="parent"
+            tools:text="视频标题" />
+
+        <TextView
+            android:id="@+id/video_subtitle"
+            android:layout_width="match_parent"
+            android:layout_height="wrap_content"
+            android:layout_marginStart="18dp"
+            android:layout_marginTop="4dp"
+            android:layout_marginEnd="18dp"
+            android:ellipsize="end"
+            android:maxLines="1"
+            android:textColor="#cccccc"
+            android:textSize="14sp"
+            app:layout_constraintTop_toBottomOf="@+id/video_title"
+            app:layout_constraintStart_toStartOf="parent"
+            app:layout_constraintEnd_toEndOf="parent"
+            tools:text="当前分卷 / 当前选集" />
 
         <TextView
             android:id="@+id/current"
@@ -49,7 +81,7 @@
             android:text="00:00"
             android:textColor="#ffffff"
             app:layout_constraintStart_toStartOf="parent"
-            app:layout_constraintTop_toTopOf="parent"
+            app:layout_constraintTop_toBottomOf="@+id/video_subtitle"
             tools:ignore="HardcodedText" />
 
         <TextView
@@ -59,7 +91,7 @@
             android:text="/"
             android:textColor="#ffffff"
             app:layout_constraintStart_toEndOf="@+id/current"
-            app:layout_constraintTop_toTopOf="parent"
+            app:layout_constraintTop_toBottomOf="@+id/video_subtitle"
             tools:ignore="HardcodedText" />
 
         <TextView
@@ -69,7 +101,7 @@
             android:text="00:00"
             android:textColor="#ffffff"
             app:layout_constraintStart_toEndOf="@+id/sprit"
-            app:layout_constraintTop_toTopOf="parent"
+            app:layout_constraintTop_toBottomOf="@+id/video_subtitle"
             tools:ignore="HardcodedText" />
 
         <SeekBar
@@ -84,24 +116,9 @@
             android:paddingBottom="8dp"
             android:progressDrawable="@drawable/video_seek_progress"
             android:thumb="@drawable/video_seek_thumb"
-            app:layout_constraintEnd_toStartOf="@+id/rotate_screen"
-            app:layout_constraintStart_toStartOf="parent"
-            app:layout_constraintTop_toBottomOf="@+id/sprit" />
-
-        <!-- 进度条右侧：纵向/横向全屏切换 -->
-        <ImageView
-            android:id="@+id/rotate_screen"
-            android:layout_width="32dp"
-            android:layout_height="32dp"
-            android:layout_marginEnd="8dp"
-            android:contentDescription="@string/video_rotate_screen"
-            android:padding="6dp"
-            android:scaleType="centerInside"
-            android:src="@drawable/ic_rotate_screen"
-            app:layout_constraintBottom_toBottomOf="@+id/progress"
             app:layout_constraintEnd_toEndOf="parent"
-            app:layout_constraintTop_toTopOf="@+id/progress"
-            app:tint="@android:color/white" />
+            app:layout_constraintStart_toStartOf="parent"
+            app:layout_constraintTop_toBottomOf="@+id/current" />
 
         <ImageView
             android:id="@+id/start"
@@ -215,7 +232,25 @@
             android:layout_marginEnd="16dp"
             android:gravity="center"
             android:minEms="2"
+            android:minHeight="54dp"
+            android:drawablePadding="4dp"
+            android:drawableTop="@drawable/ic_chapter_list"
             android:text="选集"
+            android:textColor="#ffffff"
+            app:layout_constraintEnd_toStartOf="@+id/playback_speed"
+            app:layout_constraintTop_toBottomOf="@+id/progress" />
+
+        <TextView
+            android:id="@+id/float_window"
+            android:layout_width="wrap_content"
+            android:layout_height="wrap_content"
+            android:layout_marginEnd="16dp"
+            android:gravity="center"
+            android:minEms="2"
+            android:minHeight="54dp"
+            android:drawablePadding="4dp"
+            android:drawableTop="@drawable/ic_float_window"
+            android:text="小窗"
             android:textColor="#ffffff"
             app:layout_constraintEnd_toStartOf="@+id/playback_speed"
             app:layout_constraintTop_toBottomOf="@+id/progress" />
@@ -227,6 +262,9 @@
             android:layout_marginEnd="32dp"
             android:gravity="center"
             android:minEms="2"
+            android:minHeight="54dp"
+            android:drawablePadding="4dp"
+            android:drawableTop="@drawable/ic_speed_control"
             android:text="倍速"
             android:textColor="#ffffff"
             app:layout_constraintEnd_toEndOf="parent"
@@ -336,6 +374,16 @@
             android:textColor="@android:color/white"
             android:textSize="18sp"
             tools:ignore="RtlSymmetry" />
+
+        <ImageView
+            android:id="@+id/rotate_screen"
+            android:layout_width="40dp"
+            android:layout_height="48dp"
+            android:contentDescription="@string/video_rotate_screen"
+            android:padding="10dp"
+            android:scaleType="centerInside"
+            android:src="@drawable/ic_rotate_screen"
+            app:tint="@android:color/white" />
 
         <!-- 时间与电量：放在右上角三点菜单左侧，电量只画填充条不显示数字 -->
         <LinearLayout
