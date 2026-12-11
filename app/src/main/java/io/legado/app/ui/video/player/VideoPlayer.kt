@@ -21,11 +21,14 @@ import android.view.SurfaceView
 import android.view.View
 import android.view.ViewGroup
 import android.view.Window
+import android.widget.FrameLayout
 import android.widget.ImageView
 import android.widget.LinearLayout
 import android.widget.SeekBar
 import android.widget.TextView
 import androidx.appcompat.app.AppCompatActivity
+import androidx.core.view.ViewCompat
+import androidx.core.view.WindowInsetsCompat
 import androidx.appcompat.widget.SwitchCompat
 import com.shuyu.gsyvideoplayer.listener.LockClickListener
 import com.shuyu.gsyvideoplayer.utils.CommonUtil
@@ -376,6 +379,8 @@ class VideoPlayer : StandardGSYVideoPlayer {
             }
         }
         onPrepareDanmaku(this)
+        // 每次新章节准备完成后刷新全屏标题与选集名称
+        updateFullscreenMetadata()
         // 渲染视图此时才测量完成，画面比例/缩放要在这之后再应用
         post {
             attachTransformLayoutListener()
@@ -813,17 +818,41 @@ class VideoPlayer : StandardGSYVideoPlayer {
 
     /* ---------------- 全屏专属控件 ---------------- */
 
-    private fun initFullscreenExtras() {
+    private fun updateFullscreenMetadata() {
         if (!mIfCurrentIsFullscreen) return
-        findViewById<ImageView>(R.id.rotate_screen)?.setOnClickListener {
-            rotateFullscreen()
-        }
         findViewById<TextView>(R.id.video_title)?.text =
             VideoPlay.book?.name ?: VideoPlay.videoTitle.orEmpty()
         findViewById<TextView>(R.id.video_subtitle)?.apply {
             text = VideoPlay.episodes?.getOrNull(VideoPlay.chapterInVolumeIndex)?.title.orEmpty()
             visibility = if (text.isBlank()) GONE else VISIBLE
         }
+    }
+
+    /**
+     * 顶栏背景延伸到状态栏区域，内容区按系统实际 inset 下移，
+     * 避免不同设备/横竖屏下时间、电量和操作按钮被状态栏遮挡。
+     */
+    private fun applyFullscreenTopInsets() {
+        val topBar = findViewById<FrameLayout>(R.id.layout_top) ?: return
+        ViewCompat.setOnApplyWindowInsetsListener(topBar) { view, insets ->
+            val topInset = insets.getInsets(WindowInsetsCompat.Type.statusBars()).top
+            val baseHeight = (48 * resources.displayMetrics.density).toInt()
+            view.setPadding(view.paddingLeft, topInset, view.paddingRight, view.paddingBottom)
+            view.layoutParams = view.layoutParams.apply {
+                height = baseHeight + topInset
+            }
+            insets
+        }
+        ViewCompat.requestApplyInsets(topBar)
+    }
+
+    private fun initFullscreenExtras() {
+        if (!mIfCurrentIsFullscreen) return
+        findViewById<ImageView>(R.id.rotate_screen)?.setOnClickListener {
+            rotateFullscreen()
+        }
+        updateFullscreenMetadata()
+        applyFullscreenTopInsets()
         findViewById<View>(R.id.float_window)?.setOnClickListener {
             (CommonUtil.scanForActivity(context) as? VideoPlayerActivity)?.startFloatingWindow()
         }
