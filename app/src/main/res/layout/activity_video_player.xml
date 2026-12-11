@@ -228,4 +228,9 @@
 
     </LinearLayout>
 
+    <androidx.compose.ui.platform.ComposeView
+        android:id="@+id/episode_sheet_host"
+        android:layout_width="match_parent"
+        android:layout_height="1dp" />
+
 </LinearLayout>
