@@ -114,7 +114,7 @@ private val MRDS_HOSTS = listOf(
 
 /**
  * MRDS HLS 分片故障切换。
- * 仅处理 /videos.../*.ts；播放列表、密钥、AVJOY、普通 HLS 与 MP4 不改地址。
+ * 仅处理 /videos 路径下的 TS 分片；播放列表、密钥、AVJOY、普通 HLS 与 MP4 不改地址。
  * 替换 host 时保留 DataSpec 的 Range、请求方法、请求体、headers 与 query 参数。
  */
 @SuppressLint("UnsafeOptInUsageError")
