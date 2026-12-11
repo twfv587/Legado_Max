@@ -195,6 +195,13 @@
             </LinearLayout>
         </LinearLayout>
 
+        <androidx.compose.ui.platform.ComposeView
+            android:id="@+id/quick_jump_buttons"
+            android:layout_width="match_parent"
+            android:layout_height="wrap_content"
+            android:layout_marginTop="2dp"
+            android:layout_marginBottom="8dp" />
+
         <TextView
             android:id="@+id/tv_intro_title"
             android:layout_width="match_parent"
@@ -220,12 +227,5 @@
         </androidx.core.widget.NestedScrollView>
 
     </LinearLayout>
-
-    <androidx.compose.ui.platform.ComposeView
-        android:id="@+id/quick_jump_buttons"
-        android:layout_width="match_parent"
-        android:layout_height="wrap_content"
-        android:layout_marginTop="2dp"
-        android:layout_marginBottom="2dp" />
 
 </LinearLayout>
