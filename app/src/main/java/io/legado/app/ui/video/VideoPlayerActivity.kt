@@ -287,6 +287,7 @@ class VideoPlayerActivity :
             binding.tvAuthor.gone()
             binding.playActions.gone()
             binding.chaptersContainer.gone()
+            binding.infoPanelHost.gone()
             binding.tvIntroTitle.gone()
             binding.scrollViewR.gone()
             return
