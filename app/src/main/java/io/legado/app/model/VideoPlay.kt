@@ -487,7 +487,20 @@ object VideoPlay : CoroutineScope by MainScope() {
         WebBook.getContent(loadScope, bookSource, book, chapter)
             .onSuccess(IO) { content ->
                 val content = content.trim()
-                val qualitySources = parseExternalVideoQualities(content)
+                val parsedQualitySources = parseExternalVideoQualities(content)
+                val qualitySources = parsedQualitySources?.map { quality ->
+                    val qualityAnalyze = AnalyzeUrl(
+                        quality.url,
+                        source = source,
+                        ruleData = book,
+                        chapter = chapter,
+                    )
+                    ExternalVideoQuality(
+                        quality.label,
+                        qualityAnalyze.url,
+                        qualityAnalyze.headerMap.toMutableMap().apply { putAll(quality.headers) },
+                    )
+                }
                 val mUrl = when {
                     qualitySources != null -> qualitySources.first().url
                     content.isEmpty() -> throw ContentEmptyException("正文为空")
