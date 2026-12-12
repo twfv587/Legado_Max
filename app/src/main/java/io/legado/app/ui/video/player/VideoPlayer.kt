@@ -840,12 +840,16 @@ class VideoPlayer : StandardGSYVideoPlayer {
 
         val quickJump = findViewById<LinearLayout>(R.id.quick_jump_container)
         val current = findViewById<TextView>(R.id.current)
+        val separator = findViewById<TextView>(R.id.sprit)
+        val total = findViewById<TextView>(R.id.total)
         val progress = findViewById<SeekBar>(R.id.progress)
-        if (quickJump != null && current != null && progress != null) {
+        if (quickJump != null && current != null && separator != null && total != null && progress != null) {
             val quickParams = quickJump.layoutParams as? ConstraintLayout.LayoutParams
             val currentParams = current.layoutParams as? ConstraintLayout.LayoutParams
+            val separatorParams = separator.layoutParams as? ConstraintLayout.LayoutParams
+            val totalParams = total.layoutParams as? ConstraintLayout.LayoutParams
             val progressParams = progress.layoutParams as? ConstraintLayout.LayoutParams
-            if (quickParams != null && currentParams != null && progressParams != null) {
+            if (quickParams != null && currentParams != null && separatorParams != null && totalParams != null && progressParams != null) {
                 if (isPortrait) {
                     // 竖屏顺序调整为：快捷跳转 → 当前/总时长 → 进度条，拉开垂直间距。
                     quickParams.topToBottom = R.id.video_subtitle
@@ -862,10 +866,16 @@ class VideoPlayer : StandardGSYVideoPlayer {
                     quickParams.bottomToTop = ConstraintLayout.LayoutParams.UNSET
                     currentParams.topToBottom = R.id.video_subtitle
                 }
+                separatorParams.topToTop = R.id.current
+                separatorParams.topToBottom = ConstraintLayout.LayoutParams.UNSET
+                totalParams.topToTop = R.id.current
+                totalParams.topToBottom = ConstraintLayout.LayoutParams.UNSET
                 progressParams.topToBottom = R.id.current
                 progressParams.topToTop = ConstraintLayout.LayoutParams.UNSET
                 quickJump.layoutParams = quickParams
                 current.layoutParams = currentParams
+                separator.layoutParams = separatorParams
+                total.layoutParams = totalParams
                 progress.layoutParams = progressParams
             }
         }
