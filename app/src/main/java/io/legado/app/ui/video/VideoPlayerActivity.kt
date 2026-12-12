@@ -596,10 +596,10 @@ class VideoPlayerActivity :
                     currentSpeed = playerView.getPlaybackSpeed(),
                     onSelect = { speed ->
                         playerView.applyPlaybackSpeedFromSheet(speed)
-                        binding.episodeSheetHost.gone()
+                        dismissEpisodeSheet()
                         renderInfoPanel()
                     },
-                    onDismiss = { binding.episodeSheetHost.gone() }
+                    onDismiss = { dismissEpisodeSheet() }
                 )
             }
         }
@@ -621,10 +621,10 @@ class VideoPlayerActivity :
                     currentEpisode = VideoPlay.chapterInVolumeIndex,
                     currentDuration = playerView.getCurrentPositionWhenPlaying().toLong(),
                     onSelect = { volumeIndex, episodeIndex ->
-                        binding.episodeSheetHost.gone()
+                        dismissEpisodeSheet()
                         selectEpisodeFromSheet(volumeIndex, episodeIndex)
                     },
-                    onDismiss = { binding.episodeSheetHost.gone() }
+                    onDismiss = { dismissEpisodeSheet() }
                 )
             }
         }
