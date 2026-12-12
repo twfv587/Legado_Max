@@ -1,0 +1,39 @@
+name: PR Debug APK
+
+on:
+  pull_request:
+    branches-ignore:
+      - main
+  workflow_dispatch:
+
+permissions:
+  contents: read
+
+concurrency:
+  group: pr-debug-apk-${{ github.event.pull_request.number || github.ref }}
+  cancel-in-progress: true
+
+jobs:
+  build:
+    runs-on: ubuntu-latest
+    steps:
+      - name: Checkout
+        uses: actions/checkout@v5
+      - name: Set up JDK 17
+        uses: actions/setup-java@v5
+        with:
+          distribution: temurin
+          java-version: 17
+      - name: Set up Gradle
+        uses: gradle/actions/setup-gradle@v5
+      - name: Build Max Debug APK
+        run: |
+          chmod +x gradlew
+          ./gradlew :app:assembleAppMaxDebug --build-cache --parallel --daemon --warning-mode all
+      - name: Upload Debug APK
+        uses: actions/upload-artifact@v4
+        with:
+          name: legado-appMax-debug-pr
+          path: app/build/outputs/apk/**/*.apk
+          if-no-files-found: error
+          retention-days: 7
