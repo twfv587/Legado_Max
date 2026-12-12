@@ -39,6 +39,8 @@ import io.legado.app.help.coroutine.Coroutine
 import io.legado.app.help.exoplayer.ExoPlayerHelper
 import io.legado.app.help.exoplayer.mediaExtensionOfUrl
 import io.legado.app.ui.video.player.ExoVideoManager
+import io.legado.app.ui.video.player.VideoQualityOption
+import org.json.JSONObject
 import io.legado.app.ui.video.player.ExoVideoManager.Companion.FULLSCREEN_ID
 import io.legado.app.ui.video.player.FloatingPlayer
 import io.legado.app.ui.video.player.VideoPlayer
@@ -239,6 +241,17 @@ object VideoPlay : CoroutineScope by MainScope() {
     }
     private var isLoading = false
     private val loadScope = CoroutineScope(SupervisorJob() + IO)
+    data class ExternalVideoQuality(
+        val label: String,
+        val url: String,
+        val headers: Map<String, String>,
+    )
+
+    /** 由正文规则传入的独立清晰度地址；空列表时使用 ExoPlayer 内部轨道切换。 */
+    var externalVideoQualities: List<ExternalVideoQuality> = emptyList()
+        private set
+    private var currentExternalQualityLabel: String? = null
+
     var videoUrl: String? = null // 播放链接
     var singleUrl = false
     var videoTitle: String? = null
@@ -313,6 +326,8 @@ object VideoPlay : CoroutineScope by MainScope() {
      */
     fun startPlay(player: StandardGSYVideoPlayer, startPosition: Long? = null) {
         if (source == null) return
+        externalVideoQualities = emptyList()
+        currentExternalQualityLabel = null
         danmakuStr = null
         danmakuFile = null
         val player = player.getCurrentPlayer()
@@ -472,15 +487,21 @@ object VideoPlay : CoroutineScope by MainScope() {
         WebBook.getContent(loadScope, bookSource, book, chapter)
             .onSuccess(IO) { content ->
                 val content = content.trim()
-                val mUrl = if (content.isEmpty()) {
-                    throw ContentEmptyException("正文为空")
-                } else if (content.startsWith("<")) { // 当作mpd文本
-                    val name = MD5Utils.md5Encode(content) + ".mpd"
-                    val file = FileUtils.createFileIfNotExist(videoTempFile, name)
-                    file.writeText(content)
-                    Uri.fromFile(file).toString()
-                } else {
-                    content
+                val qualitySources = parseExternalVideoQualities(content)
+                val mUrl = when {
+                    qualitySources != null -> qualitySources.first().url
+                    content.isEmpty() -> throw ContentEmptyException("正文为空")
+                    content.startsWith("<") -> {
+                        val name = MD5Utils.md5Encode(content) + ".mpd"
+                        val file = FileUtils.createFileIfNotExist(videoTempFile, name)
+                        file.writeText(content)
+                        Uri.fromFile(file).toString()
+                    }
+                    else -> content
+                }
+                if (qualitySources != null) {
+                    externalVideoQualities = qualitySources
+                    currentExternalQualityLabel = qualitySources.first().label
                 }
                 videoUrl = mUrl
                 val analyzeUrl = AnalyzeUrl(
@@ -494,18 +515,87 @@ object VideoPlay : CoroutineScope by MainScope() {
                     is File -> danmakuFile = danmaku
                 }
                 val playUrl = analyzeUrl.url
+                val playHeaders = analyzeUrl.headerMap.toMutableMap().apply {
+                    qualitySources?.firstOrNull()?.headers?.let { putAll(it) }
+                }
                 // 解析出的真实地址写回章节，离线缓存与缓存判定都依赖它。
                 // 正文是 mpd 文本时 playUrl 是刚落盘的本地临时文件（file://，退出播放即被清理），
                 // 它既不是媒体地址、也无法再解析出来，写进章节表会污染缓存判定与缓存清单，所以只写网络地址
-                if (playUrl.isAbsUrl() && chapter.resourceUrl != playUrl) {
+                if (qualitySources == null && playUrl.isAbsUrl() && chapter.resourceUrl != playUrl) {
                     chapter.resourceUrl = playUrl
                     appDb.bookChapterDao.upResourceUrl(chapter.bookUrl, chapter.url, playUrl)
                 }
-                playVideo(player, book, playUrl, chapter, analyzeUrl.headerMap)
+                playVideo(player, book, playUrl, chapter, playHeaders)
             }.onError {
                 AppLog.put("获取资源链接出错\n$it", it, true)
             }
         isLoading = false
+    }
+
+    /**
+     * 识别正文规则输出的多清晰度数据。
+     * 约定格式：LEGADO_VIDEO_QUALITY_V1:{ "sources":[{"label":"1080P","url":"https://...","headers":{"Referer":"...","User-Agent":"..."}}] }
+     */
+    private fun parseExternalVideoQualities(content: String): List<ExternalVideoQuality>? {
+        val prefix = "LEGADO_VIDEO_QUALITY_V1:"
+        if (!content.startsWith(prefix)) return null
+        val root = JSONObject(content.substring(prefix.length))
+        val array = root.optJSONArray("sources") ?: return null
+        val result = mutableListOf<ExternalVideoQuality>()
+        for (index in 0 until array.length()) {
+            val item = array.optJSONObject(index) ?: continue
+            val label = item.optString("label").trim()
+            val url = item.optString("url").trim()
+            if (label.isEmpty() || !url.startsWith("http", true)) continue
+            val headersJson = item.optJSONObject("headers")
+            val headers = linkedMapOf<String, String>()
+            if (headersJson != null) {
+                val keys = headersJson.keys()
+                while (keys.hasNext()) {
+                    val key = keys.next()
+                    val value = headersJson.optString(key)
+                    if (value.isNotEmpty()) headers[key] = value
+                }
+            }
+            result.add(ExternalVideoQuality(label, url, headers))
+        }
+        return result.distinctBy { it.label }.takeIf { it.isNotEmpty() }
+    }
+
+    /** 获取弹窗需要展示的清晰度；独立 URL 优先于当前 HLS manifest 内部轨道。 */
+    fun getVideoQualityOptions(): List<VideoQualityOption> {
+        if (externalVideoQualities.isNotEmpty()) {
+            return externalVideoQualities.map {
+                VideoQualityOption(
+                    label = it.label,
+                    selected = it.label == currentExternalQualityLabel,
+                    externalUrl = it.url,
+                    externalHeaders = it.headers,
+                )
+            }
+        }
+        return videoManager.getVideoQualityOptions()
+    }
+
+    /** 切换到正文规则提供的独立清晰度地址，并尽量恢复原播放位置。 */
+    fun selectVideoQuality(playerView: StandardGSYVideoPlayer, option: VideoQualityOption) {
+        val externalUrl = option.externalUrl
+        if (externalUrl.isNullOrBlank()) {
+            videoManager.selectVideoQuality(option)
+            return
+        }
+        val target = externalVideoQualities.firstOrNull { it.url == externalUrl } ?: return
+        val player = playerView.getCurrentPlayer()
+        val position = videoManager.currentPosition.coerceAtLeast(0).toLong()
+        videoUrl = target.url
+        currentExternalQualityLabel = target.label
+        player.seekOnStart = position
+        player.mapHeadData = target.headers.toMutableMap()
+        applyOverrideExtension(player, target.url)
+        val cacheDir = book?.let { ExoPlayerHelper.videoBookCacheDir(it) }
+            ?: File(appCtx.externalCache, "exoplayer")
+        player.setUp(target.url, false, cacheDir, chapter?.title ?: videoTitle)
+        if (autoPlay) player.startPlayLogic()
     }
 
     /**
@@ -573,6 +663,8 @@ object VideoPlay : CoroutineScope by MainScope() {
         if (!isLoading) {
             // 还原所有状态
             videoUrl = null
+            externalVideoQualities = emptyList()
+            currentExternalQualityLabel = null
             singleUrl = false
             videoTitle = null
             source = null

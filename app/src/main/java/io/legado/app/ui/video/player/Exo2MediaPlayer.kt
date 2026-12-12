@@ -33,6 +33,8 @@ data class VideoQualityOption(
     val trackIndex: Int = -1,
     val isAuto: Boolean = false,
     val selected: Boolean = false,
+    val externalUrl: String? = null,
+    val externalHeaders: Map<String, String> = emptyMap(),
 )
 
 class Exo2MediaPlayer(context: Context) : IjkExo2MediaPlayer(context) {
