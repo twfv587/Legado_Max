@@ -3,6 +3,10 @@ package io.legado.app.ui.video
 import androidx.compose.foundation.background
 import androidx.compose.foundation.clickable
 import androidx.compose.foundation.horizontalScroll
+import androidx.compose.foundation.lazy.LazyRow
+import androidx.compose.foundation.lazy.itemsIndexed
+import androidx.compose.foundation.lazy.rememberLazyListState
+import androidx.compose.runtime.LaunchedEffect
 import androidx.compose.foundation.layout.*
 import androidx.compose.foundation.rememberScrollState
 import androidx.compose.foundation.shape.RoundedCornerShape
@@ -31,6 +35,8 @@ internal fun VideoInfoPanel(
     currentVolume: Int,
     currentEpisode: Int,
     qualityLabel: String,
+    speedLabel: String,
+    timerLabel: String,
     onQuality: () -> Unit,
     onSpeed: () -> Unit,
     onPortrait: () -> Unit,
@@ -71,10 +77,10 @@ internal fun VideoInfoPanel(
             horizontalArrangement = Arrangement.SpaceEvenly
         ) {
             InfoAction("画质", qualityLabel, onQuality)
-            InfoAction("倍速", "调整播放速度", onSpeed)
+            InfoAction("倍速", speedLabel, onSpeed)
             InfoAction("竖屏", "全屏播放", onPortrait)
             InfoAction("小窗", "悬浮播放", onFloat)
-            InfoAction("定时", "定时关闭", onTimer)
+            InfoAction("定时", timerLabel, onTimer)
         }
 
         if (volumes.isNotEmpty()) {
@@ -109,11 +115,18 @@ internal fun VideoInfoPanel(
                     fontSize = 13.sp
                 )
             }
-            Row(
-                Modifier.fillMaxWidth().horizontalScroll(rememberScrollState()),
+            val episodeListState = rememberLazyListState()
+            LaunchedEffect(currentVolume, currentEpisode, episodes.size) {
+                if (episodes.isNotEmpty()) {
+                    episodeListState.animateScrollToItem(currentEpisode.coerceIn(0, episodes.lastIndex))
+                }
+            }
+            LazyRow(
+                state = episodeListState,
+                modifier = Modifier.fillMaxWidth(),
                 horizontalArrangement = Arrangement.spacedBy(8.dp)
             ) {
-                episodes.forEachIndexed { index, item ->
+                itemsIndexed(episodes) { index, item ->
                     ChapterChip(item.title, index == currentEpisode) { onEpisode(index) }
                 }
             }
