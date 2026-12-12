@@ -18,6 +18,7 @@ import androidx.compose.ui.semantics.Role
 import androidx.compose.ui.text.font.FontWeight
 import androidx.compose.ui.unit.dp
 import androidx.compose.ui.unit.sp
+import kotlinx.coroutines.launch
 
 private val MaxVideoSpeedRows = listOf(.5f, .75f, 1f, 1.25f, 1.5f, 2f, 2.5f, 3f).chunked(4)
 
@@ -29,9 +30,11 @@ internal fun MaxVideoSpeedSheet(
     onDismiss: () -> Unit,
 ) {
     val colors = MaterialTheme.colorScheme
+    val sheetState = rememberModalBottomSheetState(skipPartiallyExpanded = true)
+    val scope = rememberCoroutineScope()
     ModalBottomSheet(
         onDismissRequest = onDismiss,
-        sheetState = rememberModalBottomSheetState(skipPartiallyExpanded = true),
+        sheetState = sheetState,
         sheetMaxWidth = 480.dp,
         shape = RoundedCornerShape(topStart = 20.dp, topEnd = 20.dp),
         containerColor = colors.surface,
@@ -52,7 +55,12 @@ internal fun MaxVideoSpeedSheet(
                                 Modifier.weight(1f).heightIn(min = 48.dp)
                                     .clip(RoundedCornerShape(10.dp))
                                     .background(if (selected) colors.primary else colors.surfaceVariant)
-                                    .selectable(selected, role = Role.RadioButton, onClick = { onSelect(speed) })
+                                    .selectable(selected, role = Role.RadioButton, onClick = {
+                                        scope.launch {
+                                            sheetState.hide()
+                                            onSelect(speed)
+                                        }
+                                    })
                                     .padding(horizontal = 4.dp, vertical = 12.dp),
                                 contentAlignment = Alignment.Center,
                             ) {
