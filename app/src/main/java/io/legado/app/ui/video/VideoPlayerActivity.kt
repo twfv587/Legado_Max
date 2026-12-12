@@ -268,6 +268,7 @@ class VideoPlayerActivity :
         viewModel.upStarMenuData.observe(this) { upStarMenu() }
         binding.root.setBackgroundColor(backgroundColor)
         binding.btnSpeed.setOnClickListener { playerView.showSpeedDialog() }
+        binding.btnRefresh.setOnClickListener { refreshCurrentVideo() }
         binding.btnPortrait.setOnClickListener { enterPortraitFullscreen() }
         binding.btnFloat.setOnClickListener { startFloatingWindow() }
         // 快捷跳转只依赖"当前播放会话 + 开关"，和有没有书籍详情无关：
@@ -300,6 +301,14 @@ class VideoPlayerActivity :
             binding.volumes.visible()
             showVolumes(VideoPlay.volumes)
         }
+    }
+
+    /** 重新解析并加载当前视频，尽量恢复刷新前的播放位置。 */
+    private fun refreshCurrentVideo() {
+        val position = playerView.getCurrentPositionWhenPlaying().coerceAtLeast(0L)
+        VideoPlay.stopLoading()
+        VideoPlay.startPlay(playerView, position)
+        toastOnUi("正在重新加载视频")
     }
 
     private fun updateQuickJumpButtonsState() {
