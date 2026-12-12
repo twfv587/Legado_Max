@@ -30,6 +30,7 @@ internal fun VideoInfoPanel(
     episodes: List<BookChapter>,
     currentVolume: Int,
     currentEpisode: Int,
+    qualityLabel: String,
     onQuality: () -> Unit,
     onSpeed: () -> Unit,
     onPortrait: () -> Unit,
@@ -69,7 +70,7 @@ internal fun VideoInfoPanel(
             Modifier.fillMaxWidth().padding(top = 12.dp, bottom = 12.dp),
             horizontalArrangement = Arrangement.SpaceEvenly
         ) {
-            InfoAction("画质", "选择分辨率", onQuality)
+            InfoAction("画质", qualityLabel, onQuality)
             InfoAction("倍速", "调整播放速度", onSpeed)
             InfoAction("竖屏", "全屏播放", onPortrait)
             InfoAction("小窗", "悬浮播放", onFloat)
@@ -140,17 +141,22 @@ private fun RowScope.InfoAction(label: String, detail: String, onClick: () -> Un
 private fun ChapterChip(title: String, selected: Boolean, onClick: () -> Unit) {
     val colors = MaterialTheme.colorScheme
     Box(
-        Modifier.clip(RoundedCornerShape(8.dp))
-            .background(if (selected) colors.primary.copy(alpha = .14f) else colors.surfaceVariant)
+        Modifier.widthIn(min = 88.dp, max = 112.dp)
+            .heightIn(min = 48.dp)
+            .clip(RoundedCornerShape(8.dp))
+            .background(if (selected) colors.primary else colors.surfaceVariant)
             .clickable(onClick = onClick)
-            .padding(horizontal = 13.dp, vertical = 9.dp)
+            .padding(horizontal = 8.dp, vertical = 7.dp),
+        contentAlignment = Alignment.Center
     ) {
         Text(
             title,
-            color = if (selected) colors.primary else colors.onSurfaceVariant,
-            fontSize = 13.sp,
-            maxLines = 1,
-            overflow = TextOverflow.Ellipsis
+            color = if (selected) androidx.compose.ui.graphics.Color.White else colors.onSurface,
+            fontSize = 12.sp,
+            lineHeight = 16.sp,
+            maxLines = 2,
+            overflow = TextOverflow.Ellipsis,
+            textAlign = androidx.compose.ui.text.style.TextAlign.Center
         )
     }
 }
