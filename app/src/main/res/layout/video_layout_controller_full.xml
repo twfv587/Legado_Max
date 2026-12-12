@@ -78,6 +78,7 @@
             android:layout_width="wrap_content"
             android:layout_height="wrap_content"
             android:layout_marginStart="12dp"
+            android:layout_marginTop="10dp"
             android:text="00:00"
             android:textColor="#ffffff"
             app:layout_constraintStart_toStartOf="parent"
@@ -163,7 +164,7 @@
             android:id="@+id/quick_jump_container"
             android:layout_width="wrap_content"
             android:layout_height="wrap_content"
-            android:layout_marginTop="6dp"
+            android:layout_marginTop="12dp"
             android:orientation="horizontal"
             android:gravity="center"
             android:visibility="gone"
@@ -354,7 +355,6 @@
         android:layout_width="match_parent"
         android:layout_height="48dp"
         android:layout_alignParentTop="true"
-        android:layout_marginTop="24dp"
         android:layout_toEndOf="@+id/back_tiny"
         android:background="@drawable/video_title_bg">
 
