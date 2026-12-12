@@ -6,11 +6,13 @@ import android.content.Context
 import android.os.Bundle
 import android.view.Gravity
 import android.view.LayoutInflater
+import android.view.WindowManager
 import android.view.View
 import android.widget.AdapterView
 import android.widget.ArrayAdapter
 import android.widget.ListView
 import io.legado.app.R
+import io.legado.app.utils.dpToPx
 
 class ChoiceSpeedDialog(private val mContext: Context) :
     Dialog(
@@ -56,9 +58,9 @@ class ChoiceSpeedDialog(private val mContext: Context) :
         val dialogWindow = window
         val lp = dialogWindow!!.attributes
         val d = mContext.resources.displayMetrics // 获取屏幕宽、高用
-        lp.width = (d.widthPixels * 0.3).toInt() // 宽度设置为屏幕的0.3
-        lp.height = d.heightPixels
-        lp.gravity = Gravity.END // 设置靠右对齐
+        lp.width = (d.widthPixels * 0.4).toInt().coerceAtLeast(152.dpToPx(mContext))
+        lp.height = WindowManager.LayoutParams.WRAP_CONTENT
+        lp.gravity = Gravity.END or Gravity.CENTER_VERTICAL
         dialogWindow.setAttributes(lp)
     }
 
