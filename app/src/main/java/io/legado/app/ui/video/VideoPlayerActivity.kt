@@ -330,8 +330,10 @@ class VideoPlayerActivity :
                     currentVolume = VideoPlay.durVolumeIndex,
                     currentEpisode = VideoPlay.chapterInVolumeIndex,
                     qualityLabel = currentVideoQualityLabel(),
+                    speedLabel = playerView.currentSpeedLabel(),
+                    timerLabel = currentSleepTimerLabel(),
                     onQuality = { showVideoQualityDialog() },
-                    onSpeed = { playerView.showSpeedDialog() },
+                    onSpeed = { playerView.showSpeedDialog { renderInfoPanel() } },
                     onPortrait = { enterPortraitFullscreen() },
                     onFloat = { startFloatingWindow() },
                     onTimer = { showSleepTimerDialog() },
@@ -359,6 +361,9 @@ class VideoPlayerActivity :
         VideoPlay.startPlay(playerView)
         renderInfoPanel()
     }
+
+    private fun currentSleepTimerLabel(): String =
+        VideoPlay.sleepTimerMinutes.takeIf { it > 0 }?.let { "${it}分钟" } ?: "未设置"
 
     private fun currentVideoQualityLabel(): String {
         val options = VideoPlay.getVideoQualityOptions()
@@ -395,9 +400,11 @@ class VideoPlayerActivity :
             .setItems(choices) { _, which ->
                 if (which == choices.lastIndex) {
                     VideoPlay.cancelSleepTimer()
+                    renderInfoPanel()
                     toastOnUi("已取消定时关闭")
                 } else {
                     VideoPlay.setSleepTimer(minutes[which])
+                    renderInfoPanel()
                 }
             }
             .show()
