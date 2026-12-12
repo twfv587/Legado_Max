@@ -839,11 +839,13 @@ class VideoPlayer : StandardGSYVideoPlayer {
         findViewById<TextView>(R.id.video_subtitle)?.visibility = if (isPortrait) GONE else VISIBLE
 
         val quickJump = findViewById<LinearLayout>(R.id.quick_jump_container)
+        val current = findViewById<TextView>(R.id.current)
         val progress = findViewById<SeekBar>(R.id.progress)
-        if (quickJump != null && progress != null) {
+        if (quickJump != null && current != null && progress != null) {
             val quickParams = quickJump.layoutParams as? ConstraintLayout.LayoutParams
+            val currentParams = current.layoutParams as? ConstraintLayout.LayoutParams
             val progressParams = progress.layoutParams as? ConstraintLayout.LayoutParams
-            if (quickParams != null && progressParams != null) {
+            if (quickParams != null && currentParams != null && progressParams != null) {
                 if (isPortrait) {
                     // 竖屏顺序调整为：快捷跳转 → 当前/总时长 → 进度条，拉开垂直间距。
                     quickParams.topToBottom = R.id.video_subtitle
@@ -852,16 +854,18 @@ class VideoPlayer : StandardGSYVideoPlayer {
                     quickParams.endToEnd = ConstraintLayout.LayoutParams.PARENT_ID
                     quickParams.topToTop = ConstraintLayout.LayoutParams.UNSET
                     quickParams.bottomToBottom = ConstraintLayout.LayoutParams.UNSET
-                    progressParams.topToBottom = R.id.current
+                    currentParams.topToBottom = R.id.quick_jump_container
                 } else {
                     quickParams.topToBottom = R.id.episode_list
                     quickParams.bottomToBottom = ConstraintLayout.LayoutParams.PARENT_ID
                     quickParams.topToTop = ConstraintLayout.LayoutParams.UNSET
                     quickParams.bottomToTop = ConstraintLayout.LayoutParams.UNSET
-                    progressParams.topToBottom = R.id.current
+                    currentParams.topToBottom = R.id.video_subtitle
                 }
+                progressParams.topToBottom = R.id.current
                 progressParams.topToTop = ConstraintLayout.LayoutParams.UNSET
                 quickJump.layoutParams = quickParams
+                current.layoutParams = currentParams
                 progress.layoutParams = progressParams
             }
         }
