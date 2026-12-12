@@ -46,18 +46,29 @@ jobs:
       - name: Setup Node (commitlint)
         uses: actions/setup-node@v5
         with:
-          node-version: 20
+          # commitlint 21 要求 Node >=22.12
+          node-version: 22
       - name: Install JS deps (commitlint)
         # commitlint 依赖在 package-lock.json 里，CI 无本地 node_modules，需先安装
         run: npm ci --ignore-scripts
 
       - name: Check Commit Messages
-        # 校验本次提交是否符合 Conventional Commits（本地 commit-msg 钩子的 CI 兜底）
+        # 只校验本次 PR / push 新增的提交，不把播放器分支已有历史纳入检查
+        env:
+          PR_BASE_SHA: ${{ github.event.pull_request.base.sha }}
+          PUSH_BEFORE_SHA: ${{ github.event.before }}
         run: |
-          if git rev-parse --verify origin/main >/dev/null 2>&1; then
-            npx --no -- commitlint --from origin/main --to HEAD
+          if [ "${{ github.event_name }}" = "pull_request" ]; then
+            BASE_SHA="$PR_BASE_SHA"
           else
-            echo "origin/main 不存在，跳过 commitlint 校验"
+            BASE_SHA="$PUSH_BEFORE_SHA"
+          fi
+
+          if [ -n "$BASE_SHA" ] && [ "$BASE_SHA" != "0000000000000000000000000000000000000000" ] && git cat-file -e "$BASE_SHA^{commit}" 2>/dev/null; then
+            echo "检查提交范围：$BASE_SHA..HEAD"
+            npx --no -- commitlint --from "$BASE_SHA" --to HEAD
+          else
+            echo "未找到有效的比较基线，跳过 commitlint 校验"
           fi
 
       - name: Run Compile Check
