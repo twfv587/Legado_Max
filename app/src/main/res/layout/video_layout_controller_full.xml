@@ -242,7 +242,7 @@
             android:drawableTop="@drawable/ic_chapter_list"
             android:text="选集"
             android:textColor="#ffffff"
-            app:layout_constraintEnd_toStartOf="@+id/playback_speed"
+            app:layout_constraintEnd_toStartOf="@+id/float_window"
             app:layout_constraintTop_toBottomOf="@+id/progress" />
 
         <TextView
@@ -257,7 +257,7 @@
             android:drawableTop="@drawable/ic_float_window"
             android:text="小窗"
             android:textColor="#ffffff"
-            app:layout_constraintEnd_toStartOf="@+id/playback_speed"
+            app:layout_constraintEnd_toStartOf="@+id/episode_list"
             app:layout_constraintTop_toBottomOf="@+id/progress" />
 
         <TextView
