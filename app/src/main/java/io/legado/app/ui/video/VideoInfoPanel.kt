@@ -1,0 +1,156 @@
+package io.legado.app.ui.video
+
+import androidx.compose.foundation.background
+import androidx.compose.foundation.clickable
+import androidx.compose.foundation.horizontalScroll
+import androidx.compose.foundation.layout.*
+import androidx.compose.foundation.rememberScrollState
+import androidx.compose.foundation.shape.RoundedCornerShape
+import androidx.compose.material3.MaterialTheme
+import androidx.compose.material3.Text
+import androidx.compose.runtime.Composable
+import androidx.compose.ui.Alignment
+import androidx.compose.ui.Modifier
+import androidx.compose.ui.draw.clip
+import androidx.compose.ui.text.font.FontWeight
+import androidx.compose.ui.text.style.TextOverflow
+import androidx.compose.ui.unit.dp
+import androidx.compose.ui.unit.sp
+import io.legado.app.data.entities.BookChapter
+
+/**
+ * 视频播放详情区。
+ * 这里只负责排版，所有弹窗仍由 Max 原有 Activity / GSY 播放器处理。
+ */
+@Composable
+internal fun VideoInfoPanel(
+    title: String,
+    author: String,
+    volumes: List<BookChapter>,
+    episodes: List<BookChapter>,
+    currentVolume: Int,
+    currentEpisode: Int,
+    onQuality: () -> Unit,
+    onSpeed: () -> Unit,
+    onPortrait: () -> Unit,
+    onFloat: () -> Unit,
+    onTimer: () -> Unit,
+    onVolume: (Int) -> Unit,
+    onEpisode: (Int) -> Unit,
+    onAllEpisodes: () -> Unit,
+) {
+    val colors = MaterialTheme.colorScheme
+    Column(
+        Modifier.fillMaxWidth()
+            .background(colors.background)
+            .padding(start = 16.dp, end = 16.dp, top = 14.dp, bottom = 8.dp)
+    ) {
+        Text(
+            title,
+            color = colors.onBackground,
+            fontSize = 19.sp,
+            lineHeight = 25.sp,
+            fontWeight = FontWeight.SemiBold,
+            maxLines = 2,
+            overflow = TextOverflow.Ellipsis
+        )
+        if (author.isNotBlank()) {
+            Text(
+                author,
+                Modifier.padding(top = 5.dp),
+                color = colors.onSurfaceVariant,
+                fontSize = 13.sp,
+                maxLines = 1,
+                overflow = TextOverflow.Ellipsis
+            )
+        }
+
+        Row(
+            Modifier.fillMaxWidth().padding(top = 12.dp, bottom = 12.dp),
+            horizontalArrangement = Arrangement.SpaceEvenly
+        ) {
+            InfoAction("画质", "选择分辨率", onQuality)
+            InfoAction("倍速", "调整播放速度", onSpeed)
+            InfoAction("竖屏", "全屏播放", onPortrait)
+            InfoAction("小窗", "悬浮播放", onFloat)
+            InfoAction("定时", "定时关闭", onTimer)
+        }
+
+        if (volumes.isNotEmpty()) {
+            Row(Modifier.fillMaxWidth(), verticalAlignment = Alignment.CenterVertically) {
+                Text("分卷", color = colors.onBackground, fontSize = 14.sp, fontWeight = FontWeight.Medium)
+                Spacer(Modifier.width(10.dp))
+                Row(
+                    Modifier.weight(1f).horizontalScroll(rememberScrollState()),
+                    horizontalArrangement = Arrangement.spacedBy(8.dp)
+                ) {
+                    volumes.forEachIndexed { index, item ->
+                        ChapterChip(item.title, index == currentVolume) { onVolume(index) }
+                    }
+                }
+            }
+            Spacer(Modifier.height(10.dp))
+        }
+
+        if (episodes.isNotEmpty()) {
+            Row(Modifier.fillMaxWidth(), verticalAlignment = Alignment.CenterVertically) {
+                Text(
+                    "选集 · ${episodes.size}",
+                    Modifier.weight(1f),
+                    color = colors.onBackground,
+                    fontSize = 14.sp,
+                    fontWeight = FontWeight.Medium
+                )
+                Text(
+                    "全部",
+                    Modifier.clickable(onClick = onAllEpisodes).padding(8.dp),
+                    color = colors.primary,
+                    fontSize = 13.sp
+                )
+            }
+            Row(
+                Modifier.fillMaxWidth().horizontalScroll(rememberScrollState()),
+                horizontalArrangement = Arrangement.spacedBy(8.dp)
+            ) {
+                episodes.forEachIndexed { index, item ->
+                    ChapterChip(item.title, index == currentEpisode) { onEpisode(index) }
+                }
+            }
+        }
+    }
+}
+
+@Composable
+private fun RowScope.InfoAction(label: String, detail: String, onClick: () -> Unit) {
+    val colors = MaterialTheme.colorScheme
+    Column(
+        Modifier.weight(1f).clip(RoundedCornerShape(10.dp))
+            .clickable(onClick = onClick)
+            .padding(vertical = 7.dp),
+        horizontalAlignment = Alignment.CenterHorizontally
+    ) {
+        Text(label, color = colors.onBackground, fontSize = 13.sp, fontWeight = FontWeight.Medium,
+            maxLines = 1, overflow = TextOverflow.Ellipsis)
+        Text(detail, Modifier.padding(top = 3.dp), color = colors.onSurfaceVariant, fontSize = 9.sp,
+            maxLines = 1, overflow = TextOverflow.Ellipsis)
+    }
+}
+
+@Composable
+private fun ChapterChip(title: String, selected: Boolean, onClick: () -> Unit) {
+    val colors = MaterialTheme.colorScheme
+    Box(
+        Modifier.clip(RoundedCornerShape(8.dp))
+            .background(if (selected) colors.primary.copy(alpha = .14f) else colors.surfaceVariant)
+            .clickable(onClick = onClick)
+            .padding(horizontal = 13.dp, vertical = 9.dp)
+    ) {
+        Text(
+            title,
+            color = if (selected) colors.primary else colors.onSurfaceVariant,
+            fontSize = 13.sp,
+            maxLines = 1,
+            overflow = TextOverflow.Ellipsis
+        )
+    }
+}
