@@ -84,6 +84,9 @@ class VideoPlayer : StandardGSYVideoPlayer {
     private var episodeList: TextView? = null
     private var playbackSpeed: TextView? = null
     private var playSpeed: Float = 1.0f
+
+    /** 当前常规播放倍速，供详情区显示。 */
+    fun currentSpeedLabel(): String = if (playSpeed == 1.0f) "1.0X" else "${playSpeed}X"
     private var btnNext: ImageView? = null
     private var btnPrev: ImageView? = null
     private var btnSettings: ImageView? = null
@@ -1123,7 +1126,7 @@ class VideoPlayer : StandardGSYVideoPlayer {
         }
     }
 
-    fun showSpeedDialog() {
+    fun showSpeedDialog(onSpeedChanged: (() -> Unit)? = null) {
         if (!mHadPlay) {
             return
         }
@@ -1137,6 +1140,7 @@ class VideoPlayer : StandardGSYVideoPlayer {
                 override fun onItemClick(value: Float) {
                     playSpeed = value
                     setSpeed(playSpeed, true)
+                    onSpeedChanged?.invoke()
                     if (playSpeed != 1.0f) {
                         playbackSpeed?.text = "${playSpeed}X"
                         showOverlayTip("${playSpeed}倍播放中", 2000)
