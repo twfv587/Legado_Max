@@ -304,6 +304,58 @@ class VideoPlayerActivity :
             binding.volumes.visible()
             showVolumes(VideoPlay.volumes)
         }
+
+        // 详情区采用移植版的紧凑排版；弹窗和播放操作仍走 Max 原有实现。
+        binding.tvName.gone()
+        binding.tvAuthor.gone()
+        binding.playActions.gone()
+        binding.chaptersContainer.gone()
+        renderInfoPanel()
+    }
+
+    private fun renderInfoPanel() {
+        val book = VideoPlay.book ?: run {
+            binding.infoPanelHost.gone()
+            return
+        }
+        binding.infoPanelHost.visible()
+        binding.infoPanelHost.setContent {
+            LegadoTheme {
+                VideoInfoPanel(
+                    title = book.name,
+                    author = book.getRealAuthor(),
+                    volumes = VideoPlay.volumes.toList(),
+                    episodes = VideoPlay.episodes.orEmpty().toList(),
+                    currentVolume = VideoPlay.durVolumeIndex,
+                    currentEpisode = VideoPlay.chapterInVolumeIndex,
+                    onQuality = { showVideoQualityDialog() },
+                    onSpeed = { playerView.showSpeedDialog() },
+                    onPortrait = { enterPortraitFullscreen() },
+                    onFloat = { startFloatingWindow() },
+                    onTimer = { showSleepTimerDialog() },
+                    onVolume = { index -> selectEpisodeFromInfoPanel(index, 0) },
+                    onEpisode = { index ->
+                        selectEpisodeFromInfoPanel(VideoPlay.durVolumeIndex, index)
+                    },
+                    onAllEpisodes = {
+                        VideoPlay.book?.bookUrl?.let { tocActivityResult.launch(it) }
+                    }
+                )
+            }
+        }
+    }
+
+    private fun selectEpisodeFromInfoPanel(volumeIndex: Int, episodeIndex: Int) {
+        if (VideoPlay.volumes.isNotEmpty()) {
+            VideoPlay.durVolumeIndex = volumeIndex
+            VideoPlay.chapterInVolumeIndex = episodeIndex
+            VideoPlay.upEpisodes()
+        } else {
+            VideoPlay.chapterInVolumeIndex = episodeIndex
+        }
+        VideoPlay.saveRead(0)
+        VideoPlay.startPlay(playerView)
+        renderInfoPanel()
     }
 
     private fun showVideoQualityDialog() {
@@ -658,6 +710,7 @@ class VideoPlayerActivity :
         supportActionBar?.hide()
         binding.chaptersContainer.gone()
         binding.data.gone()
+        binding.infoPanelHost.gone()
         binding.quickJumpButtons.gone()
         playerView.startWindowFullscreen(this, false, false)
     }
@@ -675,14 +728,15 @@ class VideoPlayerActivity :
             supportActionBar?.hide()
             binding.chaptersContainer.gone()
             binding.data.gone()
+            binding.infoPanelHost.gone()
             binding.quickJumpButtons.gone()
             playerView.startWindowFullscreen(this, false, false)
         } else {
             requestedOrientation = orientation
             supportActionBar?.show()
             if (VideoPlay.book != null) {
-                binding.chaptersContainer.visible()
                 binding.data.visible()
+                binding.infoPanelHost.visible()
             }
             // 快捷跳转和书籍详情无关，订阅源/直链播放退出全屏后同样要恢复
             updateQuickJumpButtonsState()
