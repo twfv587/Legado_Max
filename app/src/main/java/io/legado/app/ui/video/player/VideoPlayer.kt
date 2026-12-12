@@ -845,13 +845,14 @@ class VideoPlayer : StandardGSYVideoPlayer {
             val progressParams = progress.layoutParams as? ConstraintLayout.LayoutParams
             if (quickParams != null && progressParams != null) {
                 if (isPortrait) {
-                    quickParams.topToBottom = R.id.current
-                    quickParams.bottomToTop = R.id.progress
+                    // 竖屏顺序调整为：快捷跳转 → 当前/总时长 → 进度条，拉开垂直间距。
+                    quickParams.topToBottom = R.id.video_subtitle
+                    quickParams.bottomToTop = R.id.current
                     quickParams.startToStart = ConstraintLayout.LayoutParams.PARENT_ID
                     quickParams.endToEnd = ConstraintLayout.LayoutParams.PARENT_ID
                     quickParams.topToTop = ConstraintLayout.LayoutParams.UNSET
                     quickParams.bottomToBottom = ConstraintLayout.LayoutParams.UNSET
-                    progressParams.topToBottom = R.id.quick_jump_container
+                    progressParams.topToBottom = R.id.current
                 } else {
                     quickParams.topToBottom = R.id.episode_list
                     quickParams.bottomToBottom = ConstraintLayout.LayoutParams.PARENT_ID
