@@ -21,6 +21,7 @@ import androidx.compose.ui.text.style.TextOverflow
 import androidx.compose.ui.unit.dp
 import androidx.compose.ui.unit.sp
 import io.legado.app.data.entities.BookChapter
+import kotlinx.coroutines.launch
 
 /** NG-style episode drawer, adapted to Max's existing VideoPlay chapter model. */
 @OptIn(ExperimentalMaterial3Api::class)
@@ -47,10 +48,12 @@ internal fun VideoEpisodeSheet(
     val ink = if (dark) Color(0xFFF4F4F5) else Color(0xFF202124)
     val muted = if (dark) Color(0xFF9AA0A6) else Color(0xFF73777D)
     val accent = MaterialTheme.colorScheme.primary
+    val sheetState = rememberModalBottomSheetState(skipPartiallyExpanded = true)
+    val scope = rememberCoroutineScope()
 
     ModalBottomSheet(
         onDismissRequest = onDismiss,
-        sheetState = rememberModalBottomSheetState(skipPartiallyExpanded = true),
+        sheetState = sheetState,
         containerColor = surface,
         contentColor = ink,
         dragHandle = {
@@ -103,7 +106,12 @@ internal fun VideoEpisodeSheet(
                         val selected = item.volumeIndex == currentVolume && item.episodeIndex == currentEpisode
                         Row(Modifier.fillMaxWidth().clip(RoundedCornerShape(12.dp))
                             .background(if (selected) accent.copy(alpha = .15f) else cell)
-                            .clickable { onSelect(item.volumeIndex, item.episodeIndex); onDismiss() }
+                            .clickable {
+                                scope.launch {
+                                    sheetState.hide()
+                                    onSelect(item.volumeIndex, item.episodeIndex)
+                                }
+                            }
                             .padding(horizontal = 14.dp, vertical = 14.dp), verticalAlignment = Alignment.CenterVertically) {
                             Text((item.episodeIndex + 1).toString().padStart(2, '0'),
                                 color = if (selected) accent else muted, fontSize = 14.sp, fontWeight = FontWeight.Medium)
