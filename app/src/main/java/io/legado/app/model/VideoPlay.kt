@@ -282,16 +282,17 @@ object VideoPlay : CoroutineScope by MainScope() {
     /**
      * 开始播放
      */
-    fun startPlay(player: StandardGSYVideoPlayer) {
+    fun startPlay(player: StandardGSYVideoPlayer, startPosition: Long? = null) {
         if (source == null) return
         danmakuStr = null
         danmakuFile = null
         val player = player.getCurrentPlayer()
+        if (startPosition != null) player.seekOnStart = startPosition
         if (singleUrl) {
             val mUrl = videoUrl ?: return
             Coroutine.async(loadScope, IO) {
                 CacheManager.getLong(VIDEO_POS_NAME + mUrl)?.let {
-                    player.seekOnStart = it
+                    if (startPosition == null) player.seekOnStart = it
                 }
                 inBookshelf = true
                 val analyzeUrl = AnalyzeUrl(
@@ -315,7 +316,9 @@ object VideoPlay : CoroutineScope by MainScope() {
             isLoading = false
             return
         }
-        durChapterPos.takeIf { it > 0 }?.toLong()?.let { player.seekOnStart = it }
+        if (startPosition == null) {
+            durChapterPos.takeIf { it > 0 }?.toLong()?.let { player.seekOnStart = it }
+        }
         (source as? RssSource)?.let { s ->
             val rssArticle = rssStar?.toRssArticle() ?: rssRecord?.toRssArticle()
             if (rssArticle == null) {
