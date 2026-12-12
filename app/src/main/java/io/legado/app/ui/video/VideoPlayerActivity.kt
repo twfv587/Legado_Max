@@ -578,6 +578,16 @@ class VideoPlayerActivity :
      * NG-style Compose episode drawer. The chapter grouping is only a UI projection;
      * actual playback remains on Max's existing VideoPlayer/VideoPlay pipeline.
      */
+    /**
+     * ModalBottomSheet 使用独立弹层窗口。仅把 ComposeView 设为 GONE
+     * 不会销毁其中的 Composition，弹层窗口可能继续拦截整个 Activity 的触摸。
+     * 关闭时显式释放 Composition；下次 setContent 会重新创建。
+     */
+    private fun dismissEpisodeSheet() {
+        binding.episodeSheetHost.gone()
+        binding.episodeSheetHost.disposeComposition()
+    }
+
     private fun showSpeedSheet() {
         binding.episodeSheetHost.visible()
         binding.episodeSheetHost.setContent {
@@ -694,6 +704,7 @@ class VideoPlayerActivity :
     private fun enterPortraitFullscreen() {
         if (isFullScreen) return
         isFullScreen = true
+        binding.titleBar.gone()
         orientation = requestedOrientation
         toggleSystemBar(false)
         requestedOrientation = ActivityInfo.SCREEN_ORIENTATION_SENSOR_PORTRAIT
@@ -708,6 +719,7 @@ class VideoPlayerActivity :
         isFullScreen = !isFullScreen
         toggleSystemBar(!isFullScreen)
         if (isFullScreen) {
+            binding.titleBar.gone()
             orientation = requestedOrientation
             requestedOrientation = if (VideoPlay.isPortraitVideo) {
                 ActivityInfo.SCREEN_ORIENTATION_SENSOR_PORTRAIT // 竖屏
@@ -720,6 +732,7 @@ class VideoPlayerActivity :
             binding.quickJumpButtons.gone()
             playerView.startWindowFullscreen(this, false, false)
         } else {
+            binding.titleBar.visible()
             requestedOrientation = orientation
             supportActionBar?.show()
             if (VideoPlay.book != null) {
