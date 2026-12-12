@@ -2,6 +2,7 @@ package io.legado.app.ui.video
 
 import android.annotation.SuppressLint
 import android.content.Intent
+import android.app.AlertDialog
 import android.content.pm.ActivityInfo
 import android.content.res.Configuration
 import android.graphics.Bitmap
@@ -45,6 +46,7 @@ import io.legado.app.help.WebCacheManager
 import io.legado.app.help.book.removeType
 import io.legado.app.help.config.AppConfig
 import io.legado.app.ui.video.player.VideoPlayer
+import io.legado.app.ui.video.player.VideoQualityOption
 import io.legado.app.help.webView.PooledWebView
 import io.legado.app.help.webView.Scope
 import io.legado.app.help.webView.WebJsExtensions
@@ -267,8 +269,9 @@ class VideoPlayerActivity :
     private fun initView() {
         viewModel.upStarMenuData.observe(this) { upStarMenu() }
         binding.root.setBackgroundColor(backgroundColor)
+        binding.btnQuality.setOnClickListener { showVideoQualityDialog() }
         binding.btnSpeed.setOnClickListener { playerView.showSpeedDialog() }
-        binding.btnRefresh.setOnClickListener { refreshCurrentVideo() }
+        binding.btnTimer.setOnClickListener { showSleepTimerDialog() }
         binding.btnPortrait.setOnClickListener { enterPortraitFullscreen() }
         binding.btnFloat.setOnClickListener { startFloatingWindow() }
         // 快捷跳转只依赖"当前播放会话 + 开关"，和有没有书籍详情无关：
@@ -303,12 +306,39 @@ class VideoPlayerActivity :
         }
     }
 
-    /** 重新解析并加载当前视频，尽量恢复刷新前的播放位置。 */
-    private fun refreshCurrentVideo() {
-        val position = playerView.getCurrentPositionWhenPlaying().coerceAtLeast(0L)
-        VideoPlay.stopLoading()
-        VideoPlay.startPlay(playerView, position)
-        toastOnUi("正在重新加载视频")
+    private fun showVideoQualityDialog() {
+        val options = VideoPlay.videoManager.getVideoQualityOptions()
+        if (options.isEmpty()) {
+            toastOnUi("暂未获取到视频清晰度信息")
+            return
+        }
+        val labels = options.map { option ->
+            (if (option.selected) "✓ " else "") + option.label
+        }.toTypedArray()
+        AlertDialog.Builder(this)
+            .setTitle("选择分辨率")
+            .setItems(labels) { _, which ->
+                val selected = options[which]
+                VideoPlay.videoManager.selectVideoQuality(selected)
+                toastOnUi("已切换至${selected.label}")
+            }
+            .show()
+    }
+
+    private fun showSleepTimerDialog() {
+        val choices = arrayOf("15 分钟", "30 分钟", "45 分钟", "60 分钟", "90 分钟", "120 分钟", "取消定时")
+        val minutes = intArrayOf(15, 30, 45, 60, 90, 120)
+        AlertDialog.Builder(this)
+            .setTitle("定时关闭")
+            .setItems(choices) { _, which ->
+                if (which == choices.lastIndex) {
+                    VideoPlay.cancelSleepTimer()
+                    toastOnUi("已取消定时关闭")
+                } else {
+                    VideoPlay.setSleepTimer(minutes[which])
+                }
+            }
+            .show()
     }
 
     private fun updateQuickJumpButtonsState() {

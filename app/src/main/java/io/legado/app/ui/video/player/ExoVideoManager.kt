@@ -52,6 +52,15 @@ class ExoVideoManager: GSYVideoBaseManager() {
 //        msg.obj =GSYModel(url, mapHeadData, loop, speed, cache, cachePath, overrideExtension)
 //        sendMessage(msg)
 //    }
+    @OptIn(UnstableApi::class)
+    fun getVideoQualityOptions(): List<VideoQualityOption> =
+        (playerManager as? ExoPlayerManager)?.getVideoQualityOptions().orEmpty()
+
+    @OptIn(UnstableApi::class)
+    fun selectVideoQuality(option: VideoQualityOption) {
+        (playerManager as? ExoPlayerManager)?.selectVideoQuality(option)
+    }
+
     /**
      * 上一集
      */

@@ -90,6 +90,8 @@ class VideoPlayer : StandardGSYVideoPlayer {
     private var tipView: TextView? = null
     private var isChanging = false
     private var isLongPressSpeed = false
+    private var autoRetryCount = 0
+    private var autoRetryRunnable: Runnable? = null
 
     // 快捷设置面板
     private var settingsPanel: View? = null
@@ -360,6 +362,9 @@ class VideoPlayer : StandardGSYVideoPlayer {
 
     override fun onPrepared() {
         super.onPrepared()
+        autoRetryRunnable?.let(::removeCallbacks)
+        autoRetryRunnable = null
+        autoRetryCount = 0
         // 确保切换章节后静音状态仍然生效
         // onPrepared 是播放器完全准备好之后的回调，此时 ExoPlayer 已存在，可直接设置音量
         setMute(VideoPlay.mutePlay)
@@ -459,6 +464,9 @@ class VideoPlayer : StandardGSYVideoPlayer {
     }
 
     override fun onAutoCompletion() { // 播放完成
+        autoRetryRunnable?.let(::removeCallbacks)
+        autoRetryRunnable = null
+        autoRetryCount = 0
         super.onAutoCompletion()
         VideoPlay.upDurIndex(1, this)
     }
@@ -1170,6 +1178,18 @@ class VideoPlayer : StandardGSYVideoPlayer {
         super.onError(what, extra)
         VideoPlay.saveRead()
         mSeekOnStart = VideoPlay.durChapterPos.toLong()
+        if (!VideoPlay.autoRetryEnabled || autoRetryCount >= 3) return
+        autoRetryRunnable?.let(::removeCallbacks)
+        autoRetryCount += 1
+        val attempt = autoRetryCount
+        val position = mSeekOnStart.coerceAtLeast(0L)
+        autoRetryRunnable = Runnable {
+            if (VideoPlay.autoRetryEnabled && autoRetryCount == attempt) {
+                showOverlayTip("播放失败，正在重试（$attempt/3）", 1800)
+                VideoPlay.stopLoading()
+                VideoPlay.startPlay(this, position)
+            }
+        }.also { postDelayed(it, attempt * 2000L) }
     }
 
     /**
@@ -1215,6 +1235,8 @@ class VideoPlayer : StandardGSYVideoPlayer {
     }
 
     override fun release() {
+        autoRetryRunnable?.let(::removeCallbacks)
+        autoRetryRunnable = null
         super.release()
         releaseDanmaku(this)
         stopStatusTimer()

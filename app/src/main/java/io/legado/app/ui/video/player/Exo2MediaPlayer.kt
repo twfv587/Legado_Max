@@ -10,6 +10,8 @@ import androidx.media3.common.C
 import androidx.media3.common.MediaItem
 import androidx.media3.common.Player
 import androidx.media3.common.Timeline
+import androidx.media3.common.TrackSelectionOverride
+import androidx.media3.common.TrackGroup
 import androidx.media3.common.util.UnstableApi
 import androidx.media3.datasource.DefaultHttpDataSource
 import androidx.media3.datasource.ResolvingDataSource
@@ -24,6 +26,14 @@ import io.legado.app.help.exoplayer.ExoPlayerHelper
 import io.legado.app.model.VideoPlay
 import tv.danmaku.ijk.media.exo2.IjkExo2MediaPlayer
 import tv.danmaku.ijk.media.exo2.demo.EventLogger
+
+data class VideoQualityOption(
+    val label: String,
+    val trackGroup: TrackGroup? = null,
+    val trackIndex: Int = -1,
+    val isAuto: Boolean = false,
+    val selected: Boolean = false,
+)
 
 class Exo2MediaPlayer(context: Context) : IjkExo2MediaPlayer(context) {
     companion object {
@@ -80,6 +90,49 @@ class Exo2MediaPlayer(context: Context) : IjkExo2MediaPlayer(context) {
         if (playbackState == Player.STATE_READY) {
             mInternalPlayer?.setVolume((storedLeftVolume + storedRightVolume) / 2f)
         }
+    }
+
+    /** 获取当前视频实际提供的视频清晰度轨道。 */
+    fun getVideoQualityOptions(): List<VideoQualityOption> {
+        val player = mInternalPlayer ?: return emptyList()
+        val options = mutableListOf(VideoQualityOption("自动", isAuto = true))
+        val seen = mutableSetOf<String>()
+        player.currentTracks.groups
+            .filter { it.type == C.TRACK_TYPE_VIDEO }
+            .forEach { group ->
+                for (index in 0 until group.length) {
+                    val format = group.getTrackFormat(index)
+                    if (format.height <= 0) continue
+                    val label = if (format.height >= 2160) "4K" else "${format.height}P"
+                    val unique = "$label-${format.bitrate}"
+                    if (seen.add(unique)) {
+                        options.add(
+                            VideoQualityOption(
+                                label = label,
+                                trackGroup = group.mediaTrackGroup,
+                                trackIndex = index,
+                                selected = group.isTrackSelected(index),
+                            )
+                        )
+                    }
+                }
+            }
+        return options.distinctBy { it.label }.sortedWith(
+            compareBy<VideoQualityOption> { if (it.isAuto) Int.MAX_VALUE else it.trackGroup?.let { _ -> it.label.removeSuffix("P").toIntOrNull() ?: if (it.label == "4K") 2160 else 0 } ?: 0 }.reversed()
+        ).let { list ->
+            // 自动始终放在第一项，具体清晰度从高到低排列。
+            list.filter { it.isAuto } + list.filterNot { it.isAuto }
+        }
+    }
+
+    /** 切换清晰度；自动模式清除手动轨道覆盖，交还给 ExoPlayer 自适应选择。 */
+    fun selectVideoQuality(option: VideoQualityOption) {
+        val selector = mTrackSelector ?: return
+        val builder = selector.buildUponParameters().clearOverridesOfType(C.TRACK_TYPE_VIDEO)
+        if (!option.isAuto && option.trackGroup != null && option.trackIndex >= 0) {
+            builder.addOverride(TrackSelectionOverride(option.trackGroup, listOf(option.trackIndex)))
+        }
+        selector.setParameters(builder)
     }
 
     /**

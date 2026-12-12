@@ -5,6 +5,8 @@ import android.content.Context
 import android.content.Context.MODE_PRIVATE
 import android.content.SharedPreferences
 import android.net.Uri
+import android.os.Handler
+import android.os.Looper
 import android.view.View
 import android.view.ViewGroup
 import android.view.Window
@@ -83,6 +85,13 @@ object VideoPlay : CoroutineScope by MainScope() {
         get() = videoPrefs.getBoolean("startFull", false)
         set(value) {
             videoPrefs.edit { putBoolean("startFull", value) }
+        }
+
+    /** 播放失败时自动重新播放，最多重试 3 次。 */
+    var autoRetryEnabled
+        get() = videoPrefs.getBoolean("autoRetryEnabled", true)
+        set(value) {
+            videoPrefs.edit { putBoolean("autoRetryEnabled", value) }
         }
 
     /**  长按倍速  **/
@@ -193,6 +202,26 @@ object VideoPlay : CoroutineScope by MainScope() {
     var isPortraitVideo = false
 
     val videoManager by lazy { ExoVideoManager() }
+
+    // 定时关闭属于播放会话状态，放在 VideoPlay 单例中，切换全屏/小窗时继续有效。
+    private val sleepTimerHandler = Handler(Looper.getMainLooper())
+    private var sleepTimerRunnable: Runnable? = null
+
+    fun setSleepTimer(minutes: Int) {
+        cancelSleepTimer()
+        if (minutes <= 0) return
+        sleepTimerRunnable = Runnable {
+            videoManager.listener()?.onVideoPause()
+            toastOnUi("定时结束，已暂停播放")
+            sleepTimerRunnable = null
+        }.also { sleepTimerHandler.postDelayed(it, minutes * 60_000L) }
+        toastOnUi("已设置 $minutes 分钟后停止播放")
+    }
+
+    fun cancelSleepTimer() {
+        sleepTimerRunnable?.let(sleepTimerHandler::removeCallbacks)
+        sleepTimerRunnable = null
+    }
 
     /**
      * 根据 URL 设置播放器的 overrideExtension，确保 ExoPlayer 能正确识别流媒体类型

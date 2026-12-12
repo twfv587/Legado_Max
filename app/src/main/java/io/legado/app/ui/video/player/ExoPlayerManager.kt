@@ -172,6 +172,13 @@ class ExoPlayerManager : BasePlayerManager() {
         return -1
     }
 
+    fun getVideoQualityOptions(): List<VideoQualityOption> =
+        mediaPlayer?.getVideoQualityOptions().orEmpty()
+
+    fun selectVideoQuality(option: VideoQualityOption) {
+        mediaPlayer?.selectVideoQuality(option)
+    }
+
     /**
      * 上一集
      */

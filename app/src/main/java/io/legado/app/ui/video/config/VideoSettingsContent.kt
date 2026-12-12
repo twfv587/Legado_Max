@@ -47,6 +47,7 @@ fun VideoSettingsContent(
     var startFull by remember { mutableStateOf(VideoPlay.startFull) }
     var fullBottomProgressBar by remember { mutableStateOf(VideoPlay.fullBottomProgressBar) }
     var mutePlay by remember { mutableStateOf(VideoPlay.mutePlay) }
+    var autoRetryEnabled by remember { mutableStateOf(VideoPlay.autoRetryEnabled) }
     var playCacheEnabled by remember { mutableStateOf(VideoPlay.playCacheEnabled) }
     var longPressSpeed by remember { mutableIntStateOf(VideoPlay.longPressSpeed) }
     var doubleTapSeekEnabled by remember { mutableStateOf(VideoPlay.doubleTapSeekEnabled) }
@@ -114,6 +115,16 @@ fun VideoSettingsContent(
                             mutePlay = it
                             VideoPlay.mutePlay = it
                             postEvent(EventBus.VIDEO_CONFIG_CHANGED, true)
+                        }
+                    )
+                    add(
+                        switchSetting(
+                            title = "播放失败自动重试",
+                            summary = "网络或加载失败时自动重试，最多 3 次",
+                            checked = autoRetryEnabled
+                        ) {
+                            autoRetryEnabled = it
+                            VideoPlay.autoRetryEnabled = it
                         }
                     )
                     add(
