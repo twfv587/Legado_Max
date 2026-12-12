@@ -307,7 +307,7 @@ class VideoPlayerActivity :
     }
 
     private fun showVideoQualityDialog() {
-        val options = VideoPlay.videoManager.getVideoQualityOptions()
+        val options = VideoPlay.getVideoQualityOptions()
         if (options.isEmpty()) {
             toastOnUi("暂未获取到视频清晰度信息")
             return
@@ -319,7 +319,7 @@ class VideoPlayerActivity :
             .setTitle("选择分辨率")
             .setItems(labels) { _, which ->
                 val selected = options[which]
-                VideoPlay.videoManager.selectVideoQuality(selected)
+                VideoPlay.selectVideoQuality(playerView, selected)
                 toastOnUi("已切换至${selected.label}")
             }
             .show()
