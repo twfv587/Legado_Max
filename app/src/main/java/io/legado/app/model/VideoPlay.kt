@@ -208,14 +208,18 @@ object VideoPlay : CoroutineScope by MainScope() {
     // 定时关闭属于播放会话状态，放在 VideoPlay 单例中，切换全屏/小窗时继续有效。
     private val sleepTimerHandler = Handler(Looper.getMainLooper())
     private var sleepTimerRunnable: Runnable? = null
+    var sleepTimerMinutes: Int = 0
+        private set
 
     fun setSleepTimer(minutes: Int) {
         cancelSleepTimer()
         if (minutes <= 0) return
+        sleepTimerMinutes = minutes
         sleepTimerRunnable = Runnable {
             videoManager.listener()?.onVideoPause()
             appCtx.toastOnUi("定时结束，已暂停播放")
             sleepTimerRunnable = null
+            sleepTimerMinutes = 0
         }.also { sleepTimerHandler.postDelayed(it, minutes * 60_000L) }
         appCtx.toastOnUi("已设置 $minutes 分钟后停止播放")
     }
@@ -223,6 +227,7 @@ object VideoPlay : CoroutineScope by MainScope() {
     fun cancelSleepTimer() {
         sleepTimerRunnable?.let(sleepTimerHandler::removeCallbacks)
         sleepTimerRunnable = null
+        sleepTimerMinutes = 0
     }
 
     /**
