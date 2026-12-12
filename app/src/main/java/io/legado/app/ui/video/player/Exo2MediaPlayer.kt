@@ -127,8 +127,9 @@ class Exo2MediaPlayer(context: Context) : IjkExo2MediaPlayer(context) {
 
     /** 切换清晰度；自动模式清除手动轨道覆盖，交还给 ExoPlayer 自适应选择。 */
     fun selectVideoQuality(option: VideoQualityOption) {
-        val selector = mTrackSelector ?: return
-        val builder = selector.buildUponParameters().clearOverridesOfType(C.TRACK_TYPE_VIDEO)
+        val selector = mTrackSelector as? DefaultTrackSelector ?: return
+        val builder = selector.parameters.buildUpon()
+            .clearOverridesOfType(C.TRACK_TYPE_VIDEO)
         if (!option.isAuto && option.trackGroup != null && option.trackIndex >= 0) {
             builder.addOverride(TrackSelectionOverride(option.trackGroup, listOf(option.trackIndex)))
         }

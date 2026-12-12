@@ -212,10 +212,10 @@ object VideoPlay : CoroutineScope by MainScope() {
         if (minutes <= 0) return
         sleepTimerRunnable = Runnable {
             videoManager.listener()?.onVideoPause()
-            toastOnUi("定时结束，已暂停播放")
+            appCtx.toastOnUi("定时结束，已暂停播放")
             sleepTimerRunnable = null
         }.also { sleepTimerHandler.postDelayed(it, minutes * 60_000L) }
-        toastOnUi("已设置 $minutes 分钟后停止播放")
+        appCtx.toastOnUi("已设置 $minutes 分钟后停止播放")
     }
 
     fun cancelSleepTimer() {
