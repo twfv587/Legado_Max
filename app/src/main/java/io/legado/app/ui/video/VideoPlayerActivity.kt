@@ -329,6 +329,7 @@ class VideoPlayerActivity :
                     episodes = VideoPlay.episodes.orEmpty().toList(),
                     currentVolume = VideoPlay.durVolumeIndex,
                     currentEpisode = VideoPlay.chapterInVolumeIndex,
+                    qualityLabel = currentVideoQualityLabel(),
                     onQuality = { showVideoQualityDialog() },
                     onSpeed = { playerView.showSpeedDialog() },
                     onPortrait = { enterPortraitFullscreen() },
@@ -359,6 +360,13 @@ class VideoPlayerActivity :
         renderInfoPanel()
     }
 
+    private fun currentVideoQualityLabel(): String {
+        val options = VideoPlay.getVideoQualityOptions()
+        return options.firstOrNull { it.selected }?.label
+            ?: options.firstOrNull()?.label
+            ?: "自动"
+    }
+
     private fun showVideoQualityDialog() {
         val options = VideoPlay.getVideoQualityOptions()
         if (options.isEmpty()) {
@@ -373,6 +381,7 @@ class VideoPlayerActivity :
             .setItems(labels) { _, which ->
                 val selected = options[which]
                 VideoPlay.selectVideoQuality(playerView, selected)
+                renderInfoPanel()
                 toastOnUi("已切换至${selected.label}")
             }
             .show()
