@@ -672,13 +672,22 @@ object VideoPlay : CoroutineScope by MainScope() {
     }
 
     /** 激进缓冲使用 Media3 下载器完整下载当前清晰度；已有分片由 SimpleCache 复用。 */
+    fun onPlaybackCompleted() {
+        if (!playCacheEnabled) return
+        val currentBook = book ?: return
+        val currentChapter = chapter ?: return
+        val currentUrl = videoUrl?.takeIf { it.isNotBlank() } ?: return
+        startAggressiveBuffer(currentBook, currentChapter, currentUrl, currentMediaHeaders, force = true)
+    }
+
     private fun startAggressiveBuffer(
         book: Book,
         chapter: BookChapter,
         url: String,
         headers: Map<String, String>,
+        force: Boolean = false,
     ) {
-        if (!aggressiveBufferEnabled || !playCacheEnabled || !url.startsWith("http", true)) return
+        if (!playCacheEnabled || (!aggressiveBufferEnabled && !force) || !url.startsWith("http", true)) return
         if (ExoPlayerHelper.isVideoCached(url, book)) return
         val jobKey = "${book.bookUrl}:${chapter.index}:${MD5Utils.md5Encode(ExoPlayerHelper.stableMediaCacheIdentity(url))}"
         if (aggressiveCacheJobs[jobKey]?.isActive == true) return
