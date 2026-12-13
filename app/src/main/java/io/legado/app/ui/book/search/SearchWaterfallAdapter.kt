@@ -101,7 +101,7 @@ private fun SearchWaterfallCard(
             onBookLongClick = onBookLongClick,
             modifier = Modifier.fillMaxWidth(),
         )
-        if (book.origins.size > 1) {
+        if (book.origins.isNotEmpty()) {
             Text(
                 text = book.origins.size.toString(),
                 color = MaterialTheme.colorScheme.onPrimary,
