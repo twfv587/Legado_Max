@@ -698,10 +698,10 @@ object VideoPlay : CoroutineScope by MainScope() {
                     useVideoCache = true,
                     book = book,
                 )
-                if (ExoPlayerHelper.isVideoCached(url, book)) {
-                    CacheManifestHelper.refreshAsync(book)
-                    appCtx.toastOnUi("视频缓存完成：${chapter.title}")
-                }
+                // Downloader 正常返回即代表本次媒体资源已完整下载并写入完成标记。
+                // 不再依赖二次 isVideoCached 检测决定是否提示，避免检测口径差异吞掉完成通知。
+                CacheManifestHelper.refreshAsync(book)
+                appCtx.toastOnUi("视频缓存完成：${chapter.title}")
             } catch (e: kotlinx.coroutines.CancellationException) {
                 throw e
             } catch (e: Exception) {
