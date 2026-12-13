@@ -11,7 +11,7 @@
         <clip>
             <shape>
                 <!-- 缓冲但尚未播放的区域：与已播放的主题色明确区分 -->
-                <solid android:color="#FFB0B0B0" />
+                <solid android:color="#FF29B6F6" />
                 <size android:height="3dp" />
                 <corners android:radius="1.5dp" />
             </shape>
