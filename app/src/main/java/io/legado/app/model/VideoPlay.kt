@@ -689,7 +689,7 @@ object VideoPlay : CoroutineScope by MainScope() {
     ) {
         if (!playCacheEnabled || (!aggressiveBufferEnabled && !force) || !url.startsWith("http", true)) return
         if (ExoPlayerHelper.isVideoCached(url, book)) return
-        val jobKey = "${book.bookUrl}:${chapter.index}:${MD5Utils.md5Encode(ExoPlayerHelper.stableMediaCacheIdentity(url))}"
+        val jobKey = "${book.bookUrl}:${chapter.index}:${MD5Utils.md5Encode(stableMediaCacheIdentity(url))}"
         if (aggressiveCacheJobs[jobKey]?.isActive == true) return
         val job = aggressiveCacheScope.launch(start = CoroutineStart.LAZY) {
             try {
