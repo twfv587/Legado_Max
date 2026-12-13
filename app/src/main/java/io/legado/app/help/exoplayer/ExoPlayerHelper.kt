@@ -42,6 +42,7 @@ import io.legado.app.model.analyzeRule.AnalyzeUrl
 import io.legado.app.model.webBook.WebBook
 import io.legado.app.utils.GSON
 import io.legado.app.utils.MD5Utils
+import io.legado.app.utils.LogUtils
 import io.legado.app.utils.externalCache
 import io.legado.app.utils.fromJsonArray
 import io.legado.app.utils.isJsonArray
@@ -726,16 +727,49 @@ object ExoPlayerHelper {
         } else {
             CacheKeyFactory { dataSpec ->
                 val requestUrl = dataSpec.uri.toString()
-                if (mediaMimeTypeOfUrl(requestUrl) != null) {
-                    "${dataSpec.key ?: requestUrl}#play-session-$playlistCacheSession"
+                val sourceKey = dataSpec.key ?: requestUrl
+                val isPlaylist = mediaMimeTypeOfUrl(requestUrl) != null
+                val cacheKey = if (isPlaylist) {
+                    "$sourceKey#play-session-$playlistCacheSession"
                 } else {
-                    mediaCacheKey(dataSpec.key ?: requestUrl)
+                    mediaCacheKey(sourceKey)
                 }
+                // 只记录归一化后的路径和 Key 摘要，不记录原始 URL、签名或请求头。
+                val safePath = runCatching { Uri.parse(mediaCacheKey(sourceKey)).encodedPath.orEmpty() }
+                    .getOrDefault("")
+                val cachedBytes = runCatching {
+                    dataCache.getCachedBytes(cacheKey, dataSpec.position, Long.MAX_VALUE)
+                }.getOrDefault(-1L)
+                val resourceType = when {
+                    isPlaylist -> "playlist"
+                    safePath.contains("/hls/") -> "segment"
+                    else -> "media"
+                }
+                LogUtils.d(
+                    "VideoCacheProbe",
+                    "key type=$resourceType path=$safePath " +
+                        "identity=${MD5Utils.md5Encode(mediaCacheKey(sourceKey))} " +
+                        "actual=${MD5Utils.md5Encode(cacheKey)} " +
+                        "position=${dataSpec.position} cachedBytes=$cachedBytes",
+                )
+                cacheKey
             }
         }
         return CacheDataSource.Factory()
             .setCache(dataCache)
             .setCacheKeyFactory(cacheKeyFactory)
+            .setEventListener(object : CacheDataSource.EventListener {
+                override fun onCachedBytesRead(cacheSizeBytes: Long, cachedBytesRead: Long) {
+                    LogUtils.d(
+                        "VideoCacheProbe",
+                        "cached_read cacheSize=$cacheSizeBytes bytesRead=$cachedBytesRead",
+                    )
+                }
+
+                override fun onCacheIgnored(reason: Int) {
+                    LogUtils.d("VideoCacheProbe", "cache_ignored reason=$reason")
+                }
+            })
             .setUpstreamDataSourceFactory(DefaultDataSource.Factory(appCtx, okhttpDataFactory(headers)))
             .setCacheReadDataSourceFactory(FileDataSource.Factory())
             .apply {
