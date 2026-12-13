@@ -41,12 +41,10 @@ class SearchWaterfallAdapter(
         get() = object : DiffUtil.ItemCallback<SearchBook>() {
             override fun areItemsTheSame(oldItem: SearchBook, newItem: SearchBook): Boolean =
                 oldItem.name == newItem.name &&
-                    oldItem.author == newItem.author &&
-                    oldItem.origin == newItem.origin &&
-                    oldItem.bookUrl == newItem.bookUrl
+                    oldItem.author == newItem.author
 
             override fun areContentsTheSame(oldItem: SearchBook, newItem: SearchBook): Boolean =
-                oldItem == newItem
+                false
         }
 
     override fun getViewBinding(parent: ViewGroup): ItemSearchWaterfallBinding {
