@@ -187,6 +187,8 @@ class Exo2MediaPlayer(context: Context) : IjkExo2MediaPlayer(context) {
                         2_500, // 首次播放：2.5 秒
                         5_000, // 卡顿后恢复：5 秒
                     )
+                    // 优先按缓冲时长判断是否继续加载，避免图片分片/低码率流被字节数阈值过早限制。
+                    .setPrioritizeTimeOverSizeThresholds(true)
                     .build()
             }
             mInternalPlayer =
