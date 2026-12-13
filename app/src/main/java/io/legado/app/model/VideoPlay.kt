@@ -269,6 +269,20 @@ object VideoPlay : CoroutineScope by MainScope() {
         private set
     private var currentExternalQualityLabel: String? = null
 
+    /** 当前章节与清晰度对应的稳定缓存身份，供 Media3 的分片缓存 Key 使用。 */
+    var currentVideoCacheIdentity: String? = null
+        private set
+
+    private fun buildVideoCacheIdentity(
+        book: Book,
+        chapter: BookChapter,
+        qualityLabel: String?,
+    ): String {
+        val stableVideoId = MD5Utils.md5Encode("${book.bookUrl}\n${chapter.url}")
+        val quality = qualityLabel?.trim()?.uppercase()?.replace(Regex("[^A-Z0-9]+"), "")?.takeIf { it.isNotEmpty() } ?: "AUTO"
+        return "video-$stableVideoId-$quality"
+    }
+
     var videoUrl: String? = null // 播放链接
     private var currentMediaHeaders: Map<String, String> = emptyMap()
     var singleUrl = false
@@ -639,6 +653,9 @@ object VideoPlay : CoroutineScope by MainScope() {
         val position = videoManager.currentPosition.coerceAtLeast(0).toLong()
         videoUrl = target.url
         currentExternalQualityLabel = target.label
+        currentVideoCacheIdentity = chapter?.let {
+            book?.let { currentBook -> buildVideoCacheIdentity(currentBook, it, target.label) }
+        }
         player.seekOnStart = position
         player.mapHeadData = target.headers.toMutableMap()
         applyOverrideExtension(player, target.url)
@@ -663,6 +680,11 @@ object VideoPlay : CoroutineScope by MainScope() {
         headers: Map<String, String>,
     ) = withContext(Main) {
         val cacheDir = ExoPlayerHelper.videoBookCacheDir(book)
+        currentVideoCacheIdentity = buildVideoCacheIdentity(
+            book,
+            chapter,
+            currentExternalQualityLabel ?: "AUTO",
+        )
         player.mapHeadData = headers.toMutableMap()
         currentMediaHeaders = headers.toMap()
         applyOverrideExtension(player, playUrl)
@@ -718,6 +740,7 @@ object VideoPlay : CoroutineScope by MainScope() {
             currentMediaHeaders = emptyMap()
             externalVideoQualities = emptyList()
             currentExternalQualityLabel = null
+            currentVideoCacheIdentity = null
             singleUrl = false
             videoTitle = null
             source = null
