@@ -68,26 +68,15 @@ jobs:
           # 只执行编译源码任务，不打包，最快速度验证 Kotlin 语法和依赖情况
           ./gradlew compileDebugSources --parallel --daemon --warning-mode all
 
-      - name: Build AppMax Debug APK
-        run: |
-          ./gradlew :app:assembleAppMaxDebug --parallel --daemon --warning-mode all
-
-      - name: Upload AppMax Debug APK
-        uses: actions/upload-artifact@v4
-        with:
-          name: Legado-Max-AppMax-Debug
-          path: app/build/outputs/apk/appMax/debug/*.apk
-          if-no-files-found: error
-          retention-days: 7
-
-      - name: Build AppMax Release APK
+      # appMax + release = Max 测试版（beta）；不是 debug 调试包
+      - name: Build AppMax Beta APK
         run: |
           ./gradlew :app:assembleAppMaxRelease --parallel --daemon --warning-mode all
 
-      - name: Upload AppMax Release APK
+      - name: Upload AppMax Beta APK
         uses: actions/upload-artifact@v4
         with:
-          name: Legado-Max-AppMax-Release
+          name: Legado-Max-AppMax-Beta
           path: app/build/outputs/apk/appMax/release/*.apk
           if-no-files-found: error
           retention-days: 7
