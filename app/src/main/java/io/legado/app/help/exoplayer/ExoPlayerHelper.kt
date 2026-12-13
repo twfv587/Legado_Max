@@ -120,7 +120,7 @@ private fun normalizeMediaCacheUrl(url: String, preservePlaylistSignature: Boole
     val path = uri.encodedPath.orEmpty()
     val normalizedPath = path.replace(
         Regex("(/jmpres/\\d+),[^/]+(/hls/)"),
-        "\\$1\\$2",
+        "\u00241\u00242",
     )
     val builder = uri.buildUpon().encodedPath(normalizedPath).clearQuery()
     uri.queryParameterNames.forEach { name ->
