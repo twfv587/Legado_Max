@@ -163,9 +163,11 @@ private fun isDynamicMediaAuthParameter(name: String): Boolean {
 private fun normalizeMediaCacheUrl(url: String): String = runCatching {
     val uri = Uri.parse(url)
     val path = uri.encodedPath.orEmpty()
+    val isPornhubHls = path.contains("/jmpres/") && path.contains("/hls/")
 
-    // Pornhub jmpres 会把短时令牌放在路径中；其他站点的路径暂不做猜测性裁剪。
-    val normalizedPath = if (path.contains("/jmpres/") && path.contains("/hls/")) {
+    // Pornhub 动态线路可能让同一媒体在不同镜像域名间切换。
+    // 缓存身份统一域名，但网络请求仍使用原始 URL；视频 ID、画质和媒体路径保持不变。
+    val normalizedPath = if (isPornhubHls) {
         path.replace(
             Regex("(/jmpres/\\d+),[^/]+(/hls/)"),
             "\u00241\u00242",
@@ -180,7 +182,17 @@ private fun normalizeMediaCacheUrl(url: String): String = runCatching {
     val authParameters = uri.queryParameterNames.filter(::isDynamicMediaAuthParameter)
     if (normalizedPath == path && authParameters.isEmpty()) return@runCatching url
 
-    val builder = uri.buildUpon().encodedPath(normalizedPath).clearQuery()
+    val builder = uri.buildUpon()
+        .encodedPath(normalizedPath)
+        // /jmpres/.../hls/ 是 Pornhub 媒体资源的专属路径特征；
+        // 同一资源跨动态线路时用统一缓存 authority，避免镜像域名变化造成缓存 miss。
+        .apply {
+            if (isPornhubHls) {
+                scheme("https")
+                encodedAuthority("pornhub-media-cache.invalid")
+            }
+        }
+        .clearQuery()
     uri.queryParameterNames.forEach { name ->
         if (!isDynamicMediaAuthParameter(name)) {
             uri.getQueryParameters(name).forEach { value ->
