@@ -5,6 +5,7 @@ import android.app.ApplicationExitInfo
 import android.content.Context
 import android.os.Build
 import android.os.Process
+import androidx.annotation.RequiresApi
 import io.legado.app.BuildConfig
 import io.legado.app.constant.PreferKey
 import io.legado.app.utils.getPrefBoolean
@@ -52,6 +53,7 @@ internal object AutoTaskProcessDiagnostics {
         AutoTaskDiagnostics.record("process-$pid", "process.start", details)
     }
 
+    @RequiresApi(Build.VERSION_CODES.R)
     private fun recordHistoricalExits(context: Context) {
         try {
             val manager = context.getSystemService(ActivityManager::class.java) ?: return
@@ -83,6 +85,7 @@ internal object AutoTaskProcessDiagnostics {
         }
     }
 
+    @RequiresApi(Build.VERSION_CODES.R)
     private fun reasonName(reason: Int): String = when (reason) {
         ApplicationExitInfo.REASON_UNKNOWN -> "unknown"
         ApplicationExitInfo.REASON_EXIT_SELF -> "exit_self"

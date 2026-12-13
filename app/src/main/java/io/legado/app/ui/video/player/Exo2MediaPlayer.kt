@@ -37,6 +37,7 @@ data class VideoQualityOption(
     val externalHeaders: Map<String, String> = emptyMap(),
 )
 
+@OptIn(UnstableApi::class)
 class Exo2MediaPlayer(context: Context) : IjkExo2MediaPlayer(context) {
     companion object {
         private const val TAG = "GSYExo2MediaPlayer"
