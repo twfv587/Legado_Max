@@ -133,7 +133,15 @@ object VideoPlay : CoroutineScope by MainScope() {
         get() = videoPrefs.getBoolean("aggressiveBufferEnabled", false)
         set(value) {
             videoPrefs.edit { putBoolean("aggressiveBufferEnabled", value) }
-            if (value) playCacheEnabled = true
+            if (value) {
+                playCacheEnabled = true
+                val currentBook = book
+                val currentChapter = chapter
+                val currentUrl = videoUrl
+                if (currentBook != null && currentChapter != null && !currentUrl.isNullOrBlank()) {
+                    startAggressiveBuffer(currentBook, currentChapter, currentUrl, currentMediaHeaders)
+                }
+            }
         }
 
     /**  双击快退/快进功能开关  **/
@@ -273,6 +281,7 @@ object VideoPlay : CoroutineScope by MainScope() {
     private var currentExternalQualityLabel: String? = null
 
     var videoUrl: String? = null // 播放链接
+    private var currentMediaHeaders: Map<String, String> = emptyMap()
     var singleUrl = false
     var videoTitle: String? = null
     var source: BaseSource? = null
@@ -628,6 +637,12 @@ object VideoPlay : CoroutineScope by MainScope() {
         val cacheDir = book?.let { ExoPlayerHelper.videoBookCacheDir(it) }
             ?: File(appCtx.externalCache, "exoplayer")
         player.setUp(target.url, false, cacheDir, chapter?.title ?: videoTitle)
+        currentMediaHeaders = target.headers
+        book?.let { currentBook ->
+            chapter?.let { currentChapter ->
+                startAggressiveBuffer(currentBook, currentChapter, target.url, target.headers)
+            }
+        }
         if (autoPlay) player.startPlayLogic()
     }
 
@@ -646,6 +661,7 @@ object VideoPlay : CoroutineScope by MainScope() {
     ) = withContext(Main) {
         val cacheDir = ExoPlayerHelper.videoBookCacheDir(book)
         player.mapHeadData = headers.toMutableMap()
+        currentMediaHeaders = headers.toMap()
         applyOverrideExtension(player, playUrl)
         player.setUp(playUrl, false, cacheDir, chapter.title)
         startAggressiveBuffer(book, chapter, playUrl, headers)
@@ -731,6 +747,7 @@ object VideoPlay : CoroutineScope by MainScope() {
         if (!isLoading) {
             // 还原所有状态
             videoUrl = null
+            currentMediaHeaders = emptyMap()
             externalVideoQualities = emptyList()
             currentExternalQualityLabel = null
             singleUrl = false
