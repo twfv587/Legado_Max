@@ -665,8 +665,10 @@ object ExoPlayerHelper {
             val groupPrefix = mediaCacheGroupPrefix(mediaUrl)
             cache.keys
                 .filter { key ->
-                    key == mediaCacheKey(mediaUrl) ||
-                        (groupPrefix != null && stableMediaCacheIdentity(key).startsWith(groupPrefix))
+                    // 新版播放缓存 Key 形如“视频身份::规范化媒体地址”；删除章节时同时识别新旧两种 Key。
+                    val resourceKey = key.substringAfter("::", key)
+                    resourceKey == mediaCacheKey(mediaUrl) ||
+                        (groupPrefix != null && stableMediaCacheIdentity(resourceKey).startsWith(groupPrefix))
                 }
                 .forEach(cache::removeResource)
             completeMarker(mediaUrl, cacheDir).delete()
