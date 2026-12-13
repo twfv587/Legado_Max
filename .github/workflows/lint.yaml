@@ -79,6 +79,18 @@ jobs:
           if-no-files-found: error
           retention-days: 7
 
+      - name: Build AppMax Release APK
+        run: |
+          ./gradlew :app:assembleAppMaxRelease --parallel --daemon --warning-mode all
+
+      - name: Upload AppMax Release APK
+        uses: actions/upload-artifact@v4
+        with:
+          name: Legado-Max-AppMax-Release
+          path: app/build/outputs/apk/appMax/release/*.apk
+          if-no-files-found: error
+          retention-days: 7
+
       - name: Kotlin Format Check (spotless/ktlint)
         # 可选检查：格式问题不阻塞 CI，仅警示；本地修正 ./gradlew spotlessApply
         continue-on-error: true
