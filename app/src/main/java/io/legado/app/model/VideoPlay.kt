@@ -480,7 +480,10 @@ object VideoPlay : CoroutineScope by MainScope() {
         // 清单功能之前缓存的老书连地址都没留下，只有一章时按缓存内容反推一次
         val cachedUrl = CacheManifestHelper.cachedMediaUrl(book, chapter)
             ?: CacheManifestHelper.recoverLegacyMediaUrl(book)
-        if (cachedUrl != null) {
+        // 开启边播放边缓存/激进缓冲时，优先重新解析书源正文取得最新播放地址。
+        // 媒体数据仍由 ExoPlayer 的 CacheDataSource 从同一书级缓存目录复用；
+        // 不再因找到旧缓存地址而跳过正文解析。关闭该功能时保留原有离线缓存直播放行为。
+        if (cachedUrl != null && !playCacheEnabled) {
             videoUrl = cachedUrl
             when (val danmaku = chapter.getDanmaku()) {
                 is String -> danmakuStr = danmaku
@@ -557,8 +560,24 @@ object VideoPlay : CoroutineScope by MainScope() {
                     appDb.bookChapterDao.upResourceUrl(chapter.bookUrl, chapter.url, playUrl)
                 }
                 playVideo(player, book, playUrl, chapter, playHeaders)
-            }.onError {
-                AppLog.put("获取资源链接出错\n$it", it, true)
+            }.onError { error ->
+                AppLog.put("获取最新资源链接出错，尝试使用已有缓存地址\n$error", error, true)
+                // 最新地址解析失败时，已有缓存仍可作为兜底；缓存缺失部分可能因旧签名失效而无法回源。
+                if (cachedUrl != null) {
+                    Coroutine.async(loadScope, IO) {
+                        val cachedHeaders = runCatching {
+                            AnalyzeUrl(
+                                cachedUrl,
+                                source = bookSource,
+                                ruleData = book,
+                                chapter = chapter,
+                            ).headerMap
+                        }.getOrDefault(emptyMap())
+                        playVideo(player, book, cachedUrl, chapter, cachedHeaders)
+                    }.onError {
+                        AppLog.put("使用已有视频缓存地址失败", it, true)
+                    }
+                }
             }
         isLoading = false
     }
