@@ -178,7 +178,18 @@ class Exo2MediaPlayer(context: Context) : IjkExo2MediaPlayer(context) {
                 mRendererFactory.setExtensionRendererMode(extensionRendererMode)
             }
             if (mLoadControl == null) {
-                mLoadControl = DefaultLoadControl()
+                // 提高前向缓冲：减少网络抖动造成的停顿，同时保留明确的缓冲上限。
+                // 首次播放至少缓冲 2.5 秒，卡顿恢复至少缓冲 5 秒；
+                // 正常播放维持 30 秒以上缓冲，最多预缓冲到 120 秒。
+                mLoadControl = DefaultLoadControl.Builder()
+                    .setBufferDurationsMs(
+                        30_000,
+                        120_000,
+                        2_500,
+                        5_000
+                    )
+                    .setPrioritizeTimeOverSizeThresholds(true)
+                    .build()
             }
             mInternalPlayer =
                 ExoPlayer.Builder(mAppContext, mRendererFactory).setLooper(Looper.myLooper()!!)
