@@ -180,7 +180,7 @@ private fun normalizeMediaCacheUrl(url: String): String = runCatching {
     // 统一剔除明确的鉴权字段，让同一媒体的分片在签名轮换后仍能命中缓存。
     // 其余 query 参数原样保留，避免不同视频/画质/变体错误共用缓存。
     val authParameters = uri.queryParameterNames.filter(::isDynamicMediaAuthParameter)
-    if (normalizedPath == path && authParameters.isEmpty()) return@runCatching url
+    if (!isPornhubHls && normalizedPath == path && authParameters.isEmpty()) return@runCatching url
 
     val builder = uri.buildUpon()
         .encodedPath(normalizedPath)
