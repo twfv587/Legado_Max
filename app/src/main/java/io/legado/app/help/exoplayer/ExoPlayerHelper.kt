@@ -112,12 +112,11 @@ internal fun stableMediaCacheIdentity(url: String): String = normalizeMediaCache
 
 private val dynamicMediaAuthParameters = setOf("hdnea", "validfrom", "validto", "ipa", "hdl", "hash")
 
-private fun normalizeMediaCacheUrl(url: String, preservePlaylistSignature: Boolean = false): String = runCatching {
+private fun normalizeMediaCacheUrl(url: String): String = runCatching {
     val uri = Uri.parse(url)
-    if (preservePlaylistSignature && mediaMimeTypeOfUrl(url) == MimeTypes.APPLICATION_M3U8) {
-        return@runCatching url
-    }
     val path = uri.encodedPath.orEmpty()
+    // 同一媒体的播放列表和分片统一使用稳定缓存身份。
+    // 播放时如需强制刷新播放列表，由播放会话临时 key 实现，不改变下载器/完整性检测使用的基础 key。
     // 只对 Pornhub jmpres HLS 路径做签名归一化，避免影响其他站点的合法 query 参数。
     if (!path.contains("/jmpres/") || !path.contains("/hls/")) return@runCatching url
     val normalizedPath = path.replace(
@@ -133,7 +132,7 @@ private fun normalizeMediaCacheUrl(url: String, preservePlaylistSignature: Boole
     builder.build().toString()
 }.getOrDefault(url)
 
-private fun mediaCacheKey(url: String): String = normalizeMediaCacheUrl(url, preservePlaylistSignature = true)
+private fun mediaCacheKey(url: String): String = normalizeMediaCacheUrl(url)
 
 /** HLS 资源目录前缀，用于删除一章时连同其媒体分片一起清理。 */
 private fun mediaCacheGroupPrefix(url: String): String? = runCatching {
