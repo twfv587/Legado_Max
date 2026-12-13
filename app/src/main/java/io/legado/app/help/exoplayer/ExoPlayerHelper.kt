@@ -110,23 +110,82 @@ internal fun mediaExtensionOfUrl(url: String): String? = when (mediaMimeTypeOfUr
  */
 internal fun stableMediaCacheIdentity(url: String): String = normalizeMediaCacheUrl(url)
 
-private val dynamicMediaAuthParameters = setOf("hdnea", "validfrom", "validto", "ipa", "hdl", "hash")
+/**
+ * 常见 CDN 的临时鉴权/签名参数。
+ *
+ * 只移除明确用于签名或有效期校验的参数；视频 ID、清晰度、分段选择等业务参数继续保留。
+ * 不把泛化的 token/key/id 参数列入此表，避免把真实媒体身份误删造成不同视频串缓存。
+ */
+private val dynamicMediaAuthParameters = setOf(
+    "hdnea",
+    "validfrom",
+    "validto",
+    "ipa",
+    "hdl",
+    "hash",
+    "hmac",
+    "signature",
+    "signaturev2",
+    "sig",
+    "expires",
+    "expire",
+    "expiry",
+    "auth_key",
+    "authkey",
+    "access_token",
+    "auth_token",
+    "policy",
+    "key-pair-id",
+    "key_pair_id",
+    "awsaccesskeyid",
+    "googleaccessid",
+    "x-amz-algorithm",
+    "x-amz-credential",
+    "x-amz-date",
+    "x-amz-expires",
+    "x-amz-signedheaders",
+    "x-amz-signature",
+    "x-goog-algorithm",
+    "x-goog-credential",
+    "x-goog-date",
+    "x-goog-expires",
+    "x-goog-signedheaders",
+    "x-goog-signature",
+)
+
+private fun isDynamicMediaAuthParameter(name: String): Boolean {
+    val normalizedName = name.lowercase()
+    return normalizedName in dynamicMediaAuthParameters ||
+        normalizedName.startsWith("x-amz-") ||
+        normalizedName.startsWith("x-goog-")
+}
 
 private fun normalizeMediaCacheUrl(url: String): String = runCatching {
     val uri = Uri.parse(url)
     val path = uri.encodedPath.orEmpty()
-    // 同一媒体的播放列表和分片统一使用稳定缓存身份。
-    // 播放时如需强制刷新播放列表，由播放会话临时 key 实现，不改变下载器/完整性检测使用的基础 key。
-    // 只对 Pornhub jmpres HLS 路径做签名归一化，避免影响其他站点的合法 query 参数。
-    if (!path.contains("/jmpres/") || !path.contains("/hls/")) return@runCatching url
-    val normalizedPath = path.replace(
-        Regex("(/jmpres/\\d+),[^/]+(/hls/)"),
-        "\u00241\u00242",
-    )
+
+    // Pornhub jmpres 会把短时令牌放在路径中；其他站点的路径暂不做猜测性裁剪。
+    val normalizedPath = if (path.contains("/jmpres/") && path.contains("/hls/")) {
+        path.replace(
+            Regex("(/jmpres/\\d+),[^/]+(/hls/)"),
+            "\u00241\u00242",
+        )
+    } else {
+        path
+    }
+
+    // HLS/DASH 清单及分片可能在 query 中携带短时签名。
+    // 统一剔除明确的鉴权字段，让同一媒体的分片在签名轮换后仍能命中缓存。
+    // 其余 query 参数原样保留，避免不同视频/画质/变体错误共用缓存。
+    val authParameters = uri.queryParameterNames.filter(::isDynamicMediaAuthParameter)
+    if (normalizedPath == path && authParameters.isEmpty()) return@runCatching url
+
     val builder = uri.buildUpon().encodedPath(normalizedPath).clearQuery()
     uri.queryParameterNames.forEach { name ->
-        if (name.lowercase() !in dynamicMediaAuthParameters) {
-            uri.getQueryParameters(name).forEach { value -> builder.appendQueryParameter(name, value) }
+        if (!isDynamicMediaAuthParameter(name)) {
+            uri.getQueryParameters(name).forEach { value ->
+                builder.appendQueryParameter(name, value)
+            }
         }
     }
     builder.build().toString()
