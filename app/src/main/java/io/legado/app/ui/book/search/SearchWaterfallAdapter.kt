@@ -15,6 +15,8 @@ import androidx.compose.ui.Modifier
 import androidx.compose.ui.unit.dp
 import androidx.compose.ui.unit.sp
 import androidx.compose.ui.platform.ViewCompositionStrategy
+import androidx.compose.ui.platform.LocalContext
+import androidx.compose.runtime.remember
 import androidx.recyclerview.widget.DiffUtil
 import io.legado.app.base.adapter.DiffRecyclerAdapter
 import io.legado.app.base.adapter.ItemViewHolder
@@ -95,13 +97,15 @@ private fun SearchWaterfallCard(
     onBookClick: () -> Unit,
     onBookLongClick: () -> Unit,
 ) {
+    val context = LocalContext.current
+    val displayBook = remember(book) { book.copy(intro = book.trimIntro(context)) }
     Box(
         modifier = Modifier
             .fillMaxWidth()
             .padding(4.dp),
     ) {
         ExploreShowWaterfallItem(
-            book = book,
+            book = displayBook,
             shelfState = shelfState,
             columnCount = 2,
             onBookClick = onBookClick,
