@@ -177,8 +177,7 @@ class Exo2MediaPlayer(context: Context) : IjkExo2MediaPlayer(context) {
                 mRendererFactory = DefaultRenderersFactory(mAppContext)
                 mRendererFactory.setExtensionRendererMode(extensionRendererMode)
             }
-            // 普通模式最多向后预缓冲 300 秒；激进模式取消固定时间上限。
-            // 激进模式仍保留字节阈值，避免把整部视频样本无限堆进内存；整片下载写入磁盘缓存。
+            // 普通模式最多向前缓冲 300 秒；激进模式取消该时间上限，由播放器持续向前读取。
             mLoadControl = DefaultLoadControl.Builder()
                 .setBufferDurationsMs(
                     60_000,
