@@ -4,6 +4,12 @@
     tools:ignore="AlwaysShowAction">
 
     <item
+        android:id="@+id/menu_search_waterfall"
+        android:checkable="true"
+        android:title="@string/switch_layout_waterfall"
+        app:showAsAction="never" />
+
+    <item
         android:id="@+id/menu_precision_search"
         android:checkable="true"
         android:title="@string/precision_search"
