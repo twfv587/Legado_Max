@@ -450,6 +450,19 @@ class VideoPlayer : StandardGSYVideoPlayer {
         forceChange: Boolean,
     ) {
         super.setProgressAndTime(progress, secondProgress, currentTime, totalTime, forceChange)
+
+        // GSY 默认会在完整缓存文件时跳过 secondaryProgress 更新。
+        // 这里直接同步 ExoPlayer 的缓冲百分比，保证网络播放和完整缓存播放
+        // 都能准确显示可用缓冲区间，并同步普通/全屏底部进度条。
+        val videoManager = getGSYVideoManager()
+        val bufferedPercent = if (videoManager.isCacheFile()) {
+            100
+        } else {
+            videoManager.getBufferedPercentage().coerceIn(0, 100)
+        }
+        mProgressBar?.secondaryProgress = bufferedPercent
+        mBottomProgressBar?.secondaryProgress = bufferedPercent
+
         // 跳过片尾：当剩余时间小于设定秒数时，自动跳到下一集
         // setProgressAndTime 由进度定时器每秒调用，是检测播放位置的可靠回调
         if (VideoPlay.skipIntroOutroEnabled &&
