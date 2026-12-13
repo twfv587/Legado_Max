@@ -37,7 +37,6 @@ import io.legado.app.help.book.update
 import io.legado.app.help.config.AppConfig
 import io.legado.app.help.coroutine.Coroutine
 import io.legado.app.help.exoplayer.ExoPlayerHelper
-import io.legado.app.help.exoplayer.stableMediaCacheIdentity
 import io.legado.app.help.exoplayer.mediaExtensionOfUrl
 import io.legado.app.ui.video.player.ExoVideoManager
 import io.legado.app.ui.video.player.VideoQualityOption
@@ -56,19 +55,15 @@ import io.legado.app.utils.isAbsUrl
 import io.legado.app.utils.postEvent
 import io.legado.app.utils.toastOnUi
 import kotlinx.coroutines.CoroutineScope
-import kotlinx.coroutines.CoroutineStart
 import kotlinx.coroutines.Dispatchers.IO
 import kotlinx.coroutines.Dispatchers.Main
 import kotlinx.coroutines.MainScope
 import kotlinx.coroutines.SupervisorJob
-import kotlinx.coroutines.Job
 import kotlinx.coroutines.cancelChildren
 import kotlinx.coroutines.launch
-import kotlinx.coroutines.delay
 import kotlinx.coroutines.withContext
 import splitties.init.appCtx
 import java.io.File
-import java.util.concurrent.ConcurrentHashMap
 
 object VideoPlay : CoroutineScope by MainScope() {
     private const val VIDEO_POS_NAME = "video_pos_" // 单链接播放进度
@@ -130,19 +125,14 @@ object VideoPlay : CoroutineScope by MainScope() {
             videoPrefs.edit { putBoolean("playCacheEnabled", value) }
         }
 
-    /** 激进缓冲：取消固定 300 秒时间上限，并在后台把当前视频完整写入磁盘缓存。 */
+    /** 激进缓冲：取消播放器向前缓冲的 300 秒时间上限，不启动独立下载任务。 */
     var aggressiveBufferEnabled
         get() = videoPrefs.getBoolean("aggressiveBufferEnabled", false)
         set(value) {
             videoPrefs.edit { putBoolean("aggressiveBufferEnabled", value) }
             if (value) {
+                // 激进模式仍通过播放器自己的 CacheDataSource 写入磁盘缓存。
                 playCacheEnabled = true
-                val currentBook = book
-                val currentChapter = chapter
-                val currentUrl = videoUrl
-                if (currentBook != null && currentChapter != null && !currentUrl.isNullOrBlank()) {
-                    startAggressiveBuffer(currentBook, currentChapter, currentUrl, currentMediaHeaders)
-                }
             }
         }
 
@@ -268,9 +258,6 @@ object VideoPlay : CoroutineScope by MainScope() {
     }
     private var isLoading = false
     private val loadScope = CoroutineScope(SupervisorJob() + IO)
-    // 独立于播放页面生命周期；离开页面后继续缓存，进程被系统终止后可再次进入续缓存。
-    private val aggressiveCacheScope = CoroutineScope(SupervisorJob() + IO)
-    private val aggressiveCacheJobs = ConcurrentHashMap<String, Job>()
     data class ExternalVideoQuality(
         val label: String,
         val url: String,
@@ -640,11 +627,6 @@ object VideoPlay : CoroutineScope by MainScope() {
             ?: File(appCtx.externalCache, "exoplayer")
         player.setUp(target.url, false, cacheDir, chapter?.title ?: videoTitle)
         currentMediaHeaders = target.headers
-        book?.let { currentBook ->
-            chapter?.let { currentChapter ->
-                startAggressiveBuffer(currentBook, currentChapter, target.url, target.headers)
-            }
-        }
         if (autoPlay) player.startPlayLogic()
     }
 
@@ -666,88 +648,9 @@ object VideoPlay : CoroutineScope by MainScope() {
         currentMediaHeaders = headers.toMap()
         applyOverrideExtension(player, playUrl)
         player.setUp(playUrl, false, cacheDir, chapter.title)
-        startAggressiveBuffer(book, chapter, playUrl, headers)
         if (autoPlay) {
             player.startPlayLogic()
         }
-    }
-
-    /** 激进缓冲使用 Media3 下载器完整下载当前清晰度；已有分片由 SimpleCache 复用。 */
-    fun onPlaybackCompleted() {
-        if (!playCacheEnabled) return
-        val currentBook = book ?: return
-        val currentChapter = chapter ?: return
-        val currentUrl = videoUrl?.takeIf { it.isNotBlank() } ?: return
-        startAggressiveBuffer(currentBook, currentChapter, currentUrl, currentMediaHeaders, force = true)
-    }
-
-    /** 仅对网关/临时网络故障重试；鉴权失败、格式错误等不重复下载。 */
-    private fun isTransientAggressiveCacheError(error: Throwable): Boolean {
-        var current: Throwable? = error
-        val seen = HashSet<Throwable>()
-        while (current != null && seen.add(current)) {
-            val message = current.message.orEmpty()
-            if (message.contains("Response code: 502") ||
-                message.contains("Response code: 503") ||
-                message.contains("Response code: 504")
-            ) return true
-            when (current.javaClass.simpleName) {
-                "SocketTimeoutException", "ConnectException", "NoRouteToHostException" -> return true
-            }
-            current = current.cause
-        }
-        return false
-    }
-    private fun startAggressiveBuffer(
-        book: Book,
-        chapter: BookChapter,
-        url: String,
-        headers: Map<String, String>,
-        force: Boolean = false,
-    ) {
-        if (!playCacheEnabled || (!aggressiveBufferEnabled && !force) || !url.startsWith("http", true)) return
-        if (ExoPlayerHelper.isVideoCached(url, book)) return
-        val jobKey = "${book.bookUrl}:${chapter.index}:${MD5Utils.md5Encode(stableMediaCacheIdentity(url))}"
-        if (aggressiveCacheJobs[jobKey]?.isActive == true) return
-        val job = aggressiveCacheScope.launch(start = CoroutineStart.LAZY) {
-            try {
-                // 502/503/504 通常是源站或 CDN 短暂故障。最多重试 3 次，
-                // 每次重新创建 Media3 Downloader；已写入缓存的分片会被复用，不从头重下。
-                var retryCount = 0
-                while (true) {
-                    try {
-                        ExoPlayerHelper.cacheMedia(
-                            request = ExoPlayerHelper.MediaRequest(url, headers),
-                            useVideoCache = true,
-                            book = book,
-                        )
-                        break
-                    } catch (e: kotlinx.coroutines.CancellationException) {
-                        throw e
-                    } catch (e: Exception) {
-                        if (!isTransientAggressiveCacheError(e) || retryCount >= 3) throw e
-                        retryCount++
-                        AppLog.put(
-                            "激进缓冲遇到临时网络错误，" + retryCount + "/3 秒后重试：" + chapter.title + "\n" + e.localizedMessage,
-                            e,
-                        )
-                        delay(1500L * retryCount)
-                    }
-                }
-                // Downloader 正常返回即代表本次媒体资源已完整下载并写入完成标记。
-                // 不再依赖二次 isVideoCached 检测决定是否提示，避免检测口径差异吞掉完成通知。
-                CacheManifestHelper.refreshAsync(book)
-                appCtx.toastOnUi("视频缓存完成：${chapter.title}")
-            } catch (e: kotlinx.coroutines.CancellationException) {
-                throw e
-            } catch (e: Exception) {
-                AppLog.put("激进缓冲失败：${chapter.title}\n${e.localizedMessage}", e, true)
-            } finally {
-                aggressiveCacheJobs.remove(jobKey)
-            }
-        }
-        val existing = aggressiveCacheJobs.putIfAbsent(jobKey, job)
-        if (existing == null) job.start() else job.cancel()
     }
 
     /**
