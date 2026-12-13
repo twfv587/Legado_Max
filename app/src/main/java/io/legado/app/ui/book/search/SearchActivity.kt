@@ -375,7 +375,6 @@ class SearchActivity :
         }
         binding.recyclerView.scrollToPosition(0)
     }
-    }
 
     private fun initOtherView() {
         binding.fbStartStop.backgroundTintList =
