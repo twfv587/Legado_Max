@@ -91,9 +91,6 @@ class Exo2MediaPlayer(context: Context) : IjkExo2MediaPlayer(context) {
         super.onPlaybackStateChanged(playbackState)
         if (playbackState == Player.STATE_READY) {
             mInternalPlayer?.setVolume((storedLeftVolume + storedRightVolume) / 2f)
-        } else if (playbackState == Player.STATE_ENDED) {
-            // 普通边播放边缓存模式也要在完整播放结束后校验/补齐整份媒体缓存。
-            VideoPlay.onPlaybackCompleted()
         }
     }
 
