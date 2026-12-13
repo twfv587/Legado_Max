@@ -592,7 +592,10 @@ object ExoPlayerHelper {
         getMediaUrls(url).forEach { mediaUrl ->
             val groupPrefix = mediaCacheGroupPrefix(mediaUrl)
             cache.keys
-                .filter { key -> key == mediaCacheKey(mediaUrl) || (groupPrefix != null && key.startsWith(groupPrefix)) }
+                .filter { key ->
+                    key == mediaCacheKey(mediaUrl) ||
+                        (groupPrefix != null && stableMediaCacheIdentity(key).startsWith(groupPrefix))
+                }
                 .forEach(cache::removeResource)
             completeMarker(mediaUrl, cacheDir).delete()
             legacyCompleteMarker(mediaUrl, cacheDir).delete()
@@ -737,6 +740,7 @@ object ExoPlayerHelper {
         runCatching {
             cache.removeResource(mediaCacheKey(url))
             completeMarker(url, cacheDir).delete()
+            legacyCompleteMarker(url, cacheDir).delete()
         }
     }
 
