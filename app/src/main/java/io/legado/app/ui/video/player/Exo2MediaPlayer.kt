@@ -177,20 +177,17 @@ class Exo2MediaPlayer(context: Context) : IjkExo2MediaPlayer(context) {
                 mRendererFactory = DefaultRenderersFactory(mAppContext)
                 mRendererFactory.setExtensionRendererMode(extensionRendererMode)
             }
-            if (mLoadControl == null) {
-                // 积极预缓冲：60s 最小缓冲、300s 最大缓冲；
-                // 首次播放等待 3s，卡顿后恢复前等待 10s。
-                // 优先按缓冲时长控制，避免默认字节阈值过早限制缓冲。
-                mLoadControl = DefaultLoadControl.Builder()
-                    .setBufferDurationsMs(
-                        60_000,
-                        300_000,
-                        3_000,
-                        10_000,
-                    )
-                    .setPrioritizeTimeOverSizeThresholds(true)
-                    .build()
-            }
+            // 普通模式最多向后预缓冲 300 秒；激进模式取消固定时间上限。
+            // 激进模式仍保留字节阈值，避免把整部视频样本无限堆进内存；整片下载写入磁盘缓存。
+            mLoadControl = DefaultLoadControl.Builder()
+                .setBufferDurationsMs(
+                    60_000,
+                    if (VideoPlay.aggressiveBufferEnabled) Int.MAX_VALUE else 300_000,
+                    3_000,
+                    10_000,
+                )
+                .setPrioritizeTimeOverSizeThresholds(!VideoPlay.aggressiveBufferEnabled)
+                .build()
             mInternalPlayer =
                 ExoPlayer.Builder(mAppContext, mRendererFactory).setLooper(Looper.myLooper()!!)
                     .setTrackSelector(mTrackSelector).setLoadControl(mLoadControl)

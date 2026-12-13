@@ -15,6 +15,7 @@ import androidx.media3.datasource.ResolvingDataSource
 import androidx.media3.datasource.cache.Cache
 import androidx.media3.datasource.cache.CacheDataSink
 import androidx.media3.datasource.cache.CacheDataSource
+import androidx.media3.datasource.cache.CacheKeyFactory
 import androidx.media3.datasource.cache.ContentMetadata
 import androidx.media3.datasource.cache.LeastRecentlyUsedCacheEvictor
 import androidx.media3.datasource.cache.SimpleCache
@@ -101,6 +102,39 @@ internal fun mediaExtensionOfUrl(url: String): String? = when (mediaMimeTypeOfUr
     MimeTypes.APPLICATION_MPD -> "mpd"
     MimeTypes.APPLICATION_SS -> "ism"
     else -> null
+}
+
+/**
+ * 动态 HLS 地址的稳定身份：去掉 jmpres 路径令牌及已知临时鉴权参数。
+ * 仅用于缓存身份/完成标记；实际网络请求始终保留原始 URL。
+ */
+internal fun stableMediaCacheIdentity(url: String): String = normalizeMediaCacheUrl(url)
+
+private val dynamicMediaAuthParameters = setOf("hdnea", "validfrom", "validto", "ipa", "hdl", "hash")
+
+private fun normalizeMediaCacheUrl(url: String, preservePlaylistSignature: Boolean = false): String = runCatching {
+    val uri = Uri.parse(url)
+    if (preservePlaylistSignature && mediaMimeTypeOfUrl(url) == MimeTypes.APPLICATION_M3U8) {
+        return@runCatching url
+    }
+    val path = uri.encodedPath.orEmpty()
+    val normalizedPath = path.replace(
+        Regex("(/jmpres/\\d+),[^/]+(/hls/)"),
+        "\\$1\\$2",
+    )
+    val builder = uri.buildUpon().encodedPath(normalizedPath).clearQuery()
+    uri.queryParameterNames.forEach { name ->
+        if (name.lowercase() !in dynamicMediaAuthParameters) {
+            uri.getQueryParameters(name).forEach { value -> builder.appendQueryParameter(name, value) }
+        }
+    }
+    builder.build().toString()
+}.getOrDefault(url)
+
+private fun mediaCacheKey(url: String): String = normalizeMediaCacheUrl(url, preservePlaylistSignature = true)
+
+private val mediaCacheKeyFactory = CacheKeyFactory { dataSpec ->
+    mediaCacheKey(dataSpec.key ?: dataSpec.uri.toString())
 }
 
 @Suppress("unused")
@@ -504,7 +538,8 @@ object ExoPlayerHelper {
      * 缓存被 LRU 淘汰后完成标记可能残留，所以判定时都要求缓存里确实还有数据
      */
     private fun isMediaUrlCached(cache: Cache, url: String, cacheDir: File): Boolean {
-        val cachedBytes = cache.getCachedBytes(url, 0, Long.MAX_VALUE)
+        val cacheKey = mediaCacheKey(url)
+        val cachedBytes = cache.getCachedBytes(cacheKey, 0, Long.MAX_VALUE)
         if (cachedBytes <= 0) return false
         val mediaMimeType = mediaMimeTypeOfUrl(url)
         if (mediaMimeType != null) {
@@ -524,9 +559,9 @@ object ExoPlayerHelper {
             markMediaComplete(url, cacheDir)
             return true
         }
-        val contentLength = ContentMetadata.getContentLength(cache.getContentMetadata(url))
+        val contentLength = ContentMetadata.getContentLength(cache.getContentMetadata(cacheKey))
         return if (contentLength > 0) {
-            cache.isCached(url, 0, contentLength)
+            cache.isCached(cacheKey, 0, contentLength)
         } else {
             completeMarker(url, cacheDir).isFile
         }
@@ -542,7 +577,7 @@ object ExoPlayerHelper {
         if (!cacheDir.exists()) return
         val cache = simpleCache(cacheDir, cacheMaxBytes(cacheDir))
         getMediaUrls(url).forEach { mediaUrl ->
-            cache.removeResource(mediaUrl)
+            cache.removeResource(mediaCacheKey(mediaUrl))
             completeMarker(mediaUrl, cacheDir).delete()
         }
     }
@@ -588,6 +623,7 @@ object ExoPlayerHelper {
         val dataCache = simpleCache(cacheDir, cacheMaxBytes(cacheDir))
         return CacheDataSource.Factory()
             .setCache(dataCache)
+            .setCacheKeyFactory(mediaCacheKeyFactory)
             .setUpstreamDataSourceFactory(DefaultDataSource.Factory(appCtx, okhttpDataFactory(headers)))
             .setCacheReadDataSourceFactory(FileDataSource.Factory())
             .apply {
@@ -650,13 +686,14 @@ object ExoPlayerHelper {
             .firstOrNull { it.isNotEmpty() && !it.startsWith("#") }
             ?: return false
         val segmentUrl = runCatching { URI(url).resolve(firstUri).toString() }.getOrNull() ?: return false
-        return cache.getCachedBytes(segmentUrl, 0, Long.MAX_VALUE) <= 0
+        return cache.getCachedBytes(mediaCacheKey(segmentUrl), 0, Long.MAX_VALUE) <= 0
     }
 
     /** 读缓存里某个地址的内容（只读缓存，不联网；没缓存时返回 null） */
     private fun readCachedText(cache: Cache, url: String): String? {
         val dataSource = CacheDataSource.Factory()
             .setCache(cache)
+            .setCacheKeyFactory(mediaCacheKeyFactory)
             .setCacheReadDataSourceFactory(FileDataSource.Factory())
             .setFlags(CacheDataSource.FLAG_IGNORE_CACHE_ON_ERROR)
             .createDataSource()
@@ -680,12 +717,13 @@ object ExoPlayerHelper {
      */
     private fun clearFakeAdaptiveCache(cache: Cache, url: String, cacheDir: File) {
         runCatching {
-            cache.removeResource(url)
+            cache.removeResource(mediaCacheKey(url))
             completeMarker(url, cacheDir).delete()
         }
     }
 
-    private fun completeMarker(url: String, cacheDir: File): File = File(completeMarkerDir(cacheDir), MD5Utils.md5Encode(url))
+    private fun completeMarker(url: String, cacheDir: File): File =
+        File(completeMarkerDir(cacheDir), MD5Utils.md5Encode(stableMediaCacheIdentity(url)))
 
     /** 完成标记所在目录，与缓存目录同级（video_media -> video_media_complete） */
     private fun completeMarkerDir(cacheDir: File): File = File(cacheDir.parentFile, cacheDir.name + VIDEO_COMPLETE_SUFFIX)

@@ -55,14 +55,18 @@ import io.legado.app.utils.isAbsUrl
 import io.legado.app.utils.postEvent
 import io.legado.app.utils.toastOnUi
 import kotlinx.coroutines.CoroutineScope
+import kotlinx.coroutines.CoroutineStart
 import kotlinx.coroutines.Dispatchers.IO
 import kotlinx.coroutines.Dispatchers.Main
 import kotlinx.coroutines.MainScope
 import kotlinx.coroutines.SupervisorJob
+import kotlinx.coroutines.Job
 import kotlinx.coroutines.cancelChildren
+import kotlinx.coroutines.launch
 import kotlinx.coroutines.withContext
 import splitties.init.appCtx
 import java.io.File
+import java.util.concurrent.ConcurrentHashMap
 
 object VideoPlay : CoroutineScope by MainScope() {
     private const val VIDEO_POS_NAME = "video_pos_" // 单链接播放进度
@@ -122,6 +126,14 @@ object VideoPlay : CoroutineScope by MainScope() {
         get() = videoPrefs.getBoolean("playCacheEnabled", false)
         set(value) {
             videoPrefs.edit { putBoolean("playCacheEnabled", value) }
+        }
+
+    /** 激进缓冲：取消固定 300 秒时间上限，并在后台把当前视频完整写入磁盘缓存。 */
+    var aggressiveBufferEnabled
+        get() = videoPrefs.getBoolean("aggressiveBufferEnabled", false)
+        set(value) {
+            videoPrefs.edit { putBoolean("aggressiveBufferEnabled", value) }
+            if (value) playCacheEnabled = true
         }
 
     /**  双击快退/快进功能开关  **/
@@ -246,6 +258,9 @@ object VideoPlay : CoroutineScope by MainScope() {
     }
     private var isLoading = false
     private val loadScope = CoroutineScope(SupervisorJob() + IO)
+    // 独立于播放页面生命周期；离开页面后继续缓存，进程被系统终止后可再次进入续缓存。
+    private val aggressiveCacheScope = CoroutineScope(SupervisorJob() + IO)
+    private val aggressiveCacheJobs = ConcurrentHashMap<String, Job>()
     data class ExternalVideoQuality(
         val label: String,
         val url: String,
@@ -633,9 +648,44 @@ object VideoPlay : CoroutineScope by MainScope() {
         player.mapHeadData = headers.toMutableMap()
         applyOverrideExtension(player, playUrl)
         player.setUp(playUrl, false, cacheDir, chapter.title)
+        startAggressiveBuffer(book, chapter, playUrl, headers)
         if (autoPlay) {
             player.startPlayLogic()
         }
+    }
+
+    /** 激进缓冲使用 Media3 下载器完整下载当前清晰度；已有分片由 SimpleCache 复用。 */
+    private fun startAggressiveBuffer(
+        book: Book,
+        chapter: BookChapter,
+        url: String,
+        headers: Map<String, String>,
+    ) {
+        if (!aggressiveBufferEnabled || !playCacheEnabled || !url.startsWith("http", true)) return
+        if (ExoPlayerHelper.isVideoCached(url, book)) return
+        val jobKey = "${book.bookUrl}:${chapter.index}:${MD5Utils.md5Encode(ExoPlayerHelper.stableMediaCacheIdentity(url))}"
+        if (aggressiveCacheJobs[jobKey]?.isActive == true) return
+        val job = aggressiveCacheScope.launch(start = CoroutineStart.LAZY) {
+            try {
+                ExoPlayerHelper.cacheMedia(
+                    request = ExoPlayerHelper.MediaRequest(url, headers),
+                    useVideoCache = true,
+                    book = book,
+                )
+                if (ExoPlayerHelper.isVideoCached(url, book)) {
+                    CacheManifestHelper.refreshAsync(book)
+                    appCtx.toastOnUi("视频缓存完成：${chapter.title}")
+                }
+            } catch (e: kotlinx.coroutines.CancellationException) {
+                throw e
+            } catch (e: Exception) {
+                AppLog.put("激进缓冲失败：${chapter.title}\\n${e.localizedMessage}")
+            } finally {
+                aggressiveCacheJobs.remove(jobKey)
+            }
+        }
+        val existing = aggressiveCacheJobs.putIfAbsent(jobKey, job)
+        if (existing == null) job.start() else job.cancel()
     }
 
     /**

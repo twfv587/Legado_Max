@@ -1733,6 +1733,8 @@
     <string name="video_cache_settings">Cache</string>
     <string name="video_play_cache">Cache while playing</string>
     <string name="video_play_cache_summary">Cache while playing for offline playback; off = no caching</string>
+    <string name="aggressive_buffer">Aggressive buffering</string>
+    <string name="aggressive_buffer_summary">Remove the 300-second time limit and download the whole video in the background; automatically enables caching while playing</string>
     <string name="audio_play_cache">Cache while playing</string>
 
     <!-- Reading & Source Settings -->
