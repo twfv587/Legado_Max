@@ -33,7 +33,7 @@
     "bookList": "a.group.block[href^='/v/'],a.group.block[href^='/s/']",
     "bookUrl": "a@href",
     "coverUrl": "img[alt]:not([alt=''])@src||img:not([class*='blur'])@src",
-    "intro": "@js:\nvar h=String(result||'');\nvar a=h.match(/<div class=\"flex items-center gap-2[^>]*>([\\\\s\\\\S]*?)<\\\\/div>/i);\nvar row=a?a[1]:'';\nvar spans=row.match(/<span[^>]*>([\\\\s\\\\S]*?)<\\\\/span>/gi)||[];\nvar out=[];\nfor(var i=0;i<spans.length;i++){\n    var t=spans[i].replace(/<[^>]+>/g,'').replace(/&nbsp;/g,' ').trim();\n    if(t&&t!=='·')out.push(t);\n}\nvar dm=h.match(/<span[^>]*>([^<]*(?:分[^<]*秒|秒)[^<]*)<\\\\/span>/i);\nif(dm){\n    var duration=dm[1].replace(/&nbsp;/g,' ').trim();\n    if(duration&&!/小时前|天前|分钟前/.test(duration)){\n        out.unshift('时长 '+duration);\n    }\n}\nvar ep=h.match(/更新至\\\\s*(\\\\d+)\\\\s*集/i);\nif(ep)out.push('更新至 '+ep[1]+' 集');\nout.join(' · ');",
+    "intro": "@js:\nvar h=String(result||'');\nvar a=h.match(/<div class=\"flex items-center gap-2[^>]*>([\\s\\S]*?)<\\/div>/i);\nvar row=a?a[1]:'';\nvar spans=row.match(/<span[^>]*>([\\s\\S]*?)<\\/span>/gi)||[];\nvar out=[];\nfor(var i=0;i<spans.length;i++){\n    var t=spans[i].replace(/<[^>]+>/g,'').replace(/&nbsp;/g,' ').trim();\n    if(t&&t!=='·')out.push(t);\n}\nvar dm=h.match(/<span[^>]*>([^<]*(?:分[^<]*秒|秒)[^<]*)<\\/span>/i);\nif(dm){\n    var duration=dm[1].replace(/&nbsp;/g,' ').trim();\n    if(duration&&!/小时前|天前|分钟前/.test(duration)){\n        out.unshift('时长 '+duration);\n    }\n}\nvar ep=h.match(/更新至\\s*(\\d+)\\s*集/i);\nif(ep)out.push('更新至 '+ep[1]+' 集');\nout.join(' · ');",
     "name": "h3@text||img[alt]:not([alt=''])@alt"
   },
   "ruleSearch": {
