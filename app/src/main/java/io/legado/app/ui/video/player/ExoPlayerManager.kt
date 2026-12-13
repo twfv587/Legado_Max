@@ -168,8 +168,12 @@ class ExoPlayerManager : BasePlayerManager() {
         }
     }
 
+    /**
+     * ExoPlayer 的缓冲百分比必须从实际 MediaPlayer 读取。
+     * 返回 -1 会被界面层限制为 0，导致缓冲进度条始终不可见。
+     */
     override fun getBufferedPercentage(): Int {
-        return -1
+        return mediaPlayer?.getBufferedPercentage()?.coerceIn(0, 100) ?: 0
     }
 
     fun getVideoQualityOptions(): List<VideoQualityOption> =
