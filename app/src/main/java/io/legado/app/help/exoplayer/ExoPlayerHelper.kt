@@ -500,9 +500,10 @@ object ExoPlayerHelper {
         cacheDir: File? = null,
         mimeType: String? = null,
         writable: Boolean = true,
+        cacheIdentity: String? = null,
     ): MediaSource = progressiveMediaSourceFactory(
         context,
-        mediaPlaybackDataSourceFactory(url, headers, cacheDir, writable),
+        mediaPlaybackDataSourceFactory(url, headers, cacheDir, writable, cacheIdentity),
     ).createMediaSource(
             MediaItem.Builder()
                 .setUri(url)
@@ -683,6 +684,7 @@ object ExoPlayerHelper {
         headers: Map<String, String>,
         cacheDir: File? = null,
         writable: Boolean = true,
+        cacheIdentity: String? = null,
     ): DataSource.Factory {
         val targetCacheDir = cacheDir ?: legacyCacheDir
         // 不写缓存、缓存目录还不存在（也没缓存可读）且是网络地址时直接走网络，
@@ -697,6 +699,7 @@ object ExoPlayerHelper {
             writable,
             ignoreCacheError = true,
             freshPlaylists = true,
+            cacheIdentity = cacheIdentity,
         )
     }
 
@@ -717,6 +720,7 @@ object ExoPlayerHelper {
         writable: Boolean,
         ignoreCacheError: Boolean = false,
         freshPlaylists: Boolean = false,
+        cacheIdentity: String? = null,
     ): CacheDataSource.Factory {
         val dataCache = simpleCache(cacheDir, cacheMaxBytes(cacheDir))
         // HLS/DASH 清单可能包含短时有效的切片签名或鉴权结果。
@@ -729,10 +733,22 @@ object ExoPlayerHelper {
                 val requestUrl = dataSpec.uri.toString()
                 val sourceKey = dataSpec.key ?: requestUrl
                 val isPlaylist = mediaMimeTypeOfUrl(requestUrl) != null
+                val normalizedKey = mediaCacheKey(sourceKey)
+                // 旧版本缓存仍使用 URL Key：若旧 Key 已有数据，继续沿用它，避免升级后丢失命中。
+                // 新缓存则按“视频身份 + 规范化分片地址”隔离，避免不同视频误共用相同分片路径。
+                val legacyKeyHasData = cacheIdentity != null && runCatching {
+                    dataCache.getCachedBytes(normalizedKey, dataSpec.position, 1L) > 0L
+                }.getOrDefault(false)
+                val scopedKey = cacheIdentity
+                    ?.takeIf { it.isNotBlank() }
+                    ?.let { "$it::$normalizedKey" }
+                    ?: normalizedKey
                 val cacheKey = if (isPlaylist) {
                     "$sourceKey#play-session-$playlistCacheSession"
+                } else if (legacyKeyHasData) {
+                    normalizedKey
                 } else {
-                    mediaCacheKey(sourceKey)
+                    scopedKey
                 }
                 // 只记录归一化后的路径和 Key 摘要，不记录原始 URL、签名或请求头。
                 val safePath = runCatching { Uri.parse(mediaCacheKey(sourceKey)).encodedPath.orEmpty() }
