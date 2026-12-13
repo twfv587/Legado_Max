@@ -64,6 +64,7 @@ import kotlinx.coroutines.SupervisorJob
 import kotlinx.coroutines.Job
 import kotlinx.coroutines.cancelChildren
 import kotlinx.coroutines.launch
+import kotlinx.coroutines.delay
 import kotlinx.coroutines.withContext
 import splitties.init.appCtx
 import java.io.File
@@ -680,6 +681,23 @@ object VideoPlay : CoroutineScope by MainScope() {
         startAggressiveBuffer(currentBook, currentChapter, currentUrl, currentMediaHeaders, force = true)
     }
 
+    /** 仅对网关/临时网络故障重试；鉴权失败、格式错误等不重复下载。 */
+    private fun isTransientAggressiveCacheError(error: Throwable): Boolean {
+        var current: Throwable? = error
+        val seen = HashSet<Throwable>()
+        while (current != null && seen.add(current)) {
+            val message = current.message.orEmpty()
+            if (message.contains("Response code: 502") ||
+                message.contains("Response code: 503") ||
+                message.contains("Response code: 504")
+            ) return true
+            when (current.javaClass.simpleName) {
+                "SocketTimeoutException", "ConnectException", "NoRouteToHostException" -> return true
+            }
+            current = current.cause
+        }
+        return false
+    }
     private fun startAggressiveBuffer(
         book: Book,
         chapter: BookChapter,
@@ -693,11 +711,29 @@ object VideoPlay : CoroutineScope by MainScope() {
         if (aggressiveCacheJobs[jobKey]?.isActive == true) return
         val job = aggressiveCacheScope.launch(start = CoroutineStart.LAZY) {
             try {
-                ExoPlayerHelper.cacheMedia(
-                    request = ExoPlayerHelper.MediaRequest(url, headers),
-                    useVideoCache = true,
-                    book = book,
-                )
+                // 502/503/504 通常是源站或 CDN 短暂故障。最多重试 3 次，
+                // 每次重新创建 Media3 Downloader；已写入缓存的分片会被复用，不从头重下。
+                var retryCount = 0
+                while (true) {
+                    try {
+                        ExoPlayerHelper.cacheMedia(
+                            request = ExoPlayerHelper.MediaRequest(url, headers),
+                            useVideoCache = true,
+                            book = book,
+                        )
+                        break
+                    } catch (e: kotlinx.coroutines.CancellationException) {
+                        throw e
+                    } catch (e: Exception) {
+                        if (!isTransientAggressiveCacheError(e) || retryCount >= 3) throw e
+                        retryCount++
+                        AppLog.put(
+                            "激进缓冲遇到临时网络错误，" + retryCount + "/3 秒后重试：" + chapter.title + "\n" + e.localizedMessage,
+                            e,
+                        )
+                        delay(1500L * retryCount)
+                    }
+                }
                 // Downloader 正常返回即代表本次媒体资源已完整下载并写入完成标记。
                 // 不再依赖二次 isVideoCached 检测决定是否提示，避免检测口径差异吞掉完成通知。
                 CacheManifestHelper.refreshAsync(book)
