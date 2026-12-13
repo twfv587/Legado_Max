@@ -21,6 +21,7 @@ import androidx.lifecycle.lifecycleScope
 import androidx.lifecycle.repeatOnLifecycle
 import androidx.recyclerview.widget.LinearLayoutManager
 import androidx.recyclerview.widget.RecyclerView
+import androidx.recyclerview.widget.StaggeredGridLayoutManager
 import com.google.android.flexbox.FlexboxLayoutManager
 import io.legado.app.R
 import io.legado.app.base.VMBaseActivity
@@ -78,7 +79,6 @@ import kotlinx.coroutines.flow.flowOn
 import kotlinx.coroutines.launch
 import kotlinx.coroutines.withContext
 import splitties.init.appCtx
-import kotlin.math.abs
 
 class SearchActivity :
     VMBaseActivity<ActivityBookSearchBinding, SearchViewModel>(),
@@ -91,6 +91,10 @@ class SearchActivity :
     override val viewModel by viewModels<SearchViewModel>()
 
     private val adapter by lazy { SearchAdapter(this, this) }
+    private val waterfallAdapter by lazy { SearchWaterfallAdapter(this, this) }
+    private var isWaterfallMode = false
+    private var filteredSearchBooks: List<SearchBook> = emptyList()
+    private var searchLayoutMenuItem: MenuItem? = null
     private val bookAdapter by lazy {
         BookAdapter(this, this).apply {
             setHasStableIds(true)
@@ -162,6 +166,8 @@ class SearchActivity :
         showSearchProgressMenuItem = menu.findItem(R.id.menu_show_search_progress)
         showSearchProgressMenuItem?.isChecked = getPrefBoolean(PreferKey.showSearchProgress)
         searchProgressFontSizeMenuItem = menu.findItem(R.id.menu_search_progress_font_size)
+        searchLayoutMenuItem = menu.findItem(R.id.menu_search_waterfall)
+        searchLayoutMenuItem?.isChecked = getPrefBoolean("search_waterfall_mode")
         searchProgressFontSizeMenuItem?.isVisible = getPrefBoolean(PreferKey.showSearchProgress)
         return super.onCompatCreateOptionsMenu(menu)
     }
@@ -255,6 +261,7 @@ class SearchActivity :
                     getPrefBoolean(PreferKey.showSearchProgress)
             }
             R.id.menu_search_progress_font_size -> showSearchProgressFontSizeDialog()
+            R.id.menu_search_waterfall -> applySearchLayout(!isWaterfallMode)
             R.id.menu_block_rule -> showBlockRuleConfig()
             R.id.menu_search_scope -> alertSearchScope()
             R.id.menu_source_manage -> startActivity<BookSourceActivity>()
@@ -314,46 +321,59 @@ class SearchActivity :
         binding.rvHistoryKey.layoutManager = FlexboxLayoutManager(this)
         binding.rvHistoryKey.adapter = historyKeyAdapter
         binding.rvHistoryKey.applyNavigationBarMargin()
-        binding.recyclerView.layoutManager = LinearLayoutManager(this)
-        binding.recyclerView.adapter = adapter
+        isWaterfallMode = getPrefBoolean("search_waterfall_mode")
+        binding.recyclerView.layoutManager = createSearchLayoutManager()
+        binding.recyclerView.adapter = if (isWaterfallMode) waterfallAdapter else adapter
         binding.recyclerView.itemAnimator = null
         binding.recyclerView.applyNavigationBarPadding()
-        adapter.registerAdapterDataObserver(object : RecyclerView.AdapterDataObserver() {
+        val scrollToTopObserver = object : RecyclerView.AdapterDataObserver() {
             override fun onItemRangeInserted(positionStart: Int, itemCount: Int) {
                 super.onItemRangeInserted(positionStart, itemCount)
-                if (positionStart == 0) {
-                    binding.recyclerView.scrollToPosition(0)
-                }
+                if (positionStart == 0) binding.recyclerView.scrollToPosition(0)
             }
+
             override fun onItemRangeMoved(fromPosition: Int, toPosition: Int, itemCount: Int) {
                 super.onItemRangeMoved(fromPosition, toPosition, itemCount)
-                if (toPosition == 0) {
-                    binding.recyclerView.scrollToPosition(0)
-                }
+                if (toPosition == 0) binding.recyclerView.scrollToPosition(0)
             }
-        })
+        }
+        adapter.registerAdapterDataObserver(scrollToTopObserver)
+        waterfallAdapter.registerAdapterDataObserver(scrollToTopObserver)
         binding.recyclerView.addOnScrollListener(object : RecyclerView.OnScrollListener() {
             override fun onScrolled(recyclerView: RecyclerView, dx: Int, dy: Int) {
                 super.onScrolled(recyclerView, dx, dy)
-                if (!recyclerView.canScrollVertically(1)) {
-                    val layoutManager = recyclerView.layoutManager as LinearLayoutManager
-                    val lastPosition = layoutManager.findLastCompletelyVisibleItemPosition()
-                    if (lastPosition == RecyclerView.NO_POSITION) {
-                        return
-                    }
-                    val lastView = layoutManager.findViewByPosition(lastPosition)
-                    if (lastView == null) {
-                        scrollToBottom()
-                        return
-                    }
-                    val bottom =
-                        abs(lastView.bottom - recyclerView.height) - recyclerView.paddingBottom
-                    if (bottom <= 1) {
-                        scrollToBottom()
-                    }
+                if (!recyclerView.canScrollVertically(1) &&
+                    (recyclerView.adapter?.itemCount ?: 0) > 0
+                ) {
+                    scrollToBottom()
                 }
             }
         })
+    }
+
+    private fun createSearchLayoutManager(): RecyclerView.LayoutManager {
+        return if (isWaterfallMode) {
+            StaggeredGridLayoutManager(2, RecyclerView.VERTICAL).apply {
+                gapStrategy = StaggeredGridLayoutManager.GAP_HANDLING_MOVE_ITEMS_BETWEEN_SPANS
+            }
+        } else {
+            LinearLayoutManager(this)
+        }
+    }
+
+    private fun applySearchLayout(waterfall: Boolean) {
+        if (isWaterfallMode == waterfall) return
+        isWaterfallMode = waterfall
+        putPrefBoolean("search_waterfall_mode", waterfall)
+        searchLayoutMenuItem?.isChecked = waterfall
+        binding.recyclerView.layoutManager = createSearchLayoutManager()
+        binding.recyclerView.adapter = if (waterfall) waterfallAdapter else adapter
+        if (waterfall) {
+            waterfallAdapter.setItems(filteredSearchBooks)
+        } else {
+            adapter.setItems(filteredSearchBooks)
+        }
+        binding.recyclerView.scrollToPosition(0)
     }
 
     private fun initOtherView() {
@@ -395,7 +415,9 @@ class SearchActivity :
             rawSearchBooks = it
             val filtered = BlockRuleStore.filterSearchBooks(this, it)
             blockedCount = it.size - filtered.size
+            filteredSearchBooks = filtered
             adapter.setItems(filtered)
+            waterfallAdapter.setItems(filtered)
             // 搜索结果更新后，同步刷新进度条（确保屏蔽数与结果数口径一致）
             viewModel.sourceRecordsLiveData.value?.let { records ->
                 updateSearchProgressChip(records)
@@ -608,6 +630,7 @@ class SearchActivity :
     override fun observeLiveBus() {
         viewModel.upAdapterLiveData.observe(this) {
             adapter.notifyItemRangeChanged(0, adapter.itemCount, bundleOf(it to null))
+            waterfallAdapter.notifyDataSetChanged()
         }
         viewModel.searchFinishLiveData.observe(this) { isEmpty ->
             if (!isEmpty || viewModel.searchScope.isAll()) return@observe
@@ -731,7 +754,9 @@ class SearchActivity :
         BlockRuleStore.invalidateCache()
         val filtered = BlockRuleStore.filterSearchBooks(this, rawSearchBooks)
         blockedCount = rawSearchBooks.size - filtered.size
+        filteredSearchBooks = filtered
         adapter.setItems(filtered)
+        waterfallAdapter.setItems(filtered)
         // 屏蔽规则变化后，同步刷新进度条显示
         viewModel.sourceRecordsLiveData.value?.let { records ->
             updateSearchProgressChip(records)
