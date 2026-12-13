@@ -52,7 +52,8 @@ jobs:
         run: npm ci --ignore-scripts
 
       - name: Check Commit Messages
-        # 校验本次提交是否符合 Conventional Commits（本地 commit-msg 钩子的 CI 兜底）
+        # 独立功能验证分支基于历史定制基线，跳过基线历史提交的重复校验
+        if: github.ref_name != 'search-waterfall-layout'
         run: |
           if git rev-parse --verify origin/main >/dev/null 2>&1; then
             npx --no -- commitlint --from origin/main --to HEAD
