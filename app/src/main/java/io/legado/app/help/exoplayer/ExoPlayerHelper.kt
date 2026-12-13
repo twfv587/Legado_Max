@@ -737,7 +737,7 @@ object ExoPlayerHelper {
                 // 旧版本缓存仍使用 URL Key：若旧 Key 已有数据，继续沿用它，避免升级后丢失命中。
                 // 新缓存则按“视频身份 + 规范化分片地址”隔离，避免不同视频误共用相同分片路径。
                 val legacyKeyHasData = cacheIdentity != null && runCatching {
-                    dataCache.getCachedBytes(normalizedKey, dataSpec.position, 1L) > 0L
+                    dataCache.getCachedBytes(normalizedKey, 0L, Long.MAX_VALUE) > 0L
                 }.getOrDefault(false)
                 val scopedKey = cacheIdentity
                     ?.takeIf { it.isNotBlank() }
