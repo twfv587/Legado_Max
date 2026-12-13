@@ -1,29 +1,29 @@
 <?xml version="1.0" encoding="utf-8"?>
 <layer-list xmlns:android="http://schemas.android.com/apk/res/android">
-    <!-- 未缓冲轨道 -->
     <item android:id="@android:id/background">
-        <shape android:shape="rectangle">
-            <corners android:radius="3dp" />
-            <solid android:color="#4DFFFFFF" />
+        <shape>
+            <solid android:color="#cc999999" />
+            <size android:height="3dp" />
+            <corners android:radius="1.5dp" />
         </shape>
     </item>
-
-    <!-- 已缓冲进度：浅灰白，与当前播放进度区分 -->
     <item android:id="@android:id/secondaryProgress">
         <clip>
-            <shape android:shape="rectangle">
-                <corners android:radius="3dp" />
-                <solid android:color="#B3FFFFFF" />
+            <shape>
+                <!-- 缓冲但尚未播放的区域：与已播放的主题色明确区分 -->
+                <solid android:color="#FFB0B0B0" />
+                <size android:height="3dp" />
+                <corners android:radius="1.5dp" />
             </shape>
         </clip>
     </item>
-
-    <!-- 当前播放进度 -->
     <item android:id="@android:id/progress">
         <clip>
-            <shape android:shape="rectangle">
-                <corners android:radius="3dp" />
-                <solid android:color="#FFFFFFFF" />
+            <shape>
+                <!-- 已播放区域保留原 GSY 主题色 -->
+                <solid android:color="@color/style_color" />
+                <size android:height="3dp" />
+                <corners android:radius="1.5dp" />
             </shape>
         </clip>
     </item>
