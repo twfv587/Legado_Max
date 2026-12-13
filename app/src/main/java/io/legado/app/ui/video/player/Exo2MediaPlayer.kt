@@ -178,15 +178,15 @@ class Exo2MediaPlayer(context: Context) : IjkExo2MediaPlayer(context) {
                 mRendererFactory.setExtensionRendererMode(extensionRendererMode)
             }
             if (mLoadControl == null) {
-                // 提高前向缓冲：减少网络抖动造成的停顿，同时保留明确的缓冲上限。
-                // 首次播放至少缓冲 2.5 秒，卡顿恢复至少缓冲 5 秒；
-                // 正常播放维持 30 秒以上缓冲，最多预缓冲到 120 秒。
+                // 积极预缓冲：60s 最小缓冲、300s 最大缓冲；
+                // 首次播放等待 3s，卡顿后恢复前等待 10s。
+                // 优先按缓冲时长控制，避免默认字节阈值过早限制缓冲。
                 mLoadControl = DefaultLoadControl.Builder()
                     .setBufferDurationsMs(
-                        30_000,
-                        120_000,
-                        2_500,
-                        5_000
+                        60_000,
+                        300_000,
+                        3_000,
+                        10_000,
                     )
                     .setPrioritizeTimeOverSizeThresholds(true)
                     .build()
