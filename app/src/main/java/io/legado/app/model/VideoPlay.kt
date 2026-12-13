@@ -37,6 +37,7 @@ import io.legado.app.help.book.update
 import io.legado.app.help.config.AppConfig
 import io.legado.app.help.coroutine.Coroutine
 import io.legado.app.help.exoplayer.ExoPlayerHelper
+import io.legado.app.help.exoplayer.stableMediaCacheIdentity
 import io.legado.app.help.exoplayer.mediaExtensionOfUrl
 import io.legado.app.ui.video.player.ExoVideoManager
 import io.legado.app.ui.video.player.VideoQualityOption
