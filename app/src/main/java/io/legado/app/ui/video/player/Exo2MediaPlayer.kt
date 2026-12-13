@@ -186,7 +186,8 @@ class Exo2MediaPlayer(context: Context) : IjkExo2MediaPlayer(context) {
                     3_000,
                     10_000,
                 )
-                .setPrioritizeTimeOverSizeThresholds(!VideoPlay.aggressiveBufferEnabled)
+                // 激进模式优先满足前向缓冲时长，避免默认字节阈值提前截断缓冲。
+                .setPrioritizeTimeOverSizeThresholds(VideoPlay.aggressiveBufferEnabled)
                 .build()
             mInternalPlayer =
                 ExoPlayer.Builder(mAppContext, mRendererFactory).setLooper(Looper.myLooper()!!)
