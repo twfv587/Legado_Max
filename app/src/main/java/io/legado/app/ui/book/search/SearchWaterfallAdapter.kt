@@ -55,6 +55,13 @@ class SearchWaterfallAdapter(
         }
     }
 
+    override fun registerListener(
+        holder: ItemViewHolder,
+        binding: ItemSearchWaterfallBinding,
+    ) {
+        // 点击和长按由 Compose 的 ExploreShowWaterfallItem 统一处理。
+    }
+
     override fun convert(
         holder: ItemViewHolder,
         binding: ItemSearchWaterfallBinding,
