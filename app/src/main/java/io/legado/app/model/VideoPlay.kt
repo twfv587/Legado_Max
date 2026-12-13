@@ -679,7 +679,7 @@ object VideoPlay : CoroutineScope by MainScope() {
             } catch (e: kotlinx.coroutines.CancellationException) {
                 throw e
             } catch (e: Exception) {
-                AppLog.put("激进缓冲失败：${chapter.title}\\n${e.localizedMessage}", e, true)
+                AppLog.put("激进缓冲失败：${chapter.title}\n${e.localizedMessage}", e, true)
             } finally {
                 aggressiveCacheJobs.remove(jobKey)
             }

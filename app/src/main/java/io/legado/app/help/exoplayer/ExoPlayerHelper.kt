@@ -118,6 +118,8 @@ private fun normalizeMediaCacheUrl(url: String, preservePlaylistSignature: Boole
         return@runCatching url
     }
     val path = uri.encodedPath.orEmpty()
+    // 只对 Pornhub jmpres HLS 路径做签名归一化，避免影响其他站点的合法 query 参数。
+    if (!path.contains("/jmpres/") || !path.contains("/hls/")) return@runCatching url
     val normalizedPath = path.replace(
         Regex("(/jmpres/\\d+),[^/]+(/hls/)"),
         "\u00241\u00242",
@@ -132,6 +134,17 @@ private fun normalizeMediaCacheUrl(url: String, preservePlaylistSignature: Boole
 }.getOrDefault(url)
 
 private fun mediaCacheKey(url: String): String = normalizeMediaCacheUrl(url, preservePlaylistSignature = true)
+
+/** HLS 资源目录前缀，用于删除一章时连同其媒体分片一起清理。 */
+private fun mediaCacheGroupPrefix(url: String): String? = runCatching {
+    val uri = Uri.parse(stableMediaCacheIdentity(url))
+    val path = uri.encodedPath.orEmpty()
+    val hlsIndex = path.indexOf("/hls/")
+    if (hlsIndex < 0) return@runCatching null
+    val mediaFileEnd = path.indexOf(".mp4", hlsIndex)
+    if (mediaFileEnd < 0) return@runCatching null
+    uri.buildUpon().encodedPath(path.substring(0, mediaFileEnd + 4)).clearQuery().build().toString()
+}.getOrNull()
 
 private val mediaCacheKeyFactory = CacheKeyFactory { dataSpec ->
     mediaCacheKey(dataSpec.key ?: dataSpec.uri.toString())
@@ -577,8 +590,12 @@ object ExoPlayerHelper {
         if (!cacheDir.exists()) return
         val cache = simpleCache(cacheDir, cacheMaxBytes(cacheDir))
         getMediaUrls(url).forEach { mediaUrl ->
-            cache.removeResource(mediaCacheKey(mediaUrl))
+            val groupPrefix = mediaCacheGroupPrefix(mediaUrl)
+            cache.keys
+                .filter { key -> key == mediaCacheKey(mediaUrl) || (groupPrefix != null && key.startsWith(groupPrefix)) }
+                .forEach(cache::removeResource)
             completeMarker(mediaUrl, cacheDir).delete()
+            legacyCompleteMarker(mediaUrl, cacheDir).delete()
         }
     }
 
@@ -664,8 +681,9 @@ object ExoPlayerHelper {
     }
 
     private fun readCompleteMarker(url: String, cacheDir: File): String? {
-        val marker = completeMarker(url, cacheDir)
-        if (!marker.isFile) return null
+        val marker = completeMarker(url, cacheDir).takeIf { it.isFile }
+            ?: legacyCompleteMarker(url, cacheDir).takeIf { it.isFile }
+            ?: return null
         return runCatching { marker.readText().trim() }.getOrNull()
     }
 
@@ -721,6 +739,9 @@ object ExoPlayerHelper {
             completeMarker(url, cacheDir).delete()
         }
     }
+
+    private fun legacyCompleteMarker(url: String, cacheDir: File): File =
+        File(completeMarkerDir(cacheDir), MD5Utils.md5Encode(url))
 
     private fun completeMarker(url: String, cacheDir: File): File =
         File(completeMarkerDir(cacheDir), MD5Utils.md5Encode(stableMediaCacheIdentity(url)))
