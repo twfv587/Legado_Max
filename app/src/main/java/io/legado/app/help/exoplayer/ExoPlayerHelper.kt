@@ -620,7 +620,13 @@ object ExoPlayerHelper {
         if (!writable && !targetCacheDir.exists() && isHttpUrl(url)) {
             return okhttpDataFactory(headers)
         }
-        return mediaCacheDataSourceFactory(headers, targetCacheDir, writable, ignoreCacheError = true)
+        return mediaCacheDataSourceFactory(
+            headers,
+            targetCacheDir,
+            writable,
+            ignoreCacheError = true,
+            freshPlaylists = true,
+        )
     }
 
     /**
@@ -639,11 +645,27 @@ object ExoPlayerHelper {
         cacheDir: File,
         writable: Boolean,
         ignoreCacheError: Boolean = false,
+        freshPlaylists: Boolean = false,
     ): CacheDataSource.Factory {
         val dataCache = simpleCache(cacheDir, cacheMaxBytes(cacheDir))
+        // HLS/DASH 清单可能包含短时有效的切片签名或鉴权结果。
+        // 播放每次创建独立清单缓存 key，强制重新获取最新清单；媒体分片仍使用稳定 key 复用缓存。
+        val playlistCacheSession = if (freshPlaylists) java.util.UUID.randomUUID().toString() else null
+        val cacheKeyFactory = if (playlistCacheSession == null) {
+            mediaCacheKeyFactory
+        } else {
+            CacheKeyFactory { dataSpec ->
+                val requestUrl = dataSpec.uri.toString()
+                if (mediaMimeTypeOfUrl(requestUrl) != null) {
+                    "${dataSpec.key ?: requestUrl}#play-session-$playlistCacheSession"
+                } else {
+                    mediaCacheKey(dataSpec.key ?: requestUrl)
+                }
+            }
+        }
         return CacheDataSource.Factory()
             .setCache(dataCache)
-            .setCacheKeyFactory(mediaCacheKeyFactory)
+            .setCacheKeyFactory(cacheKeyFactory)
             .setUpstreamDataSourceFactory(DefaultDataSource.Factory(appCtx, okhttpDataFactory(headers)))
             .setCacheReadDataSourceFactory(FileDataSource.Factory())
             .apply {
