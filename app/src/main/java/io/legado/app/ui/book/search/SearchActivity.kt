@@ -302,7 +302,7 @@ class SearchActivity :
             }
         })
         searchView.setOnQueryTextFocusChangeListener { _, hasFocus ->
-            if (binding.refreshProgressBar.isAutoLoading || (!hasFocus && adapter.isNotEmpty() && searchView.query.isNotBlank())) {
+            if (binding.refreshProgressBar.isAutoLoading || (!hasFocus && filteredSearchBooks.isNotEmpty() && searchView.query.isNotBlank())) {
                 visibleInputHelp(false)
             } else {
                 visibleInputHelp(true)
@@ -416,8 +416,11 @@ class SearchActivity :
             val filtered = BlockRuleStore.filterSearchBooks(this, it)
             blockedCount = it.size - filtered.size
             filteredSearchBooks = filtered
-            adapter.setItems(filtered)
-            waterfallAdapter.setItems(filtered)
+            if (isWaterfallMode) {
+                waterfallAdapter.setItems(filtered)
+            } else {
+                adapter.setItems(filtered)
+            }
             // 搜索结果更新后，同步刷新进度条（确保屏蔽数与结果数口径一致）
             viewModel.sourceRecordsLiveData.value?.let { records ->
                 updateSearchProgressChip(records)
@@ -629,8 +632,11 @@ class SearchActivity :
 
     override fun observeLiveBus() {
         viewModel.upAdapterLiveData.observe(this) {
-            adapter.notifyItemRangeChanged(0, adapter.itemCount, bundleOf(it to null))
-            waterfallAdapter.notifyDataSetChanged()
+            if (isWaterfallMode) {
+                waterfallAdapter.notifyDataSetChanged()
+            } else {
+                adapter.notifyItemRangeChanged(0, adapter.itemCount, bundleOf(it to null))
+            }
         }
         viewModel.searchFinishLiveData.observe(this) { isEmpty ->
             if (!isEmpty || viewModel.searchScope.isAll()) return@observe
@@ -755,8 +761,11 @@ class SearchActivity :
         val filtered = BlockRuleStore.filterSearchBooks(this, rawSearchBooks)
         blockedCount = rawSearchBooks.size - filtered.size
         filteredSearchBooks = filtered
-        adapter.setItems(filtered)
-        waterfallAdapter.setItems(filtered)
+        if (isWaterfallMode) {
+            waterfallAdapter.setItems(filtered)
+        } else {
+            adapter.setItems(filtered)
+        }
         // 屏蔽规则变化后，同步刷新进度条显示
         viewModel.sourceRecordsLiveData.value?.let { records ->
             updateSearchProgressChip(records)
