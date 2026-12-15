@@ -5,6 +5,7 @@ import io.legado.app.data.appDb
 import io.legado.app.data.entities.Book
 import io.legado.app.data.entities.BookChapter
 import io.legado.app.help.exoplayer.ExoPlayerHelper
+import io.legado.app.model.VideoPlay
 import io.legado.app.help.globalExecutor
 import io.legado.app.utils.GSON
 import io.legado.app.utils.fromJsonObject
@@ -242,7 +243,7 @@ object CacheManifestHelper {
             .filterNotNull()
             .filter { it.isNotBlank() }
             .distinct()
-            .firstOrNull { isMediaCached(it, book) }
+            .firstOrNull { isMediaCached(it, book, chapter) }
     }
 
     /**
@@ -258,7 +259,7 @@ object CacheManifestHelper {
         val file = File(BookHelp.getCacheDir(book), chapter.getFileName())
         if (!file.isFile) return null
         val content = runCatching { file.readText() }.getOrNull() ?: return null
-        return ExoPlayerHelper.mediaUrlsOf(content).firstOrNull { isMediaCached(it, book) }
+        return ExoPlayerHelper.mediaUrlsOf(content).firstOrNull { isMediaCached(it, book, chapter) }
     }
 
     /** 清单里记录的该章媒体地址（缓存时缓存用的那个） */
@@ -270,8 +271,10 @@ object CacheManifestHelper {
     }
 
     /** 地址在该书的媒体缓存里是否完整可用 */
-    fun isMediaCached(url: String, book: Book): Boolean = when {
-        book.isVideo -> ExoPlayerHelper.isVideoCached(url, book)
+    fun isMediaCached(url: String, book: Book, chapter: BookChapter? = null): Boolean = when {
+        book.isVideo -> chapter?.let {
+            ExoPlayerHelper.isVideoCached(url, book, VideoPlay.videoCacheIdentity(book, it))
+        } ?: false
         book.isAudio -> ExoPlayerHelper.isMediaCached(url, book)
         else -> false
     }
@@ -337,7 +340,8 @@ object CacheManifestHelper {
      * @return 找回来的媒体地址；没能确定时返回 null
      */
     fun recoverLegacyMediaUrl(book: Book): String? {
-        if (!book.isVideo && !book.isAudio) return null
+        if (book.isVideo) return null
+        if (!book.isAudio) return null
         // 先做最便宜的判断：整库绝大多数书没有媒体缓存，不必为它们查章节表与缓存内容
         if (!ExoPlayerHelper.hasDownloadedMedia(book)) return null
         val chapters = appDb.bookChapterDao.getChapterList(book.bookUrl).filterNot { it.isVolume }
