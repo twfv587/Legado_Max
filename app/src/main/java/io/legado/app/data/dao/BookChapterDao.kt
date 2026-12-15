@@ -4,14 +4,16 @@ import androidx.room.Dao
 import androidx.room.Insert
 import androidx.room.OnConflictStrategy
 import androidx.room.Query
+import androidx.room.Transaction
 import androidx.room.Update
 import io.legado.app.data.entities.BookChapter
+import io.legado.app.data.appDb
 
 /**
  * 书章节数据访问接口
  */
 @Dao
-interface BookChapterDao {
+abstract class BookChapterDao {
 
     @Query("SELECT * FROM chapters where bookUrl = :bookUrl and title like '%'||:key||'%' order by `index`")
     fun search(bookUrl: String, key: String): List<BookChapter>
@@ -49,7 +51,27 @@ interface BookChapterDao {
     data class BookChapterCount(val bookUrl: String, val count: Int)
 
     @Insert(onConflict = OnConflictStrategy.REPLACE)
-    fun insert(vararg bookChapter: BookChapter)
+    protected abstract fun insertInternal(vararg bookChapter: BookChapter)
+
+    /**
+     * 所有章节写入数据库时统一补齐永久编号。
+     * 这样即使目录是在书籍首次保存前解析的，也会在书籍落库后的章节插入阶段得到编号。
+     */
+    @Transaction
+    open fun insert(vararg bookChapter: BookChapter) {
+        bookChapter.groupBy { it.bookUrl }.forEach { (bookUrl, chapters) ->
+            if (appDb.bookDao.has(bookUrl)) {
+                val identities = appDb.chapterIdentityDao.assign(
+                    bookUrl,
+                    chapters.map { it.url }.filter { it.isNotBlank() }.distinct(),
+                )
+                chapters.forEach { chapter ->
+                    chapter.stableId = identities[chapter.url] ?: chapter.stableId
+                }
+            }
+        }
+        insertInternal(*bookChapter)
+    }
 
     @Update
     fun update(vararg bookChapter: BookChapter)
