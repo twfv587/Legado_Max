@@ -23,6 +23,7 @@ import io.legado.app.exception.NoStackTraceException
 import io.legado.app.help.AppWebDav
 import io.legado.app.help.config.AppConfig
 import io.legado.app.help.book.BookHelp
+import io.legado.app.help.exoplayer.ExoPlayerHelper
 import io.legado.app.help.book.BookTagManagement
 import io.legado.app.help.book.ContentProcessor
 import io.legado.app.help.book.addType
@@ -623,7 +624,11 @@ class BookInfoViewModel(application: Application) : BaseViewModel(application) {
             bookSource = source.also {
                 hasCustomBtn = it.customButton
             }
-            bookData.value?.migrateTo(book, toc)
+            val oldBook = bookData.value
+            if (oldBook != null && oldBook.origin != book.origin && oldBook.bookUrl == book.bookUrl) {
+                ExoPlayerHelper.clearVideoBookCache(oldBook)
+            }
+            oldBook?.migrateTo(book, toc)
             if (book.isWebFile) {
                 loadWebFile(book)
             }
