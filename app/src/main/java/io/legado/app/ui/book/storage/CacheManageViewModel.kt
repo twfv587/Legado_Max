@@ -22,6 +22,7 @@ import io.legado.app.help.book.isVideo
 import io.legado.app.help.book.removeType
 import io.legado.app.help.exoplayer.ExoPlayerHelper
 import io.legado.app.model.CacheBook
+import io.legado.app.model.VideoPlay
 import io.legado.app.utils.ConvertUtils
 import io.legado.app.utils.FileUtils
 import io.legado.app.utils.compress.ZipUtils
@@ -741,6 +742,7 @@ class CacheManageViewModel(
                                 url = chapter.resourceUrl,
                                 book = book,
                                 useVideoCache = book.isVideo,
+                                cacheIdentity = if (book.isVideo) VideoPlay.videoCacheIdentity(book, chapter) else null,
                             )
                         } else {
                             BookHelp.delContent(book, chapter)
