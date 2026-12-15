@@ -427,7 +427,9 @@ object WebBook {
     ): Result<List<BookChapter>> {
         FlowLogRecorder.setOperation(bookSource.bookSourceUrl, "目录")
         if (bookSource.isJsSource()) {
-            return JsSourceBook.getChapterListAwait(bookSource, book)
+            return JsSourceBook.getChapterListAwait(bookSource, book).onSuccess {
+                BookChapterList.assignStableIds(book, it)
+            }
         }
         book.removeAllBookType()
         book.addType(bookSource.getBookType())
@@ -525,6 +527,7 @@ object WebBook {
         if (bookSource.isJsSource()) {
             return flow {
                 val chapters = JsSourceBook.getChapterListAwait(bookSource, book).getOrThrow()
+                BookChapterList.assignStableIds(book, chapters)
                 emit(PartialChapterList(chapters, isComplete = true))
             }
         }
