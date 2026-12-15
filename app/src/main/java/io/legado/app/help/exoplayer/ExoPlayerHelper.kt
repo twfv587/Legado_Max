@@ -735,23 +735,37 @@ object ExoPlayerHelper {
      * 删除该章节已缓存的媒体文件（删单章缓存时用）
      * @param useVideoCache true 操作视频缓存目录，false 操作音频缓存目录
      */
-    fun removeMediaCache(url: String?, book: Book, useVideoCache: Boolean = true) {
+    fun removeMediaCache(
+        url: String?,
+        book: Book,
+        useVideoCache: Boolean = true,
+        cacheIdentity: String? = null,
+    ) {
         if (url.isNullOrBlank()) return
+        if (useVideoCache && cacheIdentity.isNullOrBlank()) {
+            AppLog.put("VideoCacheRemove skipped: missing chapter identity")
+            return
+        }
         val cacheDir = mediaBookCacheDir(book, useVideoCache)
         if (!cacheDir.exists()) return
         val cache = simpleCache(cacheDir, cacheMaxBytes(cacheDir))
         getMediaUrls(url).forEach { mediaUrl ->
+            val normalizedUrl = normalizeMediaCacheUrl(mediaUrl, useVideoCache)
             val groupPrefix = mediaCacheGroupPrefix(mediaUrl, normalizeHost = useVideoCache)
             cache.keys
                 .filter { key ->
-                    // 新版播放缓存 Key 形如“视频身份::规范化媒体地址”；删除章节时同时识别新旧两种 Key。
-                    val resourceKey = key.substringAfter("::", key)
-                    normalizeMediaCacheUrl(resourceKey, useVideoCache) == normalizeMediaCacheUrl(mediaUrl, useVideoCache) ||
-                        (groupPrefix != null && normalizeMediaCacheUrl(resourceKey, useVideoCache).startsWith(groupPrefix))
+                    if (useVideoCache) {
+                        key == mediaCacheKeyForIdentity(normalizedUrl, cacheIdentity) ||
+                            (groupPrefix != null && key.startsWith("$cacheIdentity::$groupPrefix"))
+                    } else {
+                        val resourceKey = key.substringAfter("::", key)
+                        normalizeMediaCacheUrl(resourceKey, false) == normalizedUrl ||
+                            (groupPrefix != null && normalizeMediaCacheUrl(resourceKey, false).startsWith(groupPrefix))
+                    }
                 }
                 .forEach(cache::removeResource)
-            completeMarker(mediaUrl, cacheDir).delete()
-            legacyCompleteMarker(mediaUrl, cacheDir).delete()
+            completeMarker(mediaUrl, cacheDir, cacheIdentity).delete()
+            if (!useVideoCache) legacyCompleteMarker(mediaUrl, cacheDir).delete()
         }
     }
 
@@ -807,7 +821,7 @@ object ExoPlayerHelper {
         // HLS/DASH 清单可能包含短时有效的切片签名或鉴权结果。
         // 播放每次创建独立清单缓存 key，强制重新获取最新清单；媒体分片仍使用稳定 key 复用缓存。
         val playlistCacheSession = if (freshPlaylists) java.util.UUID.randomUUID().toString() else null
-        val cacheKeyFactory = if (playlistCacheSession == null) {
+        val cacheKeyFactory = if (playlistCacheSession == null && cacheIdentity.isNullOrBlank()) {
             mediaCacheKeyFactory
         } else {
             CacheKeyFactory { dataSpec ->
@@ -816,19 +830,12 @@ object ExoPlayerHelper {
                 val isPlaylist = mediaMimeTypeOfUrl(requestUrl) != null
                 val normalizeHost = !cacheIdentity.isNullOrBlank()
                 val normalizedKey = mediaCacheKey(sourceKey, normalizeHost)
-                // 新旧版本可能存在 URL key 和多个历史 scoped key。
-                // 播放与进度条共用同一选择算法，优先复用完整缓存，其次复用已有数据最多的 key；
-                // 不再依赖 dataCache.keys 的遍历顺序，避免同一分片在不同会话切换缓存键。
-                val scopedKey = cacheIdentity
-                    ?.takeIf { it.isNotBlank() }
-                    ?.let { "$it::$normalizedKey" }
-                    ?: normalizedKey
-                val cacheKey = if (isPlaylist) {
+                // 每次播放的清单使用临时会话 Key；有章节身份的媒体资源只使用当前章节 scoped Key。
+                val cacheKey = if (isPlaylist && playlistCacheSession != null) {
                     "$sourceKey#play-session-$playlistCacheSession"
                 } else {
-                    bestExistingMediaCacheKey(dataCache, normalizedKey, scopedKey, dataSpec.position, normalizeHost)
+                    mediaCacheKeyForIdentity(normalizedKey, cacheIdentity)
                 }
-                // 只记录归一化后的路径和 Key 摘要，不记录原始 URL、签名或请求头。
                 val safePath = runCatching { Uri.parse(mediaCacheKey(sourceKey, normalizeHost)).encodedPath.orEmpty() }
                     .getOrDefault("")
                 val cachedBytes = runCatching {
@@ -840,16 +847,16 @@ object ExoPlayerHelper {
                     else -> "media"
                 }
                 AppLog.put(
-                    "VideoLocalCacheIdentity type=$resourceType selectedKey=${MD5Utils.md5Encode(cacheKey)} " +
-                        "scope=${cacheIdentity?.let { MD5Utils.md5Encode(it) } ?: "none"} " +
-                        "cacheHit=${cachedBytes > 0} cachedBytes=$cachedBytes position=${dataSpec.position}",
+                    "VideoLocalCacheIdentity type=$resourceType selectedKey=\${MD5Utils.md5Encode(cacheKey)} " +
+                        "scope=\${cacheIdentity?.let { MD5Utils.md5Encode(it) } ?: "none"} " +
+                        "cacheHit=\${cachedBytes > 0} cachedBytes=$cachedBytes position=\${dataSpec.position}",
                 )
                 AppLog.put(
                     "VideoCacheProbe key type=$resourceType path=$safePath " +
-                        "identity=${MD5Utils.md5Encode(mediaCacheKey(sourceKey, normalizeHost))} " +
-                        "scope=${cacheIdentity?.let { MD5Utils.md5Encode(it) } ?: "none"} " +
-                        "actual=${MD5Utils.md5Encode(cacheKey)} " +
-                        "position=${dataSpec.position} cachedBytes=$cachedBytes",
+                        "identity=\${MD5Utils.md5Encode(mediaCacheKey(sourceKey, normalizeHost))} " +
+                        "scope=\${cacheIdentity?.let { MD5Utils.md5Encode(it) } ?: "none"} " +
+                        "actual=\${MD5Utils.md5Encode(cacheKey)} " +
+                        "position=\${dataSpec.position} cachedBytes=$cachedBytes",
                 )
                 cacheKey
             }
@@ -899,18 +906,21 @@ object ExoPlayerHelper {
      * 自适应流"已完整缓存"只能靠标记判定，记清类型才能把"代理地址被当普通文件下、只下到播放列表"
      * 的假缓存与真正的自适应流缓存区分开（见 [isMediaUrlCached]）
      */
-    private fun markMediaComplete(url: String, cacheDir: File) {
+    private fun markMediaComplete(url: String, cacheDir: File, cacheIdentity: String? = null) {
         val mark = mediaMimeTypeOfUrl(url) ?: MEDIA_MARK_PROGRESSIVE
         runCatching {
             completeMarkerDir(cacheDir).mkdirs()
-            completeMarker(url, cacheDir).writeText(mark)
+            completeMarker(url, cacheDir, cacheIdentity).writeText(mark)
         }
     }
 
-    private fun readCompleteMarker(url: String, cacheDir: File): String? {
-        val marker = completeMarker(url, cacheDir).takeIf { it.isFile }
-            ?: legacyCompleteMarker(url, cacheDir).takeIf { it.isFile }
-            ?: return null
+    private fun readCompleteMarker(url: String, cacheDir: File, cacheIdentity: String? = null): String? {
+        val marker = if (cacheIdentity.isNullOrBlank()) {
+            completeMarker(url, cacheDir).takeIf { it.isFile }
+                ?: legacyCompleteMarker(url, cacheDir).takeIf { it.isFile }
+        } else {
+            completeMarker(url, cacheDir, cacheIdentity).takeIf { it.isFile }
+        } ?: return null
         return runCatching { marker.readText().trim() }.getOrNull()
     }
 
@@ -923,22 +933,40 @@ object ExoPlayerHelper {
      * 读不到内容、或内容不像列表（byte-range 这类会把媒体写在同一个 key 上）时一律返回 false，
      * 宁可当作真缓存，也不能误删用户已经下好的内容。
      */
-    private fun adaptiveCacheLooksFake(cache: Cache, url: String, normalizeHost: Boolean = false): Boolean {
-        val playlist = readCachedText(cache, url) ?: return false
+    private fun adaptiveCacheLooksFake(
+        cache: Cache,
+        url: String,
+        normalizeHost: Boolean = false,
+        cacheIdentity: String? = null,
+    ): Boolean {
+        val playlist = readCachedText(cache, url, cacheIdentity, normalizeHost) ?: return false
         if (!playlist.trimStart().startsWith("#EXTM3U")) return false
         val firstUri = playlist.lineSequence()
             .map { it.trim() }
             .firstOrNull { it.isNotEmpty() && !it.startsWith("#") }
             ?: return false
         val segmentUrl = runCatching { URI(url).resolve(firstUri).toString() }.getOrNull() ?: return false
-        return cache.getCachedBytes(mediaCacheKey(segmentUrl, normalizeHost), 0, Long.MAX_VALUE) <= 0
+        val segmentKey = mediaCacheKeyForIdentity(mediaCacheKey(segmentUrl, normalizeHost), cacheIdentity)
+        return cache.getCachedBytes(segmentKey, 0, Long.MAX_VALUE) <= 0
     }
 
     /** 读缓存里某个地址的内容（只读缓存，不联网；没缓存时返回 null） */
-    private fun readCachedText(cache: Cache, url: String): String? {
+    private fun readCachedText(
+        cache: Cache,
+        url: String,
+        cacheIdentity: String? = null,
+        normalizeHost: Boolean = false,
+    ): String? {
         val dataSource = CacheDataSource.Factory()
             .setCache(cache)
-            .setCacheKeyFactory(mediaCacheKeyFactory)
+            .setCacheKeyFactory(
+                CacheKeyFactory { dataSpec ->
+                    mediaCacheKeyForIdentity(
+                        mediaCacheKey(dataSpec.key ?: dataSpec.uri.toString(), normalizeHost),
+                        cacheIdentity,
+                    )
+                },
+            )
             .setCacheReadDataSourceFactory(FileDataSource.Factory())
             .setFlags(CacheDataSource.FLAG_IGNORE_CACHE_ON_ERROR)
             .createDataSource()
@@ -960,19 +988,30 @@ object ExoPlayerHelper {
      * 重新缓存也会按这份过期列表去下失效的切片。清掉这一条即可：切片按各自地址单独缓存，
      * 真正下过的切片不受影响，重新缓存时还能直接复用。
      */
-    private fun clearFakeAdaptiveCache(cache: Cache, url: String, cacheDir: File, normalizeHost: Boolean = false) {
+    private fun clearFakeAdaptiveCache(
+        cache: Cache,
+        url: String,
+        cacheDir: File,
+        normalizeHost: Boolean = false,
+        cacheIdentity: String? = null,
+    ) {
         runCatching {
-            cache.removeResource(mediaCacheKey(url, normalizeHost))
-            completeMarker(url, cacheDir).delete()
-            legacyCompleteMarker(url, cacheDir).delete()
+            cache.removeResource(mediaCacheKeyForIdentity(mediaCacheKey(url, normalizeHost), cacheIdentity))
+            completeMarker(url, cacheDir, cacheIdentity).delete()
+            if (cacheIdentity.isNullOrBlank()) legacyCompleteMarker(url, cacheDir).delete()
         }
     }
 
     private fun legacyCompleteMarker(url: String, cacheDir: File): File =
         File(completeMarkerDir(cacheDir), MD5Utils.md5Encode(url))
 
-    private fun completeMarker(url: String, cacheDir: File): File =
-        File(completeMarkerDir(cacheDir), MD5Utils.md5Encode(stableMediaCacheIdentity(url)))
+    private fun completeMarker(url: String, cacheDir: File, cacheIdentity: String? = null): File {
+        val stableIdentity = stableMediaCacheIdentity(url)
+        val markerIdentity = cacheIdentity?.takeIf { it.isNotBlank() }
+            ?.let { "$it\n$stableIdentity" }
+            ?: stableIdentity
+        return File(completeMarkerDir(cacheDir), MD5Utils.md5Encode(markerIdentity))
+    }
 
     /** 完成标记所在目录，与缓存目录同级（video_media -> video_media_complete） */
     private fun completeMarkerDir(cacheDir: File): File = File(cacheDir.parentFile, cacheDir.name + VIDEO_COMPLETE_SUFFIX)
