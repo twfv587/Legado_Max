@@ -206,6 +206,51 @@ private fun normalizeMediaCacheUrl(url: String): String = runCatching {
 
 private fun mediaCacheKey(url: String): String = normalizeMediaCacheUrl(url)
 
+/**
+ * 为同一媒体资源统一选择唯一缓存键。
+ *
+ * 旧版本可能把同一分片写入 URL key 或多个带身份前缀的 scoped key。
+ * 先优先选择已完整缓存的键，再选择已有缓存字节最多的键；
+ * 字节数相同时按 key 字典序稳定决策，避免每次播放因 Set 遍历顺序变化而换键。
+ * 不合并不同 key 的缓存区间，避免把互不连续的数据误判为完整缓存。
+ */
+private fun bestExistingMediaCacheKey(
+    cache: Cache,
+    normalizedKey: String,
+    scopedKey: String,
+    position: Long = 0L,
+): String {
+    val candidates = linkedSetOf(normalizedKey, scopedKey)
+    cache.keys
+        .asSequence()
+        .filter { it != scopedKey && it.endsWith("::$normalizedKey") }
+        .sorted()
+        .forEach(candidates::add)
+
+    return candidates
+        .mapNotNull { key ->
+            val cachedBytes = runCatching {
+                cache.getCachedBytes(key, 0L, Long.MAX_VALUE)
+            }.getOrDefault(0L).coerceAtLeast(0L)
+            if (cachedBytes <= 0L) return@mapNotNull null
+            val contentLength = runCatching {
+                ContentMetadata.getContentLength(cache.getContentMetadata(key))
+            }.getOrDefault(-1L)
+            val fullyCached = contentLength > 0L && runCatching {
+                cache.isCached(key, 0L, contentLength)
+            }.getOrDefault(false)
+            Triple(key, fullyCached, cachedBytes)
+        }
+        .sortedWith(
+            compareByDescending<Triple<String, Boolean, Long>> { it.second }
+                .thenByDescending { it.third }
+                .thenBy { it.first },
+        )
+        .firstOrNull()
+        ?.first
+        ?: scopedKey
+}
+
 /** HLS 资源目录前缀，用于删除一章时连同其媒体分片一起清理。 */
 private fun mediaCacheGroupPrefix(url: String): String? = runCatching {
     val uri = Uri.parse(stableMediaCacheIdentity(url))
@@ -512,27 +557,21 @@ object ExoPlayerHelper {
         return runCatching {
             val cache = simpleCache(targetCacheDir, cacheMaxBytes(targetCacheDir))
             val normalizedKey = mediaCacheKey(segmentUrl)
-            val legacyKeyHasData = cache.getCachedBytes(normalizedKey, 0L, Long.MAX_VALUE) > 0L
             val scopedKey = cacheIdentity
                 ?.takeIf { it.isNotBlank() }
                 ?.let { "$it::$normalizedKey" }
                 ?: normalizedKey
-            // 当前身份键、旧 URL 键，以及历史版本按清晰度标签生成的 scoped key 都要检查。
-            // 只接受完整覆盖分片长度的缓存，不能因只命中部分字节就标成蓝色。
-            val candidateKeys = linkedSetOf(normalizedKey, scopedKey)
-            if (!legacyKeyHasData) {
-                cache.keys.filterTo(candidateKeys) { it.endsWith("::$normalizedKey") }
+            // 与播放 CacheKeyFactory 使用同一选择算法：完整缓存优先，其次已有字节最多，
+            // 并列时按 key 字典序稳定选择。完整性只检查被选中的单个 key，不跨 key 拼接。
+            val cacheKey = bestExistingMediaCacheKey(cache, normalizedKey, scopedKey, position)
+            val verifiedLength = if (length > 0L) {
+                length
+            } else if (position == 0L) {
+                ContentMetadata.getContentLength(cache.getContentMetadata(cacheKey))
+            } else {
+                -1L
             }
-            candidateKeys.any { cacheKey ->
-                val verifiedLength = if (length > 0L) {
-                    length
-                } else if (position == 0L) {
-                    ContentMetadata.getContentLength(cache.getContentMetadata(cacheKey))
-                } else {
-                    -1L
-                }
-                verifiedLength > 0L && cache.isCached(cacheKey, position, verifiedLength)
-            }
+            verifiedLength > 0L && cache.isCached(cacheKey, position, verifiedLength)
         }.getOrDefault(false)
     }
 
@@ -779,34 +818,17 @@ object ExoPlayerHelper {
                 val sourceKey = dataSpec.key ?: requestUrl
                 val isPlaylist = mediaMimeTypeOfUrl(requestUrl) != null
                 val normalizedKey = mediaCacheKey(sourceKey)
-                // 旧版本缓存仍使用 URL Key：若旧 Key 已有数据，继续沿用它，避免升级后丢失命中。
-                // 新缓存则按“视频身份 + 规范化分片地址”隔离，避免不同视频误共用相同分片路径。
-                val legacyKeyHasData = cacheIdentity != null && runCatching {
-                    dataCache.getCachedBytes(normalizedKey, 0L, Long.MAX_VALUE) > 0L
-                }.getOrDefault(false)
+                // 新旧版本可能存在 URL key 和多个历史 scoped key。
+                // 播放与进度条共用同一选择算法，优先复用完整缓存，其次复用已有数据最多的 key；
+                // 不再依赖 dataCache.keys 的遍历顺序，避免同一分片在不同会话切换缓存键。
                 val scopedKey = cacheIdentity
                     ?.takeIf { it.isNotBlank() }
                     ?.let { "$it::$normalizedKey" }
                     ?: normalizedKey
-                // 兼容旧版“章节+清晰度标签”身份生成的缓存键。
-                // 同一分片 URL 已能区分实际媒体内容，身份标签变化时可安全沿用该 URL 的旧分片缓存。
-                val previousScopedKey = if (!isPlaylist && !legacyKeyHasData) {
-                    dataCache.keys.firstOrNull { key ->
-                        key != scopedKey &&
-                            key.endsWith("::$normalizedKey") &&
-                            runCatching {
-                                dataCache.getCachedBytes(key, dataSpec.position, Long.MAX_VALUE) > 0L
-                            }.getOrDefault(false)
-                    }
-                } else {
-                    null
-                }
                 val cacheKey = if (isPlaylist) {
                     "$sourceKey#play-session-$playlistCacheSession"
-                } else if (legacyKeyHasData) {
-                    normalizedKey
                 } else {
-                    previousScopedKey ?: scopedKey
+                    bestExistingMediaCacheKey(dataCache, normalizedKey, scopedKey, dataSpec.position)
                 }
                 // 只记录归一化后的路径和 Key 摘要，不记录原始 URL、签名或请求头。
                 val safePath = runCatching { Uri.parse(mediaCacheKey(sourceKey)).encodedPath.orEmpty() }
