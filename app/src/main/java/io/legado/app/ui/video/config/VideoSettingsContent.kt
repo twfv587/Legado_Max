@@ -7,6 +7,7 @@ import androidx.compose.foundation.layout.height
 import androidx.compose.foundation.rememberScrollState
 import androidx.compose.foundation.verticalScroll
 import androidx.compose.material3.Switch
+import androidx.compose.material3.Slider
 import androidx.compose.material3.Text
 import androidx.compose.material3.TextButton
 import androidx.compose.runtime.Composable
@@ -58,6 +59,8 @@ fun VideoSettingsContent(
     var quickJumpMinutesB by remember { mutableIntStateOf(VideoPlay.quickJumpMinutesB) }
     var leftSlideBrightnessEnabled by remember { mutableStateOf(VideoPlay.leftSlideBrightnessEnabled) }
     var rightSlideVolumeEnabled by remember { mutableStateOf(VideoPlay.rightSlideVolumeEnabled) }
+    var seekGestureSensitivity by remember { mutableIntStateOf(VideoPlay.seekGestureSensitivity) }
+    var seekGestureAmplitude by remember { mutableIntStateOf(VideoPlay.seekGestureAmplitude) }
     var skipIntroOutroEnabled by remember { mutableStateOf(VideoPlay.skipIntroOutroEnabled) }
     var skipIntroSeconds by remember { mutableIntStateOf(VideoPlay.skipIntroSeconds) }
     var skipOutroSeconds by remember { mutableIntStateOf(VideoPlay.skipOutroSeconds) }
@@ -345,6 +348,30 @@ fun VideoSettingsContent(
                         VideoSettingRow(item = item, showDivider = index != rows.lastIndex)
                     }
                 }
+
+                Text("快进/快退灵敏度：${seekGestureSensitivity}%")
+                Slider(
+                    value = seekGestureSensitivity.toFloat(),
+                    onValueChange = {
+                        seekGestureSensitivity = it.toInt().coerceIn(1, 100)
+                        VideoPlay.seekGestureSensitivity = seekGestureSensitivity
+                    },
+                    valueRange = 1f..100f,
+                    steps = 98,
+                    modifier = Modifier.fillMaxWidth()
+                )
+
+                Text("快进/快退幅度：${seekGestureAmplitude}%")
+                Slider(
+                    value = seekGestureAmplitude.toFloat(),
+                    onValueChange = {
+                        seekGestureAmplitude = it.toInt().coerceIn(1, 100)
+                        VideoPlay.seekGestureAmplitude = seekGestureAmplitude
+                    },
+                    valueRange = 1f..100f,
+                    steps = 98,
+                    modifier = Modifier.fillMaxWidth()
+                )
             }
 
             Spacer(modifier = Modifier.height(AppDimens.panelSpacing))
