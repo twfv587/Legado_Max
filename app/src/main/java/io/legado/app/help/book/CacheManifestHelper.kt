@@ -127,6 +127,8 @@ object CacheManifestHelper {
             totalChapterNum = realChapters.size.takeIf { it > 0 } ?: book.totalChapterNum,
             updatedAt = System.currentTimeMillis(),
             chapters = realChapters.map { chapter ->
+                // 视频清单要保留永久章节编号，书籍移出书架后才能继续识别同一章节缓存。
+                if (book.isVideo) VideoPlay.videoCacheIdentity(book, chapter)
                 CacheChapterManifest(
                     index = chapter.index,
                     stableId = chapter.stableId,
