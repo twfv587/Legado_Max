@@ -509,7 +509,7 @@ class VideoPlayer : StandardGSYVideoPlayer {
         val exoManager = videoManager.curPlayerManager as? ExoPlayerManager
         if (exoManager?.isCurrentMediaHls() == true) {
             // HLS 使用磁盘缓存的真实分片时间区间绘制，不再把非连续缓存压成一个前缀百分比。
-            updateHlsProgressDrawables(exoManager.getHlsCachedRanges(), totalTime)
+            updateHlsProgressDrawables(exoManager.getHlsCachedRanges(), totalTime, progress)
         } else {
             // MP4 完全保留原来的 secondaryProgress 逻辑和 Drawable。
             restoreDefaultProgressDrawables()
@@ -587,6 +587,7 @@ class VideoPlayer : StandardGSYVideoPlayer {
     private fun updateHlsProgressDrawables(
         ranges: List<Pair<Long, Long>>,
         durationMs: Long,
+        playedPercent: Long,
     ) {
         if (!usingHlsProgressDrawable) {
             segmentedSeekDrawable = SegmentedCacheProgressDrawable(
@@ -606,7 +607,6 @@ class VideoPlayer : StandardGSYVideoPlayer {
             usingHlsProgressDrawable = true
         }
         // 使用同一次播放器回调的真实播放百分比，避免 Drawable level 与时间文本不同步。
-        val playedPercent = (mProgressBar?.progress ?: 0).toLong()
         segmentedSeekDrawable?.setPlayedProgress(playedPercent)
         segmentedBottomDrawable?.setPlayedProgress(playedPercent)
         segmentedSeekDrawable?.setCachedRanges(ranges, durationMs)
