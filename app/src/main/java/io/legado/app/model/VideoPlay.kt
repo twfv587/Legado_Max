@@ -287,10 +287,17 @@ object VideoPlay : CoroutineScope by MainScope() {
             // 未加入书架的临时播放没有可持久化的 Book 外键，使用 URL 派生临时编号。
             MD5Utils.md5Encode(chapter.url).take(15).toLong(16)
         }
+        val stableChapterId = chapterId.toString().padStart(5, '0')
         val stableVideoId = MD5Utils.md5Encode(
-            "${book.origin}\n${book.bookUrl}\n${chapterId.toString().padStart(5, '0')}",
+            "${book.origin}\n${book.bookUrl}\n$stableChapterId",
         )
-        return "video-$stableVideoId"
+        val videoIdentity = "video-$stableVideoId"
+        AppLog.put(
+            "VideoCacheIdentity source=${book.origin} bookName=${book.name} " +
+                "bookId=${MD5Utils.md5Encode(book.bookUrl)} chapterTitle=${chapter.title} " +
+                "chapterStableId=$stableChapterId identity=$videoIdentity",
+        )
+        return videoIdentity
     }
 
     var videoUrl: String? = null // 播放链接
