@@ -517,15 +517,22 @@ object ExoPlayerHelper {
                 ?.takeIf { it.isNotBlank() }
                 ?.let { "$it::$normalizedKey" }
                 ?: normalizedKey
-            val cacheKey = if (legacyKeyHasData) normalizedKey else scopedKey
-            val verifiedLength = if (length > 0L) {
-                length
-            } else if (position == 0L) {
-                ContentMetadata.getContentLength(cache.getContentMetadata(cacheKey))
-            } else {
-                -1L
+            // 当前身份键、旧 URL 键，以及历史版本按清晰度标签生成的 scoped key 都要检查。
+            // 只接受完整覆盖分片长度的缓存，不能因只命中部分字节就标成蓝色。
+            val candidateKeys = linkedSetOf(normalizedKey, scopedKey)
+            if (!legacyKeyHasData) {
+                cache.keys.filterTo(candidateKeys) { it.endsWith("::$normalizedKey") }
             }
-            verifiedLength > 0L && cache.isCached(cacheKey, position, verifiedLength)
+            candidateKeys.any { cacheKey ->
+                val verifiedLength = if (length > 0L) {
+                    length
+                } else if (position == 0L) {
+                    ContentMetadata.getContentLength(cache.getContentMetadata(cacheKey))
+                } else {
+                    -1L
+                }
+                verifiedLength > 0L && cache.isCached(cacheKey, position, verifiedLength)
+            }
         }.getOrDefault(false)
     }
 
@@ -781,12 +788,25 @@ object ExoPlayerHelper {
                     ?.takeIf { it.isNotBlank() }
                     ?.let { "$it::$normalizedKey" }
                     ?: normalizedKey
+                // 兼容旧版“章节+清晰度标签”身份生成的缓存键。
+                // 同一分片 URL 已能区分实际媒体内容，身份标签变化时可安全沿用该 URL 的旧分片缓存。
+                val previousScopedKey = if (!isPlaylist && !legacyKeyHasData) {
+                    dataCache.keys.firstOrNull { key ->
+                        key != scopedKey &&
+                            key.endsWith("::$normalizedKey") &&
+                            runCatching {
+                                dataCache.getCachedBytes(key, dataSpec.position, Long.MAX_VALUE) > 0L
+                            }.getOrDefault(false)
+                    }
+                } else {
+                    null
+                }
                 val cacheKey = if (isPlaylist) {
                     "$sourceKey#play-session-$playlistCacheSession"
                 } else if (legacyKeyHasData) {
                     normalizedKey
                 } else {
-                    scopedKey
+                    previousScopedKey ?: scopedKey
                 }
                 // 只记录归一化后的路径和 Key 摘要，不记录原始 URL、签名或请求头。
                 val safePath = runCatching { Uri.parse(mediaCacheKey(sourceKey)).encodedPath.orEmpty() }
@@ -802,6 +822,7 @@ object ExoPlayerHelper {
                 AppLog.put(
                     "VideoCacheProbe key type=$resourceType path=$safePath " +
                         "identity=${MD5Utils.md5Encode(mediaCacheKey(sourceKey))} " +
+                        "scope=${cacheIdentity?.let { MD5Utils.md5Encode(it) } ?: "none"} " +
                         "actual=${MD5Utils.md5Encode(cacheKey)} " +
                         "position=${dataSpec.position} cachedBytes=$cachedBytes",
                 )

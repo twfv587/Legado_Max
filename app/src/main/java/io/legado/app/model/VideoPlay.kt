@@ -269,7 +269,7 @@ object VideoPlay : CoroutineScope by MainScope() {
         private set
     private var currentExternalQualityLabel: String? = null
 
-    /** 当前章节与清晰度对应的稳定缓存身份，供 Media3 的分片缓存 Key 使用。 */
+    /** 当前书籍章节对应的稳定缓存身份；具体清晰度由分片 URL 区分。 */
     var currentVideoCacheIdentity: String? = null
         private set
 
