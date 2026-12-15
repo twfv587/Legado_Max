@@ -488,7 +488,7 @@ object ExoPlayerHelper {
             var cached = 0L
             // DownloadRequest 的 id 只是下载索引里的主键（本项目不写索引）；缓存 key 仍是地址本身，
             // 所以判定/删除/找回都能直接拿地址当 key 用
-            val downloadId = MD5Utils.md5Encode("${cacheIdentity.orEmpty()}\n$url")
+            val downloadId = if (cacheIdentity.isNullOrBlank()) MD5Utils.md5Encode(url) else MD5Utils.md5Encode("$cacheIdentity\n$url")
             val downloader = DefaultDownloaderFactory(
                 mediaCacheDataSourceFactory(
                     request.headers,
@@ -847,16 +847,16 @@ object ExoPlayerHelper {
                     else -> "media"
                 }
                 AppLog.put(
-                    "VideoLocalCacheIdentity type=$resourceType selectedKey=\${MD5Utils.md5Encode(cacheKey)} " +
-                        "scope=\${cacheIdentity?.let { MD5Utils.md5Encode(it) } ?: "none"} " +
-                        "cacheHit=\${cachedBytes > 0} cachedBytes=$cachedBytes position=\${dataSpec.position}",
+                    "VideoLocalCacheIdentity type=$resourceType selectedKey=${MD5Utils.md5Encode(cacheKey)} " +
+                        "scope=${cacheIdentity?.let { MD5Utils.md5Encode(it) } ?: "none"} " +
+                        "cacheHit=${cachedBytes > 0} cachedBytes=$cachedBytes position=${dataSpec.position}",
                 )
                 AppLog.put(
                     "VideoCacheProbe key type=$resourceType path=$safePath " +
-                        "identity=\${MD5Utils.md5Encode(mediaCacheKey(sourceKey, normalizeHost))} " +
-                        "scope=\${cacheIdentity?.let { MD5Utils.md5Encode(it) } ?: "none"} " +
-                        "actual=\${MD5Utils.md5Encode(cacheKey)} " +
-                        "position=\${dataSpec.position} cachedBytes=$cachedBytes",
+                        "identity=${MD5Utils.md5Encode(mediaCacheKey(sourceKey, normalizeHost))} " +
+                        "scope=${cacheIdentity?.let { MD5Utils.md5Encode(it) } ?: "none"} " +
+                        "actual=${MD5Utils.md5Encode(cacheKey)} " +
+                        "position=${dataSpec.position} cachedBytes=$cachedBytes",
                 )
                 cacheKey
             }
