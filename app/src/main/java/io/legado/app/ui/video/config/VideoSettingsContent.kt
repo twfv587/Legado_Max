@@ -350,6 +350,7 @@ fun VideoSettingsContent(
                 }
 
                 Text("快进/快退灵敏度：${seekGestureSensitivity}%")
+                Text("数值越低，手指移动更短距离即可触发横向快进/快退。")
                 Slider(
                     value = seekGestureSensitivity.toFloat(),
                     onValueChange = {
@@ -362,6 +363,7 @@ fun VideoSettingsContent(
                 )
 
                 Text("快进/快退幅度：${seekGestureAmplitude}%")
+                Text("数值越低，相同滑动距离对应的跳转时间越短。")
                 Slider(
                     value = seekGestureAmplitude.toFloat(),
                     onValueChange = {
