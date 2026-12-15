@@ -276,6 +276,7 @@ object VideoPlay : CoroutineScope by MainScope() {
     fun videoCacheIdentity(
         book: Book,
         chapter: BookChapter,
+        logIdentity: Boolean = false,
     ): String {
         // 清晰度由媒体资源路径区分，不参与章节身份。
         // 缓存身份严格由书源 + 书籍 + 章节永久编号组成，不再依赖会变化的章节 URL。
@@ -292,11 +293,13 @@ object VideoPlay : CoroutineScope by MainScope() {
             "${book.origin}\n${book.bookUrl}\n$stableChapterId",
         )
         val videoIdentity = "video-$stableVideoId"
-        AppLog.put(
-            "VideoCacheIdentity source=${book.origin} bookName=${book.name} " +
-                "bookId=${MD5Utils.md5Encode(book.bookUrl)} chapterTitle=${chapter.title} " +
-                "chapterStableId=$stableChapterId identity=$videoIdentity",
-        )
+        if (logIdentity) {
+            AppLog.put(
+                "VideoCacheIdentity source=${book.origin} bookName=${book.name} " +
+                    "bookId=${MD5Utils.md5Encode(book.bookUrl)} chapterTitle=${chapter.title} " +
+                    "chapterStableId=$stableChapterId identity=$videoIdentity",
+            )
+        }
         return videoIdentity
     }
 
@@ -672,7 +675,7 @@ object VideoPlay : CoroutineScope by MainScope() {
         videoUrl = target.url
         currentExternalQualityLabel = target.label
         currentVideoCacheIdentity = chapter?.let {
-            book?.let { currentBook -> videoCacheIdentity(currentBook, it) }
+            book?.let { currentBook -> videoCacheIdentity(currentBook, it, logIdentity = true) }
         }
         player.seekOnStart = position
         player.mapHeadData = target.headers.toMutableMap()
@@ -701,6 +704,7 @@ object VideoPlay : CoroutineScope by MainScope() {
         currentVideoCacheIdentity = videoCacheIdentity(
             book,
             chapter,
+            logIdentity = true,
         )
         player.mapHeadData = headers.toMutableMap()
         currentMediaHeaders = headers.toMap()
