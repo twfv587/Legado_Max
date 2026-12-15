@@ -393,6 +393,10 @@ data class Book(
      * 迁移旧的书籍的一些信息到新的书籍中
      */
     fun migrateTo(newBook: Book, toc: List<BookChapter>): Book {
+        // 同一 bookUrl 但来源标识发生变化时，外键不会触发级联删除，必须显式清空旧来源的章节编号。
+        if (origin != newBook.origin) {
+            appDb.chapterIdentityDao.deleteByBook(bookUrl)
+        }
         if (toc.isNotEmpty()) {
             newBook.durChapterIndex = BookHelp
                 .getDurChapter(durChapterIndex, durChapterTitle, toc, totalChapterNum)
