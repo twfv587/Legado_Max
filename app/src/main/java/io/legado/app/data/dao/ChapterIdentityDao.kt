@@ -16,6 +16,9 @@ abstract class ChapterIdentityDao {
     @Query("SELECT COALESCE(MAX(stableId), 0) FROM chapter_identities WHERE bookUrl = :bookUrl")
     abstract fun getMaxStableId(bookUrl: String): Long
 
+    @Query("DELETE FROM chapter_identities WHERE bookUrl = :bookUrl")
+    abstract fun deleteByBook(bookUrl: String)
+
     @Insert(onConflict = OnConflictStrategy.IGNORE)
     abstract fun insert(identity: ChapterIdentity)
 
