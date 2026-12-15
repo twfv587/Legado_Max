@@ -279,10 +279,14 @@ object VideoPlay : CoroutineScope by MainScope() {
     ): String {
         // 清晰度由媒体资源路径区分，不参与章节身份。
         // 缓存身份严格由书源 + 书籍 + 章节永久编号组成，不再依赖会变化的章节 URL。
-        val chapterId = chapter.stableId.takeIf { it > 0L }
-            ?: appDb.chapterIdentityDao.getOrAssign(book.bookUrl, chapter.url).also {
+        val chapterId = chapter.stableId.takeIf { it > 0L } ?: if (appDb.bookDao.has(book.bookUrl)) {
+            appDb.chapterIdentityDao.getOrAssign(book.bookUrl, chapter.url).also {
                 chapter.stableId = it
             }
+        } else {
+            // 未加入书架的临时播放没有可持久化的 Book 外键，使用 URL 派生临时编号。
+            MD5Utils.md5Encode(chapter.url).take(15).toLong(16)
+        }
         val stableVideoId = MD5Utils.md5Encode(
             "${book.origin}\n${book.bookUrl}\n${chapterId.toString().padStart(5, '0')}",
         )
