@@ -277,10 +277,15 @@ object VideoPlay : CoroutineScope by MainScope() {
         book: Book,
         chapter: BookChapter,
     ): String {
-        // 清晰度标签（例如“默认”“1080P”）会在重新进入播放器时重新初始化，
-        // 不能参与缓存身份。分片 URL 已包含实际媒体资源/清晰度路径，负责区分不同画质。
-        // 这里仅使用稳定的书籍与章节身份，保证同一章节退出后再次播放仍能命中原缓存。
-        val stableVideoId = MD5Utils.md5Encode("${book.bookUrl}\n${chapter.url}")
+        // 清晰度由媒体资源路径区分，不参与章节身份。
+        // 缓存身份严格由书源 + 书籍 + 章节永久编号组成，不再依赖会变化的章节 URL。
+        val chapterId = chapter.stableId.takeIf { it > 0L }
+            ?: appDb.chapterIdentityDao.getOrAssign(book.bookUrl, chapter.url).also {
+                chapter.stableId = it
+            }
+        val stableVideoId = MD5Utils.md5Encode(
+            "${book.origin}\n${book.bookUrl}\n${chapterId.toString().padStart(5, '0')}",
+        )
         return "video-$stableVideoId"
     }
 
