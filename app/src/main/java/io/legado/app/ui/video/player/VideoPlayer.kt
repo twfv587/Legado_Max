@@ -56,6 +56,7 @@ import java.text.SimpleDateFormat
 import java.util.Date
 import java.util.Locale
 import kotlin.math.abs
+import kotlin.math.roundToInt
 
 class VideoPlayer : StandardGSYVideoPlayer {
     constructor(context: Context?, fullFlag: Boolean?) : super(context, fullFlag) // 必须的,全屏时依靠这个构建知道获取全屏布局
@@ -304,9 +305,13 @@ class VideoPlayer : StandardGSYVideoPlayer {
             mScreenWidth
         }
 
-        if (absDeltaX > mThreshold || absDeltaY > mThreshold) {
+        // 灵敏度只影响横向手势门槛；纵向音量/亮度仍使用原始阈值。
+        val horizontalThreshold =
+            (mThreshold * VideoPlay.seekGestureSensitivity / 100f).roundToInt().coerceAtLeast(1)
+
+        if (absDeltaX > horizontalThreshold || absDeltaY > mThreshold) {
             cancelProgressTimer()
-            if (absDeltaX >= mThreshold) {
+            if (absDeltaX >= horizontalThreshold) {
                 // 横向滑动：调节进度
                 val screenWidth = CommonUtil.getScreenWidth(context)
                 if (Math.abs(screenWidth - mDownX) > mSeekEndOffset) {
@@ -350,6 +355,8 @@ class VideoPlayer : StandardGSYVideoPlayer {
         // 纵向手势完全由子类处理，不能再调用父类的 setStreamVolume/onBrightnessSlide
         // 和默认弹窗；横向进度拖动继续沿用 GSY 原逻辑。
         if (!mBrightness && !mChangeVolume) {
+            // 幅度只缩放横向 seek 时间，不改变横向手势触发门槛。
+            setSeekRatio(100f / VideoPlay.seekGestureAmplitude.toFloat().coerceIn(1f, 100f))
             super.touchSurfaceMove(deltaX, deltaY, y)
             return
         }
@@ -387,13 +394,16 @@ class VideoPlayer : StandardGSYVideoPlayer {
         if (maxVolume <= 0) return 0
         val screenHeight = CommonUtil.getScreenHeight(context).coerceAtLeast(1)
         val slideRatio = -deltaY / screenHeight
-        val volumeDelta = (slideRatio * maxVolume * 0.5f).toInt()
-        val newVolume = (mGestureDownVolume + volumeDelta).coerceIn(0, maxVolume)
-        if (newVolume != lastAppliedGestureVolume) {
-            mAudioManager.setStreamVolume(AudioManager.STREAM_MUSIC, newVolume, 0)
-            lastAppliedGestureVolume = newVolume
+        // 使用四舍五入而不是 toInt() 向零截断，避免正反方向在档位边界出现一格偏差。
+        val volumeDelta = (slideRatio * maxVolume * 0.5f).roundToInt()
+        val requestedVolume = (mGestureDownVolume + volumeDelta).coerceIn(0, maxVolume)
+        if (requestedVolume != lastAppliedGestureVolume) {
+            mAudioManager.setStreamVolume(AudioManager.STREAM_MUSIC, requestedVolume, 0)
+            // 以系统实际接受的档位为准，避免提示值与系统音量不同步后产生一格跳变。
+            lastAppliedGestureVolume = mAudioManager.getStreamVolume(AudioManager.STREAM_MUSIC)
         }
-        return newVolume * 100 / maxVolume
+        val appliedVolume = mAudioManager.getStreamVolume(AudioManager.STREAM_MUSIC)
+        return appliedVolume * 100 / maxVolume
     }
 
     private fun setVideoSpeed(speed: Float) {
