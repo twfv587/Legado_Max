@@ -273,7 +273,7 @@ object VideoPlay : CoroutineScope by MainScope() {
     var currentVideoCacheIdentity: String? = null
         private set
 
-    private fun buildVideoCacheIdentity(
+    fun videoCacheIdentity(
         book: Book,
         chapter: BookChapter,
     ): String {
@@ -375,6 +375,7 @@ object VideoPlay : CoroutineScope by MainScope() {
      */
     fun startPlay(player: StandardGSYVideoPlayer, startPosition: Long? = null) {
         if (source == null) return
+        currentVideoCacheIdentity = null
         externalVideoQualities = emptyList()
         currentExternalQualityLabel = null
         danmakuStr = null
@@ -671,7 +672,7 @@ object VideoPlay : CoroutineScope by MainScope() {
         videoUrl = target.url
         currentExternalQualityLabel = target.label
         currentVideoCacheIdentity = chapter?.let {
-            book?.let { currentBook -> buildVideoCacheIdentity(currentBook, it) }
+            book?.let { currentBook -> videoCacheIdentity(currentBook, it) }
         }
         player.seekOnStart = position
         player.mapHeadData = target.headers.toMutableMap()
@@ -697,7 +698,7 @@ object VideoPlay : CoroutineScope by MainScope() {
         headers: Map<String, String>,
     ) = withContext(Main) {
         val cacheDir = ExoPlayerHelper.videoBookCacheDir(book)
-        currentVideoCacheIdentity = buildVideoCacheIdentity(
+        currentVideoCacheIdentity = videoCacheIdentity(
             book,
             chapter,
         )
