@@ -722,7 +722,7 @@ object ExoPlayerHelper {
     /**
      * 缓存被 LRU 淘汰后完成标记可能残留，所以判定时都要求缓存里确实还有数据
      */
-    private fun isMediaUrlCached(cache: Cache, url: String, cacheDir: File): Boolean {
+    private fun isMediaUrlCached(cache: Cache, url: String, cacheDir: File, normalizeHost: Boolean = false): Boolean {
         val cacheKey = mediaCacheKey(url, normalizeHost)
         val cachedBytes = cache.getCachedBytes(cacheKey, 0, Long.MAX_VALUE)
         if (cachedBytes <= 0) return false
@@ -737,7 +737,7 @@ object ExoPlayerHelper {
             // 旧版本的标记没记类型，按内容确认一次：
             // 确认是"只下到播放列表"的假缓存才清掉；读不准的一律当真缓存，绝不误删用户下好的内容
             if (adaptiveCacheLooksFake(cache, url, normalizeHost)) {
-                clearFakeAdaptiveCache(cache, url, cacheDir)
+                clearFakeAdaptiveCache(cache, url, cacheDir, normalizeHost)
                 return false
             }
             // 确认过就补齐标记，之后判定不用再读内容
@@ -768,7 +768,7 @@ object ExoPlayerHelper {
                     // 新版播放缓存 Key 形如“视频身份::规范化媒体地址”；删除章节时同时识别新旧两种 Key。
                     val resourceKey = key.substringAfter("::", key)
                     normalizeMediaCacheUrl(resourceKey, useVideoCache) == normalizeMediaCacheUrl(mediaUrl, useVideoCache) ||
-                        (groupPrefix != null && stableMediaCacheIdentity(resourceKey).startsWith(groupPrefix))
+                        (groupPrefix != null && normalizeMediaCacheUrl(resourceKey, useVideoCache).startsWith(groupPrefix))
                 }
                 .forEach(cache::removeResource)
             completeMarker(mediaUrl, cacheDir).delete()
@@ -976,9 +976,9 @@ object ExoPlayerHelper {
      * 重新缓存也会按这份过期列表去下失效的切片。清掉这一条即可：切片按各自地址单独缓存，
      * 真正下过的切片不受影响，重新缓存时还能直接复用。
      */
-    private fun clearFakeAdaptiveCache(cache: Cache, url: String, cacheDir: File) {
+    private fun clearFakeAdaptiveCache(cache: Cache, url: String, cacheDir: File, normalizeHost: Boolean = false) {
         runCatching {
-            cache.removeResource(mediaCacheKey(url))
+            cache.removeResource(mediaCacheKey(url, normalizeHost))
             completeMarker(url, cacheDir).delete()
             legacyCompleteMarker(url, cacheDir).delete()
         }
