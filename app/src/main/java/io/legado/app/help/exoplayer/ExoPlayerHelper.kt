@@ -229,21 +229,25 @@ private fun bestExistingMediaCacheKey(
 
     return candidates
         .mapNotNull { key ->
-            val cachedBytes = runCatching {
+            val totalCachedBytes = runCatching {
                 cache.getCachedBytes(key, 0L, Long.MAX_VALUE)
             }.getOrDefault(0L).coerceAtLeast(0L)
-            if (cachedBytes <= 0L) return@mapNotNull null
+            if (totalCachedBytes <= 0L) return@mapNotNull null
+            val cachedAtPosition = runCatching {
+                cache.getCachedBytes(key, position, Long.MAX_VALUE)
+            }.getOrDefault(0L).coerceAtLeast(0L)
             val contentLength = runCatching {
                 ContentMetadata.getContentLength(cache.getContentMetadata(key))
             }.getOrDefault(-1L)
             val fullyCached = contentLength > 0L && runCatching {
                 cache.isCached(key, 0L, contentLength)
             }.getOrDefault(false)
-            Triple(key, fullyCached, cachedBytes)
+            Triple(key, fullyCached, cachedAtPosition to totalCachedBytes)
         }
         .sortedWith(
-            compareByDescending<Triple<String, Boolean, Long>> { it.second }
-                .thenByDescending { it.third }
+            compareByDescending<Triple<String, Boolean, Pair<Long, Long>>> { it.second }
+                .thenByDescending { it.third.first }
+                .thenByDescending { it.third.second }
                 .thenBy { it.first },
         )
         .firstOrNull()
