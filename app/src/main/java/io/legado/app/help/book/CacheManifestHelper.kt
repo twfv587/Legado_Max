@@ -129,6 +129,7 @@ object CacheManifestHelper {
             chapters = realChapters.map { chapter ->
                 CacheChapterManifest(
                     index = chapter.index,
+                    stableId = chapter.stableId,
                     title = chapter.title,
                     url = chapter.url,
                     baseUrl = chapter.baseUrl,
@@ -292,6 +293,7 @@ object CacheManifestHelper {
         title = recorded.title,
         bookUrl = bookUrl,
         index = recorded.index,
+        stableId = recorded.stableId,
     )
 
     /**
@@ -413,6 +415,7 @@ object CacheManifestHelper {
                 baseUrl = chapter.baseUrl,
                 bookUrl = targetBookUrl,
                 index = chapter.index,
+                stableId = chapter.stableId,
                 isVip = chapter.isVip,
                 isPay = chapter.isPay,
                 resourceUrl = chapter.resourceUrl,
@@ -502,6 +505,7 @@ data class CacheBookManifest(
 
 data class CacheChapterManifest(
     val index: Int = 0,
+    val stableId: Long = 0L,
     val title: String = "",
     val url: String = "",
     val baseUrl: String = "",
