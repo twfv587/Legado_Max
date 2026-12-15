@@ -675,7 +675,7 @@ object ExoPlayerHelper {
         val cacheDir = mediaBookCacheDir(book, useVideoCache)
         if (!cacheDir.exists()) return null
         val cache = simpleCache(cacheDir, cacheMaxBytes(cacheDir))
-        val playable = urls.filter { isMediaUrlCached(cache, it, cacheDir, normalizeHost = useVideoCache) }
+        val playable = urls.filter { isMediaUrlCached(cache, it, cacheDir) }
         if (playable.size <= 1) return playable.firstOrNull()
         return playable.firstOrNull { url ->
             readCachedText(cache, url)?.trimStart()?.startsWith("#EXTM3U") == true
@@ -716,7 +716,7 @@ object ExoPlayerHelper {
         if (urls.isEmpty()) return false
         if (urls.any { !isDownloadableMediaUrl(it) }) return false
         val cache = simpleCache(cacheDir, cacheMaxBytes(cacheDir))
-        return urls.all { isMediaUrlCached(cache, it, cacheDir, normalizeHost = useVideoCache) }
+        return urls.all { isMediaUrlCached(cache, it, cacheDir) }
     }
 
     /**
