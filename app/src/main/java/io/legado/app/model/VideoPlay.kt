@@ -276,11 +276,12 @@ object VideoPlay : CoroutineScope by MainScope() {
     private fun buildVideoCacheIdentity(
         book: Book,
         chapter: BookChapter,
-        qualityLabel: String?,
     ): String {
+        // 清晰度标签（例如“默认”“1080P”）会在重新进入播放器时重新初始化，
+        // 不能参与缓存身份。分片 URL 已包含实际媒体资源/清晰度路径，负责区分不同画质。
+        // 这里仅使用稳定的书籍与章节身份，保证同一章节退出后再次播放仍能命中原缓存。
         val stableVideoId = MD5Utils.md5Encode("${book.bookUrl}\n${chapter.url}")
-        val quality = qualityLabel?.trim()?.uppercase()?.replace(Regex("[^A-Z0-9]+"), "")?.takeIf { it.isNotEmpty() } ?: "AUTO"
-        return "video-$stableVideoId-$quality"
+        return "video-$stableVideoId"
     }
 
     var videoUrl: String? = null // 播放链接
@@ -654,7 +655,7 @@ object VideoPlay : CoroutineScope by MainScope() {
         videoUrl = target.url
         currentExternalQualityLabel = target.label
         currentVideoCacheIdentity = chapter?.let {
-            book?.let { currentBook -> buildVideoCacheIdentity(currentBook, it, target.label) }
+            book?.let { currentBook -> buildVideoCacheIdentity(currentBook, it) }
         }
         player.seekOnStart = position
         player.mapHeadData = target.headers.toMutableMap()
@@ -683,7 +684,6 @@ object VideoPlay : CoroutineScope by MainScope() {
         currentVideoCacheIdentity = buildVideoCacheIdentity(
             book,
             chapter,
-            currentExternalQualityLabel ?: "AUTO",
         )
         player.mapHeadData = headers.toMutableMap()
         currentMediaHeaders = headers.toMap()
