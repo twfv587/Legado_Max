@@ -17,6 +17,7 @@ import io.legado.app.help.book.isLocal
 import io.legado.app.help.book.isVideo
 import io.legado.app.help.config.AppConfig
 import io.legado.app.help.exoplayer.ExoPlayerHelper
+import io.legado.app.model.VideoPlay
 import io.legado.app.help.coroutine.CompositeCoroutine
 import io.legado.app.help.coroutine.Coroutine
 import io.legado.app.model.webBook.WebBook
@@ -575,6 +576,7 @@ object CacheBook {
                     request = request,
                     useVideoCache = useVideoCache,
                     book = book,
+                    cacheIdentity = if (useVideoCache) VideoPlay.videoCacheIdentity(book, chapter) else null,
                     progress = { _, _ ->
                         val now = System.currentTimeMillis()
                         if (now - lastPostTime > 500) {
