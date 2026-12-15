@@ -161,7 +161,7 @@ private fun isDynamicMediaAuthParameter(name: String): Boolean {
         normalizedName.startsWith("x-goog-")
 }
 
-private fun normalizeMediaCacheUrl(url: String): String = runCatching {
+private fun normalizeMediaCacheUrl(url: String, normalizeHost: Boolean = false): String = runCatching {
     val uri = Uri.parse(url)
     val path = uri.encodedPath.orEmpty()
     val isPornhubHls = path.contains("/jmpres/") && path.contains("/hls/")
@@ -181,7 +181,7 @@ private fun normalizeMediaCacheUrl(url: String): String = runCatching {
     // 统一剔除明确的鉴权字段，让同一媒体的分片在签名轮换后仍能命中缓存。
     // 其余 query 参数原样保留，避免不同视频/画质/变体错误共用缓存。
     val authParameters = uri.queryParameterNames.filter(::isDynamicMediaAuthParameter)
-    val isHttpMedia = uri.scheme.equals("http", true) || uri.scheme.equals("https", true)
+    val isHttpMedia = normalizeHost && (uri.scheme.equals("http", true) || uri.scheme.equals("https", true))
     if (!isPornhubHls && !isHttpMedia && normalizedPath == path && authParameters.isEmpty()) {
         return@runCatching url
     }
@@ -207,7 +207,7 @@ private fun normalizeMediaCacheUrl(url: String): String = runCatching {
     builder.build().toString()
 }.getOrDefault(url)
 
-private fun mediaCacheKey(url: String): String = normalizeMediaCacheUrl(url)
+private fun mediaCacheKey(url: String, normalizeHost: Boolean = false): String = normalizeMediaCacheUrl(url, normalizeHost)
 
 /**
  * 为同一媒体资源统一选择唯一缓存键。
@@ -222,6 +222,7 @@ private fun bestExistingMediaCacheKey(
     normalizedKey: String,
     scopedKey: String,
     position: Long = 0L,
+    normalizeHost: Boolean = false,
 ): String {
     val candidates = linkedSetOf(normalizedKey, scopedKey)
     cache.keys
@@ -233,7 +234,7 @@ private fun bestExistingMediaCacheKey(
                 // 兼容旧版本按原始 URL / 旧章节 scope 保存的缓存。
                 // 只在规范化后的完整媒体地址相同的情况下接管旧 key，不跨不同媒体拼接缓存。
                 val resourceKey = existingKey.substringAfter("::", existingKey)
-                stableMediaCacheIdentity(resourceKey) == normalizedKey
+                normalizeMediaCacheUrl(resourceKey, normalizeHost) == normalizedKey
             }
         }
         .sorted()
@@ -268,8 +269,8 @@ private fun bestExistingMediaCacheKey(
 }
 
 /** HLS 资源目录前缀，用于删除一章时连同其媒体分片一起清理。 */
-private fun mediaCacheGroupPrefix(url: String): String? = runCatching {
-    val uri = Uri.parse(stableMediaCacheIdentity(url))
+private fun mediaCacheGroupPrefix(url: String, normalizeHost: Boolean = false): String? = runCatching {
+    val uri = Uri.parse(normalizeMediaCacheUrl(url, normalizeHost))
     val path = uri.encodedPath.orEmpty()
     val hlsIndex = path.indexOf("/hls/")
     if (hlsIndex < 0) return@runCatching null
@@ -572,14 +573,15 @@ object ExoPlayerHelper {
         if (!targetCacheDir.isDirectory) return false
         return runCatching {
             val cache = simpleCache(targetCacheDir, cacheMaxBytes(targetCacheDir))
-            val normalizedKey = mediaCacheKey(segmentUrl)
+            val normalizeHost = !cacheIdentity.isNullOrBlank()
+            val normalizedKey = mediaCacheKey(segmentUrl, normalizeHost)
             val scopedKey = cacheIdentity
                 ?.takeIf { it.isNotBlank() }
                 ?.let { "$it::$normalizedKey" }
                 ?: normalizedKey
             // 与播放 CacheKeyFactory 使用同一选择算法：完整缓存优先，其次已有字节最多，
             // 并列时按 key 字典序稳定选择。完整性只检查被选中的单个 key，不跨 key 拼接。
-            val cacheKey = bestExistingMediaCacheKey(cache, normalizedKey, scopedKey, position)
+            val cacheKey = bestExistingMediaCacheKey(cache, normalizedKey, scopedKey, position, normalizeHost)
             val verifiedLength = if (length > 0L) {
                 length
             } else if (position == 0L) {
@@ -673,7 +675,7 @@ object ExoPlayerHelper {
         val cacheDir = mediaBookCacheDir(book, useVideoCache)
         if (!cacheDir.exists()) return null
         val cache = simpleCache(cacheDir, cacheMaxBytes(cacheDir))
-        val playable = urls.filter { isMediaUrlCached(cache, it, cacheDir) }
+        val playable = urls.filter { isMediaUrlCached(cache, it, cacheDir, normalizeHost = useVideoCache) }
         if (playable.size <= 1) return playable.firstOrNull()
         return playable.firstOrNull { url ->
             readCachedText(cache, url)?.trimStart()?.startsWith("#EXTM3U") == true
@@ -714,14 +716,14 @@ object ExoPlayerHelper {
         if (urls.isEmpty()) return false
         if (urls.any { !isDownloadableMediaUrl(it) }) return false
         val cache = simpleCache(cacheDir, cacheMaxBytes(cacheDir))
-        return urls.all { isMediaUrlCached(cache, it, cacheDir) }
+        return urls.all { isMediaUrlCached(cache, it, cacheDir, normalizeHost = useVideoCache) }
     }
 
     /**
      * 缓存被 LRU 淘汰后完成标记可能残留，所以判定时都要求缓存里确实还有数据
      */
     private fun isMediaUrlCached(cache: Cache, url: String, cacheDir: File): Boolean {
-        val cacheKey = mediaCacheKey(url)
+        val cacheKey = mediaCacheKey(url, normalizeHost)
         val cachedBytes = cache.getCachedBytes(cacheKey, 0, Long.MAX_VALUE)
         if (cachedBytes <= 0) return false
         val mediaMimeType = mediaMimeTypeOfUrl(url)
@@ -734,7 +736,7 @@ object ExoPlayerHelper {
             if (mark == null) return false
             // 旧版本的标记没记类型，按内容确认一次：
             // 确认是"只下到播放列表"的假缓存才清掉；读不准的一律当真缓存，绝不误删用户下好的内容
-            if (adaptiveCacheLooksFake(cache, url)) {
+            if (adaptiveCacheLooksFake(cache, url, normalizeHost)) {
                 clearFakeAdaptiveCache(cache, url, cacheDir)
                 return false
             }
@@ -760,12 +762,12 @@ object ExoPlayerHelper {
         if (!cacheDir.exists()) return
         val cache = simpleCache(cacheDir, cacheMaxBytes(cacheDir))
         getMediaUrls(url).forEach { mediaUrl ->
-            val groupPrefix = mediaCacheGroupPrefix(mediaUrl)
+            val groupPrefix = mediaCacheGroupPrefix(mediaUrl, normalizeHost = useVideoCache)
             cache.keys
                 .filter { key ->
                     // 新版播放缓存 Key 形如“视频身份::规范化媒体地址”；删除章节时同时识别新旧两种 Key。
                     val resourceKey = key.substringAfter("::", key)
-                    resourceKey == mediaCacheKey(mediaUrl) ||
+                    normalizeMediaCacheUrl(resourceKey, useVideoCache) == normalizeMediaCacheUrl(mediaUrl, useVideoCache) ||
                         (groupPrefix != null && stableMediaCacheIdentity(resourceKey).startsWith(groupPrefix))
                 }
                 .forEach(cache::removeResource)
@@ -833,7 +835,8 @@ object ExoPlayerHelper {
                 val requestUrl = dataSpec.uri.toString()
                 val sourceKey = dataSpec.key ?: requestUrl
                 val isPlaylist = mediaMimeTypeOfUrl(requestUrl) != null
-                val normalizedKey = mediaCacheKey(sourceKey)
+                val normalizeHost = !cacheIdentity.isNullOrBlank()
+                val normalizedKey = mediaCacheKey(sourceKey, normalizeHost)
                 // 新旧版本可能存在 URL key 和多个历史 scoped key。
                 // 播放与进度条共用同一选择算法，优先复用完整缓存，其次复用已有数据最多的 key；
                 // 不再依赖 dataCache.keys 的遍历顺序，避免同一分片在不同会话切换缓存键。
@@ -844,10 +847,10 @@ object ExoPlayerHelper {
                 val cacheKey = if (isPlaylist) {
                     "$sourceKey#play-session-$playlistCacheSession"
                 } else {
-                    bestExistingMediaCacheKey(dataCache, normalizedKey, scopedKey, dataSpec.position)
+                    bestExistingMediaCacheKey(dataCache, normalizedKey, scopedKey, dataSpec.position, normalizeHost)
                 }
                 // 只记录归一化后的路径和 Key 摘要，不记录原始 URL、签名或请求头。
-                val safePath = runCatching { Uri.parse(mediaCacheKey(sourceKey)).encodedPath.orEmpty() }
+                val safePath = runCatching { Uri.parse(mediaCacheKey(sourceKey, normalizeHost)).encodedPath.orEmpty() }
                     .getOrDefault("")
                 val cachedBytes = runCatching {
                     dataCache.getCachedBytes(cacheKey, dataSpec.position, Long.MAX_VALUE)
@@ -936,7 +939,7 @@ object ExoPlayerHelper {
      * 读不到内容、或内容不像列表（byte-range 这类会把媒体写在同一个 key 上）时一律返回 false，
      * 宁可当作真缓存，也不能误删用户已经下好的内容。
      */
-    private fun adaptiveCacheLooksFake(cache: Cache, url: String): Boolean {
+    private fun adaptiveCacheLooksFake(cache: Cache, url: String, normalizeHost: Boolean = false): Boolean {
         val playlist = readCachedText(cache, url) ?: return false
         if (!playlist.trimStart().startsWith("#EXTM3U")) return false
         val firstUri = playlist.lineSequence()
@@ -944,7 +947,7 @@ object ExoPlayerHelper {
             .firstOrNull { it.isNotEmpty() && !it.startsWith("#") }
             ?: return false
         val segmentUrl = runCatching { URI(url).resolve(firstUri).toString() }.getOrNull() ?: return false
-        return cache.getCachedBytes(mediaCacheKey(segmentUrl), 0, Long.MAX_VALUE) <= 0
+        return cache.getCachedBytes(mediaCacheKey(segmentUrl, normalizeHost), 0, Long.MAX_VALUE) <= 0
     }
 
     /** 读缓存里某个地址的内容（只读缓存，不联网；没缓存时返回 null） */
