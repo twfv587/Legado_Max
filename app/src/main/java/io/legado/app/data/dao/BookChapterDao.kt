@@ -51,7 +51,7 @@ abstract class BookChapterDao {
     data class BookChapterCount(val bookUrl: String, val count: Int)
 
     @Insert(onConflict = OnConflictStrategy.REPLACE)
-    protected abstract fun insertInternal(vararg bookChapter: BookChapter)
+    abstract fun insertInternal(vararg bookChapter: BookChapter)
 
     /**
      * 所有章节写入数据库时统一补齐永久编号。
