@@ -74,10 +74,12 @@ class SegmentedCacheProgressDrawable(
             )
         }
 
-        // 缓存区间最后绘制，确保缓存蓝色不会被已播放主题色覆盖。
+        // 缓存蓝色只显示在播放头之后；已经播放的部分始终保留主题色。
+        // 当缓存区间从 0 开始并覆盖当前播放位置时，裁掉播放头左侧，避免整段变蓝。
         cachedRanges.forEach { (start, end) ->
-            val left = bounds.left + width * start / 10000f
+            val rangeLeft = bounds.left + width * start / 10000f
             val right = bounds.left + width * end / 10000f
+            val left = max(rangeLeft, playedRight)
             if (right > left) {
                 paint.color = cachedColor
                 canvas.drawRoundRect(RectF(left, top, right, bottom), radius, radius, paint)
