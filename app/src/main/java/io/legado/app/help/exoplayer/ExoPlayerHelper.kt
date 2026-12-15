@@ -434,6 +434,17 @@ object ExoPlayerHelper {
     fun videoBookCacheDir(book: Book): File = File(BookHelp.getCacheDir(book), VIDEO_BOOK_CACHE_DIR)
 
     /**
+     * 整书换源且 bookUrl 未变化时，旧来源与新来源会共用物理目录。
+     * 清除旧视频缓存，避免旧来源的历史 scoped key 被新来源误认并复用。
+     */
+    fun clearVideoBookCache(book: Book) {
+        val cacheDir = videoBookCacheDir(book)
+        releaseCache(cacheDir)
+        cacheDir.deleteRecursively()
+        File(cacheDir.parentFile, cacheDir.name + VIDEO_COMPLETE_SUFFIX).deleteRecursively()
+    }
+
+    /**
      * 每本书的音频离线缓存目录（book_cache/<书>/audio_media）
      */
     fun audioBookCacheDir(book: Book): File = File(BookHelp.getCacheDir(book), AUDIO_BOOK_CACHE_DIR)
