@@ -6,14 +6,14 @@ import androidx.room.OnConflictStrategy
 import androidx.room.Query
 import androidx.room.Transaction
 import androidx.room.Update
-import io.legado.app.data.entities.BookChapter
 import io.legado.app.data.appDb
+import io.legado.app.data.entities.BookChapter
 
 /**
  * 书章节数据访问接口
  */
 @Dao
-abstract class BookChapterDao {
+interface BookChapterDao {
 
     @Query("SELECT * FROM chapters where bookUrl = :bookUrl and title like '%'||:key||'%' order by `index`")
     fun search(bookUrl: String, key: String): List<BookChapter>
@@ -51,7 +51,7 @@ abstract class BookChapterDao {
     data class BookChapterCount(val bookUrl: String, val count: Int)
 
     @Insert(onConflict = OnConflictStrategy.REPLACE)
-    abstract fun insertInternal(vararg bookChapter: BookChapter)
+    fun insertInternal(vararg bookChapter: BookChapter)
 
     /**
      * 所有章节写入数据库时统一补齐永久编号。
