@@ -185,6 +185,7 @@ object BookChapterList {
         list.forEachIndexed { index, bookChapter ->
             bookChapter.index = index
         }
+        assignStableIds(book, list)
         val formatJs = tocRule.formatJs
         if (!formatJs.isNullOrBlank()) {
             Context.enter().use {
@@ -470,9 +471,28 @@ object BookChapterList {
         result.forEachIndexed { index, bookChapter ->
             bookChapter.index = index
         }
+        assignStableIds(book, result)
         //中间结果的序号已确定, 先迁移一次, 保证渐进加载期间读取的章节能命中缓存
         cacheMigrator.migrate(result)
         return result
+    }
+
+    /**
+     * 将当前目录章节关联到每本书独立的永久编号。
+     * 编号表独立于 chapters，因此目录刷新删除并重建章节行不会丢失编号。
+     */
+    fun assignStableIds(book: Book, chapters: List<BookChapter>) {
+        if (chapters.isEmpty()) return
+        val urls = chapters.asSequence()
+            .map { it.url }
+            .filter { it.isNotBlank() }
+            .distinct()
+            .toList()
+        if (urls.isEmpty()) return
+        val identities = appDb.chapterIdentityDao.assign(book.bookUrl, urls)
+        chapters.forEach { chapter ->
+            chapter.stableId = identities[chapter.url] ?: 0L
+        }
     }
 
     /**
