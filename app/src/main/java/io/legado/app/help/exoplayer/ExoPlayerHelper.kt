@@ -181,16 +181,19 @@ private fun normalizeMediaCacheUrl(url: String): String = runCatching {
     // 统一剔除明确的鉴权字段，让同一媒体的分片在签名轮换后仍能命中缓存。
     // 其余 query 参数原样保留，避免不同视频/画质/变体错误共用缓存。
     val authParameters = uri.queryParameterNames.filter(::isDynamicMediaAuthParameter)
-    if (!isPornhubHls && normalizedPath == path && authParameters.isEmpty()) return@runCatching url
+    val isHttpMedia = uri.scheme.equals("http", true) || uri.scheme.equals("https", true)
+    if (!isPornhubHls && !isHttpMedia && normalizedPath == path && authParameters.isEmpty()) {
+        return@runCatching url
+    }
 
     val builder = uri.buildUpon()
         .encodedPath(normalizedPath)
-        // /jmpres/.../hls/ 是 Pornhub 媒体资源的专属路径特征；
-        // 同一资源跨动态线路时用统一缓存 authority，避免镜像域名变化造成缓存 miss。
+        // 缓存身份不绑定 CDN authority：同一章节的同一路径媒体跨镜像域名时仍可命中。
+        // 实际网络请求仍使用原始 URL；书源/书籍/章节 scope 负责隔离不同章节。
         .apply {
-            if (isPornhubHls) {
+            if (isPornhubHls || isHttpMedia) {
                 scheme("https")
-                encodedAuthority("pornhub-media-cache.invalid")
+                encodedAuthority("chapter-media-cache.invalid")
             }
         }
         .clearQuery()
@@ -223,7 +226,16 @@ private fun bestExistingMediaCacheKey(
     val candidates = linkedSetOf(normalizedKey, scopedKey)
     cache.keys
         .asSequence()
-        .filter { it != scopedKey && it.endsWith("::$normalizedKey") }
+        .filter { existingKey ->
+            if (existingKey == scopedKey || existingKey.contains("#play-session-")) {
+                false
+            } else {
+                // 兼容旧版本按原始 URL / 旧章节 scope 保存的缓存。
+                // 只在规范化后的完整媒体地址相同的情况下接管旧 key，不跨不同媒体拼接缓存。
+                val resourceKey = existingKey.substringAfter("::", existingKey)
+                stableMediaCacheIdentity(resourceKey) == normalizedKey
+            }
+        }
         .sorted()
         .forEach(candidates::add)
 
