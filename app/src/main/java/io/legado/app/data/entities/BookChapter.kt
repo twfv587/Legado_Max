@@ -53,7 +53,6 @@ data class BookChapter(
     var baseUrl: String = "", // 用来拼接相对url
     var bookUrl: String = "", // 书籍地址
     var index: Int = 0, // 章节序号
-    var stableId: Long = 0L, // 章节永久编号，仅内部使用，不显示在目录
     var isVip: Boolean = false, // 是否VIP
     var isPay: Boolean = false, // 是否已购买
     var resourceUrl: String? = null, // 音视频真实URL（书源解析出的媒体直链，离线缓存与播放判定用）
@@ -65,6 +64,7 @@ data class BookChapter(
     var endFragmentId: String? = null, // EPUB书籍下一章节的fragmentId
     var variable: String? = null, // 变量
     var imgUrl: String? = null, // 标题段评图或者视频封面
+    var stableId: Long = 0L, // 章节永久编号，仅内部使用，不显示在目录
 ) : Parcelable,
     RuleDataInterface {
 
