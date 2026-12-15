@@ -185,6 +185,20 @@ object VideoPlay : CoroutineScope by MainScope() {
             videoPrefs.edit { putBoolean("rightSlideVolumeEnabled", value) }
         }
 
+    /** 横向滑动灵敏度：100% 保持原始 80px 触发阈值，较低数值更灵敏。 */
+    var seekGestureSensitivity
+        get() = videoPrefs.getInt("seekGestureSensitivity", 100).coerceIn(1, 100)
+        set(value) {
+            videoPrefs.edit { putInt("seekGestureSensitivity", value.coerceIn(1, 100)) }
+        }
+
+    /** 横向滑动快进/快退幅度：100% 保持原始时间映射。 */
+    var seekGestureAmplitude
+        get() = videoPrefs.getInt("seekGestureAmplitude", 100).coerceIn(1, 100)
+        set(value) {
+            videoPrefs.edit { putInt("seekGestureAmplitude", value.coerceIn(1, 100)) }
+        }
+
     /**  跳过片头片尾开关  **/
     var skipIntroOutroEnabled
         get() = videoPrefs.getBoolean("skipIntroOutroEnabled", false)
