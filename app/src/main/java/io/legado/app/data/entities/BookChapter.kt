@@ -2,6 +2,7 @@ package io.legado.app.data.entities
 
 import android.annotation.SuppressLint
 import android.os.Parcelable
+import androidx.room.ColumnInfo
 import androidx.room.Entity
 import androidx.room.ForeignKey
 import androidx.room.Ignore
@@ -64,6 +65,7 @@ data class BookChapter(
     var endFragmentId: String? = null, // EPUB书籍下一章节的fragmentId
     var variable: String? = null, // 变量
     var imgUrl: String? = null, // 标题段评图或者视频封面
+    @ColumnInfo(defaultValue = "0")
     var stableId: Long = 0L, // 章节永久编号，仅内部使用，不显示在目录
 ) : Parcelable,
     RuleDataInterface {
