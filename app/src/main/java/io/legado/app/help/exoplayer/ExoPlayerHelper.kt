@@ -493,6 +493,33 @@ object ExoPlayerHelper {
      * 未缓存的章节边播边写入同一个目录
      * @param cacheDir 为空时使用全局播放缓存目录
      */
+    /**
+     * 判断 HLS 分片在当前视频缓存身份下是否已完整落入磁盘缓存。
+     * 与播放 CacheKeyFactory 保持同一套旧 Key 兼容及身份隔离规则。
+     */
+    fun isVideoSegmentFullyCached(
+        cacheDir: File?,
+        cacheIdentity: String?,
+        segmentUrl: String,
+        position: Long,
+        length: Long,
+    ): Boolean {
+        if (length <= 0L) return false
+        val targetCacheDir = cacheDir ?: legacyCacheDir
+        if (!targetCacheDir.isDirectory) return false
+        return runCatching {
+            val cache = simpleCache(targetCacheDir, cacheMaxBytes(targetCacheDir))
+            val normalizedKey = mediaCacheKey(segmentUrl)
+            val legacyKeyHasData = cache.getCachedBytes(normalizedKey, 0L, Long.MAX_VALUE) > 0L
+            val scopedKey = cacheIdentity
+                ?.takeIf { it.isNotBlank() }
+                ?.let { "$it::$normalizedKey" }
+                ?: normalizedKey
+            val cacheKey = if (legacyKeyHasData) normalizedKey else scopedKey
+            cache.isCached(cacheKey, position, length)
+        }.getOrDefault(false)
+    }
+
     fun createVideoMediaSource(
         context: Context,
         url: String,

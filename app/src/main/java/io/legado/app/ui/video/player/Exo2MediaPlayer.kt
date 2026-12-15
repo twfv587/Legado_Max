@@ -7,6 +7,7 @@ import android.os.Looper
 import androidx.annotation.OptIn
 import androidx.core.net.toUri
 import androidx.media3.common.C
+import androidx.media3.common.MimeTypes
 import androidx.media3.common.MediaItem
 import androidx.media3.common.Player
 import androidx.media3.common.Timeline
@@ -19,10 +20,14 @@ import androidx.media3.exoplayer.DefaultLoadControl
 import androidx.media3.exoplayer.DefaultRenderersFactory
 import androidx.media3.exoplayer.DefaultRenderersFactory.ExtensionRendererMode
 import androidx.media3.exoplayer.ExoPlayer
+import androidx.media3.exoplayer.analytics.AnalyticsListener
+import androidx.media3.exoplayer.source.LoadEventInfo
+import androidx.media3.exoplayer.source.MediaLoadData
 import androidx.media3.exoplayer.dash.DashMediaSource
 import androidx.media3.exoplayer.source.DefaultMediaSourceFactory
 import androidx.media3.exoplayer.trackselection.DefaultTrackSelector
 import io.legado.app.help.exoplayer.ExoPlayerHelper
+import io.legado.app.help.exoplayer.mediaMimeTypeOfUrl
 import io.legado.app.model.VideoPlay
 import tv.danmaku.ijk.media.exo2.IjkExo2MediaPlayer
 import tv.danmaku.ijk.media.exo2.demo.EventLogger
@@ -45,6 +50,26 @@ class Exo2MediaPlayer(context: Context) : IjkExo2MediaPlayer(context) {
     private val window = Timeline.Window()
     private var storedLeftVolume = 1f
     private var storedRightVolume = 1f
+    private var currentVideoCacheDir: java.io.File? = null
+    private var currentVideoCacheIdentity: String? = null
+    private var currentMediaIsHls = false
+    private val cachedHlsSegments = java.util.TreeMap<Long, Long>()
+
+    /** 返回从视频开头起连续、且已确认落盘的 HLS 缓存时长百分比。 */
+    fun getHlsCachedPrefixPercentage(durationMs: Long): Int {
+        if (!currentMediaIsHls || durationMs <= 0L) return 0
+        val cachedUntilMs = synchronized(cachedHlsSegments) {
+            var coveredUntilMs = 0L
+            for ((segmentStartMs, segmentEndMs) in cachedHlsSegments) {
+                if (segmentStartMs > coveredUntilMs + 250L) break
+                if (segmentEndMs > coveredUntilMs) coveredUntilMs = segmentEndMs
+            }
+            coveredUntilMs
+        }
+        return ((cachedUntilMs.coerceAtMost(durationMs) * 100L) / durationMs)
+            .toInt()
+            .coerceIn(0, 100)
+    }
 
     /**
      * 自己构建 MediaSource：库默认用 DefaultDataSource，不会读 ExoPlayer 缓存，
@@ -57,6 +82,14 @@ class Exo2MediaPlayer(context: Context) : IjkExo2MediaPlayer(context) {
     override fun setDataSource(context: Context?, uri: Uri?) {
         val dataSource = uri?.toString() ?: return
         mDataSource = dataSource
+        currentVideoCacheDir = mCacheDir
+        currentVideoCacheIdentity = VideoPlay.currentVideoCacheIdentity
+        currentMediaIsHls =
+            ExoPlayerHelper.mimeTypeOfExtension(overrideExtension) == MimeTypes.APPLICATION_M3U8 ||
+                mediaMimeTypeOfUrl(dataSource) == MimeTypes.APPLICATION_M3U8
+        synchronized(cachedHlsSegments) {
+            cachedHlsSegments.clear()
+        }
         mMediaSource = ExoPlayerHelper.createVideoMediaSource(
             context ?: mAppContext,
             dataSource,
@@ -92,6 +125,40 @@ class Exo2MediaPlayer(context: Context) : IjkExo2MediaPlayer(context) {
         super.onPlaybackStateChanged(playbackState)
         if (playbackState == Player.STATE_READY) {
             mInternalPlayer?.setVolume((storedLeftVolume + storedRightVolume) / 2f)
+        }
+    }
+
+    /**
+     * HLS 每个分片加载完成后，利用 MediaLoadData 的时间范围关联缓存状态。
+     * 只有 Cache 中覆盖了本次分片完整读取范围，才把该时间段计入已缓存进度。
+     */
+    @OptIn(UnstableApi::class)
+    override fun onLoadCompleted(
+        eventTime: AnalyticsListener.EventTime,
+        loadEventInfo: LoadEventInfo,
+        mediaLoadData: MediaLoadData,
+    ) {
+        if (!currentMediaIsHls || mediaLoadData.dataType != C.DATA_TYPE_MEDIA) return
+        val startMs = mediaLoadData.mediaStartTimeMs
+        val endMs = mediaLoadData.mediaEndTimeMs
+        if (startMs == C.TIME_UNSET || endMs == C.TIME_UNSET || endMs <= startMs) return
+
+        val dataSpec = loadEventInfo.dataSpec
+        val loadedBytes = loadEventInfo.bytesLoaded
+        if (loadedBytes <= 0L) return
+        val segmentUrl = dataSpec.key ?: dataSpec.uri.toString()
+        val fullyCached = ExoPlayerHelper.isVideoSegmentFullyCached(
+            currentVideoCacheDir,
+            currentVideoCacheIdentity,
+            segmentUrl,
+            dataSpec.position,
+            loadedBytes,
+        )
+        if (fullyCached) {
+            synchronized(cachedHlsSegments) {
+                val previousEnd = cachedHlsSegments[startMs] ?: 0L
+                cachedHlsSegments[startMs] = maxOf(previousEnd, endMs)
+            }
         }
     }
 

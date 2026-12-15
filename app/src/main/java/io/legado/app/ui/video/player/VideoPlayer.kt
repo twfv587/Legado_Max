@@ -460,8 +460,14 @@ class VideoPlayer : StandardGSYVideoPlayer {
         } else {
             videoManager.getBufferedPercentage().coerceIn(0, 100)
         }
-        mProgressBar?.secondaryProgress = bufferedPercent
-        mBottomProgressBar?.secondaryProgress = bufferedPercent
+        // HLS 磁盘缓存按分片时间轴计算；MP4 继续完全沿用原有缓冲百分比。
+        val hlsCachedPercent = videoManager.curPlayerManager
+            .let { it as? ExoPlayerManager }
+            ?.getHlsCachedPrefixPercentage(totalTime)
+            ?: 0
+        val displayedBufferedPercent = bufferedPercent.coerceAtLeast(hlsCachedPercent)
+        mProgressBar?.secondaryProgress = displayedBufferedPercent
+        mBottomProgressBar?.secondaryProgress = displayedBufferedPercent
 
         // 跳过片尾：当剩余时间小于设定秒数时，自动跳到下一集
         // setProgressAndTime 由进度定时器每秒调用，是检测播放位置的可靠回调
