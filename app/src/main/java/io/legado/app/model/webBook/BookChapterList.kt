@@ -488,7 +488,7 @@ object BookChapterList {
             .filter { it.isNotBlank() }
             .distinct()
             .toList()
-        if (urls.isEmpty()) return
+        if (urls.isEmpty() || !appDb.bookDao.has(book.bookUrl)) return
         val identities = appDb.chapterIdentityDao.assign(book.bookUrl, urls)
         chapters.forEach { chapter ->
             chapter.stableId = identities[chapter.url] ?: 0L
