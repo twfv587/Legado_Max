@@ -218,13 +218,18 @@ private fun mediaCacheKeyForIdentity(normalizedKey: String, cacheIdentity: Strin
 
 /** HLS 资源目录前缀，用于删除一章时连同其媒体分片一起清理。 */
 private fun mediaCacheGroupPrefix(url: String, normalizeHost: Boolean = false): String? = runCatching {
+    if (mediaMimeTypeOfUrl(url) == null) return@runCatching null
     val uri = Uri.parse(normalizeMediaCacheUrl(url, normalizeHost))
     val path = uri.encodedPath.orEmpty()
     val hlsIndex = path.indexOf("/hls/")
-    if (hlsIndex < 0) return@runCatching null
-    val mediaFileEnd = path.indexOf(".mp4", hlsIndex)
-    if (mediaFileEnd < 0) return@runCatching null
-    uri.buildUpon().encodedPath(path.substring(0, mediaFileEnd + 4)).clearQuery().build().toString()
+    val mediaFileEnd = if (hlsIndex >= 0) path.indexOf(".mp4", hlsIndex) else -1
+    // Pornhub 类路径以 .mp4 资源目录为组；MissAV 等路径以播放列表所在目录为组。
+    val groupPath = if (mediaFileEnd >= 0) {
+        path.substring(0, mediaFileEnd + 4)
+    } else {
+        path.substringBeforeLast('/', path) + "/"
+    }
+    uri.buildUpon().encodedPath(groupPath).clearQuery().build().toString()
 }.getOrNull()
 
 private val mediaCacheKeyFactory = CacheKeyFactory { dataSpec ->
