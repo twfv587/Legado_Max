@@ -11,7 +11,7 @@ import kotlin.math.max
 import kotlin.math.min
 
 /**
- * HLS 时间轴缓存进度：灰色为未缓存、蓝色为已完整缓存、主题色为已播放。
+ * HLS 时间轴缓存进度：灰色为未缓存、蓝色为已完整缓存、主题色为未缓存的已播放区域。
  * ranges 使用毫秒时间区间，未知或不完整缓存不会被绘制为蓝色。
  */
 class SegmentedCacheProgressDrawable(
@@ -25,6 +25,13 @@ class SegmentedCacheProgressDrawable(
     private val trackHeight = max(1f, trackHeightDp * density)
     private val paint = Paint(Paint.ANTI_ALIAS_FLAG)
     private var cachedRanges = emptyList<Pair<Int, Int>>()
+    private var playedProgress = 0
+
+    /** 使用播放器回调提供的真实播放百分比，避免依赖 Drawable level 的异步同步状态。 */
+    fun setPlayedProgress(progressPercent: Long) {
+        playedProgress = (progressPercent.coerceIn(0L, 100L) * 100).toInt()
+        invalidateSelf()
+    }
 
     fun setCachedRanges(ranges: List<Pair<Long, Long>>, durationMs: Long) {
         cachedRanges = if (durationMs <= 0L) {
@@ -54,16 +61,9 @@ class SegmentedCacheProgressDrawable(
         canvas.drawRoundRect(full, radius, radius, paint)
 
         val width = bounds.width().toFloat()
-        cachedRanges.forEach { (start, end) ->
-            val left = bounds.left + width * start / 10000f
-            val right = bounds.left + width * end / 10000f
-            if (right > left) {
-                paint.color = cachedColor
-                canvas.drawRoundRect(RectF(left, top, right, bottom), radius, radius, paint)
-            }
-        }
 
-        val playedRight = bounds.left + width * level.coerceIn(0, 10000) / 10000f
+        // 已播放区域使用播放器回调中的真实百分比，不依赖 Drawable level。
+        val playedRight = bounds.left + width * playedProgress / 10000f
         if (playedRight > bounds.left) {
             paint.color = playedColor
             canvas.drawRoundRect(
@@ -72,6 +72,16 @@ class SegmentedCacheProgressDrawable(
                 radius,
                 paint,
             )
+        }
+
+        // 缓存区间最后绘制，确保缓存蓝色不会被已播放主题色覆盖。
+        cachedRanges.forEach { (start, end) ->
+            val left = bounds.left + width * start / 10000f
+            val right = bounds.left + width * end / 10000f
+            if (right > left) {
+                paint.color = cachedColor
+                canvas.drawRoundRect(RectF(left, top, right, bottom), radius, radius, paint)
+            }
         }
     }
 
