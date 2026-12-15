@@ -95,7 +95,7 @@ class Exo2MediaPlayer(context: Context) : IjkExo2MediaPlayer(context) {
                 return@mapNotNull null
             }
             // 开放式 byte-range 无法仅凭清单确认完整长度，不作完整缓存标记。
-            if (segment.byteRangeLength == C.LENGTH_UNSET && segment.byteRangeOffset > 0L) {
+            if (segment.byteRangeLength == C.LENGTH_UNSET.toLong() && segment.byteRangeOffset > 0L) {
                 return@mapNotNull null
             }
             val resolvedUrl = runCatching {

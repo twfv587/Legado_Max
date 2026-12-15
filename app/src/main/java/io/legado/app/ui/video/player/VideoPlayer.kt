@@ -581,11 +581,11 @@ class VideoPlayer : StandardGSYVideoPlayer {
         if (!usingHlsProgressDrawable) {
             segmentedSeekDrawable = SegmentedCacheProgressDrawable(
                 context, 3f, Color.GRAY, 0xFF29B6F6.toInt(),
-                androidx.core.content.ContextCompat.getColor(context, R.color.style_color),
+                context.accentColor,
             )
             segmentedBottomDrawable = SegmentedCacheProgressDrawable(
                 context, 1.5f, Color.GRAY, 0xFF29B6F6.toInt(),
-                androidx.core.content.ContextCompat.getColor(context, R.color.style_color),
+                context.accentColor,
             )
             val seekProgress = mProgressBar?.progress ?: 0
             val bottomProgress = mBottomProgressBar?.progress ?: 0
