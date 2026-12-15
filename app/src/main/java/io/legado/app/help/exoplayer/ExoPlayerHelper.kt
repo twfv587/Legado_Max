@@ -41,7 +41,7 @@ import io.legado.app.help.http.okHttpClient
 import io.legado.app.model.analyzeRule.AnalyzeUrl
 import io.legado.app.model.webBook.WebBook
 import io.legado.app.utils.GSON
-import io.legado.app.utils.LogUtils
+import io.legado.app.constant.AppLog
 import io.legado.app.utils.MD5Utils
 import io.legado.app.utils.externalCache
 import io.legado.app.utils.fromJsonArray
@@ -763,9 +763,8 @@ object ExoPlayerHelper {
                     safePath.contains("/hls/") -> "segment"
                     else -> "media"
                 }
-                LogUtils.d(
-                    "VideoCacheProbe",
-                    "key type=$resourceType path=$safePath " +
+                AppLog.put(
+                    "VideoCacheProbe key type=$resourceType path=$safePath " +
                         "identity=${MD5Utils.md5Encode(mediaCacheKey(sourceKey))} " +
                         "actual=${MD5Utils.md5Encode(cacheKey)} " +
                         "position=${dataSpec.position} cachedBytes=$cachedBytes",
@@ -778,14 +777,13 @@ object ExoPlayerHelper {
             .setCacheKeyFactory(cacheKeyFactory)
             .setEventListener(object : CacheDataSource.EventListener {
                 override fun onCachedBytesRead(cacheSizeBytes: Long, cachedBytesRead: Long) {
-                    LogUtils.d(
-                        "VideoCacheProbe",
-                        "cached_read cacheSize=$cacheSizeBytes bytesRead=$cachedBytesRead",
+                    AppLog.put(
+                        "VideoCacheProbe cached_read cacheSize=$cacheSizeBytes bytesRead=$cachedBytesRead",
                     )
                 }
 
                 override fun onCacheIgnored(reason: Int) {
-                    LogUtils.d("VideoCacheProbe", "cache_ignored reason=$reason")
+                    AppLog.put("VideoCacheProbe cache_ignored reason=$reason")
                 }
             })
             .setUpstreamDataSourceFactory(DefaultDataSource.Factory(appCtx, okhttpDataFactory(headers)))
