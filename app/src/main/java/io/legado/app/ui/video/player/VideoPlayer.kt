@@ -12,6 +12,7 @@ import android.media.AudioManager
 import android.os.BatteryManager
 import android.os.Handler
 import android.os.Looper
+import android.provider.Settings
 import android.util.AttributeSet
 import android.view.GestureDetector
 import android.view.MotionEvent
@@ -135,8 +136,14 @@ class VideoPlayer : StandardGSYVideoPlayer {
     var mToggleDanmaku: TextView? = null // 弹幕开关
     private var mDanmakuStartSeekPosition: Long = -1
 
-    // 音量调节相关
+    // 音量/亮度手势：所有数值都以 ACTION_DOWN 时的基准计算，避免重复累加。
     private val mAudioManager: AudioManager by lazy { context.getSystemService(Context.AUDIO_SERVICE) as AudioManager }
+    private var gestureStartBrightness = 0.5f
+    private var lastGestureTipPercent = -1
+    private var lastAppliedGestureVolume = -1
+    private var segmentedSeekDrawable: SegmentedCacheProgressDrawable? = null
+    private var segmentedBottomDrawable: SegmentedCacheProgressDrawable? = null
+    private var usingHlsProgressDrawable = false
 
     override fun getLayoutId(): Int = if (mIfCurrentIsFullscreen) {
         R.layout.video_layout_controller_full
@@ -247,6 +254,27 @@ class VideoPlayer : StandardGSYVideoPlayer {
             }
         }
     }
+    protected override fun touchSurfaceDown(x: Float, y: Float) {
+        super.touchSurfaceDown(x, y)
+        gestureStartBrightness = readWindowBrightness()
+        lastGestureTipPercent = -1
+        lastAppliedGestureVolume = mAudioManager.getStreamVolume(AudioManager.STREAM_MUSIC)
+    }
+
+    private fun readWindowBrightness(): Float {
+        val activity = CommonUtil.scanForActivity(context) ?: return 0.5f
+        val windowBrightness = activity.window.attributes.screenBrightness
+        if (windowBrightness >= 0f) return windowBrightness.coerceIn(0.01f, 1f)
+        val systemBrightness = runCatching {
+            Settings.System.getInt(
+                context.contentResolver,
+                Settings.System.SCREEN_BRIGHTNESS,
+                128,
+            ) / 255f
+        }.getOrDefault(0.5f)
+        return systemBrightness.coerceIn(0.01f, 1f)
+    }
+
     override fun touchSurfaceUp() {
         if (isLongPressSpeed) {
             isLongPressSpeed = false
@@ -255,10 +283,12 @@ class VideoPlayer : StandardGSYVideoPlayer {
             val time = getCurrentPositionWhenPlaying()
             resolveDanmakuStart(time)
         }
-        // 滑动结束后隐藏亮度/音量提示
+        // 滑动结束后隐藏统一提示；父类只负责收尾，不再重复执行亮度/音量调节。
         if (mBrightness || mChangeVolume) {
             showOverlayTip()
         }
+        lastGestureTipPercent = -1
+        lastAppliedGestureVolume = -1
         super.touchSurfaceUp()
     }
 
@@ -303,6 +333,7 @@ class VideoPlayer : StandardGSYVideoPlayer {
                         if (VideoPlay.rightSlideVolumeEnabled && noEnd) {
                             mChangeVolume = true
                             mGestureDownVolume = mAudioManager.getStreamVolume(AudioManager.STREAM_MUSIC)
+                            lastAppliedGestureVolume = mGestureDownVolume
                         }
                     }
                     mFirstTouch = false
@@ -316,40 +347,53 @@ class VideoPlayer : StandardGSYVideoPlayer {
      * 重写滑动进度显示，添加亮度/音量提示
      */
     override fun touchSurfaceMove(deltaX: Float, deltaY: Float, y: Float) {
-        super.touchSurfaceMove(deltaX, deltaY, y)
-
-        // 显示亮度/音量调节提示
-        if (mBrightness) {
-            val brightnessPercent = getBrightnessPercent(deltaY)
-            showOverlayTip("亮度 $brightnessPercent%")
-        } else if (mChangeVolume) {
-            val volumePercent = getVolumePercent(deltaY)
-            showOverlayTip("音量 $volumePercent%")
+        // 纵向手势完全由子类处理，不能再调用父类的 setStreamVolume/onBrightnessSlide
+        // 和默认弹窗；横向进度拖动继续沿用 GSY 原逻辑。
+        if (!mBrightness && !mChangeVolume) {
+            super.touchSurfaceMove(deltaX, deltaY, y)
+            return
         }
+        val percent = if (mBrightness) {
+            getBrightnessPercent(deltaY).also { value ->
+                if (value != lastGestureTipPercent) showOverlayTip("亮度 $value%")
+            }
+        } else {
+            getVolumePercent(deltaY).also { value ->
+                if (value != lastGestureTipPercent) showOverlayTip("音量 $value%")
+            }
+        }
+        lastGestureTipPercent = percent
     }
 
-    /**
-     * 计算亮度百分比
-     */
+    /** 根据手势起点亮度和总位移计算，避免每帧累加产生亮度漂移。 */
     private fun getBrightnessPercent(deltaY: Float): Int {
-        val screenHeight = CommonUtil.getScreenHeight(context)
-        val slideRatio = -deltaY / screenHeight
-        val brightness = (mBrightnessData + slideRatio * 0.5f).coerceIn(0f, 1f)
-        mBrightnessData = brightness
+        val screenHeight = CommonUtil.getScreenHeight(context).coerceAtLeast(1)
+        val brightness = (gestureStartBrightness - deltaY / screenHeight * 0.5f)
+            .coerceIn(0.01f, 1f)
+        val activity = CommonUtil.scanForActivity(context)
+        if (activity != null) {
+            val attributes = activity.window.attributes
+            if (kotlin.math.abs(attributes.screenBrightness - brightness) >= 0.002f) {
+                attributes.screenBrightness = brightness
+                activity.window.attributes = attributes
+            }
+        }
         return (brightness * 100).toInt()
     }
 
-    /**
-     * 计算音量百分比
-     */
+    /** 以手势起点音量计算；系统档位不变时不重复调用 setStreamVolume。 */
     private fun getVolumePercent(deltaY: Float): Int {
         val maxVolume = mAudioManager.getStreamMaxVolume(AudioManager.STREAM_MUSIC)
-        val screenHeight = CommonUtil.getScreenHeight(context)
+        if (maxVolume <= 0) return 0
+        val screenHeight = CommonUtil.getScreenHeight(context).coerceAtLeast(1)
         val slideRatio = -deltaY / screenHeight
         val volumeDelta = (slideRatio * maxVolume * 0.5f).toInt()
         val newVolume = (mGestureDownVolume + volumeDelta).coerceIn(0, maxVolume)
-        mAudioManager.setStreamVolume(AudioManager.STREAM_MUSIC, newVolume, 0)
-        return (newVolume * 100 / maxVolume)
+        if (newVolume != lastAppliedGestureVolume) {
+            mAudioManager.setStreamVolume(AudioManager.STREAM_MUSIC, newVolume, 0)
+            lastAppliedGestureVolume = newVolume
+        }
+        return newVolume * 100 / maxVolume
     }
 
     private fun setVideoSpeed(speed: Float) {
@@ -451,23 +495,22 @@ class VideoPlayer : StandardGSYVideoPlayer {
     ) {
         super.setProgressAndTime(progress, secondProgress, currentTime, totalTime, forceChange)
 
-        // GSY 默认会在完整缓存文件时跳过 secondaryProgress 更新。
-        // 这里直接同步 ExoPlayer 的缓冲百分比，保证网络播放和完整缓存播放
-        // 都能准确显示可用缓冲区间，并同步普通/全屏底部进度条。
         val videoManager = getGSYVideoManager()
-        val bufferedPercent = if (videoManager.isCacheFile()) {
-            100
+        val exoManager = videoManager.curPlayerManager as? ExoPlayerManager
+        if (exoManager?.isCurrentMediaHls() == true) {
+            // HLS 使用磁盘缓存的真实分片时间区间绘制，不再把非连续缓存压成一个前缀百分比。
+            updateHlsProgressDrawables(exoManager.getHlsCachedRanges(), totalTime)
         } else {
-            videoManager.getBufferedPercentage().coerceIn(0, 100)
+            // MP4 完全保留原来的 secondaryProgress 逻辑和 Drawable。
+            restoreDefaultProgressDrawables()
+            val bufferedPercent = if (videoManager.isCacheFile()) {
+                100
+            } else {
+                videoManager.getBufferedPercentage().coerceIn(0, 100)
+            }
+            mProgressBar?.secondaryProgress = bufferedPercent
+            mBottomProgressBar?.secondaryProgress = bufferedPercent
         }
-        // HLS 磁盘缓存按分片时间轴计算；MP4 继续完全沿用原有缓冲百分比。
-        val hlsCachedPercent = videoManager.curPlayerManager
-            .let { it as? ExoPlayerManager }
-            ?.getHlsCachedPrefixPercentage(totalTime)
-            ?: 0
-        val displayedBufferedPercent = bufferedPercent.coerceAtLeast(hlsCachedPercent)
-        mProgressBar?.secondaryProgress = displayedBufferedPercent
-        mBottomProgressBar?.secondaryProgress = displayedBufferedPercent
 
         // 跳过片尾：当剩余时间小于设定秒数时，自动跳到下一集
         // setProgressAndTime 由进度定时器每秒调用，是检测播放位置的可靠回调
@@ -529,6 +572,46 @@ class VideoPlayer : StandardGSYVideoPlayer {
                 alpha = 0f
             }
         }
+    }
+
+    private fun updateHlsProgressDrawables(
+        ranges: List<Pair<Long, Long>>,
+        durationMs: Long,
+    ) {
+        if (!usingHlsProgressDrawable) {
+            segmentedSeekDrawable = SegmentedCacheProgressDrawable(
+                context, 3f, Color.GRAY, 0xFF29B6F6.toInt(),
+                androidx.core.content.ContextCompat.getColor(context, R.color.style_color),
+            )
+            segmentedBottomDrawable = SegmentedCacheProgressDrawable(
+                context, 1.5f, Color.GRAY, 0xFF29B6F6.toInt(),
+                androidx.core.content.ContextCompat.getColor(context, R.color.style_color),
+            )
+            val seekProgress = mProgressBar?.progress ?: 0
+            val bottomProgress = mBottomProgressBar?.progress ?: 0
+            mProgressBar?.progressDrawable = segmentedSeekDrawable
+            mBottomProgressBar?.progressDrawable = segmentedBottomDrawable
+            mProgressBar?.progress = seekProgress
+            mBottomProgressBar?.progress = bottomProgress
+            usingHlsProgressDrawable = true
+        }
+        segmentedSeekDrawable?.setCachedRanges(ranges, durationMs)
+        segmentedBottomDrawable?.setCachedRanges(ranges, durationMs)
+        mProgressBar?.invalidate()
+        mBottomProgressBar?.invalidate()
+    }
+
+    private fun restoreDefaultProgressDrawables() {
+        if (!usingHlsProgressDrawable) return
+        val seekProgress = mProgressBar?.progress ?: 0
+        val bottomProgress = mBottomProgressBar?.progress ?: 0
+        mProgressBar?.progressDrawable =
+            androidx.appcompat.content.res.AppCompatResources.getDrawable(context, R.drawable.video_seek_progress)
+        mBottomProgressBar?.progressDrawable =
+            androidx.appcompat.content.res.AppCompatResources.getDrawable(context, R.drawable.video_progress)
+        mProgressBar?.progress = seekProgress
+        mBottomProgressBar?.progress = bottomProgress
+        usingHlsProgressDrawable = false
     }
 
     private fun initView() {

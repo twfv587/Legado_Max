@@ -504,7 +504,10 @@ object ExoPlayerHelper {
         position: Long,
         length: Long,
     ): Boolean {
-        if (length <= 0L) return false
+        if (length == 0L || length < 0L && position > 0L) {
+            // 未指定 byte-range 长度时，只能使用缓存元数据中的完整资源长度；
+            // 不知道完整长度就不标记，避免把部分缓存误报成完整分片。
+        }
         val targetCacheDir = cacheDir ?: legacyCacheDir
         if (!targetCacheDir.isDirectory) return false
         return runCatching {
@@ -516,7 +519,14 @@ object ExoPlayerHelper {
                 ?.let { "$it::$normalizedKey" }
                 ?: normalizedKey
             val cacheKey = if (legacyKeyHasData) normalizedKey else scopedKey
-            cache.isCached(cacheKey, position, length)
+            val verifiedLength = if (length > 0L) {
+                length
+            } else if (position == 0L) {
+                ContentMetadata.getContentLength(cache.getContentMetadata(cacheKey))
+            } else {
+                -1L
+            }
+            verifiedLength > 0L && cache.isCached(cacheKey, position, verifiedLength)
         }.getOrDefault(false)
     }
 

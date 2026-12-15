@@ -176,9 +176,10 @@ class ExoPlayerManager : BasePlayerManager() {
         return mediaPlayer?.getBufferedPercentage()?.coerceIn(0, 100) ?: 0
     }
 
-    fun getHlsCachedPrefixPercentage(durationMs: Long): Int {
-        return mediaPlayer?.getHlsCachedPrefixPercentage(durationMs)?.coerceIn(0, 100) ?: 0
-    }
+    fun isCurrentMediaHls(): Boolean = mediaPlayer?.isCurrentMediaHls() == true
+
+    fun getHlsCachedRanges(): List<Pair<Long, Long>> =
+        mediaPlayer?.getHlsCachedRanges().orEmpty()
 
     fun getVideoQualityOptions(): List<VideoQualityOption> =
         mediaPlayer?.getVideoQualityOptions().orEmpty()
