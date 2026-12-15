@@ -196,7 +196,6 @@ class Exo2MediaPlayer(context: Context) : IjkExo2MediaPlayer(context) {
     }
 
     override fun onTimelineChanged(timeline: Timeline, reason: Int) {
-        super.onTimelineChanged(timeline, reason)
         restoreHlsCacheRangesFromManifest()
     }
 

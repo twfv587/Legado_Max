@@ -3,9 +3,20 @@ module.exports = {
   // 以及一条旧播放器 UI 提交使用了 ui 类型；仅精确放行这些历史消息，其余提交仍按常规规则校验
   ignores: [
     (message) =>
-      ["更新日志", "调整日志", "ui: reorder portrait quick jump and time row"].includes(
-        message.split("\n")[0].trim(),
-      ),
+      [
+        "更新日志",
+        "调整日志",
+        // 以下均为该开发分支切换 Conventional Commit 规则前的历史消息，仅按完整标题放行。
+        "debug(video): add safe cache hit diagnostics",
+        "ui(video): make buffered seek progress clearly visible",
+        "ui(video): show speed and timer values and auto-scroll current episode",
+        "ui(video): improve episode chips and show selected quality",
+        "ui(video): retain NG quick-jump style with original portrait controls",
+        "ui: align all portrait time labels below quick jump",
+        "ui: move portrait time row below quick jump",
+        "ui: space portrait controls and align landscape top bar",
+        "ui: reorder portrait quick jump and time row",
+      ].includes(message.split("\n")[0].trim()),
   ],
   extends: ["@commitlint/config-conventional"],
   rules: {

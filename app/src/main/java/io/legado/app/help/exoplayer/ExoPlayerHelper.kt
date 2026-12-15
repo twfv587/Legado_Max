@@ -504,10 +504,9 @@ object ExoPlayerHelper {
         position: Long,
         length: Long,
     ): Boolean {
-        if (length == 0L || length < 0L && position > 0L) {
-            // 未指定 byte-range 长度时，只能使用缓存元数据中的完整资源长度；
-            // 不知道完整长度就不标记，避免把部分缓存误报成完整分片。
-        }
+        // 未指定 byte-range 长度时，只能从缓存元数据读取完整资源长度；
+        // 开放式范围从非零偏移开始时无法确认完整性，直接不标记。
+        if (length == 0L || (length < 0L && position > 0L)) return false
         val targetCacheDir = cacheDir ?: legacyCacheDir
         if (!targetCacheDir.isDirectory) return false
         return runCatching {
