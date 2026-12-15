@@ -10,42 +10,40 @@ import io.legado.app.data.entities.ChapterIdentity
 @Dao
 abstract class ChapterIdentityDao {
 
-    @Query("SELECT stableId FROM chapter_identities WHERE bookUrl = :bookUrl AND chapterUrl = :chapterUrl LIMIT 1")
-    abstract fun getStableId(bookUrl: String, chapterUrl: String): Long?
-
-    @Query("SELECT COALESCE(MAX(stableId), 0) FROM chapter_identities WHERE bookUrl = :bookUrl")
-    abstract fun getMaxStableId(bookUrl: String): Long
+    @Query("SELECT * FROM chapter_identities WHERE bookUrl = :bookUrl")
+    abstract fun getAll(bookUrl: String): List<ChapterIdentity>
 
     @Query("DELETE FROM chapter_identities WHERE bookUrl = :bookUrl")
     abstract fun deleteByBook(bookUrl: String)
 
     @Insert(onConflict = OnConflictStrategy.IGNORE)
-    abstract fun insert(identity: ChapterIdentity)
+    abstract fun insertAll(vararg identities: ChapterIdentity)
 
     /**
-     * 同一事务内分配编号，保证渐进目录重复发射或并发刷新不会分配出重复编号。
+     * 同一事务内批量分配编号，避免渐进目录每次发射都对每个章节单独查询。
      * 已分配的映射不因目录刷新或章节暂时消失而删除，因此编号永不回收。
      */
     @Transaction
     open fun assign(bookUrl: String, chapterUrls: List<String>): Map<String, Long> {
+        if (chapterUrls.isEmpty()) return emptyMap()
+        val existing = getAll(bookUrl).associate { it.chapterUrl to it.stableId }.toMutableMap()
+        var nextId = (existing.values.maxOrNull() ?: 0L) + 1L
+        val pending = ArrayList<ChapterIdentity>()
         val result = LinkedHashMap<String, Long>(chapterUrls.size)
-        var nextId = getMaxStableId(bookUrl) + 1L
         chapterUrls.asSequence().filter { it.isNotBlank() }.distinct().forEach { chapterUrl ->
-            val existing = getStableId(bookUrl, chapterUrl)
-            val stableId = existing ?: nextId++
-            if (existing == null) {
-                insert(ChapterIdentity(bookUrl, chapterUrl, stableId))
+            val stableId = existing[chapterUrl] ?: nextId++.also { id ->
+                pending += ChapterIdentity(bookUrl, chapterUrl, id)
+                existing[chapterUrl] = id
             }
             result[chapterUrl] = stableId
+        }
+        if (pending.isNotEmpty()) {
+            insertAll(*pending.toTypedArray())
         }
         return result
     }
 
     @Transaction
-    open fun getOrAssign(bookUrl: String, chapterUrl: String): Long {
-        getStableId(bookUrl, chapterUrl)?.let { return it }
-        val stableId = getMaxStableId(bookUrl) + 1L
-        insert(ChapterIdentity(bookUrl, chapterUrl, stableId))
-        return getStableId(bookUrl, chapterUrl) ?: stableId
-    }
+    open fun getOrAssign(bookUrl: String, chapterUrl: String): Long =
+        assign(bookUrl, listOf(chapterUrl))[chapterUrl] ?: 0L
 }
