@@ -210,63 +210,11 @@ private fun normalizeMediaCacheUrl(url: String, normalizeHost: Boolean = false):
 private fun mediaCacheKey(url: String, normalizeHost: Boolean = false): String = normalizeMediaCacheUrl(url, normalizeHost)
 
 /**
- * 为同一媒体资源统一选择唯一缓存键。
- *
- * 旧版本可能把同一分片写入 URL key 或多个带身份前缀的 scoped key。
- * 先优先选择已完整缓存的键，再选择已有缓存字节最多的键；
- * 字节数相同时按 key 字典序稳定决策，避免每次播放因 Set 遍历顺序变化而换键。
- * 不合并不同 key 的缓存区间，避免把互不连续的数据误判为完整缓存。
+ * 章节视频缓存只允许命中当前章节的 scoped key。
+ * 不扫描 URL key 或其他章节的 scoped key；独立播放没有章节身份时仍使用 URL key。
  */
-private fun bestExistingMediaCacheKey(
-    cache: Cache,
-    normalizedKey: String,
-    scopedKey: String,
-    position: Long = 0L,
-    normalizeHost: Boolean = false,
-): String {
-    val candidates = linkedSetOf(normalizedKey, scopedKey)
-    cache.keys
-        .asSequence()
-        .filter { existingKey ->
-            if (existingKey == scopedKey || existingKey.contains("#play-session-")) {
-                false
-            } else {
-                // 兼容旧版本按原始 URL / 旧章节 scope 保存的缓存。
-                // 只在规范化后的完整媒体地址相同的情况下接管旧 key，不跨不同媒体拼接缓存。
-                val resourceKey = existingKey.substringAfter("::", existingKey)
-                normalizeMediaCacheUrl(resourceKey, normalizeHost) == normalizedKey
-            }
-        }
-        .sorted()
-        .forEach(candidates::add)
-
-    return candidates
-        .mapNotNull { key ->
-            val totalCachedBytes = runCatching {
-                cache.getCachedBytes(key, 0L, Long.MAX_VALUE)
-            }.getOrDefault(0L).coerceAtLeast(0L)
-            if (totalCachedBytes <= 0L) return@mapNotNull null
-            val cachedAtPosition = runCatching {
-                cache.getCachedBytes(key, position, Long.MAX_VALUE)
-            }.getOrDefault(0L).coerceAtLeast(0L)
-            val contentLength = runCatching {
-                ContentMetadata.getContentLength(cache.getContentMetadata(key))
-            }.getOrDefault(-1L)
-            val fullyCached = contentLength > 0L && runCatching {
-                cache.isCached(key, 0L, contentLength)
-            }.getOrDefault(false)
-            Triple(key, fullyCached, cachedAtPosition to totalCachedBytes)
-        }
-        .sortedWith(
-            compareByDescending<Triple<String, Boolean, Pair<Long, Long>>> { it.second }
-                .thenByDescending { it.third.first }
-                .thenByDescending { it.third.second }
-                .thenBy { it.first },
-        )
-        .firstOrNull()
-        ?.first
-        ?: scopedKey
-}
+private fun mediaCacheKeyForIdentity(normalizedKey: String, cacheIdentity: String?): String =
+    cacheIdentity?.takeIf { it.isNotBlank() }?.let { "$it::$normalizedKey" } ?: normalizedKey
 
 /** HLS 资源目录前缀，用于删除一章时连同其媒体分片一起清理。 */
 private fun mediaCacheGroupPrefix(url: String, normalizeHost: Boolean = false): String? = runCatching {
@@ -521,9 +469,13 @@ object ExoPlayerHelper {
         request: MediaRequest,
         useVideoCache: Boolean = true,
         book: Book,
+        cacheIdentity: String? = null,
         progress: ((bytesCached: Long, newBytesCached: Long) -> Unit)? = null,
         shouldCancel: (() -> Boolean)? = null,
     ): Long {
+        require(!useVideoCache || !cacheIdentity.isNullOrBlank()) {
+            "视频离线缓存缺少章节身份，已阻止写入无身份缓存"
+        }
         val urls = getMediaUrls(request.url)
         require(urls.isNotEmpty()) { "媒体地址为空" }
         val cacheDir = mediaBookCacheDir(book, useVideoCache)
@@ -536,11 +488,17 @@ object ExoPlayerHelper {
             var cached = 0L
             // DownloadRequest 的 id 只是下载索引里的主键（本项目不写索引）；缓存 key 仍是地址本身，
             // 所以判定/删除/找回都能直接拿地址当 key 用
+            val downloadId = MD5Utils.md5Encode("${cacheIdentity.orEmpty()}\n$url")
             val downloader = DefaultDownloaderFactory(
-                mediaCacheDataSourceFactory(request.headers, cacheDir, writable = true),
+                mediaCacheDataSourceFactory(
+                    request.headers,
+                    cacheDir,
+                    writable = true,
+                    cacheIdentity = cacheIdentity,
+                ),
                 Executor { it.run() },
             ).createDownloader(
-                DownloadRequest.Builder(MD5Utils.md5Encode(url), url.toUri())
+                DownloadRequest.Builder(downloadId, url.toUri())
                     .setMimeType(mediaMimeTypeOfUrl(url))
                     .build(),
             )
@@ -553,7 +511,7 @@ object ExoPlayerHelper {
                 cached = bytesCached
                 progress?.invoke(bytesCached, newBytesCached)
             }
-            markMediaComplete(url, cacheDir)
+            markMediaComplete(url, cacheDir, cacheIdentity)
             totalCached += cached
         }
         return totalCached
@@ -586,13 +544,7 @@ object ExoPlayerHelper {
             val cache = simpleCache(targetCacheDir, cacheMaxBytes(targetCacheDir))
             val normalizeHost = !cacheIdentity.isNullOrBlank()
             val normalizedKey = mediaCacheKey(segmentUrl, normalizeHost)
-            val scopedKey = cacheIdentity
-                ?.takeIf { it.isNotBlank() }
-                ?.let { "$it::$normalizedKey" }
-                ?: normalizedKey
-            // 与播放 CacheKeyFactory 使用同一选择算法：完整缓存优先，其次已有字节最多，
-            // 并列时按 key 字典序稳定选择。完整性只检查被选中的单个 key，不跨 key 拼接。
-            val cacheKey = bestExistingMediaCacheKey(cache, normalizedKey, scopedKey, position, normalizeHost)
+            val cacheKey = mediaCacheKeyForIdentity(normalizedKey, cacheIdentity)
             val verifiedLength = if (length > 0L) {
                 length
             } else if (position == 0L) {
@@ -635,7 +587,8 @@ object ExoPlayerHelper {
     /**
      * 判定该章节的视频媒体文件是否已经完整缓存
      */
-    fun isVideoCached(url: String?, book: Book): Boolean = isMediaCached(url, book, useVideoCache = true)
+    fun isVideoCached(url: String?, book: Book, cacheIdentity: String): Boolean =
+        isMediaCached(url, book, useVideoCache = true, cacheIdentity = cacheIdentity)
 
     /**
      * 该书是否有下载器写入的媒体缓存（完成标记目录非空）
@@ -719,7 +672,12 @@ object ExoPlayerHelper {
      */
     fun isMediaCached(url: String?, book: Book): Boolean = isMediaCached(url, book, useVideoCache = false)
 
-    private fun isMediaCached(url: String?, book: Book, useVideoCache: Boolean): Boolean {
+    private fun isMediaCached(
+        url: String?,
+        book: Book,
+        useVideoCache: Boolean,
+        cacheIdentity: String? = null,
+    ): Boolean {
         if (url.isNullOrBlank()) return false
         val cacheDir = mediaBookCacheDir(book, useVideoCache)
         if (!cacheDir.exists()) return false
@@ -727,39 +685,49 @@ object ExoPlayerHelper {
         if (urls.isEmpty()) return false
         if (urls.any { !isDownloadableMediaUrl(it) }) return false
         val cache = simpleCache(cacheDir, cacheMaxBytes(cacheDir))
-        return urls.all { isMediaUrlCached(cache, it, cacheDir) }
+        if (useVideoCache && cacheIdentity.isNullOrBlank()) return false
+        return urls.all {
+            isMediaUrlCached(cache, it, cacheDir, normalizeHost = useVideoCache, cacheIdentity = cacheIdentity)
+        }
     }
 
     /**
      * 缓存被 LRU 淘汰后完成标记可能残留，所以判定时都要求缓存里确实还有数据
      */
-    private fun isMediaUrlCached(cache: Cache, url: String, cacheDir: File, normalizeHost: Boolean = false): Boolean {
-        val cacheKey = mediaCacheKey(url, normalizeHost)
+    private fun isMediaUrlCached(
+        cache: Cache,
+        url: String,
+        cacheDir: File,
+        normalizeHost: Boolean = false,
+        cacheIdentity: String? = null,
+    ): Boolean {
+        val normalizedKey = mediaCacheKey(url, normalizeHost)
+        val cacheKey = mediaCacheKeyForIdentity(normalizedKey, cacheIdentity)
         val cachedBytes = cache.getCachedBytes(cacheKey, 0, Long.MAX_VALUE)
         if (cachedBytes <= 0) return false
         val mediaMimeType = mediaMimeTypeOfUrl(url)
         if (mediaMimeType != null) {
             // 自适应流的切片按切片地址单独缓存，只能靠完成标记判定；
             // 标记里必须写着同一个自适应流类型，才算真的按自适应流下过（见 [markMediaComplete]）
-            val mark = readCompleteMarker(url, cacheDir)
+            val mark = readCompleteMarker(url, cacheDir, cacheIdentity)
             if (mark == mediaMimeType) return true
             // 没落过标记：只是边播边写的缓存，不算完整
             if (mark == null) return false
             // 旧版本的标记没记类型，按内容确认一次：
             // 确认是"只下到播放列表"的假缓存才清掉；读不准的一律当真缓存，绝不误删用户下好的内容
-            if (adaptiveCacheLooksFake(cache, url, normalizeHost)) {
-                clearFakeAdaptiveCache(cache, url, cacheDir, normalizeHost)
+            if (adaptiveCacheLooksFake(cache, url, normalizeHost, cacheIdentity)) {
+                clearFakeAdaptiveCache(cache, url, cacheDir, normalizeHost, cacheIdentity)
                 return false
             }
             // 确认过就补齐标记，之后判定不用再读内容
-            markMediaComplete(url, cacheDir)
+            markMediaComplete(url, cacheDir, cacheIdentity)
             return true
         }
         val contentLength = ContentMetadata.getContentLength(cache.getContentMetadata(cacheKey))
         return if (contentLength > 0) {
             cache.isCached(cacheKey, 0, contentLength)
         } else {
-            completeMarker(url, cacheDir).isFile
+            completeMarker(url, cacheDir, cacheIdentity).isFile
         }
     }
 
