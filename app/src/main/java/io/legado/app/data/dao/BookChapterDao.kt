@@ -58,7 +58,7 @@ interface BookChapterDao {
      * 这样即使目录是在书籍首次保存前解析的，也会在书籍落库后的章节插入阶段得到编号。
      */
     @Transaction
-    open fun insert(vararg bookChapter: BookChapter) {
+    fun insert(vararg bookChapter: BookChapter) {
         bookChapter.groupBy { it.bookUrl }.forEach { (bookUrl, chapters) ->
             if (appDb.bookDao.has(bookUrl)) {
                 val identities = appDb.chapterIdentityDao.assign(
