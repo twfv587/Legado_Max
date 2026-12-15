@@ -605,6 +605,10 @@ class VideoPlayer : StandardGSYVideoPlayer {
             mBottomProgressBar?.progress = bottomProgress
             usingHlsProgressDrawable = true
         }
+        // 使用同一次播放器回调的真实播放百分比，避免 Drawable level 与时间文本不同步。
+        val playedPercent = (mProgressBar?.progress ?: 0).toLong()
+        segmentedSeekDrawable?.setPlayedProgress(playedPercent)
+        segmentedBottomDrawable?.setPlayedProgress(playedPercent)
         segmentedSeekDrawable?.setCachedRanges(ranges, durationMs)
         segmentedBottomDrawable?.setCachedRanges(ranges, durationMs)
         mProgressBar?.invalidate()
