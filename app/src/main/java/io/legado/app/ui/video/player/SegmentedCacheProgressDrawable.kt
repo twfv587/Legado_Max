@@ -85,9 +85,13 @@ class SegmentedCacheProgressDrawable(
         paint.alpha = alpha
         invalidateSelf()
     }
+    /**
+     * SeekBar/ProgressBar 会把 progressTintList 转成统一 ColorFilter 下发给 Drawable。
+     * 这里的 Drawable 内部已经分别绘制灰色、缓存蓝色和已播放主题色，
+     * 不能再接受控件统一 Tint，否则缓存蓝色也会被主题色覆盖。
+     */
     override fun setColorFilter(colorFilter: ColorFilter?) {
-        paint.colorFilter = colorFilter
-        invalidateSelf()
+        // 故意忽略控件级统一滤镜，保留每个区段自己的颜色。
     }
     @Deprecated("Deprecated in Android")
     override fun getOpacity(): Int = PixelFormat.TRANSLUCENT
