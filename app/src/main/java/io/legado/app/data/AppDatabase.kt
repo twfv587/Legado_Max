@@ -11,6 +11,7 @@ import androidx.room.RoomDatabase
 import androidx.sqlite.db.SupportSQLiteDatabase
 import io.legado.app.data.dao.AutoTaskRuleDao
 import io.legado.app.data.dao.BookChapterDao
+import io.legado.app.data.dao.ChapterIdentityDao
 import io.legado.app.data.dao.BookDao
 import io.legado.app.data.dao.BookGroupDao
 import io.legado.app.data.dao.BookSourceDao
@@ -40,6 +41,7 @@ import io.legado.app.data.dao.DirectLinkUploadRuleDao
 import io.legado.app.data.dao.UploadHistoryDao
 import io.legado.app.data.entities.Book
 import io.legado.app.data.entities.BookChapter
+import io.legado.app.data.entities.ChapterIdentity
 import io.legado.app.data.entities.BookGroup
 import io.legado.app.data.entities.BookSource
 import io.legado.app.data.entities.BookSourcePart
@@ -85,10 +87,10 @@ val appDb by lazy {
 }
 
 @Database(
-    version = 103,
+    version = 104,
     exportSchema = true,
     entities = [
-        Book::class, BookGroup::class, BookSource::class, BookChapter::class,
+        Book::class, BookGroup::class, BookSource::class, BookChapter::class, ChapterIdentity::class,
         ReplaceRule::class, SearchBook::class, SearchKeyword::class, Cookie::class,
         RssSource::class, Bookmark::class, RssArticle::class, RssReadRecord::class,
         RssStar::class, TxtTocRule::class, ReadRecord::class, ReadRecordDetail::class,
@@ -157,6 +159,8 @@ val appDb by lazy {
         AutoMigration(from = 100, to = 101),
         // 103：auto_task_rules 定时任务规则表，自动迁移
         AutoMigration(from = 102, to = 103),
+        // 104：新增独立章节永久身份映射表及 chapters.stableId 字段
+        AutoMigration(from = 103, to = 104),
     ],
 )
 abstract class AppDatabase : RoomDatabase() {
@@ -165,6 +169,7 @@ abstract class AppDatabase : RoomDatabase() {
     abstract val bookGroupDao: BookGroupDao
     abstract val bookSourceDao: BookSourceDao
     abstract val bookChapterDao: BookChapterDao
+    abstract val chapterIdentityDao: ChapterIdentityDao
     abstract val replaceRuleDao: ReplaceRuleDao
     abstract val searchBookDao: SearchBookDao
     abstract val searchKeywordDao: SearchKeywordDao
