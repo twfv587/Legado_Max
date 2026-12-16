@@ -100,6 +100,11 @@
                 android:title="@string/show_book_tag_in_book_info"
                 android:checkable="true"
                 app:showAsAction="never" />
+
+            <item
+                android:id="@+id/menu_recommended_video_rule"
+                android:title="推荐视频规则"
+                app:showAsAction="never" />
         </menu>
     </item>
 
