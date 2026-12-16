@@ -88,6 +88,7 @@ import io.legado.app.ui.book.read.ReadBookActivity
 import io.legado.app.ui.book.read.ReadBookActivity.Companion.RESULT_DELETED
 import io.legado.app.ui.book.search.SearchActivity
 import io.legado.app.ui.book.search.SearchAdapter
+import io.legado.app.ui.book.search.SearchWaterfallAdapter
 import io.legado.app.domain.model.BookShelfState
 import io.legado.app.model.SourceCallBack
 import io.legado.app.model.login.isLoginUiV2
@@ -123,6 +124,8 @@ import io.legado.app.utils.showDialogFragment
 import io.legado.app.utils.startActivity
 import io.legado.app.utils.toastOnUi
 import io.legado.app.utils.viewbindingdelegate.viewBinding
+import io.legado.app.utils.getPrefBoolean
+import io.legado.app.utils.putPrefBoolean
 import io.legado.app.utils.visible
 import io.legado.app.help.InnerBrowserLinkResolver
 import io.noties.markwon.Markwon
@@ -136,6 +139,8 @@ import kotlinx.coroutines.Job
 import kotlinx.coroutines.launch
 import kotlinx.coroutines.withContext
 import androidx.recyclerview.widget.LinearLayoutManager
+import androidx.recyclerview.widget.RecyclerView
+import androidx.recyclerview.widget.StaggeredGridLayoutManager
 import androidx.compose.ui.platform.ComposeView
 import androidx.compose.ui.platform.ViewCompositionStrategy
 import androidx.compose.runtime.getValue
@@ -318,9 +323,12 @@ class BookInfoActivity :
         })
     }
 
-    private val authorOtherWorksAdapter by lazy {
-        SearchAdapter(this, this)
-    }
+    private val authorOtherWorksAdapter by lazy { SearchAdapter(this, this).apply { showOriginCount = false } }
+    private val recommendedVideosAdapter by lazy { SearchAdapter(this, this).apply { showOriginCount = false } }
+    private val relatedWaterfallAdapter by lazy { SearchWaterfallAdapter(this, this) }
+    private var relatedWaterfallMode = false
+    private var showingRecommendedVideos = false
+    private var recommendedVideosRawBooks = emptyList<SearchBook>()
 
     @SuppressLint("PrivateResource")
     override fun onActivityCreated(savedInstanceState: Bundle?) {
@@ -344,11 +352,15 @@ class BookInfoActivity :
         binding.flAction.applyNavigationBarPadding(withInitialPadding = true)
         binding.tvShelf.setTextColor(getPrimaryTextColor(ColorUtils.isColorLight(bottomBackground)))
         binding.tvToc.text = getString(R.string.toc_s, getString(R.string.loading))
+        relatedWaterfallMode = getPrefBoolean("book_info_related_waterfall_mode")
         initAuthorOtherWorksView()
         viewModel.bookData.observe(this) { showBook(it) }
         viewModel.chapterListData.observe(this) { upLoading(false, it) }
         viewModel.authorOtherWorksData.observe(this) {
             showAuthorOtherWorks(it)
+        }
+        viewModel.recommendedVideosData.observe(this) {
+            showRecommendedVideos(it)
         }
         viewModel.waitDialogData.observe(this) { upWaitDialogStatus(it) }
         viewModel.initData(intent)
@@ -646,15 +658,27 @@ class BookInfoActivity :
         upKinds(book)
         upGroup(book.group)
         viewModel.prepareAuthorOtherWorks(book)
+        viewModel.prepareRecommendedVideos(book)
         upAuthorOtherWorksVisibility(book)
     }
 
     private fun upAuthorOtherWorksVisibility(book: Book) {
-        if (!AppConfig.bookInfoShowAuthorOtherWorks || book.isLocal || book.getRealAuthor().isBlank()) {
-            binding.llAuthorOtherWorks?.gone()
-        } else {
+        val showAuthor = AppConfig.bookInfoShowAuthorOtherWorks && !book.isLocal && book.getRealAuthor().isNotBlank()
+        val showRecommendations = book.isVideo && !book.isLocal
+        if (showAuthor || showRecommendations) {
             binding.llAuthorOtherWorks?.visible()
+        } else {
+            binding.llAuthorOtherWorks?.gone()
         }
+        if (showAuthor) binding.tvAuthorWorksTab?.visible() else binding.tvAuthorWorksTab?.gone()
+        if (showRecommendations) binding.tvRecommendVideosTab?.visible() else binding.tvRecommendVideosTab?.gone()
+        if (!showAuthor && showRecommendations && !showingRecommendedVideos) {
+            showingRecommendedVideos = true
+        } else if (showAuthor && !showRecommendations && showingRecommendedVideos) {
+            showingRecommendedVideos = false
+        }
+        updateRelatedTabAppearance()
+        updateVisibleRelatedBooks()
     }
 
     inner class CustomWebViewClient(
@@ -887,6 +911,7 @@ class BookInfoActivity :
     }
 
     private fun showCover(book: Book) {
+        binding.ivCover.fitOriginalAspectRatio = true
         // 墨水屏渲染：整屏封面底图照常加载（此前在墨水屏下直接不加载，详情页看起来是空的），
         // 由 ImageView 的 colorFilter 转灰阶
         binding.bgBook.colorFilter = EInkRender.androidFilterOrNull()
@@ -1477,18 +1502,67 @@ class BookInfoActivity :
     }
 
     private fun initAuthorOtherWorksView() = binding.run {
-        rvAuthorOtherWorks?.layoutManager = LinearLayoutManager(this@BookInfoActivity)
-        rvAuthorOtherWorks?.adapter = authorOtherWorksAdapter
+        relatedWaterfallMode = getPrefBoolean("book_info_related_waterfall_mode")
         rvAuthorOtherWorks?.itemAnimator = null
         rvAuthorOtherWorks?.isNestedScrollingEnabled = false
         rvAuthorOtherWorks?.setEdgeEffectColor(accentColor)
-        authorOtherWorksAdapter.showOriginCount = false
-        ivAuthorOtherWorksRefresh?.setOnClickListener {
-            viewModel.searchAuthorOtherWorks()
+        tvAuthorWorksTab?.setOnClickListener {
+            showingRecommendedVideos = false
+            updateRelatedTabAppearance()
+            showAuthorOtherWorks(viewModel.authorOtherWorksData.value ?: BookInfoViewModel.AuthorOtherWorksState.Idle)
         }
+        tvRecommendVideosTab?.setOnClickListener {
+            showingRecommendedVideos = true
+            updateRelatedTabAppearance()
+            showRecommendedVideos(viewModel.recommendedVideosData.value ?: BookInfoViewModel.RecommendedVideosState.Idle)
+            if (viewModel.recommendedVideosData.value is BookInfoViewModel.RecommendedVideosState.Idle) {
+                viewModel.loadRecommendedVideos()
+            }
+        }
+        tvListMode?.setOnClickListener { applyRelatedDisplayMode(false) }
+        tvWaterfallMode?.setOnClickListener { applyRelatedDisplayMode(true) }
+        ivAuthorOtherWorksRefresh?.setOnClickListener {
+            if (showingRecommendedVideos) viewModel.loadRecommendedVideos(true)
+            else viewModel.searchAuthorOtherWorks()
+        }
+        applyRelatedDisplayMode(relatedWaterfallMode, persist = false)
+        updateRelatedTabAppearance()
+    }
+
+    private fun applyRelatedDisplayMode(waterfall: Boolean, persist: Boolean = true) {
+        relatedWaterfallMode = waterfall
+        if (persist) putPrefBoolean("book_info_related_waterfall_mode", waterfall)
+        binding.tvListMode?.setTextColor(if (waterfall) getColor(R.color.tv_text_summary) else accentColor)
+        binding.tvWaterfallMode?.setTextColor(if (waterfall) accentColor else getColor(R.color.tv_text_summary))
+        val recycler = binding.rvAuthorOtherWorks ?: return
+        recycler.layoutManager = if (waterfall) {
+            StaggeredGridLayoutManager(2, RecyclerView.VERTICAL).apply {
+                gapStrategy = StaggeredGridLayoutManager.GAP_HANDLING_MOVE_ITEMS_BETWEEN_SPANS
+            }
+        } else {
+            LinearLayoutManager(this)
+        }
+        updateVisibleRelatedBooks()
+    }
+
+    private fun updateRelatedTabAppearance() = binding.run {
+        tvAuthorWorksTab?.setTextColor(if (showingRecommendedVideos) getColor(R.color.tv_text_summary) else accentColor)
+        tvRecommendVideosTab?.setTextColor(if (showingRecommendedVideos) accentColor else getColor(R.color.tv_text_summary))
+    }
+
+    private fun updateVisibleRelatedBooks() {
+        val recycler = binding.rvAuthorOtherWorks ?: return
+        recycler.adapter = if (relatedWaterfallMode) relatedWaterfallAdapter else {
+            if (showingRecommendedVideos) recommendedVideosAdapter else authorOtherWorksAdapter
+        }
+        val books = if (showingRecommendedVideos) recommendedVideosRawBooks else authorOtherWorksRawBooks
+        if (relatedWaterfallMode) relatedWaterfallAdapter.setItems(books)
+        else if (showingRecommendedVideos) recommendedVideosAdapter.setItems(books)
+        else authorOtherWorksAdapter.setItems(books)
     }
 
     private fun showAuthorOtherWorks(state: BookInfoViewModel.AuthorOtherWorksState) = binding.run {
+        if (showingRecommendedVideos) return@run
         ivAuthorOtherWorksRefresh?.isEnabled = state !is BookInfoViewModel.AuthorOtherWorksState.Loading
         when (state) {
             BookInfoViewModel.AuthorOtherWorksState.Idle -> {
@@ -1531,11 +1605,63 @@ class BookInfoActivity :
     private fun resetAuthorOtherWorksDisplay() {
         authorOtherWorksRawBooks = emptyList()
         authorOtherWorksAdapter.setItems(emptyList())
+        if (!showingRecommendedVideos) updateVisibleRelatedBooks()
     }
 
     private fun updateAuthorOtherWorksDisplay(books: List<SearchBook>) {
         authorOtherWorksRawBooks = books
         authorOtherWorksAdapter.setItems(books)
+        if (!showingRecommendedVideos) updateVisibleRelatedBooks()
+    }
+
+    private fun showRecommendedVideos(state: BookInfoViewModel.RecommendedVideosState) = binding.run {
+        ivAuthorOtherWorksRefresh?.isEnabled = state !is BookInfoViewModel.RecommendedVideosState.Loading
+        when (state) {
+            BookInfoViewModel.RecommendedVideosState.Idle -> {
+                recommendedVideosRawBooks = emptyList()
+                if (showingRecommendedVideos) {
+                    rvAuthorOtherWorks?.gone()
+                    tvAuthorOtherWorksState?.visible()
+                    tvAuthorOtherWorksState?.text = "点击刷新获取当前视频的相关推荐"
+                }
+            }
+            BookInfoViewModel.RecommendedVideosState.Loading -> {
+                recommendedVideosRawBooks = emptyList()
+                if (showingRecommendedVideos) {
+                    rvAuthorOtherWorks?.gone()
+                    tvAuthorOtherWorksState?.visible()
+                    tvAuthorOtherWorksState?.text = "正在获取相关推荐…"
+                }
+            }
+            BookInfoViewModel.RecommendedVideosState.Empty -> {
+                recommendedVideosRawBooks = emptyList()
+                if (showingRecommendedVideos) {
+                    rvAuthorOtherWorks?.gone()
+                    tvAuthorOtherWorksState?.visible()
+                    tvAuthorOtherWorksState?.text = "当前播放页没有解析到相关推荐"
+                }
+            }
+            is BookInfoViewModel.RecommendedVideosState.Success -> {
+                recommendedVideosRawBooks = state.books
+                if (showingRecommendedVideos) {
+                    tvAuthorOtherWorksState?.gone()
+                    rvAuthorOtherWorks?.visible()
+                    updateVisibleRelatedBooks()
+                }
+            }
+            is BookInfoViewModel.RecommendedVideosState.Error -> {
+                recommendedVideosRawBooks = emptyList()
+                if (showingRecommendedVideos) {
+                    rvAuthorOtherWorks?.gone()
+                    tvAuthorOtherWorksState?.visible()
+                    tvAuthorOtherWorksState?.text = state.message
+                }
+            }
+        }
+        if (showingRecommendedVideos && state !is BookInfoViewModel.RecommendedVideosState.Success) {
+            relatedWaterfallAdapter.setItems(emptyList())
+            recommendedVideosAdapter.setItems(emptyList())
+        }
     }
 
     // SearchAdapter.CallBack 实现

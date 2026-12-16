@@ -115,6 +115,12 @@ class CoverImageView @JvmOverloads constructor(
     private var nameHeight = 0f
     private var authorHeight = 0f
     private var isHtmlCover = false
+    /** 书籍信息页使用原图比例完整显示；其他封面继续保持默认的 3:4 裁剪样式。 */
+    var fitOriginalAspectRatio: Boolean = false
+        set(value) {
+            field = value
+            requestLayout()
+        }
     private val drawBookName = BookCover.drawBookName
     private val drawBookAuthor by lazy { BookCover.drawBookAuthor }
 
@@ -122,7 +128,7 @@ class CoverImageView @JvmOverloads constructor(
         if (params != null) {
             val width = params.width
             if (width >= 0) {
-                params.height = width * 4 / 3
+                params.height = if (fitOriginalAspectRatio) ViewGroup.LayoutParams.WRAP_CONTENT else width * 4 / 3
             } else {
                 params.height = ViewGroup.LayoutParams.WRAP_CONTENT
             }
@@ -132,7 +138,14 @@ class CoverImageView @JvmOverloads constructor(
 
     override fun onMeasure(widthMeasureSpec: Int, heightMeasureSpec: Int) {
         val measuredWidth = MeasureSpec.getSize(widthMeasureSpec)
-        val measuredHeight = measuredWidth * 4 / 3
+        val imageDrawable = drawable
+        val measuredHeight = if (fitOriginalAspectRatio) {
+            val imageWidth = imageDrawable?.intrinsicWidth?.takeIf { it > 0 } ?: 3
+            val imageHeight = imageDrawable?.intrinsicHeight?.takeIf { it > 0 } ?: 4
+            (measuredWidth.toFloat() * imageHeight / imageWidth).toInt()
+        } else {
+            measuredWidth * 4 / 3
+        }
         super.onMeasure(
             widthMeasureSpec,
             MeasureSpec.makeMeasureSpec(measuredHeight, MeasureSpec.EXACTLY),
@@ -448,9 +461,9 @@ class CoverImageView @JvmOverloads constructor(
         isHtmlCover = false
 
         if (AppConfig.useDefaultCover && galleryDefaultCover == null) {
-            ImageLoader.load(context, BookCover.defaultDrawable)
-                .centerCrop()
-                .into(this)
+            val defaultBuilder = ImageLoader.load(context, BookCover.defaultDrawable)
+            if (fitOriginalAspectRatio) defaultBuilder.fitCenter() else defaultBuilder.centerCrop()
+            defaultBuilder.into(this)
         } else {
             if (galleryDefaultCover == null && drawBookName && currentName != null) {
                 val pathName = if (drawBookAuthor) {
@@ -500,9 +513,8 @@ class CoverImageView @JvmOverloads constructor(
             if (overrideWidth > 0 && overrideHeight > 0 && !AppConfig.loadCoverHighQuality) {
                 builder.override(overrideWidth, overrideHeight)
             }
-            builder.centerCrop()
-            builder
-                .into(this)
+            if (fitOriginalAspectRatio) builder.fitCenter() else builder.centerCrop()
+            builder.into(this)
         }
     }
 

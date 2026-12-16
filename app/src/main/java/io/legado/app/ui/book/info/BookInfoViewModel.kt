@@ -30,6 +30,7 @@ import io.legado.app.help.book.addType
 import io.legado.app.help.book.getExportFileName
 import io.legado.app.help.book.getRemoteUrl
 import io.legado.app.help.book.isLocal
+import io.legado.app.help.book.isVideo
 import io.legado.app.help.book.BookshelfMatcher
 import io.legado.app.help.book.isNotShelf
 import io.legado.app.help.book.isSameNameAuthor
@@ -66,12 +67,15 @@ class BookInfoViewModel(application: Application) : BaseViewModel(application) {
     val bookData = MutableLiveData<Book>()
     val chapterListData = MutableLiveData<List<BookChapter>>()
     val authorOtherWorksData = MutableLiveData<AuthorOtherWorksState>(AuthorOtherWorksState.Idle)
+    val recommendedVideosData = MutableLiveData<RecommendedVideosState>(RecommendedVideosState.Idle)
     val webFiles = mutableListOf<WebFile>()
     var inBookshelf = false
     var hasCustomBtn = false
     var bookSource: BookSource? = null
     private var changeSourceCoroutine: Coroutine<*>? = null
     private var authorOtherWorksBookKey: String? = null
+    private var recommendedVideosBookKey: String? = null
+    private val recommendedVideosCache = mutableMapOf<String, List<SearchBook>>()
     private var fromAuthorOtherWorks = false
     val waitDialogData = MutableLiveData<Boolean>()
     val actionLive = MutableLiveData<String>()
@@ -853,6 +857,75 @@ class BookInfoViewModel(application: Application) : BaseViewModel(application) {
 
         // 压缩包形式的txt epub umd pdf文件
         val isSupportDecompress: Boolean = AppPattern.archiveFileRegex.matches(name)
+    }
+
+    // 当前视频相关推荐：使用当前章节播放页 + 当前书源发现列表规则解析，不改动目录数据。
+    fun prepareRecommendedVideos(book: Book) {
+        val key = "${book.bookUrl}\n${book.origin}\n${book.durChapterIndex}"
+        if (recommendedVideosBookKey != key) {
+            recommendedVideosBookKey = key
+            recommendedVideosData.value = recommendedVideosCache[key]?.let {
+                RecommendedVideosState.Success(it)
+            } ?: RecommendedVideosState.Idle
+        }
+    }
+
+    fun loadRecommendedVideos(forceRefresh: Boolean = false) {
+        val book = bookData.value ?: return
+        val source = bookSource ?: run {
+            recommendedVideosData.value = RecommendedVideosState.Error("当前书籍没有可用书源")
+            return
+        }
+        if (!book.isVideo || book.isLocal) {
+            recommendedVideosData.value = RecommendedVideosState.Error("相关推荐仅支持网络视频书籍")
+            return
+        }
+        val exploreRule = source.ruleExplore
+        if (exploreRule?.bookList.isNullOrBlank()) {
+            recommendedVideosData.value = RecommendedVideosState.Error("当前书源未配置可用于相关推荐的发现列表规则")
+            return
+        }
+        val key = "${book.bookUrl}\n${book.origin}\n${book.durChapterIndex}"
+        recommendedVideosBookKey = key
+        if (!forceRefresh) {
+            recommendedVideosCache[key]?.let {
+                recommendedVideosData.value = RecommendedVideosState.Success(it)
+                return
+            }
+        }
+        recommendedVideosData.value = RecommendedVideosState.Loading
+        execute {
+            val chapters = appDb.bookChapterDao.getChapterList(book.bookUrl)
+            val chapter = chapters.getOrNull(book.durChapterIndex)
+                ?: throw NoStackTraceException("未找到当前播放章节")
+            if (chapter.url.isBlank()) throw NoStackTraceException("当前章节没有播放页地址")
+            val items = WebBook.exploreBookAwait(source, chapter.url, 1)
+                .onEach { it.releaseHtmlData() }
+                .filterNot {
+                    it.bookUrl == book.bookUrl ||
+                        (it.name.trim() == book.name.trim() && it.author.trim() == book.author.trim())
+                }
+                .distinctBy { it.bookUrl.ifBlank { "${it.name.trim()}-${it.author.trim()}" } }
+            recommendedVideosCache[key] = items
+            items
+        }.onSuccess {
+            recommendedVideosData.postValue(
+                if (it.isEmpty()) RecommendedVideosState.Empty else RecommendedVideosState.Success(it),
+            )
+        }.onError {
+            AppLog.put("获取视频相关推荐失败\n${it.localizedMessage}", it)
+            recommendedVideosData.postValue(
+                RecommendedVideosState.Error(it.localizedMessage ?: it.javaClass.simpleName),
+            )
+        }
+    }
+
+    sealed class RecommendedVideosState {
+        object Idle : RecommendedVideosState()
+        object Loading : RecommendedVideosState()
+        object Empty : RecommendedVideosState()
+        data class Success(val books: List<SearchBook>) : RecommendedVideosState()
+        data class Error(val message: String) : RecommendedVideosState()
     }
 
     // 作者其他作品相关方法

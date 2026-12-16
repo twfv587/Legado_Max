@@ -66,9 +66,10 @@
                         <io.legado.app.ui.widget.image.CoverImageView
                             android:id="@+id/iv_cover"
                             android:layout_width="165dp"
-                            android:layout_height="240dp"
+                            android:layout_height="wrap_content"
+                            android:adjustViewBounds="true"
                             android:contentDescription="@string/img_cover"
-                            android:scaleType="centerCrop"
+                            android:scaleType="fitCenter"
                             android:src="@drawable/image_cover_default" />
 
                     </androidx.cardview.widget.CardView>
@@ -406,10 +407,135 @@
                     android:layout_weight="1"
                     tools:ignore="NestedWeights">
 
-                    <FrameLayout
-                        android:id="@+id/tv_intro_container"
+                    <LinearLayout
                         android:layout_width="match_parent"
-                        android:layout_height="wrap_content" />
+                        android:layout_height="wrap_content"
+                        android:orientation="vertical">
+
+                        <FrameLayout
+                            android:id="@+id/tv_intro_container"
+                            android:layout_width="match_parent"
+                            android:layout_height="wrap_content" />
+
+                        <LinearLayout
+                            android:id="@+id/ll_author_other_works"
+                            android:layout_width="match_parent"
+                            android:layout_height="wrap_content"
+                            android:background="@color/background"
+                            android:orientation="vertical"
+                            android:paddingStart="8dp"
+                            android:paddingEnd="8dp"
+                            android:paddingBottom="8dp"
+                            android:visibility="gone">
+
+                            <LinearLayout
+                                android:layout_width="match_parent"
+                                android:layout_height="48dp"
+                                android:layout_marginTop="12dp"
+                                android:gravity="center_vertical"
+                                android:orientation="horizontal"
+                                android:paddingStart="8dp"
+                                android:paddingEnd="8dp">
+
+                                <TextView
+                                    android:id="@+id/tv_author_works_tab"
+                                    android:layout_width="wrap_content"
+                                    android:layout_height="match_parent"
+                                    android:gravity="center"
+                                    android:paddingHorizontal="10dp"
+                                    android:text="作者其他作品"
+                                    android:textColor="@color/tv_text_summary"
+                                    android:textSize="14sp"
+                                    android:textStyle="bold" />
+
+                                <TextView
+                                    android:id="@+id/tv_recommend_videos_tab"
+                                    android:layout_width="wrap_content"
+                                    android:layout_height="match_parent"
+                                    android:gravity="center"
+                                    android:paddingHorizontal="10dp"
+                                    android:text="推荐视频"
+                                    android:textColor="@color/tv_text_summary"
+                                    android:textSize="14sp"
+                                    android:textStyle="bold"
+                                    android:visibility="gone" />
+
+                                <View
+                                    android:layout_width="0dp"
+                                    android:layout_height="1dp"
+                                    android:layout_weight="1" />
+
+                                <ImageButton
+                                    android:id="@+id/iv_author_other_works_refresh"
+                                    android:layout_width="32dp"
+                                    android:layout_height="32dp"
+                                    android:background="?attr/selectableItemBackgroundBorderless"
+                                    android:contentDescription="@string/refresh"
+                                    android:padding="5dp"
+                                    android:src="@drawable/ic_refresh_black_24dp"
+                                    app:tint="@color/tv_text_summary" />
+                            </LinearLayout>
+
+                            <LinearLayout
+                                android:layout_width="match_parent"
+                                android:layout_height="36dp"
+                                android:gravity="center_vertical"
+                                android:orientation="horizontal"
+                                android:paddingStart="8dp"
+                                android:paddingEnd="8dp">
+
+                                <TextView
+                                    android:layout_width="0dp"
+                                    android:layout_height="wrap_content"
+                                    android:layout_weight="1"
+                                    android:text="展示方式"
+                                    android:textColor="@color/tv_text_summary"
+                                    android:textSize="12sp" />
+
+                                <TextView
+                                    android:id="@+id/tv_list_mode"
+                                    android:layout_width="wrap_content"
+                                    android:layout_height="wrap_content"
+                                    android:background="?attr/selectableItemBackground"
+                                    android:paddingHorizontal="10dp"
+                                    android:paddingVertical="6dp"
+                                    android:text="默认列表"
+                                    android:textSize="12sp" />
+
+                                <TextView
+                                    android:id="@+id/tv_waterfall_mode"
+                                    android:layout_width="wrap_content"
+                                    android:layout_height="wrap_content"
+                                    android:background="?attr/selectableItemBackground"
+                                    android:paddingHorizontal="10dp"
+                                    android:paddingVertical="6dp"
+                                    android:text="瀑布流"
+                                    android:textSize="12sp" />
+                            </LinearLayout>
+
+                            <TextView
+                                android:id="@+id/tv_author_other_works_state"
+                                android:layout_width="match_parent"
+                                android:layout_height="wrap_content"
+                                android:layout_marginTop="8dp"
+                                android:paddingTop="6dp"
+                                android:paddingBottom="6dp"
+                                android:textColor="@color/tv_text_summary"
+                                android:textSize="13sp"
+                                android:visibility="gone" />
+
+                            <androidx.recyclerview.widget.RecyclerView
+                                android:id="@+id/rv_author_other_works"
+                                android:layout_width="match_parent"
+                                android:layout_height="wrap_content"
+                                android:layout_marginTop="8dp"
+                                android:nestedScrollingEnabled="false"
+                                android:overScrollMode="never"
+                                android:visibility="gone"
+                                tools:itemCount="2"
+                                tools:listitem="@layout/item_search" />
+                        </LinearLayout>
+                    </LinearLayout>
 
                 </androidx.core.widget.NestedScrollView>
 

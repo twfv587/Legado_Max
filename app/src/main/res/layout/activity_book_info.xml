@@ -78,9 +78,10 @@
                             <io.legado.app.ui.widget.image.CoverImageView
                                 android:id="@+id/iv_cover"
                                 android:layout_width="110dp"
-                                android:layout_height="160dp"
+                                android:layout_height="wrap_content"
+                                android:adjustViewBounds="true"
                                 android:contentDescription="@string/img_cover"
-                                android:scaleType="centerCrop"
+                                android:scaleType="fitCenter"
                                 android:src="@drawable/image_cover_default" />
 
                         </androidx.cardview.widget.CardView>
@@ -491,14 +492,27 @@
                             android:paddingEnd="8dp">
 
                             <TextView
-                                android:layout_width="0dp"
-                                android:layout_height="wrap_content"
-                                android:layout_weight="1"
-                                android:includeFontPadding="false"
-                                android:text="@string/book_author_other_works"
-                                android:textColor="@color/primaryText"
-                                android:textSize="15sp"
+                                android:id="@+id/tv_author_works_tab"
+                                android:layout_width="wrap_content"
+                                android:layout_height="match_parent"
+                                android:gravity="center"
+                                android:paddingHorizontal="10dp"
+                                android:text="作者其他作品"
+                                android:textColor="@color/tv_text_summary"
+                                android:textSize="14sp"
                                 android:textStyle="bold" />
+
+                            <TextView
+                                android:id="@+id/tv_recommend_videos_tab"
+                                android:layout_width="wrap_content"
+                                android:layout_height="match_parent"
+                                android:gravity="center"
+                                android:paddingHorizontal="10dp"
+                                android:text="推荐视频"
+                                android:textColor="@color/tv_text_summary"
+                                android:textSize="14sp"
+                                android:textStyle="bold"
+                                android:visibility="gone" />
 
                             <ImageButton
                                 android:id="@+id/iv_author_other_works_refresh"
@@ -511,6 +525,43 @@
                                 android:src="@drawable/ic_refresh_black_24dp"
                                 app:tint="@color/tv_text_summary" />
 
+                        </LinearLayout>
+
+                        <LinearLayout
+                            android:layout_width="match_parent"
+                            android:layout_height="36dp"
+                            android:gravity="center_vertical"
+                            android:orientation="horizontal"
+                            android:paddingStart="8dp"
+                            android:paddingEnd="8dp">
+
+                            <TextView
+                                android:layout_width="0dp"
+                                android:layout_height="wrap_content"
+                                android:layout_weight="1"
+                                android:text="展示方式"
+                                android:textColor="@color/tv_text_summary"
+                                android:textSize="12sp" />
+
+                            <TextView
+                                android:id="@+id/tv_list_mode"
+                                android:layout_width="wrap_content"
+                                android:layout_height="wrap_content"
+                                android:background="?attr/selectableItemBackground"
+                                android:paddingHorizontal="10dp"
+                                android:paddingVertical="6dp"
+                                android:text="默认列表"
+                                android:textSize="12sp" />
+
+                            <TextView
+                                android:id="@+id/tv_waterfall_mode"
+                                android:layout_width="wrap_content"
+                                android:layout_height="wrap_content"
+                                android:background="?attr/selectableItemBackground"
+                                android:paddingHorizontal="10dp"
+                                android:paddingVertical="6dp"
+                                android:text="瀑布流"
+                                android:textSize="12sp" />
                         </LinearLayout>
 
                         <TextView
