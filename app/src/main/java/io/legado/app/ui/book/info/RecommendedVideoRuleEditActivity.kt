@@ -52,10 +52,10 @@ class RecommendedVideoRuleEditActivity : AppCompatActivity() {
             )
         }.getOrNull() ?: BookInfoViewModel.RecommendedVideoRuleConfig()
 
-        setSupportActionBar(binding.toolbar)
-        supportActionBar?.setDisplayHomeAsUpEnabled(true)
-        supportActionBar?.title = "自定义推荐视频规则"
-        binding.toolbar.setNavigationOnClickListener { onBackPressedDispatcher.onBackPressed() }
+        binding.titleBar.title = "自定义推荐视频规则"
+        binding.titleBar.setNavigationOnClickListener {
+            onBackPressedDispatcher.onBackPressed()
+        }
 
         binding.recyclerView.layoutManager = LinearLayoutManager(this)
         binding.recyclerView.itemAnimator = null
