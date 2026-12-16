@@ -39,6 +39,15 @@ class SearchWaterfallAdapter(
 
     override val keepScrollPosition = true
 
+    /**
+     * 开始新的关键词搜索前回到顶部。
+     * 同一次搜索的增量结果仍由 keepScrollPosition 保留当前位置。
+     */
+    fun resetScrollPosition() {
+        recyclerView?.stopScroll()
+        recyclerView?.scrollToPosition(0)
+    }
+
     override val diffItemCallback: DiffUtil.ItemCallback<SearchBook>
         get() = object : DiffUtil.ItemCallback<SearchBook>() {
             override fun areItemsTheSame(oldItem: SearchBook, newItem: SearchBook): Boolean =
