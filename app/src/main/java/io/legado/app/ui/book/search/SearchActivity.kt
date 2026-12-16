@@ -361,6 +361,17 @@ class SearchActivity :
         }
     }
 
+    /**
+     * 两种搜索布局始终持有同一份最新结果。
+     *
+     * 避免首次以瀑布流打开时，非当前 Adapter 尚未收到数据；
+     * 切换布局只负责切换展示，不依赖重新触发搜索或再次过滤。
+     */
+    private fun submitSearchBooks(items: List<SearchBook>) {
+        adapter.setItems(items)
+        waterfallAdapter.setItems(items)
+    }
+
     private fun applySearchLayout(waterfall: Boolean) {
         if (isWaterfallMode == waterfall) return
         isWaterfallMode = waterfall
@@ -416,11 +427,7 @@ class SearchActivity :
             val filtered = BlockRuleStore.filterSearchBooks(this, it)
             blockedCount = it.size - filtered.size
             filteredSearchBooks = filtered
-            if (isWaterfallMode) {
-                waterfallAdapter.setItems(filtered)
-            } else {
-                adapter.setItems(filtered)
-            }
+            submitSearchBooks(filtered)
             // 搜索结果更新后，同步刷新进度条（确保屏蔽数与结果数口径一致）
             viewModel.sourceRecordsLiveData.value?.let { records ->
                 updateSearchProgressChip(records)
@@ -761,11 +768,7 @@ class SearchActivity :
         val filtered = BlockRuleStore.filterSearchBooks(this, rawSearchBooks)
         blockedCount = rawSearchBooks.size - filtered.size
         filteredSearchBooks = filtered
-        if (isWaterfallMode) {
-            waterfallAdapter.setItems(filtered)
-        } else {
-            adapter.setItems(filtered)
-        }
+        submitSearchBooks(filtered)
         // 屏蔽规则变化后，同步刷新进度条显示
         viewModel.sourceRecordsLiveData.value?.let { records ->
             updateSearchProgressChip(records)
