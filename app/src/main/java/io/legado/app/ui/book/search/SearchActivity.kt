@@ -116,6 +116,8 @@ class SearchActivity :
     private var showSearchProgressMenuItem: MenuItem? = null
     private var searchProgressFontSizeMenuItem: MenuItem? = null
     private var isManualStopSearch = false
+    /** 新关键词搜索的第一批结果需要清除旧滚动位置；后续增量结果仍保留位置 */
+    private var resetSearchScrollOnNextResults = false
 
     /** 原始未过滤的搜索结果，用于屏蔽规则变化时重新过滤 */
     private var rawSearchBooks: List<SearchBook> = emptyList()
@@ -289,8 +291,8 @@ class SearchActivity :
                     isManualStopSearch = false
                     viewModel.saveSearchKey(searchKey)
                     viewModel.searchKey = ""
-                    // 新关键词代表一次全新的搜索，瀑布流不应沿用上一次搜索的滚动位置。
-                    waterfallAdapter.resetScrollPosition()
+                    // 下一批搜索结果属于新关键词，不恢复上一次搜索的滚动位置。
+                    resetSearchScrollOnNextResults = true
                     viewModel.search(searchKey)
                 }
                 visibleInputHelp(false)
@@ -370,8 +372,14 @@ class SearchActivity :
      * 切换布局只负责切换展示，不依赖重新触发搜索或再次过滤。
      */
     private fun submitSearchBooks(items: List<SearchBook>) {
-        adapter.setItems(items)
-        waterfallAdapter.setItems(items)
+        val preserveScrollPosition = !resetSearchScrollOnNextResults
+        resetSearchScrollOnNextResults = false
+        adapter.setItems(items, preserveScrollPosition)
+        waterfallAdapter.setItems(items, preserveScrollPosition)
+        if (!preserveScrollPosition) {
+            binding.recyclerView.stopScroll()
+            binding.recyclerView.scrollToPosition(0)
+        }
     }
 
     private fun applySearchLayout(waterfall: Boolean) {
