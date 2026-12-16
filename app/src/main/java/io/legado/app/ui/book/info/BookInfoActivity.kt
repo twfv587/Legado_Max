@@ -1537,118 +1537,29 @@ class BookInfoActivity :
      */
     private fun showRecommendedVideoRuleEditor() {
         val source = viewModel.bookSource ?: return
-        val key = "book_info_recommended_video_rule_${source.bookSourceUrl}"
-        val preferences = getSharedPreferences("book_info_recommended_video_rules", MODE_PRIVATE)
-        val existing = preferences.getString(key, null)?.let {
-            runCatching {
-                GSON.fromJson(it, BookInfoViewModel.RecommendedVideoRuleConfig::class.java)
-            }.getOrNull()
-        }
-        val defaultRule = source.ruleExplore
-        val config = existing ?: BookInfoViewModel.RecommendedVideoRuleConfig(
+        val rule = source.ruleExplore
+        val defaultConfig = BookInfoViewModel.RecommendedVideoRuleConfig(
             requestUrl = "{chapterUrl}",
-            bookList = defaultRule?.bookList.orEmpty(),
-            name = defaultRule?.name.orEmpty(),
-            author = defaultRule?.author.orEmpty(),
-            intro = defaultRule?.intro.orEmpty(),
-            kind = defaultRule?.kind.orEmpty(),
-            lastChapter = defaultRule?.lastChapter.orEmpty(),
-            updateTime = defaultRule?.updateTime.orEmpty(),
-            bookUrl = defaultRule?.bookUrl.orEmpty(),
-            coverUrl = defaultRule?.coverUrl.orEmpty(),
-            wordCount = defaultRule?.wordCount.orEmpty(),
+            bookList = rule?.bookList.orEmpty(),
+            name = rule?.name.orEmpty(),
+            author = rule?.author.orEmpty(),
+            intro = rule?.intro.orEmpty(),
+            kind = rule?.kind.orEmpty(),
+            lastChapter = rule?.lastChapter.orEmpty(),
+            updateTime = rule?.updateTime.orEmpty(),
+            bookUrl = rule?.bookUrl.orEmpty(),
+            coverUrl = rule?.coverUrl.orEmpty(),
+            wordCount = rule?.wordCount.orEmpty(),
         )
-        val container = LinearLayout(this).apply {
-            orientation = LinearLayout.VERTICAL
-            setPadding(24, 12, 24, 8)
-        }
-        val scrollView = ScrollView(this).apply {
-            addView(
-                container,
-                android.view.ViewGroup.LayoutParams(
-                    android.view.ViewGroup.LayoutParams.MATCH_PARENT,
-                    android.view.ViewGroup.LayoutParams.WRAP_CONTENT,
-                ),
-            )
-        }
-        val inputs = linkedMapOf<String, EditText>()
-        fun addInput(keyName: String, hint: String, value: String, multiline: Boolean = true) {
-            val input = EditText(this).apply {
-                this.hint = hint
-                setText(value)
-                if (multiline) {
-                    inputType = android.text.InputType.TYPE_CLASS_TEXT or
-                        android.text.InputType.TYPE_TEXT_FLAG_MULTI_LINE
-                    minLines = 2
-                    gravity = android.view.Gravity.TOP
-                } else {
-                    inputType = android.text.InputType.TYPE_CLASS_TEXT or
-                        android.text.InputType.TYPE_TEXT_VARIATION_URI
-                    setSingleLine(true)
-                }
-            }
-            container.addView(
-                input,
-                LinearLayout.LayoutParams(
-                    LinearLayout.LayoutParams.MATCH_PARENT,
-                    LinearLayout.LayoutParams.WRAP_CONTENT,
-                ).apply { bottomMargin = 10 },
-            )
-            inputs[keyName] = input
-        }
-        addInput("requestUrl", "请求地址（支持 {chapterUrl}、{bookUrl}、{bookName}、{author}、{page}）", config.requestUrl, false)
-        addInput("bookList", "列表选择器 bookList（必填）", config.bookList)
-        addInput("name", "视频标题规则 name", config.name)
-        addInput("bookUrl", "视频详情地址规则 bookUrl", config.bookUrl)
-        addInput("coverUrl", "封面规则 coverUrl", config.coverUrl)
-        addInput("intro", "简介 / 元信息规则 intro", config.intro)
-        addInput("author", "作者规则 author", config.author)
-        addInput("kind", "分类规则 kind", config.kind)
-        addInput("lastChapter", "最新章节规则 lastChapter", config.lastChapter)
-        addInput("updateTime", "更新时间规则 updateTime", config.updateTime)
-        addInput("wordCount", "附加信息规则 wordCount", config.wordCount)
-
-        val dialog = android.app.AlertDialog.Builder(this)
-            .setTitle("自定义推荐视频规则")
-            .setMessage("规则语法沿用当前书源的发现列表规则。保存后仅作用于本书源的书籍信息页，不会修改发现页。")
-            .setView(scrollView)
-            .setPositiveButton("保存并启用", null)
-            .setNegativeButton("取消", null)
-            .setNeutralButton("恢复默认", null)
-            .create()
-        dialog.setOnShowListener {
-            dialog.getButton(android.app.AlertDialog.BUTTON_POSITIVE).setOnClickListener {
-                val listRule = inputs["bookList"]?.text?.toString()?.trim().orEmpty()
-                if (listRule.isBlank()) {
-                    toastOnUi("请先填写列表选择器 bookList")
-                    return@setOnClickListener
-                }
-                config.enabled = true
-                config.requestUrl = inputs["requestUrl"]?.text?.toString()?.trim().orEmpty()
-                    .ifBlank { "{chapterUrl}" }
-                config.bookList = listRule
-                config.name = inputs["name"]?.text?.toString().orEmpty()
-                config.bookUrl = inputs["bookUrl"]?.text?.toString().orEmpty()
-                config.coverUrl = inputs["coverUrl"]?.text?.toString().orEmpty()
-                config.intro = inputs["intro"]?.text?.toString().orEmpty()
-                config.author = inputs["author"]?.text?.toString().orEmpty()
-                config.kind = inputs["kind"]?.text?.toString().orEmpty()
-                config.lastChapter = inputs["lastChapter"]?.text?.toString().orEmpty()
-                config.updateTime = inputs["updateTime"]?.text?.toString().orEmpty()
-                config.wordCount = inputs["wordCount"]?.text?.toString().orEmpty()
-                preferences.edit().putString(key, GSON.toJson(config)).apply()
-                toastOnUi("已保存并启用自定义推荐视频规则")
-                dialog.dismiss()
-                viewModel.loadRecommendedVideos(true)
-            }
-            dialog.getButton(android.app.AlertDialog.BUTTON_NEUTRAL).setOnClickListener {
-                preferences.edit().remove(key).apply()
-                toastOnUi("已恢复使用书源默认发现规则")
-                dialog.dismiss()
-                viewModel.loadRecommendedVideos(true)
-            }
-        }
-        dialog.show()
+        startActivity(
+            Intent(this, RecommendedVideoRuleEditActivity::class.java).apply {
+                putExtra(RecommendedVideoRuleEditActivity.EXTRA_SOURCE_URL, source.bookSourceUrl)
+                putExtra(
+                    RecommendedVideoRuleEditActivity.EXTRA_DEFAULT_CONFIG,
+                    GSON.toJson(defaultConfig),
+                )
+            },
+        )
     }
 
     private fun applyRelatedDisplayMode(waterfall: Boolean, persist: Boolean = true) {
