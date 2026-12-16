@@ -1,13 +1,17 @@
 package io.legado.app.ui.book.info
 
 import android.os.Bundle
+import android.content.Intent
 import android.view.Menu
 import android.view.MenuItem
 import androidx.appcompat.app.AppCompatActivity
+import androidx.activity.result.contract.ActivityResultContracts
 import androidx.recyclerview.widget.LinearLayoutManager
 import io.legado.app.R
 import io.legado.app.databinding.ActivityRecommendedVideoRuleEditBinding
 import io.legado.app.ui.book.source.edit.BookSourceEditAdapter
+import io.legado.app.ui.code.CodeEditActivity
+import io.legado.app.ui.code.CodeEditLauncher
 import io.legado.app.ui.widget.text.EditEntity
 import io.legado.app.utils.GSON
 
@@ -31,6 +35,20 @@ class RecommendedVideoRuleEditActivity : AppCompatActivity() {
     private lateinit var sourceUrl: String
     private lateinit var config: BookInfoViewModel.RecommendedVideoRuleConfig
     private val entities = arrayListOf<EditEntity>()
+    private var pendingFullEditEntity: EditEntity? = null
+
+    private val fullEditLauncher =
+        registerForActivityResult(ActivityResultContracts.StartActivityForResult()) { result ->
+            if (result.resultCode != RESULT_OK) return@registerForActivityResult
+            val text = CodeEditLauncher.readText(result.data) ?: return@registerForActivityResult
+            val entity = pendingFullEditEntity ?: return@registerForActivityResult
+            entity.value = text
+            val position = entities.indexOfFirst { it.key == entity.key }
+            if (position >= 0) {
+                adapter.notifyItemChanged(position)
+            }
+            pendingFullEditEntity = null
+        }
 
     override fun onCreate(savedInstanceState: Bundle?) {
         super.onCreate(savedInstanceState)
@@ -61,12 +79,27 @@ class RecommendedVideoRuleEditActivity : AppCompatActivity() {
         binding.recyclerView.itemAnimator = null
         binding.recyclerView.adapter = adapter
         binding.recyclerView.setHasFixedSize(true)
+        adapter.onRequestFullEdit = { entity -> openFullEdit(entity) }
 
         buildEntities()
         adapter.editEntities = entities
         adapter.highlightVisibleItems()
         binding.description.text =
             "编辑方式与书源编辑页一致，支持当前规则引擎可用的 CSS、XPath、JSONPath 和 @js 规则。请求地址可使用 {chapterUrl}、{bookUrl}、{bookName}、{author}、{page}。"
+    }
+
+    private fun openFullEdit(entity: EditEntity) {
+        pendingFullEditEntity = entity
+        val intent = Intent(this, CodeEditActivity::class.java).apply {
+            CodeEditLauncher.putText(this, entity.value.orEmpty())
+            putExtra("title", entity.hint)
+            putExtra("cursorPosition", 0)
+            putExtra("sourceType", "bookSource")
+            putExtra("sourceKey", sourceUrl)
+            putExtra("fieldKey", entity.key)
+            putExtra("tabKey", "recommendedVideo")
+        }
+        fullEditLauncher.launch(intent)
     }
 
     private fun buildEntities() {
