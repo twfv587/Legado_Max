@@ -18,6 +18,7 @@ import io.legado.app.data.entities.Book
 import io.legado.app.data.entities.BookChapter
 import io.legado.app.data.entities.BookSource
 import io.legado.app.data.entities.SearchBook
+import io.legado.app.data.entities.rule.ExploreRule
 import io.legado.app.exception.NoBooksDirException
 import io.legado.app.exception.NoStackTraceException
 import io.legado.app.help.AppWebDav
@@ -880,9 +881,17 @@ class BookInfoViewModel(application: Application) : BaseViewModel(application) {
             recommendedVideosData.value = RecommendedVideosState.Error("相关推荐仅支持网络视频书籍")
             return
         }
-        val exploreRule = source.ruleExplore
+        val savedRuleConfig = getRecommendedVideoRuleConfig(source)
+        val useCustomRule = savedRuleConfig?.enabled == true
+        val exploreRule = if (useCustomRule) {
+            savedRuleConfig.toExploreRule()
+        } else {
+            source.ruleExplore
+        }
         if (exploreRule?.bookList.isNullOrBlank()) {
-            recommendedVideosData.value = RecommendedVideosState.Error("当前书源未配置可用于相关推荐的发现列表规则")
+            recommendedVideosData.value = RecommendedVideosState.Error(
+                if (useCustomRule) "自定义推荐视频规则未填写列表选择器" else "当前书源未配置可用于相关推荐的发现列表规则",
+            )
             return
         }
         val key = "${book.bookUrl}\n${book.origin}\n${book.durChapterIndex}"
@@ -899,7 +908,24 @@ class BookInfoViewModel(application: Application) : BaseViewModel(application) {
             val chapter = chapters.getOrNull(book.durChapterIndex)
                 ?: throw NoStackTraceException("未找到当前播放章节")
             if (chapter.url.isBlank()) throw NoStackTraceException("当前章节没有播放页地址")
-            val items = WebBook.exploreBookAwait(source, chapter.url, 1)
+            val requestUrl = if (useCustomRule) {
+                savedRuleConfig?.requestUrl.orEmpty()
+                    .replace("{chapterUrl}", chapter.url)
+                    .replace("{url}", chapter.url)
+                    .replace("{bookUrl}", book.bookUrl)
+                    .replace("{bookName}", book.name)
+                    .replace("{author}", book.author)
+                    .replace("{page}", "1")
+                    .ifBlank { chapter.url }
+            } else {
+                chapter.url
+            }
+            val requestSource = if (useCustomRule) {
+                source.copy(ruleExplore = exploreRule)
+            } else {
+                source
+            }
+            val items = WebBook.exploreBookAwait(requestSource, requestUrl, 1)
                 .onEach { it.releaseHtmlData() }
                 .filterNot {
                     it.bookUrl == book.bookUrl ||
@@ -918,6 +944,44 @@ class BookInfoViewModel(application: Application) : BaseViewModel(application) {
                 RecommendedVideosState.Error(it.localizedMessage ?: it.javaClass.simpleName),
             )
         }
+    }
+
+    private fun getRecommendedVideoRuleConfig(source: BookSource): RecommendedVideoRuleConfig? {
+        val key = "book_info_recommended_video_rule_${source.bookSourceUrl}"
+        val raw = context.getSharedPreferences("book_info_recommended_video_rules", 0)
+            .getString(key, null)
+            ?: return null
+        return runCatching {
+            io.legado.app.utils.GSON.fromJson(raw, RecommendedVideoRuleConfig::class.java)
+        }.getOrNull()
+    }
+
+    data class RecommendedVideoRuleConfig(
+        var enabled: Boolean = false,
+        var requestUrl: String = "{chapterUrl}",
+        var bookList: String = "",
+        var name: String = "",
+        var author: String = "",
+        var intro: String = "",
+        var kind: String = "",
+        var lastChapter: String = "",
+        var updateTime: String = "",
+        var bookUrl: String = "",
+        var coverUrl: String = "",
+        var wordCount: String = "",
+    ) {
+        fun toExploreRule() = ExploreRule(
+            bookList = bookList,
+            name = name,
+            author = author,
+            intro = intro,
+            kind = kind,
+            lastChapter = lastChapter,
+            updateTime = updateTime,
+            bookUrl = bookUrl,
+            coverUrl = coverUrl,
+            wordCount = wordCount,
+        )
     }
 
     sealed class RecommendedVideosState {
