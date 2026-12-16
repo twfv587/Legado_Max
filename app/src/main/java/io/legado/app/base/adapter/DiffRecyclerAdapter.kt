@@ -24,10 +24,11 @@ abstract class DiffRecyclerAdapter<ITEM, VB : ViewBinding>(protected val context
         AsyncListDiffer(this, diffItemCallback).apply {
             addListListener { _, _ ->
                 onCurrentListChanged()
-                if (keepScrollPosition) {
+                if (keepScrollPosition && restoreScrollPositionAfterSubmit) {
                     layoutManager?.onRestoreInstanceState(layoutState)
-                    layoutState = null
                 }
+                layoutState = null
+                restoreScrollPositionAfterSubmit = true
             }
         }
     }
@@ -37,6 +38,8 @@ abstract class DiffRecyclerAdapter<ITEM, VB : ViewBinding>(protected val context
 
     private var layoutManager: RecyclerView.LayoutManager? = null
     private var layoutState: Parcelable? = null
+    /** 当前提交的列表是否需要恢复提交前的滚动位置 */
+    private var restoreScrollPositionAfterSubmit = true
     /** 当前绑定的 RecyclerView，供子类访问以获取可见 item 范围等 */
     protected var recyclerView: RecyclerView? = null
         private set
@@ -60,9 +63,20 @@ abstract class DiffRecyclerAdapter<ITEM, VB : ViewBinding>(protected val context
     }
 
     fun setItems(items: List<ITEM>?) {
+        setItems(items, keepScrollPosition)
+    }
+
+    /**
+     * 提交列表时可单独决定是否保留滚动位置。
+     * 新搜索结果应从顶部开始；同一次搜索的增量结果继续保留位置。
+     */
+    fun setItems(items: List<ITEM>?, preserveScrollPosition: Boolean) {
         kotlin.runCatching {
-            if (keepScrollPosition) {
-                layoutState = layoutManager?.onSaveInstanceState()
+            restoreScrollPositionAfterSubmit = keepScrollPosition && preserveScrollPosition
+            layoutState = if (restoreScrollPositionAfterSubmit) {
+                layoutManager?.onSaveInstanceState()
+            } else {
+                null
             }
             asyncListDiffer.submitList(items?.toMutableList())
         }
