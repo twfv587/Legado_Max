@@ -338,7 +338,6 @@ class BookInfoActivity :
         // 算的内容色，不重算会让标题停在旧配色上，与随后重算的图标不同色、也可能与底图撞色
         binding.titleBar.refreshTopBarContentColor()
         binding.refreshLayout?.setColorSchemeColors(accentColor)
-        binding.arcView?.setBgColor(backgroundColor)
         binding.llContentBg?.setBackgroundColor(backgroundColor)
         binding.llInfo.setBackgroundColor(backgroundColor)
         binding.llAuthorOtherWorks?.setBackgroundColor(backgroundColor)
