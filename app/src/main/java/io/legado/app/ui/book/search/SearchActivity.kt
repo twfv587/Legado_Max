@@ -289,6 +289,8 @@ class SearchActivity :
                     isManualStopSearch = false
                     viewModel.saveSearchKey(searchKey)
                     viewModel.searchKey = ""
+                    // 新关键词代表一次全新的搜索，瀑布流不应沿用上一次搜索的滚动位置。
+                    waterfallAdapter.resetScrollPosition()
                     viewModel.search(searchKey)
                 }
                 visibleInputHelp(false)
