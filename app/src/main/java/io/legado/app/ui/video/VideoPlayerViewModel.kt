@@ -7,22 +7,22 @@ import com.script.rhino.runScriptWithContext
 import io.legado.app.base.BaseViewModel
 import io.legado.app.constant.AppLog
 import io.legado.app.data.appDb
+import io.legado.app.constant.BookType
 import io.legado.app.data.entities.SearchBook
 import io.legado.app.data.entities.BookSource
 import io.legado.app.data.entities.RssSource
-import io.legado.app.help.book.BookHelp
 import io.legado.app.model.VideoPlay
 import io.legado.app.ui.login.SourceLoginJsExtensions
 import io.legado.app.utils.toastOnUi
 
 class VideoPlayerViewModel(application: Application) : BaseViewModel(application) {
     val upStarMenuData = MutableLiveData<Boolean>()
-    fun removeFromBookshelf(success: (() -> Unit)?) {
+    /** 退出播放器但不加入书架：保留 notShelf 书籍记录与视频缓存，交给临时缓存管理。 */
+    fun keepAsTemporary(success: (() -> Unit)?) {
         execute {
-            VideoPlay.book?.let {
-                appDb.bookDao.delete(it)
-                // 移出书架要连缓存一起清，否则清单会让这份缓存一直留在磁盘上
-                BookHelp.clearCache(it)
+            VideoPlay.book?.let { book ->
+                book.type = book.type or BookType.notShelf
+                appDb.bookDao.insert(book)
             }
         }.onSuccess {
             success?.invoke()
