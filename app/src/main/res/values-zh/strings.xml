@@ -2698,7 +2698,7 @@
     <string name="cache_manage_books">书籍</string>
     <string name="cache_manage_audio">音频</string>
     <string name="cache_manage_video">视频</string>
-    <string name="cache_manage_temp_video">临时视频</string>
+    <string name="cache_manage_temp_video">临时</string>
     <string name="temp_video_cache_cleanup">临时视频缓存自动清理</string>
     <string name="temp_video_cache_cleanup_off">关闭自动清理</string>
     <string name="temp_video_cache_by_days">按保留天数清理</string>
