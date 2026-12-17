@@ -52,6 +52,10 @@ internal fun VideoInfoPanel(
     onVolume: (Int) -> Unit,
     onEpisode: (Int) -> Unit,
     onAllEpisodes: () -> Unit,
+    onRefreshToc: () -> Unit = {},
+    onLoadMorePlaylist: () -> Unit = {},
+    isRefreshingToc: Boolean = false,
+    isLoadingMorePlaylist: Boolean = false,
     playlist: List<SearchBook> = emptyList(),
     currentPlaylistIndex: Int = -1,
     onPlaylistClick: (Int) -> Unit = {},
@@ -120,6 +124,12 @@ internal fun VideoInfoPanel(
                     fontWeight = FontWeight.Medium
                 )
                 Text(
+                    "刷新目录",
+                    Modifier.clickable(enabled = !isRefreshingToc, onClick = onRefreshToc).padding(8.dp),
+                    color = if (isRefreshingToc) colors.onSurfaceVariant else colors.primary,
+                    fontSize = 13.sp
+                )
+                Text(
                     "全部",
                     Modifier.clickable(onClick = onAllEpisodes).padding(8.dp),
                     color = colors.primary,
@@ -145,12 +155,21 @@ internal fun VideoInfoPanel(
 
         if (playlist.isNotEmpty()) {
             Spacer(Modifier.height(16.dp))
-            Text(
-                "列表选集 · ${playlist.size}",
-                color = colors.onBackground,
-                fontSize = 14.sp,
-                fontWeight = FontWeight.Medium
-            )
+            Row(Modifier.fillMaxWidth(), verticalAlignment = Alignment.CenterVertically) {
+                Text(
+                    "列表选集 · ${playlist.size}",
+                    Modifier.weight(1f),
+                    color = colors.onBackground,
+                    fontSize = 14.sp,
+                    fontWeight = FontWeight.Medium
+                )
+                Text(
+                    if (isLoadingMorePlaylist) "加载中…" else "加载更多",
+                    Modifier.clickable(enabled = !isLoadingMorePlaylist, onClick = onLoadMorePlaylist).padding(8.dp),
+                    color = if (isLoadingMorePlaylist) colors.onSurfaceVariant else colors.primary,
+                    fontSize = 13.sp
+                )
+            }
             val playlistState = rememberLazyListState()
             LaunchedEffect(currentPlaylistIndex, playlist.size) {
                 if (currentPlaylistIndex in playlist.indices) {
