@@ -121,7 +121,7 @@ object VideoPlay : CoroutineScope by MainScope() {
         item: SearchBook,
         books: List<SearchBook>,
     ) {
-        if (item.type and BookType.video == 0) return
+        if ((item.type and BookType.video) == 0) return
         val playlistId = registerVideoPlaylist(books, item.bookUrl, item.origin)
         activity.lifecycleScope.launch {
             try {
