@@ -629,10 +629,9 @@ object VideoPlay : CoroutineScope by MainScope() {
     ) {
         // 必须启动 setUp() 使用的同一个实例。全屏期间重新通过根播放器查找，
         // 可能拿到普通/全屏的另一个克隆实例，导致音频启动但当前画面 Surface 未绑定。
-        Handler(Looper.getMainLooper()).post {
-            if (isCurrentPlaybackRequest(requestId)) {
-                activePlayer.startPlayLogic()
-            }
+        if (isCurrentPlaybackRequest(requestId)) {
+            // 调用方已在主线程完成 setUp；同一调用栈启动，避免延迟一帧期间全屏实例被替换。
+            activePlayer.startPlayLogic()
         }
     }
 
@@ -779,6 +778,12 @@ object VideoPlay : CoroutineScope by MainScope() {
         ReadSessionRecorder.flush()
     }
 
+    /** 在主线程的资源绑定阶段重新解析当前可见播放器；无 Activity 场景回退到调用方实例。 */
+    private fun resolveActivePlayer(player: StandardGSYVideoPlayer): StandardGSYVideoPlayer {
+        val activity = CommonUtil.scanForActivity(player.context) as? VideoPlayerActivity
+        return activity?.getActiveVideoPlayer() ?: player.getCurrentPlayer()
+    }
+
     /**
      * 开始播放
      */
@@ -798,9 +803,7 @@ object VideoPlay : CoroutineScope by MainScope() {
         pendingResourceGeneration = 0L
         danmakuStr = null
         danmakuFile = null
-        // 在切集入口立即捕获调用方传入的当前播放器（可能是全屏克隆实例）。
-        // 整个异步解析、setUp 和 startPlayLogic 必须使用同一个实例。
-        val activePlayer = player.getCurrentPlayer()
+        // 播放器可能在异步解析期间发生全屏克隆切换；实际 setUp 前必须重新从 Activity 根实例解析。
         val requestedStartPosition = startPosition
             ?: durChapterPos.takeIf { it > 0 }?.toLong()
         if (singleUrl) {
@@ -821,7 +824,7 @@ object VideoPlay : CoroutineScope by MainScope() {
                     if (!isCurrentPlaybackRequest(requestId)) return@withContext
                     inBookshelf = true
                     pendingResourceGeneration = requestId
-                    val activePlayer = activePlayer
+                    val activePlayer = resolveActivePlayer(player)
                     activePlayer.seekOnStart = requestedStartPosition ?: cachedPosition ?: 0L
                     activePlayer.mapHeadData = analyzeUrl.headerMap
                     val url = analyzeUrl.url
@@ -864,7 +867,7 @@ object VideoPlay : CoroutineScope by MainScope() {
                         if (!isCurrentPlaybackRequest(requestId)) return@withContext
                         videoUrl = mUrl
                         pendingResourceGeneration = requestId
-                        val activePlayer = activePlayer
+                        val activePlayer = resolveActivePlayer(player)
                         activePlayer.seekOnStart = requestedStartPosition ?: 0L
                         activePlayer.mapHeadData = analyzeUrl.headerMap
                         applyOverrideExtension(activePlayer, analyzeUrl.url)
@@ -914,7 +917,7 @@ object VideoPlay : CoroutineScope by MainScope() {
                             if (!isCurrentPlaybackRequest(requestId)) return@withContext
                             videoUrl = mUrl
                             pendingResourceGeneration = requestId
-                            val activePlayer = activePlayer
+                            val activePlayer = resolveActivePlayer(player)
                             activePlayer.seekOnStart = requestedStartPosition ?: 0L
                             activePlayer.mapHeadData = analyzeUrl.headerMap
                             applyOverrideExtension(activePlayer, playUrl)
@@ -991,7 +994,7 @@ object VideoPlay : CoroutineScope by MainScope() {
                     ).headerMap
                 }.getOrDefault(emptyMap())
                 if (!isCurrentPlaybackRequest(requestId)) return@async
-                playVideo(activePlayer, book, cachedUrl, chapter, requestedStartPosition, headers, shouldAutoPlay, requestId)
+                playVideo(player, book, cachedUrl, chapter, requestedStartPosition, headers, shouldAutoPlay, requestId)
             }.onError {
                 finishPlaybackRequest(requestId)
                 AppLog.put("播放已有视频缓存地址失败", it, true)
@@ -1053,7 +1056,7 @@ object VideoPlay : CoroutineScope by MainScope() {
                 pendingResourceUrl = playUrl.takeIf { it.isAbsUrl() }
                 pendingResourceChapter = chapter.takeIf { pendingResourceUrl != null }
                 pendingResourceGeneration = requestId
-                playVideo(activePlayer, book, playUrl, chapter, requestedStartPosition, playHeaders, shouldAutoPlay, requestId)
+                playVideo(player, book, playUrl, chapter, requestedStartPosition, playHeaders, shouldAutoPlay, requestId)
             }.onError { error ->
                 if (!isCurrentPlaybackRequest(requestId)) return@onError
                 AppLog.put("获取最新资源链接出错，尝试使用已有缓存地址\n$error", error, true)
@@ -1069,7 +1072,7 @@ object VideoPlay : CoroutineScope by MainScope() {
                             ).headerMap
                         }.getOrDefault(emptyMap())
                         if (!isCurrentPlaybackRequest(requestId)) return@async
-                        playVideo(activePlayer, book, cachedUrl, chapter, requestedStartPosition, cachedHeaders, shouldAutoPlay, requestId)
+                        playVideo(player, book, cachedUrl, chapter, requestedStartPosition, cachedHeaders, shouldAutoPlay, requestId)
                     }.onError {
                         finishPlaybackRequest(requestId)
                         AppLog.put("使用已有视频缓存地址失败", it, true)
@@ -1211,7 +1214,7 @@ object VideoPlay : CoroutineScope by MainScope() {
      * 播放过程中加载的数据也会写进同一个目录，与离线缓存共用一份缓存
      */
     private suspend fun playVideo(
-        activePlayer: GSYBaseVideoPlayer,
+        player: StandardGSYVideoPlayer,
         book: Book,
         playUrl: String,
         chapter: BookChapter,
@@ -1228,7 +1231,7 @@ object VideoPlay : CoroutineScope by MainScope() {
             chapter,
             logIdentity = true,
         )
-        val activePlayer = activePlayer
+        val activePlayer = resolveActivePlayer(player)
         activePlayer.seekOnStart = startPosition ?: 0L
         activePlayer.mapHeadData = headers.toMutableMap()
         currentMediaHeaders = headers.toMap()
