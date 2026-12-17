@@ -112,7 +112,7 @@ class ExploreShowActivity : BaseComposeActivity(), GroupSelectDialog.CallBack {
         onShowBlockRuleClick = { showBlockRuleConfig() },
         onShowBookInfo = { book -> showBookInfo(book) },
         onOpenBook = { book ->
-            if (book.type and BookType.video != 0) {
+            if ((book.type and BookType.video) != 0) {
                 VideoPlay.openSearchBook(this, book, controller.books)
             } else {
                 showBookInfo(book)
