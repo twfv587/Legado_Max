@@ -80,12 +80,14 @@ object VideoPlay : CoroutineScope by MainScope() {
     private val videoPlaylistLock = Any()
     private val videoPlaylists = LinkedHashMap<String, List<SearchBook>>()
     private val videoPlaylistIndices = HashMap<String, Int>()
+    private val videoPlaylistLoaders = HashMap<String, (String) -> Unit>()
 
     @Synchronized
     fun registerVideoPlaylist(
         books: List<SearchBook>,
         currentBookUrl: String,
         currentOrigin: String,
+        onLoadMore: ((String) -> Unit)? = null,
     ): String? {
         val snapshot = books.filter { (it.type and BookType.video) != 0 }
             .distinctBy { it.origin to it.bookUrl }
@@ -105,10 +107,12 @@ object VideoPlay : CoroutineScope by MainScope() {
         synchronized(videoPlaylistLock) {
             videoPlaylists[id] = snapshot
             videoPlaylistIndices[id] = currentIndex
+            if (onLoadMore != null) videoPlaylistLoaders[id] = onLoadMore
             while (videoPlaylists.size > 12) {
                 val oldestId = videoPlaylists.keys.first()
                 videoPlaylists.remove(oldestId)
                 videoPlaylistIndices.remove(oldestId)
+                videoPlaylistLoaders.remove(oldestId)
             }
         }
         return id
@@ -122,10 +126,11 @@ object VideoPlay : CoroutineScope by MainScope() {
         activity: FragmentActivity,
         item: SearchBook,
         books: List<SearchBook>,
+        onLoadMore: ((String) -> Unit)? = null,
     ) {
         if ((item.type and BookType.video) == 0) return
         activity.toastOnUi("正在准备播放视频")
-        val playlistId = registerVideoPlaylist(books, item.bookUrl, item.origin)
+        val playlistId = registerVideoPlaylist(books, item.bookUrl, item.origin, onLoadMore)
         activity.lifecycleScope.launch {
             try {
                 val (book, inBookshelf) = withContext(IO) {
@@ -228,6 +233,25 @@ object VideoPlay : CoroutineScope by MainScope() {
     fun getVideoPlaylist(id: String?): List<SearchBook> {
         if (id.isNullOrBlank()) return emptyList()
         return synchronized(videoPlaylistLock) { videoPlaylists[id].orEmpty() }
+    }
+
+    /** 合并来源列表的新结果，保留已有作品顺序并去重。 */
+    fun appendVideoPlaylist(id: String?, books: List<SearchBook>) {
+        if (id.isNullOrBlank()) return
+        synchronized(videoPlaylistLock) {
+            val current = videoPlaylists[id] ?: return
+            val merged = (current + books.filter { (it.type and BookType.video) != 0 })
+                .distinctBy { it.origin to it.bookUrl }
+            videoPlaylists[id] = merged
+        }
+    }
+
+    /** 请求原搜索/发现页面加载下一页。 */
+    fun requestVideoPlaylistLoadMore(id: String?): Boolean {
+        if (id.isNullOrBlank()) return false
+        val loader = synchronized(videoPlaylistLock) { videoPlaylistLoaders[id] } ?: return false
+        loader(id)
+        return true
     }
 
     fun getVideoPlaylistIndex(id: String?): Int {
