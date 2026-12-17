@@ -80,6 +80,7 @@ object VideoPlay : CoroutineScope by MainScope() {
     ): String? {
         val snapshot = books.filter { (it.type and BookType.video) != 0 }
             .distinctBy { it.origin to it.bookUrl }
+            .map { it.copy() }
         if (snapshot.size < 2 || snapshot.none {
                 it.bookUrl == currentBookUrl &&
                     (currentOrigin.isBlank() || it.origin == currentOrigin)
