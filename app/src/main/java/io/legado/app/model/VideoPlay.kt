@@ -150,6 +150,17 @@ object VideoPlay : CoroutineScope by MainScope() {
         }
     }
 
+    /**
+     * 加入书架时复用播放入口的详情/目录准备逻辑，确保书架打开时有可播放章节。
+     * 已存在的有效目录会保留；临时视频的 notShelf 标记在这里明确清除。
+     */
+    suspend fun prepareSearchBookForBookshelf(item: SearchBook): Book {
+        val (book, _) = prepareSearchBookForPlayback(item)
+        book.removeType(BookType.notShelf)
+        appDb.bookDao.insert(book)
+        return book
+    }
+
     private suspend fun prepareSearchBookForPlayback(item: SearchBook): Pair<Book, Boolean> {
         val source = appDb.bookSourceDao.getBookSource(item.origin)
             ?: throw IllegalStateException("找不到视频书源")
