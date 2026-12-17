@@ -1114,7 +1114,7 @@ class VideoPlayer : StandardGSYVideoPlayer {
         updateFullscreenMetadata()
         applyFullscreenOrientationLayout()
         findViewById<View>(R.id.float_window)?.setOnClickListener {
-            (CommonUtil.scanForActivity(context) as? VideoPlayerActivity)?.startFloatingWindow()
+            (CommonUtil.scanForActivity(context) as? VideoPlayerActivity)?.showVideoPlaylistDialog()
         }
         tvClock = findViewById(R.id.tv_clock)
         batteryView = findViewById(R.id.battery_indicator)
