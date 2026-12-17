@@ -470,6 +470,7 @@ class VideoPlayerActivity :
         toastOnUi("正在获取视频目录…")
         lifecycleScope.launch(IO) {
             try {
+                val originalTocUrl = targetBook.tocUrl
                 val detailBook = try {
                     WebBook.getBookInfoAwait(source, targetBook)
                 } catch (e: CancellationException) {
@@ -477,6 +478,9 @@ class VideoPlayerActivity :
                 } catch (_: Throwable) {
                     // 搜索结果已带有 tocUrl 时，即使详情页规则不可用，也继续尝试读取目录。
                     targetBook
+                }
+                if (detailBook.tocUrl.isBlank()) {
+                    detailBook.tocUrl = originalTocUrl
                 }
                 detailBook.origin = item.origin
                 var chapters: List<BookChapter> = emptyList()
