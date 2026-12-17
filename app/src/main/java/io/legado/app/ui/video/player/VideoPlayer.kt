@@ -1419,8 +1419,14 @@ class VideoPlayer : StandardGSYVideoPlayer {
         autoRetryRunnable = Runnable {
             if (VideoPlay.autoRetryEnabled && autoRetryCount == attempt) {
                 showOverlayTip("播放失败，正在重试（$attempt/3）", 1800)
-                VideoPlay.stopLoading()
-                VideoPlay.startPlay(this, position, forcePlay = true)
+                // 全屏实例可能在重试等待期间被销毁，重试入口必须回到 Activity 持有的根播放器。
+                val activity = CommonUtil.scanForActivity(context) as? VideoPlayerActivity
+                if (activity != null) {
+                    activity.retryPlayback(position)
+                } else {
+                    VideoPlay.stopLoading()
+                    VideoPlay.startPlay(this, position, forcePlay = true)
+                }
             }
         }.also { postDelayed(it, attempt * 2000L) }
     }
