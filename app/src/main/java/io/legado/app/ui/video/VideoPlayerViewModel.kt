@@ -29,9 +29,11 @@ class VideoPlayerViewModel(application: Application) : BaseViewModel(application
         }
     }
 
-    fun addToBookshelf(book: SearchBook) {
+    fun addToBookshelf(book: SearchBook, success: (() -> Unit)? = null) {
         execute {
             appDb.bookDao.insert(book.toBook())
+        }.onSuccess {
+            success?.invoke()
         }.onError {
             AppLog.put("加入书架失败", it)
             context.toastOnUi("加入书架失败：${it.localizedMessage}")
