@@ -6,7 +6,7 @@ import kotlinx.coroutines.CancellationException
 import io.legado.app.ui.video.VideoPlayerActivity
 import androidx.lifecycle.lifecycleScope
 import android.content.Intent
-import android.app.Activity
+import androidx.fragment.app.FragmentActivity
 import android.content.Context
 import android.content.Context.MODE_PRIVATE
 import android.content.SharedPreferences
@@ -117,7 +117,7 @@ object VideoPlay : CoroutineScope by MainScope() {
      * 先确保书籍详情与目录已落库，避免 VideoPlayerActivity 启动时找不到可播放章节。
      */
     fun openSearchBook(
-        activity: Activity,
+        activity: FragmentActivity,
         item: SearchBook,
         books: List<SearchBook>,
     ) {
