@@ -124,7 +124,7 @@ object VideoPlay : CoroutineScope by MainScope() {
         books: List<SearchBook>,
     ) {
         if ((item.type and BookType.video) == 0) return
-        activity.toastOnUi("正文准备播放视频")
+        activity.toastOnUi("正在准备播放视频")
         val playlistId = registerVideoPlaylist(books, item.bookUrl, item.origin)
         activity.lifecycleScope.launch {
             try {
