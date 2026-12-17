@@ -238,6 +238,13 @@ class CacheManageViewModel(
     private suspend fun loadItems(mode: CacheManageMode): List<CacheBookItem> {
         val books = appDb.bookDao.all
             .filter { !it.isLocal && it.isType(mode.bookType) }
+            .filter { book ->
+                when (mode) {
+                    CacheManageMode.TEMP_VIDEO -> book.isNotShelf && book.isVideo
+                    CacheManageMode.VIDEO -> !book.isNotShelf
+                    else -> true
+                }
+            }
         val manifests = CacheManifestHelper.listManifests()
         // 清单只读一遍，之后的逐本查询都走内存，避免每本书都去扫一遍缓存目录
         manifestCache.clear()
@@ -253,6 +260,7 @@ class CacheManageViewModel(
         manifests.asSequence()
             .filter { !bookUrls.contains(it.bookUrl) }
             .filter { it.type and mode.bookType > 0 }
+            .filter { mode != CacheManageMode.TEMP_VIDEO }
             .forEach { items.add(buildItemFromManifest(it, mode)) }
         return items.sortedByDescending { it.book.durChapterTime }
     }
