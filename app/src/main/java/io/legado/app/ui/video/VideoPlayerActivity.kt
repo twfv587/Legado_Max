@@ -176,7 +176,6 @@ class VideoPlayerActivity :
     private var currentPlaylistIndex = -1
     private var isPreparingPlaylistItem = false
     private var isRefreshingVideoToc by mutableStateOf(false)
-    private var isLoadingMoreVideoPlaylist by mutableStateOf(false)
     private var showPlaylistBookSheet by mutableStateOf(false)
     private var selectedPlaylistBook by mutableStateOf<SearchBook?>(null)
     private var playlistBookShelfState by mutableStateOf(BookShelfState.NOT_IN_SHELF)
@@ -392,9 +391,7 @@ class VideoPlayerActivity :
                             VideoPlay.book?.bookUrl?.let { tocActivityResult.launch(it) }
                         },
                         onRefreshToc = { refreshVideoToc() },
-                        onLoadMorePlaylist = { loadMoreVideoPlaylist() },
                         isRefreshingToc = isRefreshingVideoToc,
-                        isLoadingMorePlaylist = isLoadingMoreVideoPlaylist,
                         playlist = videoPlaylist,
                         currentPlaylistIndex = currentPlaylistIndex,
                         onPlaylistClick = { index -> selectPlaylistItem(index) },
@@ -492,34 +489,26 @@ class VideoPlayerActivity :
         }
     }
 
-    /** 调用来源列表注册的分页请求；没有分页提供者时不伪造成功。 */
-    private fun loadMoreVideoPlaylist() {
-        if (isLoadingMoreVideoPlaylist) return
-        if (!VideoPlay.requestVideoPlaylistLoadMore(videoPlaylistId)) {
-            toastOnUi("当前列表暂不支持加载更多")
+    /** 全屏播放器中的「列表」按钮：以选集列表样式展示当前搜索/发现列表。 */
+    fun showVideoPlaylistDialog() {
+        if (videoPlaylist.isEmpty()) {
+            toastOnUi("当前没有可切换的列表作品")
             return
         }
-        isLoadingMoreVideoPlaylist = true
-        val oldSize = videoPlaylist.size
-        renderInfoPanel()
-        lifecycleScope.launch {
-            repeat(60) {
-                kotlinx.coroutines.delay(500)
-                val updated = VideoPlay.getVideoPlaylist(videoPlaylistId)
-                if (updated.size > oldSize) {
-                    videoPlaylist = updated
-                    isLoadingMoreVideoPlaylist = false
-                    renderInfoPanel()
-                    toastOnUi("已加载 ${updated.size - oldSize} 个作品")
-                    return@launch
-                }
+        val labels = videoPlaylist.mapIndexed { index, item ->
+            val prefix = if (index == currentPlaylistIndex) "▶ " else ""
+            prefix + item.name
+        }.toTypedArray()
+        AlertDialog.Builder(this)
+            .setTitle("列表选集（${videoPlaylist.size}）")
+            .setSingleChoiceItems(labels, currentPlaylistIndex) { dialog, which ->
+                dialog.dismiss()
+                selectPlaylistItem(which)
             }
-            videoPlaylist = VideoPlay.getVideoPlaylist(videoPlaylistId)
-            isLoadingMoreVideoPlaylist = false
-            renderInfoPanel()
-            toastOnUi("没有获取到新的作品，请检查列表分页状态")
-        }
+            .setNegativeButton(android.R.string.cancel, null)
+            .show()
     }
+
     private fun selectEpisodeFromInfoPanel(volumeIndex: Int, episodeIndex: Int) {
         if (VideoPlay.volumes.isNotEmpty()) {
             VideoPlay.durVolumeIndex = volumeIndex
