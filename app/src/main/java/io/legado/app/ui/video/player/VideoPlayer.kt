@@ -716,11 +716,10 @@ class VideoPlayer : StandardGSYVideoPlayer {
         episodeList = findViewById(R.id.episode_list)
         btnNext = findViewById(R.id.next)
         btnPrev = findViewById(R.id.prev)
-        if (VideoPlay.episodes == null) {
+        if (VideoPlay.episodes.isNullOrEmpty()) {
             episodeList?.visibility = GONE
             btnNext?.visibility = GONE
             btnPrev?.visibility = GONE
-            return
         }
         btnPrev?.setOnClickListener {
             VideoPlay.upDurIndex(-1, this)
@@ -1101,6 +1100,7 @@ class VideoPlayer : StandardGSYVideoPlayer {
         findViewById<View>(R.id.next)?.visibility = if (fullscreen && !VideoPlay.episodes.isNullOrEmpty()) VISIBLE else GONE
         findViewById<View>(R.id.episode_list)?.visibility = if (fullscreen && !VideoPlay.episodes.isNullOrEmpty()) VISIBLE else GONE
         findViewById<View>(R.id.float_window)?.visibility = if (fullscreen) VISIBLE else GONE
+        findViewById<View>(R.id.playback_speed)?.visibility = if (fullscreen) VISIBLE else GONE
         findViewById<View>(R.id.toggle_danmaku)?.visibility = if (fullscreen) VISIBLE else GONE
         findViewById<View>(R.id.quick_jump_container)?.visibility = if (fullscreen) VISIBLE else GONE
         findViewById<View>(R.id.fullscreen)?.visibility = VISIBLE
