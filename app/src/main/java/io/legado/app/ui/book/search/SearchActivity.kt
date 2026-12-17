@@ -44,6 +44,7 @@ import io.legado.app.lib.theme.primaryColor
 import io.legado.app.lib.theme.primaryTextColor
 import io.legado.app.ui.about.AppLogDialog
 import io.legado.app.model.blockrule.BlockRuleStore
+import io.legado.app.model.VideoPlay
 import io.legado.app.ui.blockrule.BlockRuleConfigDialog
 import io.legado.app.ui.book.info.BookInfoActivity
 import io.legado.app.ui.book.source.manage.BookSourceActivity
@@ -683,11 +684,13 @@ class SearchActivity :
      * 显示书籍详情
      */
     override fun showBookInfo(name: String, author: String, bookUrl: String, origin: String) {
+        val playlistId = VideoPlay.registerVideoPlaylist(filteredSearchBooks, bookUrl, origin)
         startActivity<BookInfoActivity> {
             putExtra("name", name)
             putExtra("author", author)
             putExtra("bookUrl", bookUrl)
             putExtra("origin", origin)
+            playlistId?.let { putExtra("videoPlaylistId", it) }
         }
     }
 
@@ -812,12 +815,7 @@ class SearchActivity :
                                     viewModel.addToBookshelf(book)
                                 },
                                 onShowInfo = { book ->
-                                    startActivity<BookInfoActivity> {
-                                        putExtra("name", book.name)
-                                        putExtra("author", book.author)
-                                        putExtra("bookUrl", book.bookUrl)
-                                        putExtra("origin", book.origin)
-                                    }
+                                    showBookInfo(book.name, book.author, book.bookUrl, book.origin)
                                 },
                             )
                         }
