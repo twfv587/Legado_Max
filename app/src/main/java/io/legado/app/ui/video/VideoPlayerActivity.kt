@@ -1249,6 +1249,7 @@ class VideoPlayerActivity :
     }
 
     override fun onDestroy() {
+        playerView.onPlaylistSwipe = null
         destroyWeb()
         if (currentInstance?.get() == this) {
             currentInstance = null
