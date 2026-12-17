@@ -7,6 +7,8 @@ import androidx.work.PeriodicWorkRequestBuilder
 import androidx.work.WorkManager
 import androidx.work.WorkerParameters
 import io.legado.app.data.appDb
+import io.legado.app.help.book.BookHelp
+import io.legado.app.help.book.CacheManifestHelper
 import io.legado.app.help.book.isNotShelf
 import io.legado.app.help.book.isVideo
 import io.legado.app.help.exoplayer.ExoPlayerHelper
@@ -42,8 +44,25 @@ class TempVideoCacheCleanupWorker(
     private fun temporaryVideoBooks() = appDb.bookDao.all
         .filter { it.isVideo && it.isNotShelf }
 
+    private val manifestsByBookUrl by lazy {
+        CacheManifestHelper.listManifests().associateBy { it.bookUrl }
+    }
+
+    private fun bookCacheDir(book: io.legado.app.data.entities.Book): File {
+        val folderName = manifestsByBookUrl[book.bookUrl]?.folderName
+        val manifestDir = folderName?.takeIf { it.isNotBlank() }?.let { File(BookHelp.cachePath, it) }
+        return manifestDir?.takeIf { it.exists() } ?: BookHelp.getCacheDir(book)
+    }
+
     private fun videoCacheDir(book: io.legado.app.data.entities.Book): File =
-        ExoPlayerHelper.videoBookCacheDir(book)
+        File(bookCacheDir(book), "video_media")
+
+    private fun clearVideoCache(book: io.legado.app.data.entities.Book) {
+        val root = bookCacheDir(book)
+        ExoPlayerHelper.releaseBookMediaCacheOf(root)
+        File(root, "video_media").deleteRecursively()
+        File(root, "video_media_complete").deleteRecursively()
+    }
 
     private fun cleanByAge(days: Int) {
         val cutoff = System.currentTimeMillis() - TimeUnit.DAYS.toMillis(days.toLong())
@@ -52,7 +71,7 @@ class TempVideoCacheCleanupWorker(
             val dir = videoCacheDir(book)
             val lastUsed = VideoPlay.tempVideoCacheLastUsed(book.bookUrl, dir.latestModified())
             if (dir.exists() && lastUsed in 1 until cutoff) {
-                ExoPlayerHelper.clearVideoBookCache(book)
+                clearVideoCache(book)
             }
         }
     }
@@ -74,7 +93,7 @@ class TempVideoCacheCleanupWorker(
         if (total <= limitBytes) return
         candidates.filterNot { it.isActive }.sortedBy { it.lastUsed }.forEach { entry ->
             if (total <= limitBytes) return
-            ExoPlayerHelper.clearVideoBookCache(entry.book)
+            clearVideoCache(entry.book)
             total -= entry.size
         }
     }
