@@ -1145,9 +1145,9 @@ object VideoPlay : CoroutineScope by MainScope() {
 
     /** 切换到正文规则提供的独立清晰度地址，并尽量恢复原播放位置。 */
     fun selectVideoQuality(playerView: StandardGSYVideoPlayer, option: VideoQualityOption) {
-        val requestId = playbackGeneration.incrementAndGet()
         val externalUrl = option.externalUrl
         if (externalUrl.isNullOrBlank()) {
+            playbackGeneration.incrementAndGet()
             pendingExternalQuality = null
             pendingResourceUrl = null
             pendingResourceChapter = null
@@ -1155,13 +1155,14 @@ object VideoPlay : CoroutineScope by MainScope() {
             return
         }
         val target = externalVideoQualities.firstOrNull { it.url == externalUrl } ?: return
+        val requestId = playbackGeneration.incrementAndGet()
         val player = playerView.getCurrentPlayer()
         val position = videoManager.currentPosition.coerceAtLeast(0).toLong()
         videoUrl = target.url
         pendingExternalQuality = target
         pendingResourceUrl = target.url.takeIf { it.isAbsUrl() }
         pendingResourceChapter = chapter?.takeIf { pendingResourceUrl != null }
-        pendingResourceGeneration = playbackGeneration.get()
+        pendingResourceGeneration = requestId
         currentVideoCacheIdentity = chapter?.let {
             book?.let { currentBook -> videoCacheIdentity(currentBook, it, logIdentity = true) }
         }
