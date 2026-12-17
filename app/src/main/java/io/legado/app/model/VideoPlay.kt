@@ -81,7 +81,8 @@ object VideoPlay : CoroutineScope by MainScope() {
         val snapshot = books.filter { (it.type and BookType.video) != 0 }
             .distinctBy { it.origin to it.bookUrl }
         if (snapshot.size < 2 || snapshot.none {
-                it.bookUrl == currentBookUrl && it.origin == currentOrigin
+                it.bookUrl == currentBookUrl &&
+                    (currentOrigin.isBlank() || it.origin == currentOrigin)
             }
         ) return null
         val id = java.util.UUID.randomUUID().toString()
