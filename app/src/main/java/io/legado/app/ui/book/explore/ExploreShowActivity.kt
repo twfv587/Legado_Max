@@ -6,6 +6,7 @@ import androidx.compose.runtime.Composable
 import androidx.lifecycle.viewModelScope
 import io.legado.app.R
 import io.legado.app.base.BaseComposeActivity
+import io.legado.app.constant.BookType
 import io.legado.app.constant.PreferKey
 import io.legado.app.data.entities.SearchBook
 import io.legado.app.ui.book.explore.compose.ExploreShowActions
@@ -110,6 +111,13 @@ class ExploreShowActivity : BaseComposeActivity(), GroupSelectDialog.CallBack {
         },
         onShowBlockRuleClick = { showBlockRuleConfig() },
         onShowBookInfo = { book -> showBookInfo(book) },
+        onOpenBook = { book ->
+            if (book.type and BookType.video != 0) {
+                VideoPlay.openSearchBook(this, book, controller.books)
+            } else {
+                showBookInfo(book)
+            }
+        },
         addToShelf = { viewModel.addToShelf(it) },
         persistLayoutMode = { putPrefInt("${PreferKey.exploreGridMode}_$sourceUrl", it) },
         persistColumnGrid = { putPrefInt("${PreferKey.exploreShowColumn}_$sourceUrl", it) },
