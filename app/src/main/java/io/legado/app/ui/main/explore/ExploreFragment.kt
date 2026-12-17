@@ -216,7 +216,7 @@ class ExploreFragment() :
                 }
             },
             onOpenBook = { book ->
-                if (book.type and BookType.video != 0) {
+                if ((book.type and BookType.video) != 0) {
                     VideoPlay.openSearchBook(requireActivity(), book, modernController.books)
                 } else {
                     val playlistId = VideoPlay.registerVideoPlaylist(
