@@ -782,13 +782,15 @@ object VideoPlay : CoroutineScope by MainScope() {
         val player = player.getCurrentPlayer()
         if (startPosition != null) player.seekOnStart = startPosition
         if (singleUrl) {
-            val mUrl = videoUrl ?: return
+            val mUrl = videoUrl ?: run {
+                finishPlaybackRequest(requestId)
+                return
+            }
             Coroutine.async(loadScope, IO) {
                 if (!isCurrentPlaybackRequest(requestId)) return@async
                 CacheManager.getLong(VIDEO_POS_NAME + mUrl)?.let {
                     if (startPosition == null) player.seekOnStart = it
                 }
-                inBookshelf = true
                 val analyzeUrl = AnalyzeUrl(
                     mUrl,
                     source = source,
@@ -797,6 +799,7 @@ object VideoPlay : CoroutineScope by MainScope() {
                 )
                 withContext(Main) {
                     if (!isCurrentPlaybackRequest(requestId)) return@withContext
+                    inBookshelf = true
                     player.mapHeadData = analyzeUrl.headerMap
                     val url = analyzeUrl.url
                     applyOverrideExtension(player, url)
@@ -827,7 +830,6 @@ object VideoPlay : CoroutineScope by MainScope() {
                 Coroutine.async(loadScope, IO) {
                     if (!isCurrentPlaybackRequest(requestId)) return@async
                     val mUrl = rssArticle.link
-                    videoUrl = mUrl
                     val analyzeUrl = AnalyzeUrl(
                         mUrl,
                         source = source,
@@ -835,6 +837,7 @@ object VideoPlay : CoroutineScope by MainScope() {
                     )
                     withContext(Main) {
                         if (!isCurrentPlaybackRequest(requestId)) return@withContext
+                        videoUrl = mUrl
                         player.mapHeadData = analyzeUrl.headerMap
                         applyOverrideExtension(player, analyzeUrl.url)
                         player.setUp(
@@ -1002,6 +1005,7 @@ object VideoPlay : CoroutineScope by MainScope() {
                 val playHeaders = analyzeUrl.headerMap.toMutableMap().apply {
                     qualitySources?.firstOrNull()?.headers?.let { putAll(it) }
                 }
+                if (!isCurrentPlaybackRequest(requestId)) return@onSuccess
                 // 解析出的真实地址写回章节，离线缓存与缓存判定都依赖它。
                 // 正文是 mpd 文本时 playUrl 是刚落盘的本地临时文件（file://，退出播放即被清理），
                 // 它既不是媒体地址、也无法再解析出来，写进章节表会污染缓存判定与缓存清单，所以只写网络地址
