@@ -232,7 +232,12 @@ class VideoPlayerActivity :
         videoPlaylistId = intent.getStringExtra("videoPlaylistId")
         videoPlaylist = VideoPlay.getVideoPlaylist(videoPlaylistId)
         val initialBookUrl = intent.getStringExtra("bookUrl")
-        currentPlaylistIndex = videoPlaylist.indexOfFirst { it.bookUrl == initialBookUrl }
+        val matchedPlaylistIndex = videoPlaylist.indexOfFirst { it.bookUrl == initialBookUrl }
+        currentPlaylistIndex = if (matchedPlaylistIndex >= 0) {
+            matchedPlaylistIndex
+        } else {
+            VideoPlay.getVideoPlaylistIndex(videoPlaylistId)
+        }
         isNew = intent.getBooleanExtra("isNew", true)
         if (isNew) {
             startNewSession()
@@ -526,6 +531,7 @@ class VideoPlayerActivity :
 
     private fun switchToPlaylistBook(book: Book, index: Int, inBookshelf: Boolean) {
         currentPlaylistIndex = index
+        VideoPlay.updateVideoPlaylistIndex(videoPlaylistId, index)
         intent.putExtra("sourceKey", book.origin)
         intent.putExtra("sourceType", SourceType.book)
         intent.putExtra("bookUrl", book.bookUrl)
