@@ -12,6 +12,7 @@ import android.view.LayoutInflater
 import android.view.Menu
 import android.view.MenuItem
 import android.view.View
+import android.view.ViewGroup
 import android.view.WindowManager
 import android.view.textclassifier.TextClassifier
 import android.webkit.WebResourceRequest
@@ -276,8 +277,8 @@ class VideoPlayerActivity :
         }
     }
 
-    /** 从 Activity 根播放器解析当前可见实例，避免异步解析期间全屏克隆被替换后仍操作旧 View。 */
-    fun getActiveVideoPlayer(): VideoPlayer = playerView.getCurrentPlayer()
+    /** Activity 始终持有唯一播放器实例。 */
+    fun getActiveVideoPlayer(): VideoPlayer = playerView
 
     /**
      * 初始化新的播放会话：停止旧播放、重置状态、加载新书源数据、开始播放。
@@ -1162,6 +1163,7 @@ class VideoPlayerActivity :
         binding.infoPanelHost.gone()
         binding.quickJumpButtons.gone()
         playerView.startWindowFullscreen(this, false, false)
+        applyPlayerContainerMode(true)
     }
 
     private fun toggleFullScreen() {
@@ -1193,10 +1195,8 @@ class VideoPlayerActivity :
             }
             // 快捷跳转和书籍详情无关，订阅源/直链播放退出全屏后同样要恢复
             updateQuickJumpButtonsState()
-            val backDelay = if (VideoPlay.isPortraitVideo) 300L else 0L
-            playerView.postDelayed({
-                playerView.backFromFull(this)
-            }, backDelay)
+            playerView.resolveNormalVideoShow(null, null, null)
+            applyPlayerContainerMode(false)
             upView()
         }
     }
@@ -1208,7 +1208,8 @@ class VideoPlayerActivity :
         if (isFullScreen) {
             window.clearFlags(WindowManager.LayoutParams.FLAG_FORCE_NOT_FULLSCREEN)
             window.addFlags(WindowManager.LayoutParams.FLAG_FULLSCREEN)
-            playerView.getFullWindowPlayer()?.updateFullscreenOrientationLayout()
+            playerView.updateFullscreenOrientationLayout()
+            applyPlayerContainerMode(true)
         } else {
             window.clearFlags(WindowManager.LayoutParams.FLAG_FULLSCREEN)
             window.addFlags(WindowManager.LayoutParams.FLAG_FORCE_NOT_FULLSCREEN)
@@ -1235,18 +1236,32 @@ class VideoPlayerActivity :
         VideoPlay.startPlay(playerView, position, forcePlay = true)
     }
 
-    private fun setupPlayerView() {
-        val displayMetrics = resources.displayMetrics
-        val screenWidth = displayMetrics.widthPixels
-        val screenHeight = displayMetrics.heightPixels
-        val layoutParams = playerView.layoutParams
-        layoutParams.width = screenWidth
+    private fun applyPlayerContainerMode(fullscreen: Boolean) {
+        binding.titleBar.visibility = if (fullscreen) View.GONE else View.VISIBLE
+        binding.contentScroll.visibility = if (fullscreen) View.GONE else View.VISIBLE
+        val metrics = resources.displayMetrics
+        val screenWidth = metrics.widthPixels
+        val screenHeight = metrics.heightPixels
         val videoWidth = playerView.currentVideoWidth
         val videoHeight = playerView.currentVideoHeight
-        val height = if (videoWidth > 0 && videoHeight > 0) (screenWidth * videoHeight / videoWidth) else (screenWidth * 9 / 16) // 默认16:9
-        // 高度不超过一半屏幕
-        layoutParams.height = if (height < screenHeight / 2) height else screenHeight / 2
-        playerView.layoutParams = layoutParams
+        val calculatedHeight = if (videoWidth > 0 && videoHeight > 0) {
+            (screenWidth.toLong() * videoHeight / videoWidth).toInt()
+        } else {
+            screenWidth * 9 / 16
+        }
+        val params = playerView.layoutParams
+        params.width = ViewGroup.LayoutParams.MATCH_PARENT
+        params.height = if (fullscreen) ViewGroup.LayoutParams.MATCH_PARENT else minOf(calculatedHeight, screenHeight / 2)
+        playerView.layoutParams = params
+    }
+
+    fun requestExitFullscreen() {
+        if (isFullScreen && !fullscreenTransitionInProgress) toggleFullScreen()
+    }
+
+    private fun setupPlayerView() {
+        applyPlayerContainerMode(false)
+        playerView.setFullscreenDisplayMode(false)
         playerView.isNeedOrientationUtils = false // 关闭自带的屏幕方向控制
         playerView.fullscreenButton.setOnClickListener { toggleFullScreen() }
         playerView.setBackFromFullScreenListener { toggleFullScreen() }
@@ -1255,7 +1270,7 @@ class VideoPlayerActivity :
             override fun onPrepared(url: String?, vararg objects: Any?) {
                 super.onPrepared(url, *objects)
                 playerView.post {
-                    val player = playerView.getCurrentPlayer()
+                    val player = playerView
                     if (VideoPlay.lockCurScreen && !player.getLockCurScreen()) {
                         player.lockTouchLogic()
                     }
@@ -1268,8 +1283,15 @@ class VideoPlayerActivity :
                         val aspectRatio = videoHeight.toFloat() / videoWidth.toFloat()
                         val isPortraitVideo = if (aspectRatio > 1.2) true else false
                         VideoPlay.isPortraitVideo = isPortraitVideo
-                        if (isFullScreen && isPortraitVideo) {
-                            requestedOrientation = ActivityInfo.SCREEN_ORIENTATION_SENSOR_PORTRAIT // 提前进入了全屏，并且默认横屏了，纠正回来
+                        if (isFullScreen && isPortraitVideo &&
+                            resources.configuration.orientation != Configuration.ORIENTATION_PORTRAIT
+                        ) {
+                            requestedOrientation = ActivityInfo.SCREEN_ORIENTATION_SENSOR_PORTRAIT
+                            return@post
+                        }
+                        if (isFullScreen) {
+                            applyPlayerContainerMode(true)
+                            player.updateFullscreenOrientationLayout()
                             return@post
                         }
                         if (VideoPlay.startFull && VideoPlay.autoPlay && !isFullScreen) {
@@ -1279,8 +1301,7 @@ class VideoPlayerActivity :
                         val height = (parentWidth * aspectRatio).toInt()
                         val displayMetrics = resources.displayMetrics
                         val screenHeight = displayMetrics.heightPixels
-                        // 高度不超过一半屏幕
-                        layoutParams.height = if (height < screenHeight / 2) height else screenHeight / 2
+                        layoutParams.height = minOf(height, screenHeight / 2)
                         playerView.layoutParams = layoutParams
                     }
                 }

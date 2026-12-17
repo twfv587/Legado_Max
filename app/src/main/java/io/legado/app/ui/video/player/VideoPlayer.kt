@@ -151,38 +151,13 @@ class VideoPlayer : StandardGSYVideoPlayer {
     private var segmentedBottomDrawable: SegmentedCacheProgressDrawable? = null
     private var usingHlsProgressDrawable = false
 
-    override fun getLayoutId(): Int = if (mIfCurrentIsFullscreen) {
-        R.layout.video_layout_controller_full
-    } else {
-        R.layout.video_layout_controller
-    }
+    // 普通播放与全屏共用同一套 View 树。
+    override fun getLayoutId(): Int = R.layout.video_layout_controller_full
 
-    override fun getFullWindowPlayer(): VideoPlayer? {
-        val activity = CommonUtil.scanForActivity(context) ?: return null
-        val vp = activity.findViewById<View?>(Window.ID_ANDROID_CONTENT) as ViewGroup
-        val full = vp.findViewById<View?>(fullId)
-        var gsyVideoPlayer: VideoPlayer? = null
-        if (full != null) {
-            gsyVideoPlayer = full as VideoPlayer
-        }
-        return gsyVideoPlayer
-    }
+    // Activity 生命周期内始终只有一个播放器实例。
+    override fun getFullWindowPlayer(): VideoPlayer? = this.takeIf { mIfCurrentIsFullscreen }
     override fun getSmallWindowPlayer(): VideoPlayer? = null
-
-    override fun getCurrentPlayer(): VideoPlayer {
-        // 全屏克隆播放器必须优先返回自身；避免从全屏实例再次按 Activity 根视图查找时
-        // 误取到普通播放器，导致新媒体被 setUp 到隐藏的原始视图。
-        if (mIfCurrentIsFullscreen) return this
-        val fullVideoPlayer = getFullWindowPlayer()
-        if (fullVideoPlayer != null) {
-            return fullVideoPlayer
-        }
-        val smallVideoPlayer = getSmallWindowPlayer()
-        if (smallVideoPlayer != null) {
-            return smallVideoPlayer
-        }
-        return this
-    }
+    override fun getCurrentPlayer(): VideoPlayer = this
 
     fun getLockCurScreen() = mLockCurScreen
 
@@ -193,10 +168,7 @@ class VideoPlayer : StandardGSYVideoPlayer {
      * 同时更新小屏和全屏播放器，确保静音立即生效
      */
     fun setMute(needMute: Boolean) {
-        // 更新当前播放器
         gsyVideoManager.setNeedMute(needMute)
-        // 同时更新全屏播放器（如果存在）
-        getFullWindowPlayer()?.gsyVideoManager?.setNeedMute(needMute)
     }
 
     override fun init(context: Context) {
@@ -1115,6 +1087,35 @@ class VideoPlayer : StandardGSYVideoPlayer {
         applyFullscreenOrientationLayout()
     }
 
+    /** 全屏只切换同一个播放器 View 的显示状态，不拆卸 TextureView。 */
+    fun setFullscreenDisplayMode(fullscreen: Boolean) {
+        mIfCurrentIsFullscreen = fullscreen
+        findViewById<View>(R.id.layout_top)?.visibility = VISIBLE
+        findViewById<View>(R.id.video_title)?.visibility = if (fullscreen) VISIBLE else GONE
+        findViewById<View>(R.id.video_subtitle)?.visibility = if (fullscreen) VISIBLE else GONE
+        findViewById<View>(R.id.back)?.visibility = if (fullscreen) VISIBLE else GONE
+        findViewById<View>(R.id.rotate_screen)?.visibility = if (fullscreen) VISIBLE else GONE
+        findViewById<View>(R.id.status_container)?.visibility = if (fullscreen) VISIBLE else GONE
+        findViewById<View>(R.id.top_divider)?.visibility = if (fullscreen) VISIBLE else GONE
+        findViewById<View>(R.id.prev)?.visibility = if (fullscreen && !VideoPlay.episodes.isNullOrEmpty()) VISIBLE else GONE
+        findViewById<View>(R.id.next)?.visibility = if (fullscreen && !VideoPlay.episodes.isNullOrEmpty()) VISIBLE else GONE
+        findViewById<View>(R.id.episode_list)?.visibility = if (fullscreen && !VideoPlay.episodes.isNullOrEmpty()) VISIBLE else GONE
+        findViewById<View>(R.id.float_window)?.visibility = if (fullscreen) VISIBLE else GONE
+        findViewById<View>(R.id.toggle_danmaku)?.visibility = if (fullscreen) VISIBLE else GONE
+        findViewById<View>(R.id.quick_jump_container)?.visibility = if (fullscreen) VISIBLE else GONE
+        findViewById<View>(R.id.fullscreen)?.visibility = VISIBLE
+        mBottomProgressBar = if (fullscreen && !VideoPlay.fullBottomProgressBar) null else findViewById(R.id.bottom_progressbar)
+        if (fullscreen) {
+            bindFullscreenRotateButton()
+            initQuickJumpButtons()
+            initFullscreenExtras()
+            applyFullscreenOrientationLayout()
+        } else {
+            stopStatusTimer()
+        }
+        applyVideoTransform()
+    }
+
     private fun bindFullscreenRotateButton() {
         findViewById<ImageView>(R.id.rotate_screen)?.apply {
             isClickable = true
@@ -1440,28 +1441,11 @@ class VideoPlayer : StandardGSYVideoPlayer {
         actionBar: Boolean,
         statusBar: Boolean,
     ): VideoPlayer? {
-        val gsyBaseVideoPlayer = super.startWindowFullscreen(context, actionBar, statusBar)
-        if (gsyBaseVideoPlayer != null) {
-            val gsyVideoPlayer = gsyBaseVideoPlayer as VideoPlayer
-            // 对弹幕设置偏移记录
-//            gsyVideoPlayer.mDanmakuView = this.mDanmakuView
-            gsyVideoPlayer.mDanmakuStartSeekPosition = this.getCurrentPositionWhenPlaying()
-            onPrepareDanmaku(gsyVideoPlayer)
-            // 同步列表选集手势回调，确保全屏播放器也能切集/切列表视频。
-            gsyVideoPlayer.onPlaylistSwipe = onPlaylistSwipe
-            // GSY 在克隆全屏播放器时才会确定 mIfCurrentIsFullscreen；在克隆完成后再次绑定，
-            // 避免 initView 的首次 post 早于全屏状态设置，导致旋转按钮没有点击监听。
-            gsyVideoPlayer.post {
-                // 即使全屏标记晚于视图克隆设置，也先直接绑定旋转按钮，保证横屏点击可用。
-                gsyVideoPlayer.bindFullscreenRotateButton()
-                gsyVideoPlayer.initFullscreenExtras()
-                gsyVideoPlayer.initQuickJumpButtons()
-                gsyVideoPlayer.applyVideoTransform()
-            }
-            // 同步静音状态到全屏播放器
-            gsyVideoPlayer.gsyVideoManager.setNeedMute(VideoPlay.mutePlay)
-        }
-        return gsyBaseVideoPlayer
+        mDanmakuStartSeekPosition = getCurrentPositionWhenPlaying()
+        onPrepareDanmaku(this)
+        setFullscreenDisplayMode(true)
+        gsyVideoManager.setNeedMute(VideoPlay.mutePlay)
+        return this
     }
 
     /**
@@ -1473,15 +1457,11 @@ class VideoPlayer : StandardGSYVideoPlayer {
         vp: ViewGroup?,
         gsyVideoPlayer: GSYVideoPlayer?,
     ) {
-        super.resolveNormalVideoShow(oldF, vp, gsyVideoPlayer)
-        if (gsyVideoPlayer != null) {
-            val videoPlayer = gsyVideoPlayer as VideoPlayer
-            if (mDanmakuView != null && mDanmakuView!!.isPrepared) {
-                resolveDanmakuSeek(videoPlayer.getCurrentPositionWhenPlaying())
-                resolveDanmakuShow()
-                releaseDanmaku(videoPlayer)
-            }
+        if (mDanmakuView != null && mDanmakuView!!.isPrepared) {
+            resolveDanmakuSeek(getCurrentPositionWhenPlaying())
+            resolveDanmakuShow()
         }
+        setFullscreenDisplayMode(false)
     }
 
     override fun release() {
@@ -1500,7 +1480,10 @@ class VideoPlayer : StandardGSYVideoPlayer {
 
     /**********以下重载GSYVideoPlayer的GSYVideoViewBridge相关实现***********/
     override fun getGSYVideoManager(): ExoVideoManager = VideoPlay.videoManager.apply { initContext(context.applicationContext) }
-    public override fun backFromFull(context: Context?): Boolean = VideoPlay.backFromWindowFull(context)
+    public override fun backFromFull(context: Context?): Boolean {
+        (CommonUtil.scanForActivity(context) as? VideoPlayerActivity)?.requestExitFullscreen()
+        return true
+    }
     override fun releaseVideos() {
         VideoPlay.releaseAllVideos()
     }
