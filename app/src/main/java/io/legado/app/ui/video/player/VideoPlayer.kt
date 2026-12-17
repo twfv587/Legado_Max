@@ -1392,6 +1392,8 @@ class VideoPlayer : StandardGSYVideoPlayer {
 //            gsyVideoPlayer.mDanmakuView = this.mDanmakuView
             gsyVideoPlayer.mDanmakuStartSeekPosition = this.getCurrentPositionWhenPlaying()
             onPrepareDanmaku(gsyVideoPlayer)
+            // 同步列表选集手势回调，确保全屏播放器也能切集/切列表视频。
+            gsyVideoPlayer.onPlaylistSwipe = onPlaylistSwipe
             // 同步静音状态到全屏播放器
             gsyVideoPlayer.gsyVideoManager.setNeedMute(VideoPlay.mutePlay)
         }
