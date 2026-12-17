@@ -1330,7 +1330,7 @@ class VideoPlayerActivity :
                 }
                 noButton {
                     callBackBookEnd()
-                    viewModel.removeFromBookshelf {
+                    viewModel.keepAsTemporary {
                         super.finish()
                     }
                 }
