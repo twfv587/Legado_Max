@@ -314,6 +314,8 @@ class VideoPlayer : StandardGSYVideoPlayer {
      * 右侧滑动调节音量（需rightSlideVolumeEnabled为true）
      */
     override fun touchSurfaceMoveFullLogic(absDeltaX: Float, absDeltaY: Float) {
+        // 长按倍速期间锁定所有滑动手势。
+        if (isLongPressSpeed) return
         // 中央区域的明显纵向滑动保留给列表/目录切换；左右两侧仍执行亮度/音量手势。
         if (playlistSwipeActive) return
         if (playlistSwipeCandidate &&
@@ -328,8 +330,6 @@ class VideoPlayer : StandardGSYVideoPlayer {
             cancelProgressTimer()
             return
         }
-        // 长按倍速期间锁定手势：不进入横向进度或纵向音量/亮度识别。
-        if (isLongPressSpeed) return
         val curWidth = if (CommonUtil.getCurrentScreenLand(getActivityContext() as Activity)) {
             mScreenHeight
         } else {
@@ -383,6 +383,8 @@ class VideoPlayer : StandardGSYVideoPlayer {
      * 重写滑动进度显示，添加亮度/音量提示
      */
     override fun touchSurfaceMove(deltaX: Float, deltaY: Float, y: Float) {
+        // 长按倍速期间不识别列表切换手势。
+        if (isLongPressSpeed) return
         // 中央区域上下滑动只在松手时触发一次切换，避免移动过程中重复加载视频。
         if (playlistSwipeActive) {
             playlistSwipeDirection = if (deltaY < 0f) 1 else -1
@@ -401,8 +403,6 @@ class VideoPlayer : StandardGSYVideoPlayer {
             cancelProgressTimer()
             return
         }
-        // 长按倍速期间只维持临时倍速，不执行快进/快退、音量或亮度调节。
-        if (isLongPressSpeed) return
         // 纵向手势完全由子类处理，不能再调用父类的 setStreamVolume/onBrightnessSlide
         // 和默认弹窗；横向进度拖动继续沿用 GSY 原逻辑。
         if (!mBrightness && !mChangeVolume) {
