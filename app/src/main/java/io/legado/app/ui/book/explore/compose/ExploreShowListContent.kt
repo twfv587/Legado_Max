@@ -64,7 +64,7 @@ private data class ExploreViewport(
 @Composable
 fun ExploreShowListContent(
     controller: ExploreShowController,
-    onShowBookInfo: (SearchBook) -> Unit,
+    onOpenBook: (SearchBook) -> Unit,
     onBookLongClick: (SearchBook) -> Unit,
     modifier: Modifier = Modifier,
     bottomPaddingPx: Int = 0,
@@ -73,15 +73,15 @@ fun ExploreShowListContent(
     Box(modifier.fillMaxSize()) {
         when (controller.layoutMode) {
             EXPLORE_LAYOUT_WATERFALL -> ExploreShowStaggeredContent(
-                controller, onShowBookInfo, onBookLongClick, extraBottomPadding
+                controller, onOpenBook, onBookLongClick, extraBottomPadding
             )
 
             EXPLORE_LAYOUT_GRID -> ExploreShowLazyGrid(
-                controller, onShowBookInfo, onBookLongClick, extraBottomPadding
+                controller, onOpenBook, onBookLongClick, extraBottomPadding
             )
 
             else -> ExploreShowLazyList(
-                controller, onShowBookInfo, onBookLongClick, extraBottomPadding
+                controller, onOpenBook, onBookLongClick, extraBottomPadding
             )
         }
         // 空态叠在列表之上居中显示：列表照常组合，左右滑切分类的手势不丢
@@ -142,7 +142,7 @@ private fun bookItemKey(controller: ExploreShowController, index: Int): String =
 @Composable
 private fun ExploreShowLazyList(
     controller: ExploreShowController,
-    onShowBookInfo: (SearchBook) -> Unit,
+    onOpenBook: (SearchBook) -> Unit,
     onBookLongClick: (SearchBook) -> Unit,
     extraBottomPadding: Dp = 0.dp,
 ) {
@@ -177,7 +177,7 @@ private fun ExploreShowLazyList(
                     ExploreShowListItem(
                         book = book,
                         shelfState = getShelfState(controller, book),
-                        onBookClick = { onShowBookInfo(book) },
+                        onBookClick = { onOpenBook(book) },
                         onBookLongClick = { onBookLongClick(book) }
                     )
                     HorizontalDivider(color = MaterialTheme.colorScheme.outlineVariant)
@@ -244,7 +244,7 @@ private fun ExploreShowLazyList(
 @Composable
 private fun ExploreShowLazyGrid(
     controller: ExploreShowController,
-    onShowBookInfo: (SearchBook) -> Unit,
+    onOpenBook: (SearchBook) -> Unit,
     onBookLongClick: (SearchBook) -> Unit,
     extraBottomPadding: Dp = 0.dp,
 ) {
@@ -285,7 +285,7 @@ private fun ExploreShowLazyGrid(
                 ExploreShowGridItem(
                     book = book,
                     shelfState = getShelfState(controller, book),
-                    onBookClick = { onShowBookInfo(book) },
+                    onBookClick = { onOpenBook(book) },
                     onBookLongClick = { onBookLongClick(book) }
                 )
             }
@@ -343,7 +343,7 @@ private fun ExploreShowLazyGrid(
 @Composable
 private fun ExploreShowStaggeredContent(
     controller: ExploreShowController,
-    onShowBookInfo: (SearchBook) -> Unit,
+    onOpenBook: (SearchBook) -> Unit,
     onBookLongClick: (SearchBook) -> Unit,
     extraBottomPadding: Dp = 0.dp,
 ) {
@@ -385,7 +385,7 @@ private fun ExploreShowStaggeredContent(
                     book = book,
                     shelfState = getShelfState(controller, book),
                     columnCount = columnCount,
-                    onBookClick = { onShowBookInfo(book) },
+                    onBookClick = { onOpenBook(book) },
                     onBookLongClick = { onBookLongClick(book) }
                 )
             }
