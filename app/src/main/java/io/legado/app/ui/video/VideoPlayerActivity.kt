@@ -175,6 +175,8 @@ class VideoPlayerActivity :
     private var videoPlaylist: List<SearchBook> = emptyList()
     private var currentPlaylistIndex = -1
     private var isPreparingPlaylistItem = false
+    private var isRefreshingVideoToc by mutableStateOf(false)
+    private var isLoadingMoreVideoPlaylist by mutableStateOf(false)
     private var showPlaylistBookSheet by mutableStateOf(false)
     private var selectedPlaylistBook by mutableStateOf<SearchBook?>(null)
     private var playlistBookShelfState by mutableStateOf(BookShelfState.NOT_IN_SHELF)
@@ -389,6 +391,10 @@ class VideoPlayerActivity :
                         onAllEpisodes = {
                             VideoPlay.book?.bookUrl?.let { tocActivityResult.launch(it) }
                         },
+                        onRefreshToc = { refreshVideoToc() },
+                        onLoadMorePlaylist = { loadMoreVideoPlaylist() },
+                        isRefreshingToc = isRefreshingVideoToc,
+                        isLoadingMorePlaylist = isLoadingMoreVideoPlaylist,
                         playlist = videoPlaylist,
                         currentPlaylistIndex = currentPlaylistIndex,
                         onPlaylistClick = { index -> selectPlaylistItem(index) },
@@ -430,6 +436,72 @@ class VideoPlayerActivity :
         }
     }
 
+    /** 重新获取当前视频书源目录，并尽量恢复当前播放章节。 */
+    private fun refreshVideoToc() {
+        val book = VideoPlay.book ?: return
+        val source = VideoPlay.source as? BookSource ?: run {
+            toastOnUi("当前内容不支持刷新书源目录")
+            return
+        }
+        if (isRefreshingVideoToc) return
+        isRefreshingVideoToc = true
+        renderInfoPanel()
+        lifecycleScope.launch(IO) {
+            try {
+                val oldChapter = VideoPlay.chapter ?: VideoPlay.episodes?.getOrNull(VideoPlay.chapterInVolumeIndex)
+                val detailBook = try { WebBook.getBookInfoAwait(source, book) }
+                    catch (e: CancellationException) { throw e } catch (_: Throwable) { book }
+                val loaded = mutableListOf<BookChapter>()
+                WebBook.getChapterListFlow(source, detailBook, runPerJs = true, isFromBookInfo = true)
+                    .collect { loaded.clear(); loaded.addAll(it.chapters) }
+                if (loaded.isEmpty()) throw IllegalStateException("获取到的目录为空")
+                appDb.bookChapterDao.delByBook(book.bookUrl)
+                appDb.bookChapterDao.insert(*loaded.toTypedArray())
+                withContext(Main) {
+                    VideoPlay.toc = loaded
+                    VideoPlay.volumes.clear()
+                    loaded.filter { it.isVolume }.forEach { VideoPlay.volumes.add(it) }
+                    val oldUrl = oldChapter?.url.orEmpty()
+                    val oldTitle = oldChapter?.title.orEmpty()
+                    val target = loaded.indexOfFirst {
+                        (oldUrl.isNotBlank() && it.url == oldUrl) || (oldTitle.isNotBlank() && it.title == oldTitle)
+                    }.let { if (it >= 0) it else 0 }
+                    if (VideoPlay.volumes.isEmpty()) {
+                        VideoPlay.durVolumeIndex = 0
+                        VideoPlay.chapterInVolumeIndex = target.coerceIn(0, loaded.lastIndex)
+                    } else {
+                        val volume = VideoPlay.volumes.lastOrNull { it.index < target } ?: VideoPlay.volumes.first()
+                        VideoPlay.durVolumeIndex = VideoPlay.volumes.indexOf(volume).coerceAtLeast(0)
+                        val end = VideoPlay.volumes.getOrNull(VideoPlay.durVolumeIndex + 1)?.index ?: loaded.size
+                        VideoPlay.chapterInVolumeIndex = (target - volume.index - 1).coerceIn(0, (end - volume.index - 2).coerceAtLeast(0))
+                    }
+                    VideoPlay.upEpisodes()
+                    renderInfoPanel()
+                    upView()
+                    toastOnUi("目录已刷新，共 ${loaded.size} 项")
+                }
+            } catch (e: CancellationException) { throw e }
+            catch (e: Throwable) { withContext(Main) { toastOnUi("刷新目录失败：${e.localizedMessage ?: "未知错误"}") } }
+            finally { withContext(Main) { isRefreshingVideoToc = false; renderInfoPanel() } }
+        }
+    }
+
+    /** 调用来源列表注册的分页请求；没有分页提供者时不伪造成功。 */
+    private fun loadMoreVideoPlaylist() {
+        if (isLoadingMoreVideoPlaylist) return
+        if (!VideoPlay.requestVideoPlaylistLoadMore(videoPlaylistId)) {
+            toastOnUi("当前列表暂不支持加载更多")
+            return
+        }
+        isLoadingMoreVideoPlaylist = true
+        renderInfoPanel()
+        lifecycleScope.launch {
+            kotlinx.coroutines.delay(1200)
+            videoPlaylist = VideoPlay.getVideoPlaylist(videoPlaylistId)
+            isLoadingMoreVideoPlaylist = false
+            renderInfoPanel()
+        }
+    }
     private fun selectEpisodeFromInfoPanel(volumeIndex: Int, episodeIndex: Int) {
         if (VideoPlay.volumes.isNotEmpty()) {
             VideoPlay.durVolumeIndex = volumeIndex
