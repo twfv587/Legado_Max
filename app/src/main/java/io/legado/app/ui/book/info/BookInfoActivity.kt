@@ -1719,7 +1719,6 @@ class BookInfoActivity :
             it.bookUrl == bookUrl && (origin.isBlank() || it.origin == origin)
         }
         if (item != null && item.type and BookType.video != 0) {
-            val playlistId = relatedVideoPlaylistId(bookUrl, origin)
             VideoPlay.openSearchBook(this, item, currentRelatedBooks)
             return
         }
