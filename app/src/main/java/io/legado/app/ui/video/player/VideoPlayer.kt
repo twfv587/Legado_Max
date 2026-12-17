@@ -697,16 +697,6 @@ class VideoPlayer : StandardGSYVideoPlayer {
         btnSettings?.setOnClickListener {
             toggleSettingsPanel()
         }
-        // 独立全屏手势覆盖层：覆盖整个播放器（包括 contain 留出的黑边），
-        // 控制栏/按钮在 XML 中位于其上方，不会被覆盖层抢走点击。
-        findViewById<View>(R.id.fullscreen_gesture_overlay)?.apply {
-            isClickable = true
-            isFocusable = false
-            setOnTouchListener { _, event ->
-                onTouch(this@VideoPlayer, event)
-                true
-            }
-        }
         tipView = findViewById(R.id.tip_view)
         if (mIfCurrentIsFullscreen && !VideoPlay.fullBottomProgressBar) {
             mBottomProgressBar = null
@@ -1139,9 +1129,6 @@ class VideoPlayer : StandardGSYVideoPlayer {
     /** 全屏只切换同一个播放器 View 的显示状态，不拆卸 TextureView。 */
     fun setFullscreenDisplayMode(fullscreen: Boolean) {
         mIfCurrentIsFullscreen = fullscreen
-        // 仅全屏启用整屏手势层；普通播放仍由原有 GSY 触摸逻辑处理。
-        findViewById<View>(R.id.fullscreen_gesture_overlay)?.visibility =
-            if (fullscreen) VISIBLE else GONE
         findViewById<View>(R.id.layout_top)?.visibility = VISIBLE
         findViewById<View>(R.id.video_title)?.visibility = if (fullscreen) VISIBLE else GONE
         findViewById<View>(R.id.video_subtitle)?.visibility = if (fullscreen) VISIBLE else GONE
@@ -1180,38 +1167,32 @@ class VideoPlayer : StandardGSYVideoPlayer {
     }
 
     /**
-     * 按视频原始宽高比约束渲染容器，使用 contain 适配当前播放器可用区域。
-     * 只修改 surface_container 的布局参数，不拆卸 TextureView，也不重置 ExoPlayer。
+     * 渲染容器始终覆盖播放器完整区域。
+     * GSY 的 TextureView/MeasureHelper 在容器内部按视频原始比例测量显示，
+     * 多余区域自然形成黑边；黑边仍属于 surface_container，GSY 原生手势也能收到事件。
+     * 不拆卸 TextureView，不重置 ExoPlayer。
      */
     fun applyFullscreenVideoBounds() {
         post {
             val container = findViewById<View>(R.id.surface_container) ?: return@post
             val params = container.layoutParams as? RelativeLayout.LayoutParams ?: return@post
-            if (!mIfCurrentIsFullscreen) {
+            var changed = false
+            if (params.width != ViewGroup.LayoutParams.MATCH_PARENT) {
                 params.width = ViewGroup.LayoutParams.MATCH_PARENT
+                changed = true
+            }
+            if (params.height != ViewGroup.LayoutParams.MATCH_PARENT) {
                 params.height = ViewGroup.LayoutParams.MATCH_PARENT
+                changed = true
+            }
+            if (params.rules[RelativeLayout.CENTER_IN_PARENT] != 0) {
                 params.removeRule(RelativeLayout.CENTER_IN_PARENT)
+                changed = true
+            }
+            if (changed) {
                 container.layoutParams = params
-                return@post
             }
-            val videoWidth = currentVideoWidth
-            val videoHeight = currentVideoHeight
-            val availableWidth = width.takeIf { it > 0 } ?: resources.displayMetrics.widthPixels
-            val availableHeight = height.takeIf { it > 0 } ?: resources.displayMetrics.heightPixels
-            if (videoWidth <= 0 || videoHeight <= 0 || availableWidth <= 0 || availableHeight <= 0) {
-                params.width = ViewGroup.LayoutParams.MATCH_PARENT
-                params.height = ViewGroup.LayoutParams.MATCH_PARENT
-                params.removeRule(RelativeLayout.CENTER_IN_PARENT)
-            } else {
-                val scale = minOf(
-                    availableWidth.toFloat() / videoWidth,
-                    availableHeight.toFloat() / videoHeight,
-                )
-                params.width = (videoWidth * scale).roundToInt().coerceAtLeast(1)
-                params.height = (videoHeight * scale).roundToInt().coerceAtLeast(1)
-                params.addRule(RelativeLayout.CENTER_IN_PARENT, RelativeLayout.TRUE)
-            }
-            container.layoutParams = params
+            container.requestLayout()
         }
     }
 
