@@ -47,7 +47,7 @@ fun CacheManageBookCard(
     modifier: Modifier = Modifier
 ) {
     val book = item.book
-    val hasCache = item.cachedCount > 0
+    val hasCache = item.hasCache
     Card(
         modifier = modifier.fillMaxWidth(),
         shape = composePanelShape(),
