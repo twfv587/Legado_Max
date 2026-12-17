@@ -1377,6 +1377,11 @@ class BookInfoActivity :
     }
 
     private fun startReadActivity(book: Book) {
+        if (book.isVideo && appDb.bookChapterDao.getChapterList(book.bookUrl)
+                .none { !it.isVolume && it.url.isNotBlank() }) {
+            toastOnUi("该作品没有可播放目录章节，无法进入播放页")
+            return
+        }
         when {
             book.isAudio -> readBookResult.launch(
                 Intent(this, AudioPlayActivity::class.java)
