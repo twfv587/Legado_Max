@@ -629,7 +629,7 @@ object VideoPlay : CoroutineScope by MainScope() {
     ) {
         // 使用稳定的普通播放器作为入口；真正启动时重新解析当前活动实例，
         // 避免解析期间进入/退出全屏后仍向旧的 GSY 克隆实例发送播放命令。
-        playerRoot.post {
+        Handler(Looper.getMainLooper()).post {
             if (isCurrentPlaybackRequest(requestId)) {
                 val activePlayer = playerRoot.getCurrentPlayer()
                 activePlayer.startPlayLogic()
@@ -1198,7 +1198,7 @@ object VideoPlay : CoroutineScope by MainScope() {
             appCtx.toastOnUi("清晰度切换失败，无法初始化视频资源")
             return
         }
-        if (autoPlay) startPlayLogicAfterSetup(player, requestId)
+        if (autoPlay) startPlayLogicAfterSetup(playerView, requestId)
     }
 
     /**
