@@ -173,6 +173,26 @@ object VideoPlay : CoroutineScope by MainScope() {
                 val preparedBook = withContext(IO) {
                     prepareBookForPlayback(book)
                 }
+                // 书架入口也注册当前书架中的视频作品，播放器「列表」可在作品之间切换。
+                val shelfVideoBooks = withContext(IO) {
+                    appDb.bookDao.all
+                        .filter {
+                            (it.type and BookType.video) != 0 &&
+                                (it.type and BookType.notShelf) == 0
+                        }
+                        .map { it.toSearchBook() }
+                        .toMutableList()
+                        .apply {
+                            if (none { it.bookUrl == preparedBook.bookUrl && it.origin == preparedBook.origin }) {
+                                add(preparedBook.toSearchBook())
+                            }
+                        }
+                }
+                val playlistId = registerVideoPlaylist(
+                    shelfVideoBooks,
+                    preparedBook.bookUrl,
+                    preparedBook.origin
+                )
                 val activity = context as? android.app.Activity
                 if (activity?.isFinishing == true || activity?.isDestroyed == true) return@launch
                 val intent = Intent(context, VideoPlayerActivity::class.java)
@@ -181,6 +201,9 @@ object VideoPlay : CoroutineScope by MainScope() {
                     .putExtra("sourceType", SourceType.book)
                     .putExtra("bookUrl", preparedBook.bookUrl)
                     .putExtra("inBookshelf", true)
+                    .apply {
+                        playlistId?.let { putExtra("videoPlaylistId", it) }
+                    }
                     .apply(configIntent)
                 context.startActivity(intent)
             } catch (e: CancellationException) {
