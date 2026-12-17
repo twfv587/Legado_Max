@@ -623,8 +623,16 @@ object VideoPlay : CoroutineScope by MainScope() {
      * 切集通常发生在 GSY 的 onAutoCompletion 回调内。
      * 先让 GSY 完成旧播放状态收尾，再启动新媒体，避免全屏播放器停留在 AUTO_COMPLETE/PAUSE 状态。
      */
-    private fun startPlayLogicAfterSetup(player: GSYBaseVideoPlayer) {
-        player.post { player.startPlayLogic() }
+    private fun startPlayLogicAfterSetup(
+        player: GSYBaseVideoPlayer,
+        requestId: Long,
+    ) {
+        // startPlayLogic 被 post 到主线程；执行前再次校验，防止旧请求排队后抢先启动。
+        player.post {
+            if (isCurrentPlaybackRequest(requestId)) {
+                player.startPlayLogic()
+            }
+        }
     }
 
     /**
@@ -813,7 +821,7 @@ object VideoPlay : CoroutineScope by MainScope() {
                     applyOverrideExtension(player, url)
                     player.setUp(url, false, File(appCtx.externalCache, "exoplayer"), videoTitle)
                     if (shouldAutoPlay) {
-                        startPlayLogicAfterSetup(player)
+                        startPlayLogicAfterSetup(player, requestId)
                     }
                     finishPlaybackRequest(requestId)
                 }
@@ -855,7 +863,7 @@ object VideoPlay : CoroutineScope by MainScope() {
                             rssArticle.title,
                         )
                         if (shouldAutoPlay) {
-                            startPlayLogicAfterSetup(player)
+                            startPlayLogicAfterSetup(player, requestId)
                         }
                         finishPlaybackRequest(requestId)
                     }
@@ -892,7 +900,7 @@ object VideoPlay : CoroutineScope by MainScope() {
                             applyOverrideExtension(player, playUrl)
                             player.setUp(playUrl, false, File(appCtx.externalCache, "exoplayer"), rssArticle.title)
                             if (shouldAutoPlay) {
-                                startPlayLogicAfterSetup(player)
+                                startPlayLogicAfterSetup(player, requestId)
                             }
                             finishPlaybackRequest(requestId)
                         }
@@ -1130,7 +1138,7 @@ object VideoPlay : CoroutineScope by MainScope() {
 
     /** 切换到正文规则提供的独立清晰度地址，并尽量恢复原播放位置。 */
     fun selectVideoQuality(playerView: StandardGSYVideoPlayer, option: VideoQualityOption) {
-        playbackGeneration.incrementAndGet()
+        val requestId = playbackGeneration.incrementAndGet()
         val externalUrl = option.externalUrl
         if (externalUrl.isNullOrBlank()) {
             pendingExternalQuality = null
@@ -1157,7 +1165,7 @@ object VideoPlay : CoroutineScope by MainScope() {
             ?: File(appCtx.externalCache, "exoplayer")
         player.setUp(target.url, false, cacheDir, chapter?.title ?: videoTitle)
         currentMediaHeaders = target.headers
-        if (autoPlay) startPlayLogicAfterSetup(player)
+        if (autoPlay) startPlayLogicAfterSetup(player, requestId)
     }
 
     /**
@@ -1187,7 +1195,7 @@ object VideoPlay : CoroutineScope by MainScope() {
         applyOverrideExtension(player, playUrl)
         player.setUp(playUrl, false, cacheDir, chapter.title)
         if (shouldAutoPlay) {
-            startPlayLogicAfterSetup(player)
+            startPlayLogicAfterSetup(player, requestId)
         }
         finishPlaybackRequest(requestId)
     }
