@@ -111,140 +111,107 @@ fun BookBottomSheet(
             // 顶部用不受消耗链影响的静态状态栏高度补偿（asPaddingValues 不扣除
             // consumeWindowInsets 传入的 offset），满屏时标题不会顶到状态栏下
             val statusBarTop = WindowInsets.statusBars.asPaddingValues().calculateTopPadding()
-            // 整个内容区域可滚动，按钮在滚动内容内部。
-            // 灰阶贴在内容根而不是 ModalBottomSheet 的 modifier 上：sheet 的宿主带 offset 平移，
-            // 而 saveLayer 的图层按节点尺寸从原点截取，贴在 modifier 上会让平移后的内容只剩下半截。
+            // 内容区独立滚动，操作按钮固定在弹窗底部。
             Column(
                 modifier = Modifier
                     .fillMaxWidth()
+                    .fillMaxHeight()
                     .eInkGrayscale()
                     .padding(top = statusBarTop)
                     .padding(horizontal = 16.dp)
-                    .padding(bottom = 16.dp)
-                    .verticalScroll(scrollState),
+                    .padding(bottom = 8.dp),
             ) {
-                // 书籍信息区域
-                Row(
+                Column(
                     modifier = Modifier
                         .fillMaxWidth()
-                        .padding(vertical = 8.dp),
-                    horizontalArrangement = Arrangement.spacedBy(12.dp),
+                        .weight(1f)
+                        .verticalScroll(scrollState),
                 ) {
-                    // 封面图片
+                    // 顶部封面：占满内容宽度，按图片原始比例完整显示，不裁剪。
                     AndroidView(
                         modifier = Modifier
-                            .width(90.dp)
-                            .height(120.dp)
+                            .fillMaxWidth()
                             .clip(RoundedCornerShape(8.dp)),
                         factory = { ctx ->
                             CoverImageView(ctx).apply {
+                                fitOriginalAspectRatio = true
                                 load(book, AppConfig.loadCoverOnlyWifi)
                             }
                         },
                         update = { view ->
+                            view.fitOriginalAspectRatio = true
                             view.load(book, AppConfig.loadCoverOnlyWifi)
                         },
                     )
 
-                    // 书籍基本信息
-                    Column(
+                    Spacer(modifier = Modifier.height(16.dp))
+
+                    // 作品名在左，作者、书源、分类在右。
+                    Row(
                         modifier = Modifier
-                            .weight(1f)
-                            .align(Alignment.Top),
-                        verticalArrangement = Arrangement.spacedBy(6.dp),
+                            .fillMaxWidth()
+                            .padding(vertical = 8.dp),
+                        horizontalArrangement = Arrangement.spacedBy(16.dp),
+                        verticalAlignment = Alignment.Top,
                     ) {
-                        // 书名
-                        Text(
-                            text = book.name,
-                            style = MaterialTheme.typography.titleLarge,
-                            fontWeight = FontWeight.Bold,
-                            color = MaterialTheme.colorScheme.onSurface,
-                        )
-
-                        // 作者
-                        if (book.author.isNotBlank()) {
+                        Column(
+                            modifier = Modifier.weight(1f),
+                            verticalArrangement = Arrangement.spacedBy(6.dp),
+                        ) {
                             Text(
-                                text = stringResource(R.string.author_show, book.author),
-                                style = MaterialTheme.typography.bodyMedium,
-                                color = MaterialTheme.colorScheme.onSurfaceVariant,
+                                text = book.name,
+                                style = MaterialTheme.typography.titleLarge,
+                                fontWeight = FontWeight.Bold,
+                                color = MaterialTheme.colorScheme.onSurface,
                             )
+                            if (shelfState == BookShelfState.IN_SHELF) {
+                                Text(
+                                    text = "✓ ${stringResource(R.string.already_in_bookshelf)}",
+                                    style = MaterialTheme.typography.labelMedium,
+                                    color = MaterialTheme.colorScheme.primary,
+                                    fontWeight = FontWeight.Medium,
+                                )
+                            } else if (shelfState == BookShelfState.SAME_NAME_AUTHOR) {
+                                Text(
+                                    text = "! ${stringResource(R.string.same_name_book_in_shelf)}",
+                                    style = MaterialTheme.typography.labelMedium,
+                                    color = MaterialTheme.colorScheme.primary,
+                                    fontWeight = FontWeight.Medium,
+                                )
+                            }
                         }
-
-                        // 书架状态提示
-                        if (shelfState == BookShelfState.IN_SHELF) {
-                            Text(
-                                text = "✓ ${stringResource(R.string.already_in_bookshelf)}",
-                                style = MaterialTheme.typography.labelMedium,
-                                color = MaterialTheme.colorScheme.primary,
-                                fontWeight = FontWeight.Medium,
-                            )
-                        } else if (shelfState == BookShelfState.SAME_NAME_AUTHOR) {
-                            Text(
-                                text = "! ${stringResource(R.string.same_name_book_in_shelf)}",
-                                style = MaterialTheme.typography.labelMedium,
-                                color = MaterialTheme.colorScheme.primary,
-                                fontWeight = FontWeight.Medium,
-                            )
+                        Column(
+                            modifier = Modifier.weight(1f),
+                            verticalArrangement = Arrangement.spacedBy(6.dp),
+                        ) {
+                            if (book.author.isNotBlank()) {
+                                InfoRow(label = stringResource(R.string.author), value = book.author)
+                            }
+                            if (book.originName.isNotBlank()) {
+                                InfoRow(
+                                    label = if (isRssArticle) stringResource(R.string.rss_source) else stringResource(R.string.book_source),
+                                    value = book.originName,
+                                )
+                            }
+                            val kindText = book.kind
+                            if (!kindText.isNullOrBlank()) {
+                                InfoRow(label = stringResource(R.string.category), value = kindText)
+                            }
                         }
                     }
-                }
 
-                // 分隔线
-                Spacer(modifier = Modifier.height(12.dp))
-                Box(
-                    modifier = Modifier
-                        .fillMaxWidth()
-                        .height(1.dp)
-                        .background(MaterialTheme.colorScheme.outlineVariant.copy(alpha = 0.5f)),
-                )
-                Spacer(modifier = Modifier.height(12.dp))
+                    Spacer(modifier = Modifier.height(8.dp))
+                    Box(
+                        modifier = Modifier
+                            .fillMaxWidth()
+                            .height(1.dp)
+                            .background(MaterialTheme.colorScheme.outlineVariant.copy(alpha = 0.5f)),
+                    )
+                    Spacer(modifier = Modifier.height(12.dp))
 
-                // 详细信息区域
-                Column(
-                    modifier = Modifier.fillMaxWidth(),
-                    verticalArrangement = Arrangement.spacedBy(8.dp),
-                ) {
-                    // 分类（带外框）
-                    val kindText = book.kind
-                    if (!kindText.isNullOrEmpty()) {
-                        CategoryRow(label = stringResource(R.string.category), value = kindText)
-                    }
-
-                    // 字数
-                    val wordCountText = book.wordCount
-                    if (!wordCountText.isNullOrEmpty()) {
-                        InfoRow(label = stringResource(R.string.words), value = wordCountText)
-                    }
-
-                    // 最新章节
-                    val latestChapterText = book.latestChapterTitle
-                    if (!latestChapterText.isNullOrEmpty()) {
-                        InfoRow(label = stringResource(R.string.latest_chapter), value = latestChapterText)
-                    }
-
-                    // 来源
-                    if (book.originName.isNotBlank()) {
-                        InfoRow(
-                            label = if (isRssArticle) stringResource(R.string.rss_source) else stringResource(R.string.book_source),
-                            value = book.originName,
-                        )
-                    }
-                }
-
-                // 简介
-                val introText = book.intro
-                if (!introText.isNullOrEmpty()) {
-                    val trimmedIntro = introText.trim()
+                    // 简介独占一行，跟随内容区域滚动。
+                    val trimmedIntro = book.intro?.trim().orEmpty()
                     if (trimmedIntro.isNotBlank()) {
-                        Spacer(modifier = Modifier.height(12.dp))
-                        Box(
-                            modifier = Modifier
-                                .fillMaxWidth()
-                                .height(1.dp)
-                                .background(MaterialTheme.colorScheme.outlineVariant.copy(alpha = 0.5f)),
-                        )
-                        Spacer(modifier = Modifier.height(12.dp))
-
                         Text(
                             text = stringResource(R.string.intro),
                             style = MaterialTheme.typography.titleSmall,
@@ -259,20 +226,17 @@ fun BookBottomSheet(
                             modifier = Modifier.fillMaxWidth(),
                         )
                     }
+                    Spacer(modifier = Modifier.height(16.dp))
                 }
 
-                Spacer(modifier = Modifier.height(16.dp))
-
-                // 操作按钮区域（在滚动内容内部，确保用户能立即看到）
+                // 操作按钮固定在底部，不随简介内容一起滚动。
                 if (isRssArticle) {
-                    // RSS 文章专用按钮
                     Row(
                         modifier = Modifier
                             .fillMaxWidth()
-                            .padding(vertical = 8.dp),
+                            .padding(top = 8.dp, bottom = 4.dp),
                         horizontalArrangement = Arrangement.spacedBy(12.dp),
                     ) {
-                        // 加入收藏按钮
                         TextButton(
                             onClick = {
                                 onAddToFavorites?.invoke(book)
@@ -286,13 +250,8 @@ fun BookBottomSheet(
                                 tint = MaterialTheme.colorScheme.primary,
                             )
                             Spacer(modifier = Modifier.width(6.dp))
-                            Text(
-                                text = addToFavoritesText,
-                                color = MaterialTheme.colorScheme.primary,
-                            )
+                            Text(text = addToFavoritesText, color = MaterialTheme.colorScheme.primary)
                         }
-
-                        // 查看内容按钮
                         TextButton(
                             onClick = {
                                 onViewContent?.invoke(book)
@@ -306,21 +265,16 @@ fun BookBottomSheet(
                                 tint = MaterialTheme.colorScheme.primary,
                             )
                             Spacer(modifier = Modifier.width(6.dp))
-                            Text(
-                                text = viewContentText,
-                                color = MaterialTheme.colorScheme.primary,
-                            )
+                            Text(text = viewContentText, color = MaterialTheme.colorScheme.primary)
                         }
                     }
                 } else {
-                    // 书籍操作按钮（原有逻辑）
                     Row(
                         modifier = Modifier
                             .fillMaxWidth()
-                            .padding(vertical = 8.dp),
+                            .padding(top = 8.dp, bottom = 4.dp),
                         horizontalArrangement = Arrangement.spacedBy(12.dp),
                     ) {
-                        // 加入书架按钮
                         TextButton(
                             onClick = {
                                 onAddToShelf(book)
@@ -336,16 +290,10 @@ fun BookBottomSheet(
                             )
                             Spacer(modifier = Modifier.width(6.dp))
                             Text(
-                                text = if (shelfState == BookShelfState.IN_SHELF) {
-                                    alreadyInBookshelfText
-                                } else {
-                                    addToBookshelfText
-                                },
+                                text = if (shelfState == BookShelfState.IN_SHELF) alreadyInBookshelfText else addToBookshelfText,
                                 color = MaterialTheme.colorScheme.primary,
                             )
                         }
-
-                        // 查看详情按钮
                         TextButton(
                             onClick = {
                                 onShowInfo(book)
@@ -359,10 +307,7 @@ fun BookBottomSheet(
                                 tint = MaterialTheme.colorScheme.primary,
                             )
                             Spacer(modifier = Modifier.width(6.dp))
-                            Text(
-                                text = viewDetailsText,
-                                color = MaterialTheme.colorScheme.primary,
-                            )
+                            Text(text = viewDetailsText, color = MaterialTheme.colorScheme.primary)
                         }
                     }
                 }
