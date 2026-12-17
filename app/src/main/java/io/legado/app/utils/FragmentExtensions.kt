@@ -22,6 +22,7 @@ import io.legado.app.help.book.isLocal
 import io.legado.app.help.book.isVideo
 import io.legado.app.help.config.AppConfig
 import io.legado.app.ui.book.audio.AudioPlayActivity
+import io.legado.app.model.VideoPlay
 import io.legado.app.ui.video.VideoPlayerActivity
 import io.legado.app.ui.book.manga.ReadMangaActivity
 import io.legado.app.ui.book.read.ReadBookActivity
@@ -140,9 +141,8 @@ fun Fragment.startActivityForBook(
     book: Book,
     configIntent: Intent.() -> Unit = {},
 ) {
-    if (book.isVideo && appDb.bookChapterDao.getChapterList(book.bookUrl)
-            .none { !it.isVolume && it.url.isNotBlank() }) {
-        requireContext().toastOnUi("该作品没有可播放目录章节，无法进入播放页")
+    if (book.isVideo) {
+        VideoPlay.openBookFromShelf(requireActivity(), book, configIntent)
         return
     }
     val cls = when {
