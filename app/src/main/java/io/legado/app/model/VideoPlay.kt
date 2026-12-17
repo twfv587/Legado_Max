@@ -779,7 +779,7 @@ object VideoPlay : CoroutineScope by MainScope() {
     }
 
     /** 在主线程的资源绑定阶段重新解析当前可见播放器；无 Activity 场景回退到调用方实例。 */
-    private fun resolveActivePlayer(player: StandardGSYVideoPlayer): StandardGSYVideoPlayer {
+    private fun resolveActivePlayer(player: StandardGSYVideoPlayer): GSYBaseVideoPlayer {
         val activity = CommonUtil.scanForActivity(player.context) as? VideoPlayerActivity
         return activity?.getActiveVideoPlayer() ?: player.getCurrentPlayer()
     }
@@ -1214,7 +1214,7 @@ object VideoPlay : CoroutineScope by MainScope() {
      * 播放过程中加载的数据也会写进同一个目录，与离线缓存共用一份缓存
      */
     private suspend fun playVideo(
-        player: StandardGSYVideoPlayer,
+        player: GSYBaseVideoPlayer,
         book: Book,
         playUrl: String,
         chapter: BookChapter,
