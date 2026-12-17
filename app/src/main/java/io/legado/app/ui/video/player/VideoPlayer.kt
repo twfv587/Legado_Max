@@ -299,6 +299,8 @@ class VideoPlayer : StandardGSYVideoPlayer {
      * 右侧滑动调节音量（需rightSlideVolumeEnabled为true）
      */
     override fun touchSurfaceMoveFullLogic(absDeltaX: Float, absDeltaY: Float) {
+        // 长按倍速期间锁定手势：不进入横向进度或纵向音量/亮度识别。
+        if (isLongPressSpeed) return
         val curWidth = if (CommonUtil.getCurrentScreenLand(getActivityContext() as Activity)) {
             mScreenHeight
         } else {
@@ -352,6 +354,8 @@ class VideoPlayer : StandardGSYVideoPlayer {
      * 重写滑动进度显示，添加亮度/音量提示
      */
     override fun touchSurfaceMove(deltaX: Float, deltaY: Float, y: Float) {
+        // 长按倍速期间只维持临时倍速，不执行快进/快退、音量或亮度调节。
+        if (isLongPressSpeed) return
         // 纵向手势完全由子类处理，不能再调用父类的 setStreamVolume/onBrightnessSlide
         // 和默认弹窗；横向进度拖动继续沿用 GSY 原逻辑。
         if (!mBrightness && !mChangeVolume) {
@@ -922,7 +926,8 @@ class VideoPlayer : StandardGSYVideoPlayer {
                 if (event.pointerCount >= 2) {
                     isPinching = true
                     // 单指手势还停在进行中（如拖动进度），先收尾再交给缩放
-                    if (mChangePosition || mChangeVolume || mBrightness) {
+                    if (isLongPressSpeed || mChangePosition || mChangeVolume || mBrightness) {
+                        // 双指缩放接管前先结束长按倍速，避免临时倍速状态残留。
                         touchSurfaceUp()
                     }
                 }
