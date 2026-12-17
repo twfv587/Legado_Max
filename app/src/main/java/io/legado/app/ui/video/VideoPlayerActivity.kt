@@ -276,6 +276,9 @@ class VideoPlayerActivity :
         }
     }
 
+    /** 从 Activity 根播放器解析当前可见实例，避免异步解析期间全屏克隆被替换后仍操作旧 View。 */
+    fun getActiveVideoPlayer(): VideoPlayer = playerView.getCurrentPlayer()
+
     /**
      * 初始化新的播放会话：停止旧播放、重置状态、加载新书源数据、开始播放。
      */
