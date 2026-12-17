@@ -14,6 +14,7 @@ import io.legado.app.ui.book.explore.compose.ExploreShowInitArgs
 import io.legado.app.ui.book.explore.compose.ExploreShowScreen
 import io.legado.app.ui.book.group.GroupSelectDialog
 import io.legado.app.ui.book.info.BookInfoActivity
+import io.legado.app.model.VideoPlay
 import io.legado.app.ui.blockrule.BlockRuleConfigDialog
 import io.legado.app.ui.widget.number.NumberPickerDialog
 import io.legado.app.utils.getPrefBoolean
@@ -123,11 +124,13 @@ class ExploreShowActivity : BaseComposeActivity(), GroupSelectDialog.CallBack {
     )
 
     private fun showBookInfo(book: SearchBook) {
+        val playlistId = VideoPlay.registerVideoPlaylist(controller.books, book.bookUrl, book.origin)
         startActivity<BookInfoActivity> {
             putExtra("name", book.name)
             putExtra("author", book.author)
             putExtra("bookUrl", book.bookUrl)
             putExtra("origin", book.origin)
+            playlistId?.let { putExtra("videoPlaylistId", it) }
         }
     }
 
