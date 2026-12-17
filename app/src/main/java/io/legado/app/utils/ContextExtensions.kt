@@ -40,6 +40,7 @@ import com.google.zxing.qrcode.decoder.ErrorCorrectionLevel
 import io.legado.app.R
 import io.legado.app.constant.AppConst
 import io.legado.app.data.entities.Book
+import io.legado.app.data.appDb
 import io.legado.app.help.IntentHelp
 import io.legado.app.help.book.isAudio
 import io.legado.app.help.book.isImage
@@ -69,6 +70,11 @@ fun Context.startActivityForBook(
     book: Book,
     configIntent: Intent.() -> Unit = {},
 ) {
+    if (book.isVideo && appDb.bookChapterDao.getChapterList(book.bookUrl)
+            .none { !it.isVolume && it.url.isNotBlank() }) {
+        toastOnUi("该作品没有可播放目录章节，无法进入播放页")
+        return
+    }
     val cls = when {
         book.isVideo -> VideoPlayerActivity::class.java
         book.isAudio -> AudioPlayActivity::class.java
