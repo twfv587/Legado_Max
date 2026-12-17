@@ -71,6 +71,7 @@ object VideoPlay : CoroutineScope by MainScope() {
     // 搜索/发现列表进入播放器时保留轻量列表快照；Intent 只传 ID，避免 Binder 超限。
     private val videoPlaylistLock = Any()
     private val videoPlaylists = LinkedHashMap<String, List<SearchBook>>()
+    private val videoPlaylistIndices = HashMap<String, Int>()
 
     @Synchronized
     fun registerVideoPlaylist(
@@ -81,16 +82,19 @@ object VideoPlay : CoroutineScope by MainScope() {
         val snapshot = books.filter { (it.type and BookType.video) != 0 }
             .distinctBy { it.origin to it.bookUrl }
             .map { it.copy() }
-        if (snapshot.size < 2 || snapshot.none {
-                it.bookUrl == currentBookUrl &&
-                    (currentOrigin.isBlank() || it.origin == currentOrigin)
-            }
-        ) return null
+        val currentIndex = snapshot.indexOfFirst {
+            it.bookUrl == currentBookUrl &&
+                (currentOrigin.isBlank() || it.origin == currentOrigin)
+        }
+        if (snapshot.size < 2 || currentIndex < 0) return null
         val id = java.util.UUID.randomUUID().toString()
         synchronized(videoPlaylistLock) {
             videoPlaylists[id] = snapshot
+            videoPlaylistIndices[id] = currentIndex
             while (videoPlaylists.size > 12) {
-                videoPlaylists.remove(videoPlaylists.keys.first())
+                val oldestId = videoPlaylists.keys.first()
+                videoPlaylists.remove(oldestId)
+                videoPlaylistIndices.remove(oldestId)
             }
         }
         return id
@@ -99,6 +103,20 @@ object VideoPlay : CoroutineScope by MainScope() {
     fun getVideoPlaylist(id: String?): List<SearchBook> {
         if (id.isNullOrBlank()) return emptyList()
         return synchronized(videoPlaylistLock) { videoPlaylists[id].orEmpty() }
+    }
+
+    fun getVideoPlaylistIndex(id: String?): Int {
+        if (id.isNullOrBlank()) return -1
+        return synchronized(videoPlaylistLock) { videoPlaylistIndices[id] ?: -1 }
+    }
+
+    fun updateVideoPlaylistIndex(id: String?, index: Int) {
+        if (id.isNullOrBlank()) return
+        synchronized(videoPlaylistLock) {
+            if (videoPlaylists.containsKey(id) && index in videoPlaylists[id].orEmpty().indices) {
+                videoPlaylistIndices[id] = index
+            }
+        }
     }
     private const val VIDEO_POS_NAME = "video_pos_" // 单链接播放进度
     private const val VIDEO_POS_SAVE_TIME = 60 * 60 * 24 * 20 // 20天
