@@ -446,6 +446,14 @@ object VideoPlay : CoroutineScope by MainScope() {
     }
 
     /**
+     * 切集通常发生在 GSY 的 onAutoCompletion 回调内。
+     * 先让 GSY 完成旧播放状态收尾，再启动新媒体，避免全屏播放器停留在 AUTO_COMPLETE/PAUSE 状态。
+     */
+    private fun startPlayLogicAfterSetup(player: GSYBaseVideoPlayer) {
+        player.post { player.startPlayLogic() }
+    }
+
+    /**
      * 根据 URL 设置播放器的 overrideExtension，确保 ExoPlayer 能正确识别流媒体类型
      *
      * 当 URL 的 path 部分没有明确的文件扩展名（如 API 接口 URL），但实际返回的是 HLS(m3u8)/DASH(mpd) 流时，
@@ -608,7 +616,7 @@ object VideoPlay : CoroutineScope by MainScope() {
                     applyOverrideExtension(player, url)
                     player.setUp(url, false, File(appCtx.externalCache, "exoplayer"), videoTitle)
                     if (shouldAutoPlay) {
-                        player.startPlayLogic()
+                        startPlayLogicAfterSetup(player)
                     }
                 }
             }.onError {
@@ -646,7 +654,7 @@ object VideoPlay : CoroutineScope by MainScope() {
                             rssArticle.title,
                         )
                         if (shouldAutoPlay) {
-                            player.startPlayLogic()
+                            startPlayLogicAfterSetup(player)
                         }
                     }
                 }.onError {
@@ -678,7 +686,7 @@ object VideoPlay : CoroutineScope by MainScope() {
                             applyOverrideExtension(player, playUrl)
                             player.setUp(playUrl, false, File(appCtx.externalCache, "exoplayer"), rssArticle.title)
                             if (shouldAutoPlay) {
-                                player.startPlayLogic()
+                                startPlayLogicAfterSetup(player)
                             }
                         }
                     }.onError {
@@ -888,7 +896,7 @@ object VideoPlay : CoroutineScope by MainScope() {
             ?: File(appCtx.externalCache, "exoplayer")
         player.setUp(target.url, false, cacheDir, chapter?.title ?: videoTitle)
         currentMediaHeaders = target.headers
-        if (autoPlay) player.startPlayLogic()
+        if (autoPlay) startPlayLogicAfterSetup(player)
     }
 
     /**
@@ -916,7 +924,7 @@ object VideoPlay : CoroutineScope by MainScope() {
         applyOverrideExtension(player, playUrl)
         player.setUp(playUrl, false, cacheDir, chapter.title)
         if (shouldAutoPlay) {
-            player.startPlayLogic()
+            startPlayLogicAfterSetup(player)
         }
     }
 
