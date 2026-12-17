@@ -237,7 +237,12 @@ class VideoPlayerActivity :
             binding.titleBar.title = VideoPlay.videoTitle
         }
         setupPlayerView()
-        playerView.onPlaylistSwipe = { offset -> switchPlaylistOrEpisode(offset) }
+        playerView.onPlaylistSwipe =
+            if (VideoPlay.book != null || videoPlaylist.isNotEmpty()) {
+                { offset -> switchPlaylistOrEpisode(offset) }
+            } else {
+                null
+            }
         initView()
         // 静音播放视频toast提示
         if (VideoPlay.mutePlay) {
