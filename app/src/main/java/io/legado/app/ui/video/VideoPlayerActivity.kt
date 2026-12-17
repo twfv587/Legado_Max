@@ -443,7 +443,7 @@ class VideoPlayerActivity :
         renderInfoPanel()
     }
 
-    private fun selectPlaylistItem(index: Int, forcePlay: Boolean = false) {
+    private fun selectPlaylistItem(index: Int, forcePlay: Boolean = true) {
         if (isPreparingPlaylistItem) return
         val item = videoPlaylist.getOrNull(index) ?: return
         if (index == currentPlaylistIndex) {
