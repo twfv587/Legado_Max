@@ -1087,12 +1087,28 @@ class VideoPlayerActivity :
         }
     }
 
+    fun rotateFullscreenScreen() {
+        if (!isFullScreen) {
+            enterPortraitFullscreen()
+            return
+        }
+        val isLandscape = resources.configuration.orientation == Configuration.ORIENTATION_LANDSCAPE
+        requestedOrientation = if (isLandscape) {
+            ActivityInfo.SCREEN_ORIENTATION_PORTRAIT
+        } else {
+            ActivityInfo.SCREEN_ORIENTATION_LANDSCAPE
+        }
+    }
+
     private fun enterPortraitFullscreen() {
-        if (isFullScreen) return
+        if (isFullScreen) {
+            rotateFullscreenScreen()
+            return
+        }
         isFullScreen = true
         orientation = requestedOrientation
         toggleSystemBar(false)
-        requestedOrientation = ActivityInfo.SCREEN_ORIENTATION_SENSOR_PORTRAIT
+        requestedOrientation = ActivityInfo.SCREEN_ORIENTATION_PORTRAIT
         supportActionBar?.hide()
         binding.chaptersContainer.gone()
         binding.data.gone()
