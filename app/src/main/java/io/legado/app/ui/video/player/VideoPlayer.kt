@@ -1107,8 +1107,10 @@ class VideoPlayer : StandardGSYVideoPlayer {
                 }
                 separatorParams.topToTop = R.id.current
                 separatorParams.topToBottom = ConstraintLayout.LayoutParams.UNSET
+                separatorParams.baselineToBaseline = ConstraintLayout.LayoutParams.UNSET
                 totalParams.topToTop = R.id.current
                 totalParams.topToBottom = ConstraintLayout.LayoutParams.UNSET
+                totalParams.baselineToBaseline = ConstraintLayout.LayoutParams.UNSET
                 progressParams.topToBottom = R.id.current
                 progressParams.topToTop = ConstraintLayout.LayoutParams.UNSET
                 quickJump.layoutParams = quickParams
