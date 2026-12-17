@@ -1263,6 +1263,9 @@ class VideoPlayerActivity :
     private fun setupPlayerView() {
         applyPlayerContainerMode(false)
         playerView.setFullscreenDisplayMode(false)
+        // 让 GSY 原生手势直接覆盖 surface_container 的完整区域（包括 FIT 留出的黑边）。
+        playerView.setIsTouchWiget(true)
+        playerView.setIsTouchWigetFull(true)
         playerView.isNeedOrientationUtils = false // 关闭自带的屏幕方向控制
         playerView.findViewById<View>(R.id.fullscreen)?.apply {
             isClickable = true
