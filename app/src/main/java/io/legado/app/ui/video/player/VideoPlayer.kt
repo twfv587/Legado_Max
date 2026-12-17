@@ -494,6 +494,8 @@ class VideoPlayer : StandardGSYVideoPlayer {
 
     override fun onPrepared() {
         super.onPrepared()
+        VideoPlay.onVideoPrepared()
+        (CommonUtil.scanForActivity(context) as? VideoPlayerActivity)?.refreshVideoQualityInfo()
         autoRetryRunnable?.let(::removeCallbacks)
         autoRetryRunnable = null
         autoRetryCount = 0
@@ -1323,7 +1325,7 @@ class VideoPlayer : StandardGSYVideoPlayer {
                 override fun onItemClick(position: Int) {
                     VideoPlay.chapterInVolumeIndex = position
                     VideoPlay.saveRead(0)
-                    VideoPlay.startPlay(this@VideoPlayer)
+                    VideoPlay.startPlay(this@VideoPlayer, forcePlay = true)
                 }
 
                 override fun finishDialog() {
@@ -1396,6 +1398,8 @@ class VideoPlayer : StandardGSYVideoPlayer {
 
     override fun onError(what: Int, extra: Int) {
         super.onError(what, extra)
+        VideoPlay.onVideoPlaybackError()
+        (CommonUtil.scanForActivity(context) as? VideoPlayerActivity)?.refreshVideoQualityInfo()
         VideoPlay.saveRead()
         mSeekOnStart = VideoPlay.durChapterPos.toLong()
         if (!VideoPlay.autoRetryEnabled || autoRetryCount >= 3) return
