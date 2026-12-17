@@ -15,6 +15,7 @@ import androidx.fragment.app.Fragment
 import androidx.lifecycle.Lifecycle
 import io.legado.app.R
 import io.legado.app.data.entities.Book
+import io.legado.app.data.appDb
 import io.legado.app.help.book.isAudio
 import io.legado.app.help.book.isImage
 import io.legado.app.help.book.isLocal
@@ -139,6 +140,11 @@ fun Fragment.startActivityForBook(
     book: Book,
     configIntent: Intent.() -> Unit = {},
 ) {
+    if (book.isVideo && appDb.bookChapterDao.getChapterList(book.bookUrl)
+            .none { !it.isVolume && it.url.isNotBlank() }) {
+        requireContext().toastOnUi("该作品没有可播放目录章节，无法进入播放页")
+        return
+    }
     val cls = when {
         book.isVideo -> VideoPlayerActivity::class.java
         book.isAudio -> AudioPlayActivity::class.java
