@@ -972,6 +972,45 @@ class VideoPlayer : StandardGSYVideoPlayer {
 
     /* ---------------- 双指捏合缩放 ---------------- */
 
+    /**
+     * 全屏时视频画面可能因 contain 适配而小于播放器区域。
+     * 将视频画面外的黑边触摸转交给同一套 GSY 手势处理，控制栏/设置面板仍优先响应点击。
+     */
+    private var handlingBlackAreaGesture = false
+
+    private fun isInsideVisibleOverlay(view: View?, x: Float, y: Float): Boolean {
+        if (view == null || view.visibility != VISIBLE || view.width <= 0 || view.height <= 0) return false
+        return x >= view.left && x < view.right && y >= view.top && y < view.bottom
+    }
+
+    override fun dispatchTouchEvent(event: MotionEvent): Boolean {
+        if (!mIfCurrentIsFullscreen) return super.dispatchTouchEvent(event)
+
+        if (event.actionMasked == MotionEvent.ACTION_DOWN) {
+            val surface = findViewById<View>(R.id.surface_container)
+            val outsideVideo = surface != null && (
+                event.x < surface.left || event.x >= surface.right ||
+                    event.y < surface.top || event.y >= surface.bottom
+                )
+            val onControls = isInsideVisibleOverlay(findViewById(R.id.layout_top), event.x, event.y) ||
+                isInsideVisibleOverlay(findViewById(R.id.layout_bottom), event.x, event.y) ||
+                isInsideVisibleOverlay(settingsPanel, event.x, event.y) ||
+                isInsideVisibleOverlay(findViewById(R.id.lock_screen), event.x, event.y)
+            handlingBlackAreaGesture = outsideVideo && !onControls
+        }
+
+        if (handlingBlackAreaGesture) {
+            onTouch(this, event)
+            if (event.actionMasked == MotionEvent.ACTION_UP ||
+                event.actionMasked == MotionEvent.ACTION_CANCEL
+            ) {
+                handlingBlackAreaGesture = false
+            }
+            return true
+        }
+        return super.dispatchTouchEvent(event)
+    }
+
     override fun onTouch(v: View?, event: MotionEvent?): Boolean {
         if (event == null) return super.onTouch(v, event)
         when (event.actionMasked) {
@@ -1081,6 +1120,34 @@ class VideoPlayer : StandardGSYVideoPlayer {
         }
     }
 
+    /** 普通模式的时间标签固定在同一基线上，避免约束到已隐藏的标题/副标题后发生漂移。 */
+    private fun applyNormalProgressTimeLayout() {
+        val current = findViewById<TextView>(R.id.current) ?: return
+        val separator = findViewById<TextView>(R.id.sprit) ?: return
+        val total = findViewById<TextView>(R.id.total) ?: return
+        val progress = findViewById<SeekBar>(R.id.progress) ?: return
+        val currentParams = current.layoutParams as? ConstraintLayout.LayoutParams ?: return
+        val separatorParams = separator.layoutParams as? ConstraintLayout.LayoutParams ?: return
+        val totalParams = total.layoutParams as? ConstraintLayout.LayoutParams ?: return
+        val progressParams = progress.layoutParams as? ConstraintLayout.LayoutParams ?: return
+
+        currentParams.topToTop = ConstraintLayout.LayoutParams.PARENT_ID
+        currentParams.topToBottom = ConstraintLayout.LayoutParams.UNSET
+        separatorParams.topToTop = ConstraintLayout.LayoutParams.UNSET
+        separatorParams.topToBottom = ConstraintLayout.LayoutParams.UNSET
+        separatorParams.baselineToBaseline = R.id.current
+        totalParams.topToTop = ConstraintLayout.LayoutParams.UNSET
+        totalParams.topToBottom = ConstraintLayout.LayoutParams.UNSET
+        totalParams.baselineToBaseline = R.id.current
+        progressParams.topToTop = ConstraintLayout.LayoutParams.UNSET
+        progressParams.topToBottom = R.id.current
+
+        current.layoutParams = currentParams
+        separator.layoutParams = separatorParams
+        total.layoutParams = totalParams
+        progress.layoutParams = progressParams
+    }
+
     /** 供 Activity 在横竖屏配置变化后刷新全屏控件位置。 */
     fun updateFullscreenOrientationLayout() {
         if (!mIfCurrentIsFullscreen) return
@@ -1123,7 +1190,10 @@ class VideoPlayer : StandardGSYVideoPlayer {
             applyFullscreenOrientationLayout()
         } else {
             stopStatusTimer()
+            applyNormalProgressTimeLayout()
         }
+        findViewById<View>(R.id.iv_settings)?.visibility = VISIBLE
+        findViewById<View>(R.id.fullscreen)?.visibility = VISIBLE
         applyVideoTransform()
         applyFullscreenVideoBounds()
     }

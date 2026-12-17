@@ -1166,7 +1166,7 @@ class VideoPlayerActivity :
         applyPlayerContainerMode(true)
     }
 
-    private fun toggleFullScreen() {
+    private fun toggleFullScreen(forceLandscape: Boolean = true) {
         if (fullscreenTransitionInProgress) return
         beginFullscreenTransition(
             if (isFullScreen && VideoPlay.isPortraitVideo) 850L else 550L
@@ -1175,10 +1175,10 @@ class VideoPlayerActivity :
         toggleSystemBar(!isFullScreen)
         if (isFullScreen) {
             orientation = requestedOrientation
-            requestedOrientation = if (VideoPlay.isPortraitVideo) {
-                ActivityInfo.SCREEN_ORIENTATION_SENSOR_PORTRAIT // 竖屏
+            requestedOrientation = if (forceLandscape || !VideoPlay.isPortraitVideo) {
+                ActivityInfo.SCREEN_ORIENTATION_SENSOR_LANDSCAPE
             } else {
-                ActivityInfo.SCREEN_ORIENTATION_SENSOR_LANDSCAPE // 横屏
+                ActivityInfo.SCREEN_ORIENTATION_SENSOR_PORTRAIT
             }
             supportActionBar?.hide()
             binding.chaptersContainer.gone()
@@ -1213,6 +1213,7 @@ class VideoPlayerActivity :
         } else {
             window.clearFlags(WindowManager.LayoutParams.FLAG_FULLSCREEN)
             window.addFlags(WindowManager.LayoutParams.FLAG_FORCE_NOT_FULLSCREEN)
+            applyPlayerContainerMode(false)
         }
 
         // 过渡期间只更新系统栏/全屏布局，不允许方向回调反向触发新的全屏切换。
@@ -1220,10 +1221,10 @@ class VideoPlayerActivity :
         if (!isFullScreen) {
             when (newConfig.orientation) {
                 Configuration.ORIENTATION_LANDSCAPE -> {
-                    if (!VideoPlay.isPortraitVideo) toggleFullScreen()
+                    if (!VideoPlay.isPortraitVideo) toggleFullScreen(forceLandscape = false)
                 }
                 Configuration.ORIENTATION_PORTRAIT -> {
-                    if (VideoPlay.isPortraitVideo) toggleFullScreen()
+                    if (VideoPlay.isPortraitVideo) toggleFullScreen(forceLandscape = false)
                 }
             }
         }
@@ -1283,12 +1284,6 @@ class VideoPlayerActivity :
                         val aspectRatio = videoHeight.toFloat() / videoWidth.toFloat()
                         val isPortraitVideo = if (aspectRatio > 1.2) true else false
                         VideoPlay.isPortraitVideo = isPortraitVideo
-                        if (isFullScreen && isPortraitVideo &&
-                            resources.configuration.orientation != Configuration.ORIENTATION_PORTRAIT
-                        ) {
-                            requestedOrientation = ActivityInfo.SCREEN_ORIENTATION_SENSOR_PORTRAIT
-                            return@post
-                        }
                         if (isFullScreen) {
                             applyPlayerContainerMode(true)
                             player.updateFullscreenOrientationLayout()
