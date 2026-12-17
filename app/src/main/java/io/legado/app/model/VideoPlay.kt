@@ -624,7 +624,7 @@ object VideoPlay : CoroutineScope by MainScope() {
      * 先让 GSY 完成旧播放状态收尾，再启动新媒体，避免全屏播放器停留在 AUTO_COMPLETE/PAUSE 状态。
      */
     private fun startPlayLogicAfterSetup(
-        activePlayer: StandardGSYVideoPlayer,
+        activePlayer: GSYBaseVideoPlayer,
         requestId: Long,
     ) {
         // 必须启动 setUp() 使用的同一个实例。全屏期间重新通过根播放器查找，
