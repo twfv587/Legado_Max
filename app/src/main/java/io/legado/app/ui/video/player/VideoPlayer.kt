@@ -1407,7 +1407,7 @@ class VideoPlayer : StandardGSYVideoPlayer {
             if (VideoPlay.autoRetryEnabled && autoRetryCount == attempt) {
                 showOverlayTip("播放失败，正在重试（$attempt/3）", 1800)
                 VideoPlay.stopLoading()
-                VideoPlay.startPlay(this, position)
+                VideoPlay.startPlay(this, position, forcePlay = true)
             }
         }.also { postDelayed(it, attempt * 2000L) }
     }
