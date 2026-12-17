@@ -787,7 +787,15 @@ class CacheManageViewModel(
         CacheBook.cacheBookMap[book.bookUrl]?.stop()
         if (mode == CacheManageMode.TEMP_VIDEO) {
             // 临时视频分组只允许清理 video_media，不能连带删除书籍封面或其他缓存。
-            ExoPlayerHelper.clearVideoBookCache(book)
+            // 目录以清单中的 folderName 为准，避免书名修改后按新名称找不到旧缓存。
+            val tempBookCacheDir = cacheDirOf(book, findManifestDeep(book))
+            if (tempBookCacheDir.exists()) {
+                ExoPlayerHelper.releaseBookMediaCacheOf(tempBookCacheDir)
+                FileUtils.delete(File(tempBookCacheDir, "video_media").absolutePath)
+                FileUtils.delete(File(tempBookCacheDir, "video_media_complete").absolutePath)
+            } else {
+                ExoPlayerHelper.clearVideoBookCache(book)
+            }
             return
         }
         val cacheDir = cacheDirOf(book, findManifestDeep(book))
