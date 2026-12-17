@@ -82,7 +82,7 @@ class ChoiceEpisodeDialog(private val mContext: Context) :
         view.findViewById<TextView>(R.id.listCount).text = "$title（${data.size}）"
         listView = view.findViewById(R.id.switch_dialog_list)
         setContentView(view)
-        listView!!.adapter = ArrayAdapter(mContext, android.R.layout.simple_list_item_1, data)
+        listView!!.adapter = SwitchVideoAdapter(mContext, data) { it }
         if (initialSelection in data.indices) {
             listView!!.setSelectionFromTop(initialSelection, 0)
         }
