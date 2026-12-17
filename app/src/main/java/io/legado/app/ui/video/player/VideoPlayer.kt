@@ -1052,8 +1052,12 @@ class VideoPlayer : StandardGSYVideoPlayer {
      */
     private fun applyFullscreenOrientationLayout() {
         val isPortrait = resources.configuration.orientation == Configuration.ORIENTATION_PORTRAIT
-        findViewById<View>(R.id.layout_top)?.visibility = if (isPortrait) GONE else VISIBLE
+        // 竖屏时仍保留顶部旋转按钮所在容器，否则隐藏整个顶栏后无法切回横屏。
+        findViewById<View>(R.id.layout_top)?.visibility = VISIBLE
         findViewById<View>(R.id.top_divider)?.visibility = if (isPortrait) GONE else VISIBLE
+        findViewById<View>(R.id.back)?.visibility = if (isPortrait) GONE else VISIBLE
+        findViewById<TextView>(R.id.title)?.visibility = if (isPortrait) GONE else VISIBLE
+        findViewById<View>(R.id.status_container)?.visibility = if (isPortrait) GONE else VISIBLE
         findViewById<TextView>(R.id.video_title)?.visibility = if (isPortrait) GONE else VISIBLE
         findViewById<TextView>(R.id.video_subtitle)?.visibility = if (isPortrait) GONE else VISIBLE
 
