@@ -1713,6 +1713,16 @@ class BookInfoActivity :
     }
 
     override fun showBookInfo(name: String, author: String, bookUrl: String, origin: String) {
+        val currentRelatedBooks =
+            if (showingRecommendedVideos) recommendedVideosRawBooks else authorOtherWorksRawBooks
+        val item = currentRelatedBooks.firstOrNull {
+            it.bookUrl == bookUrl && (origin.isBlank() || it.origin == origin)
+        }
+        if (item != null && item.type and BookType.video != 0) {
+            val playlistId = relatedVideoPlaylistId(bookUrl, origin)
+            VideoPlay.openSearchBook(this, item, currentRelatedBooks)
+            return
+        }
         val playlistId = relatedVideoPlaylistId(bookUrl, origin)
         jumpToBookInfo(this) {
             putExtra("name", name)
