@@ -1,6 +1,8 @@
 package io.legado.app.ui.video.player
 
 import android.content.Context
+import android.graphics.Typeface
+import android.graphics.Color
 import android.view.LayoutInflater
 import android.view.View
 import android.view.ViewGroup
@@ -26,6 +28,8 @@ class SwitchVideoAdapter<T>(
         val item = dataList[position]
         textView.text = titleProvider(item)
         textView.isSelected = position == selectedIndex
+        textView.setTypeface(null, if (position == selectedIndex) Typeface.BOLD else Typeface.NORMAL)
+        textView.setTextColor(if (position == selectedIndex) Color.rgb(76, 175, 80) else Color.WHITE)
         coverProvider?.invoke(item)?.takeIf { it.isNotBlank() }?.let { cover ->
             imageView.visibility = View.VISIBLE
             Glide.with(context).load(cover).centerCrop().into(imageView)
