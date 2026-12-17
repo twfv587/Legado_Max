@@ -689,7 +689,18 @@ class SearchActivity :
             it.bookUrl == bookUrl && (origin.isBlank() || it.origin == origin)
         }
         if (item != null && (item.type and BookType.video) != 0) {
-            VideoPlay.openSearchBook(this, item, filteredSearchBooks)
+            VideoPlay.openSearchBook(this, item, filteredSearchBooks) { playlistId ->
+                var sawRunning = false
+                val observer = androidx.lifecycle.Observer<Boolean> { running ->
+                    if (running == true) sawRunning = true
+                    else if (sawRunning) {
+                        viewModel.isSearchLiveData.removeObserver(observer)
+                        VideoPlay.appendVideoPlaylist(playlistId, filteredSearchBooks)
+                    }
+                }
+                viewModel.isSearchLiveData.observeForever(observer)
+                viewModel.search("")
+            }
             return
         }
         openBookInfoPage(name, author, bookUrl, origin)
