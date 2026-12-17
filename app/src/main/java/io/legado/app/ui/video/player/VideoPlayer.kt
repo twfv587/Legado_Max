@@ -1112,11 +1112,17 @@ class VideoPlayer : StandardGSYVideoPlayer {
         applyFullscreenOrientationLayout()
     }
 
+    private fun bindFullscreenRotateButton() {
+        findViewById<ImageView>(R.id.rotate_screen)?.apply {
+            isClickable = true
+            isFocusable = true
+            setOnClickListener { rotateFullscreen() }
+        }
+    }
+
     private fun initFullscreenExtras() {
         if (!mIfCurrentIsFullscreen) return
-        findViewById<ImageView>(R.id.rotate_screen)?.setOnClickListener {
-            rotateFullscreen()
-        }
+        bindFullscreenRotateButton()
         updateFullscreenMetadata()
         applyFullscreenOrientationLayout()
         findViewById<View>(R.id.float_window)?.setOnClickListener {
@@ -1437,6 +1443,8 @@ class VideoPlayer : StandardGSYVideoPlayer {
             // GSY 在克隆全屏播放器时才会确定 mIfCurrentIsFullscreen；在克隆完成后再次绑定，
             // 避免 initView 的首次 post 早于全屏状态设置，导致旋转按钮没有点击监听。
             gsyVideoPlayer.post {
+                // 即使全屏标记晚于视图克隆设置，也先直接绑定旋转按钮，保证横屏点击可用。
+                gsyVideoPlayer.bindFullscreenRotateButton()
                 gsyVideoPlayer.initFullscreenExtras()
                 gsyVideoPlayer.initQuickJumpButtons()
                 gsyVideoPlayer.applyVideoTransform()
