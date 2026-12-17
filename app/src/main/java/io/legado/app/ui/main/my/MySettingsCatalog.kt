@@ -111,6 +111,11 @@ internal object MySettingsCatalog {
                     iconRes = R.drawable.ic_storage_black_24dp,
                     titleRes = R.string.precise_manage,
                     summaryRes = R.string.precise_manage_summary
+                ),
+                MySettingsRow(
+                    key = "storageManage",
+                    iconRes = R.drawable.ic_storage_black_24dp,
+                    titleRes = R.string.cache_manage_title
                 )
             )
         ),
