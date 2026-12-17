@@ -102,7 +102,7 @@ object VideoPlay : CoroutineScope by MainScope() {
             it.bookUrl == currentBookUrl &&
                 (currentOrigin.isBlank() || it.origin == currentOrigin)
         }
-        if (snapshot.size < 2 || currentIndex < 0) return null
+        if (snapshot.isEmpty() || currentIndex < 0) return null
         val id = java.util.UUID.randomUUID().toString()
         synchronized(videoPlaylistLock) {
             videoPlaylists[id] = snapshot
