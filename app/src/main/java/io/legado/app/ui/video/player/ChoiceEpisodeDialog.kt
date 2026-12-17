@@ -11,6 +11,7 @@ import android.view.View
 import android.widget.AdapterView
 import android.widget.ArrayAdapter
 import android.widget.ListView
+import android.widget.ListAdapter
 import io.legado.app.R
 import io.legado.app.data.entities.BookChapter
 
@@ -21,7 +22,7 @@ class ChoiceEpisodeDialog(private val mContext: Context) :
     ) {
     private var listView: ListView? = null
 
-    private var adapter: ArrayAdapter<BookChapter>? = null
+    private var adapter: ListAdapter? = null
 
     private var onItemClickListener: OnListItemClickListener? = null
 
@@ -66,6 +67,32 @@ class ChoiceEpisodeDialog(private val mContext: Context) :
         lp.width = (d.widthPixels * 0.4).toInt() // 宽度设置为屏幕的0.4
         lp.height = d.heightPixels
         lp.gravity = Gravity.END // 设置靠右对齐
+        dialogWindow.setAttributes(lp)
+    }
+
+    /** 以与目录选集相同的右侧列表样式展示跨作品播放列表。 */
+    fun initStringList(
+        data: List<String>,
+        onItemClickListener: OnListItemClickListener,
+        initialSelection: Int = -1,
+        title: String = "列表选集",
+    ) {
+        this.onItemClickListener = onItemClickListener
+        val view = LayoutInflater.from(mContext).inflate(R.layout.switch_episode_video_dialog, null)
+        view.findViewById<TextView>(R.id.listCount).text = "$title（${data.size}）"
+        listView = view.findViewById(R.id.switch_dialog_list)
+        setContentView(view)
+        listView!!.adapter = ArrayAdapter(mContext, android.R.layout.simple_list_item_1, data)
+        if (initialSelection in data.indices) {
+            listView!!.setSelectionFromTop(initialSelection, 0)
+        }
+        listView!!.onItemClickListener = this@ChoiceEpisodeDialog.OnItemClickListener()
+        val dialogWindow = window
+        val lp = dialogWindow!!.attributes
+        val display = mContext.resources.displayMetrics
+        lp.width = (display.widthPixels * 0.4).toInt()
+        lp.height = display.heightPixels
+        lp.gravity = Gravity.END
         dialogWindow.setAttributes(lp)
     }
 
