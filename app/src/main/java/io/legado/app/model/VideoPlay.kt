@@ -159,6 +159,95 @@ object VideoPlay : CoroutineScope by MainScope() {
     }
 
     /**
+     * 书架视频点击入口：先异步确认目录已获取并落库，再启动播放器。
+     * 目录为空时尝试重新获取详情与目录，避免书架中已有书籍但目录尚未初始化导致无法播放。
+     */
+    fun openBookFromShelf(
+        context: Context,
+        book: Book,
+        configIntent: Intent.() -> Unit = {},
+    ) {
+        context.toastOnUi("正在准备播放视频")
+        launch {
+            try {
+                val preparedBook = withContext(IO) {
+                    prepareBookForPlayback(book)
+                }
+                val activity = context as? android.app.Activity
+                if (activity?.isFinishing == true || activity?.isDestroyed == true) return@launch
+                val intent = Intent(context, VideoPlayerActivity::class.java)
+                    .putExtra("sourceKey", preparedBook.origin)
+                    .putExtra("sourceType", SourceType.book)
+                    .putExtra("bookUrl", preparedBook.bookUrl)
+                    .putExtra("inBookshelf", true)
+                    .apply(configIntent)
+                context.startActivity(intent)
+            } catch (e: CancellationException) {
+                throw e
+            } catch (e: Throwable) {
+                val message = e.localizedMessage.orEmpty()
+                context.toastOnUi(
+                    if (message.contains("没有可播放目录章节")) {
+                        "该作品没有可播放目录章节，无法进入播放页"
+                    } else {
+                        "准备视频失败：${message.ifBlank { "未知错误" }}"
+                    }
+                )
+            }
+        }
+    }
+
+    /**
+     * 确保书架中的视频书籍有可播放目录，并将最新详情和目录保存到数据库。
+     */
+    suspend fun prepareBookForPlayback(book: Book): Book {
+        val source = appDb.bookSourceDao.getBookSource(book.origin)
+            ?: throw IllegalStateException("找不到视频书源")
+        val cachedChapters = appDb.bookChapterDao.getChapterList(book.bookUrl)
+        if (cachedChapters.any { !it.isVolume && it.url.isNotBlank() }) {
+            return book
+        }
+
+        val originalTocUrl = book.tocUrl
+        val detailBook = try {
+            WebBook.getBookInfoAwait(source, book)
+        } catch (e: CancellationException) {
+            throw e
+        } catch (_: Throwable) {
+            book
+        }
+        if (detailBook.tocUrl.isBlank()) {
+            detailBook.tocUrl = originalTocUrl.ifBlank { detailBook.bookUrl }
+        }
+        detailBook.origin = book.origin
+        detailBook.type = detailBook.type or BookType.video
+
+        var chapters: List<BookChapter> = emptyList()
+        WebBook.getChapterListFlow(
+            source,
+            detailBook,
+            runPerJs = true,
+            isFromBookInfo = true
+        ).collect { partial ->
+            if (partial.chapters.size >= chapters.size) {
+                chapters = partial.chapters
+            }
+        }
+        if (chapters.none { !it.isVolume && it.url.isNotBlank() }) {
+            throw IllegalStateException("该作品没有可播放目录章节")
+        }
+
+        appDb.bookDao.insert(detailBook)
+        appDb.bookChapterDao.delByBook(detailBook.bookUrl)
+        appDb.bookChapterDao.insert(*chapters.toTypedArray())
+        val savedChapters = appDb.bookChapterDao.getChapterList(detailBook.bookUrl)
+        if (savedChapters.none { !it.isVolume && it.url.isNotBlank() }) {
+            throw IllegalStateException("目录获取成功，但保存后没有可播放章节")
+        }
+        return detailBook
+    }
+
+    /**
      * 加入书架时复用播放入口的详情/目录准备逻辑，确保书架打开时有可播放章节。
      * 已存在的有效目录会保留；临时视频的 notShelf 标记在这里明确清除。
      */
