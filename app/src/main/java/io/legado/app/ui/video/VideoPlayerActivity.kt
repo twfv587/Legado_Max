@@ -578,6 +578,20 @@ class VideoPlayerActivity :
 
     private fun moveToAdjacentEpisode(offset: Int): Boolean {
         val episodes = VideoPlay.episodes.orEmpty()
+        // 没有分集的目录中，卷本身就是可播放条目（例如同一视频的多条线路）。
+        if (episodes.isEmpty() && VideoPlay.volumes.isNotEmpty()) {
+            val nextVolume = VideoPlay.durVolumeIndex + offset
+            if (nextVolume in VideoPlay.volumes.indices) {
+                VideoPlay.durVolumeIndex = nextVolume
+                VideoPlay.upEpisodes()
+                VideoPlay.saveRead(0)
+                VideoPlay.startPlay(playerView)
+                renderInfoPanel()
+                upView()
+                return true
+            }
+            return false
+        }
         val nextEpisode = VideoPlay.chapterInVolumeIndex + offset
         if (nextEpisode in episodes.indices) {
             VideoPlay.chapterInVolumeIndex = nextEpisode
