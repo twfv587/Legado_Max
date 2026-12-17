@@ -1,6 +1,12 @@
 package io.legado.app.model
 
 import android.annotation.SuppressLint
+import kotlinx.coroutines.flow.collect
+import kotlinx.coroutines.CancellationException
+import io.legado.app.ui.video.VideoPlayerActivity
+import androidx.lifecycle.lifecycleScope
+import android.content.Intent
+import android.app.Activity
 import android.content.Context
 import android.content.Context.MODE_PRIVATE
 import android.content.SharedPreferences
@@ -104,6 +110,105 @@ object VideoPlay : CoroutineScope by MainScope() {
             }
         }
         return id
+    }
+
+    /**
+     * 从搜索/发现等视频作品列表直接进入播放器。
+     * 先确保书籍详情与目录已落库，避免 VideoPlayerActivity 启动时找不到可播放章节。
+     */
+    fun openSearchBook(
+        activity: Activity,
+        item: SearchBook,
+        books: List<SearchBook>,
+    ) {
+        if (item.type and BookType.video == 0) return
+        val playlistId = registerVideoPlaylist(books, item.bookUrl, item.origin)
+        activity.lifecycleScope.launch {
+            try {
+                val (book, inBookshelf) = withContext(IO) {
+                    prepareSearchBookForPlayback(item)
+                }
+                if (activity.isFinishing || activity.isDestroyed) return@launch
+                activity.startActivity(
+                    Intent(activity, VideoPlayerActivity::class.java)
+                        .putExtra("sourceKey", book.origin)
+                        .putExtra("sourceType", SourceType.book)
+                        .putExtra("bookUrl", book.bookUrl)
+                        .putExtra("inBookshelf", inBookshelf)
+                        .apply {
+                            playlistId?.let { putExtra("videoPlaylistId", it) }
+                        }
+                )
+            } catch (e: CancellationException) {
+                throw e
+            } catch (e: Throwable) {
+                if (!activity.isFinishing && !activity.isDestroyed) {
+                    activity.toastOnUi("准备视频失败：${e.localizedMessage ?: "未知错误"}")
+                }
+            }
+        }
+    }
+
+    private suspend fun prepareSearchBookForPlayback(item: SearchBook): Pair<Book, Boolean> {
+        val source = appDb.bookSourceDao.getBookSource(item.origin)
+            ?: throw IllegalStateException("找不到视频书源")
+        val existingBook = appDb.bookDao.getBook(item.bookUrl)
+            ?.takeIf { it.origin == item.origin }
+        val inBookshelf = existingBook != null &&
+            (existingBook.type and BookType.notShelf) == 0
+        val targetBook = existingBook ?: item.toBook()
+        targetBook.origin = item.origin
+        targetBook.type = targetBook.type or BookType.video
+
+        val cachedChapters = appDb.bookChapterDao.getChapterList(item.bookUrl)
+        if (cachedChapters.isNotEmpty()) {
+            targetBook.type = if (inBookshelf) {
+                targetBook.type and BookType.notShelf.inv()
+            } else {
+                targetBook.type or BookType.notShelf
+            }
+            appDb.bookDao.insert(targetBook)
+            return targetBook to inBookshelf
+        }
+
+        val originalTocUrl = targetBook.tocUrl
+        val detailBook = try {
+            WebBook.getBookInfoAwait(source, targetBook)
+        } catch (e: CancellationException) {
+            throw e
+        } catch (_: Throwable) {
+            // 搜索/发现结果可能已经携带 tocUrl；详情规则失败时仍尝试读取目录。
+            targetBook
+        }
+        if (detailBook.tocUrl.isBlank()) {
+            detailBook.tocUrl = originalTocUrl.ifBlank { detailBook.bookUrl }
+        }
+        detailBook.origin = item.origin
+        detailBook.type = detailBook.type or BookType.video
+
+        var chapters: List<BookChapter> = emptyList()
+        WebBook.getChapterListFlow(
+            source,
+            detailBook,
+            runPerJs = true,
+            isFromBookInfo = true
+        ).collect { partial ->
+            chapters = partial.chapters
+        }
+        if (chapters.isEmpty()) {
+            throw IllegalStateException("获取到的视频目录为空")
+        }
+
+        detailBook.type = if (inBookshelf) {
+            detailBook.type and BookType.notShelf.inv()
+        } else {
+            detailBook.type or BookType.notShelf
+        }
+        // 先保存书籍，再写入目录，以便目录插入时分配永久章节编号。
+        appDb.bookDao.insert(detailBook)
+        appDb.bookChapterDao.delByBook(detailBook.bookUrl)
+        appDb.bookChapterDao.insert(*chapters.toTypedArray())
+        return detailBook to inBookshelf
     }
 
     fun getVideoPlaylist(id: String?): List<SearchBook> {
