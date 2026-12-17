@@ -250,8 +250,8 @@
             android:minEms="2"
             android:minHeight="54dp"
             android:drawablePadding="4dp"
-            android:drawableTop="@drawable/ic_float_window"
-            android:text="小窗"
+            android:drawableTop="@drawable/ic_chapter_list"
+            android:text="列表"
             android:textColor="#ffffff"
             app:layout_constraintEnd_toStartOf="@+id/playback_speed"
             app:layout_constraintTop_toBottomOf="@+id/progress" />
