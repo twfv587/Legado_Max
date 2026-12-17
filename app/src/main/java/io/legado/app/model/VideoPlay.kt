@@ -85,6 +85,7 @@ object VideoPlay : CoroutineScope by MainScope() {
                 original.copy().apply {
                     infoHtml = original.infoHtml
                     tocHtml = original.tocHtml
+                    origins.addAll(original.origins)
                 }
             }
         val currentIndex = snapshot.indexOfFirst {
