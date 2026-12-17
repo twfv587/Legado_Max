@@ -669,6 +669,11 @@ class CacheManageViewModel(
         val dbBook = appDb.bookDao.getBook(item.book.bookUrl)
         val manifest = findManifestDeep(item.book)
         if (dbBook != null) {
+            // 从临时视频分类加入书架：保留原书与章节，只清除 notShelf 标记。
+            if (dbBook.isNotShelf) {
+                dbBook.removeType(BookType.notShelf)
+                appDb.bookDao.update(dbBook)
+            }
             // 章节表结构保持不动，只把媒体地址对齐成"确实有缓存的那个"：
             // 只补空值救不回"地址被新解析结果覆盖"的情况，那正是缓存读不到的原因
             if (manifest != null) {
