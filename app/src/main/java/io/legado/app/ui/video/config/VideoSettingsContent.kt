@@ -1,5 +1,6 @@
 package io.legado.app.ui.video.config
 
+import androidx.appcompat.app.AlertDialog
 import androidx.compose.foundation.layout.Column
 import androidx.compose.foundation.layout.Spacer
 import androidx.compose.foundation.layout.fillMaxWidth
@@ -45,6 +46,7 @@ fun VideoSettingsContent(
     val context = LocalContext.current
 
     var autoPlay by remember { mutableStateOf(VideoPlay.autoPlay) }
+    var playMode by remember { mutableIntStateOf(VideoPlay.playMode) }
     var startFull by remember { mutableStateOf(VideoPlay.startFull) }
     var fullBottomProgressBar by remember { mutableStateOf(VideoPlay.fullBottomProgressBar) }
     var mutePlay by remember { mutableStateOf(VideoPlay.mutePlay) }
@@ -89,6 +91,22 @@ fun VideoSettingsContent(
                         ) {
                             autoPlay = it
                             VideoPlay.autoPlay = it
+                        }
+                    )
+                    add(
+                        clickSetting(
+                            title = "播放模式",
+                            summary = if (playMode == 1) "循环播放" else "顺序播放"
+                        ) {
+                            AlertDialog.Builder(context)
+                                .setTitle("播放模式")
+                                .setSingleChoiceItems(arrayOf("顺序播放", "循环播放"), playMode) { dialog, which ->
+                                    playMode = which
+                                    VideoPlay.playMode = which
+                                    dialog.dismiss()
+                                }
+                                .setNegativeButton("取消", null)
+                                .show()
                         }
                     )
                     if (autoPlay) {
