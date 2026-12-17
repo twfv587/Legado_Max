@@ -82,7 +82,7 @@ fun ExploreShowScreen(
             ) {
                 ExploreShowListContent(
                     controller = controller,
-                    onShowBookInfo = actions.onShowBookInfo,
+                    onOpenBook = actions.onOpenBook,
                     onBookLongClick = { book ->
                         sheetBook = book
                         sheetShelfState = controller.getBookShelfState(book)
