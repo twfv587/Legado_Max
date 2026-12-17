@@ -498,15 +498,21 @@ class VideoPlayerActivity :
         val labels = videoPlaylist.mapIndexed { index, item ->
             val prefix = if (index == currentPlaylistIndex) "▶ " else ""
             prefix + item.name
-        }.toTypedArray()
-        AlertDialog.Builder(this)
-            .setTitle("列表选集（${videoPlaylist.size}）")
-            .setSingleChoiceItems(labels, currentPlaylistIndex) { dialog, which ->
-                dialog.dismiss()
-                selectPlaylistItem(which)
-            }
-            .setNegativeButton(android.R.string.cancel, null)
-            .show()
+        }
+        val dialog = io.legado.app.ui.video.player.ChoiceEpisodeDialog(this)
+        dialog.initStringList(
+            labels,
+            object : io.legado.app.ui.video.player.ChoiceEpisodeDialog.OnListItemClickListener {
+                override fun onItemClick(position: Int) {
+                    selectPlaylistItem(position)
+                }
+
+                override fun finishDialog() = Unit
+            },
+            currentPlaylistIndex,
+            "列表选集",
+        )
+        dialog.show()
     }
 
     private fun selectEpisodeFromInfoPanel(volumeIndex: Int, episodeIndex: Int) {
