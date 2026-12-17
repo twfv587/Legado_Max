@@ -239,12 +239,22 @@ object VideoPlay : CoroutineScope by MainScope() {
 
     private val videoPrefs: SharedPreferences by lazy { appCtx.getSharedPreferences(VIDEO_PREF_NAME, MODE_PRIVATE) }
 
-    /**  是否自动播放  **/
+    /** 是否自动播放新加载的视频。 */
     var autoPlay
         get() = videoPrefs.getBoolean("autoPlay", true)
         set(value) {
             videoPrefs.edit { putBoolean("autoPlay", value) }
         }
+
+    /** 播放结束模式：0=顺序播放，1=循环播放。默认顺序播放。 */
+    var playMode: Int
+        get() = videoPrefs.getInt("playMode", 0)
+        set(value) {
+            videoPrefs.edit { putInt("playMode", value.coerceIn(0, 1)) }
+        }
+
+    /** 当前播放会话结束时由 Activity 决定切换目录/列表或循环当前视频。 */
+    var onVideoCompleted: (() -> Unit)? = null
 
     /**  直接全屏，需先启用自动播放 **/
     var startFull
@@ -553,8 +563,9 @@ object VideoPlay : CoroutineScope by MainScope() {
     /**
      * 开始播放
      */
-    fun startPlay(player: StandardGSYVideoPlayer, startPosition: Long? = null) {
+    fun startPlay(player: StandardGSYVideoPlayer, startPosition: Long? = null, forcePlay: Boolean = false) {
         if (source == null) return
+        val shouldAutoPlay = autoPlay || forcePlay
         currentVideoCacheIdentity = null
         externalVideoQualities = emptyList()
         currentExternalQualityLabel = null
@@ -580,7 +591,7 @@ object VideoPlay : CoroutineScope by MainScope() {
                     val url = analyzeUrl.url
                     applyOverrideExtension(player, url)
                     player.setUp(url, false, File(appCtx.externalCache, "exoplayer"), videoTitle)
-                    if (autoPlay) {
+                    if (shouldAutoPlay) {
                         player.startPlayLogic()
                     }
                 }
@@ -618,7 +629,7 @@ object VideoPlay : CoroutineScope by MainScope() {
                             File(appCtx.externalCache, "exoplayer"),
                             rssArticle.title,
                         )
-                        if (autoPlay) {
+                        if (shouldAutoPlay) {
                             player.startPlayLogic()
                         }
                     }
@@ -650,7 +661,7 @@ object VideoPlay : CoroutineScope by MainScope() {
                             player.mapHeadData = analyzeUrl.headerMap
                             applyOverrideExtension(player, playUrl)
                             player.setUp(playUrl, false, File(appCtx.externalCache, "exoplayer"), rssArticle.title)
-                            if (autoPlay) {
+                            if (shouldAutoPlay) {
                                 player.startPlayLogic()
                             }
                         }
@@ -712,7 +723,7 @@ object VideoPlay : CoroutineScope by MainScope() {
                         chapter = chapter,
                     ).headerMap
                 }.getOrDefault(emptyMap())
-                playVideo(player, book, cachedUrl, chapter, headers)
+                playVideo(player, book, cachedUrl, chapter, headers, shouldAutoPlay)
             }
             isLoading = false
             return
@@ -771,7 +782,7 @@ object VideoPlay : CoroutineScope by MainScope() {
                     chapter.resourceUrl = playUrl
                     appDb.bookChapterDao.upResourceUrl(chapter.bookUrl, chapter.url, playUrl)
                 }
-                playVideo(player, book, playUrl, chapter, playHeaders)
+                playVideo(player, book, playUrl, chapter, playHeaders, shouldAutoPlay)
             }.onError { error ->
                 AppLog.put("获取最新资源链接出错，尝试使用已有缓存地址\n$error", error, true)
                 // 最新地址解析失败时，已有缓存仍可作为兜底；缓存缺失部分可能因旧签名失效而无法回源。
@@ -785,7 +796,7 @@ object VideoPlay : CoroutineScope by MainScope() {
                                 chapter = chapter,
                             ).headerMap
                         }.getOrDefault(emptyMap())
-                        playVideo(player, book, cachedUrl, chapter, cachedHeaders)
+                        playVideo(player, book, cachedUrl, chapter, cachedHeaders, shouldAutoPlay)
                     }.onError {
                         AppLog.put("使用已有视频缓存地址失败", it, true)
                     }
@@ -876,6 +887,7 @@ object VideoPlay : CoroutineScope by MainScope() {
         playUrl: String,
         chapter: BookChapter,
         headers: Map<String, String>,
+        shouldAutoPlay: Boolean,
     ) = withContext(Main) {
         val cacheDir = ExoPlayerHelper.videoBookCacheDir(book)
         currentVideoCacheIdentity = videoCacheIdentity(
@@ -887,7 +899,7 @@ object VideoPlay : CoroutineScope by MainScope() {
         currentMediaHeaders = headers.toMap()
         applyOverrideExtension(player, playUrl)
         player.setUp(playUrl, false, cacheDir, chapter.title)
-        if (autoPlay) {
+        if (shouldAutoPlay) {
             player.startPlayLogic()
         }
     }
