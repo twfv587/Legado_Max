@@ -972,41 +972,49 @@ class VideoPlayer : StandardGSYVideoPlayer {
     /* ---------------- 双指捏合缩放 ---------------- */
 
     /**
-     * 全屏时视频画面可能因 contain 适配而小于播放器区域。
-     * 将视频画面外的黑边触摸转交给同一套 GSY 手势处理，控制栏/设置面板仍优先响应点击。
+     * 整个播放器视图统一分发手势：视频画面、contain 留出的黑边以及普通模式的留黑区域
+     * 都走同一套 GSY 手势逻辑。真正可点击/可聚焦的子控件仍由 Android 正常派发点击。
      */
-    private var handlingBlackAreaGesture = false
+    private var handlingPlayerGesture = false
 
-    private fun isInsideVisibleOverlay(view: View?, x: Float, y: Float): Boolean {
-        if (view == null || view.visibility != VISIBLE || view.width <= 0 || view.height <= 0) return false
-        return x >= view.left && x < view.right && y >= view.top && y < view.bottom
+    private fun isPointInsideView(view: View, screenX: Float, screenY: Float): Boolean {
+        if (view.visibility != VISIBLE || view.width <= 0 || view.height <= 0) return false
+        val location = IntArray(2)
+        view.getLocationOnScreen(location)
+        return screenX >= location[0] && screenX < location[0] + view.width &&
+            screenY >= location[1] && screenY < location[1] + view.height
+    }
+
+    /** 递归检测触点下方是否有真正的交互控件，避免根手势层抢走按钮/进度条点击。 */
+    private fun isInsideInteractiveChild(group: ViewGroup, screenX: Float, screenY: Float): Boolean {
+        for (index in 0 until group.childCount) {
+            val child = group.getChildAt(index)
+            if (child.visibility != VISIBLE) continue
+            if (child is ViewGroup && isInsideInteractiveChild(child, screenX, screenY)) {
+                return true
+            }
+            val interactive = child.isClickable || child.isLongClickable || child.isFocusable
+            if (interactive && isPointInsideView(child, screenX, screenY)) return true
+        }
+        return false
     }
 
     override fun dispatchTouchEvent(event: MotionEvent): Boolean {
-        if (!mIfCurrentIsFullscreen) return super.dispatchTouchEvent(event)
-
         if (event.actionMasked == MotionEvent.ACTION_DOWN) {
-            val surface = findViewById<View>(R.id.surface_container)
-            val outsideVideo = surface != null && (
-                event.x < surface.left || event.x >= surface.right ||
-                    event.y < surface.top || event.y >= surface.bottom
-                )
-            val onControls = isInsideVisibleOverlay(findViewById(R.id.layout_top), event.x, event.y) ||
-                isInsideVisibleOverlay(findViewById(R.id.layout_bottom), event.x, event.y) ||
-                isInsideVisibleOverlay(settingsPanel, event.x, event.y) ||
-                isInsideVisibleOverlay(findViewById(R.id.lock_screen), event.x, event.y) ||
-                isInsideVisibleOverlay(findViewById(R.id.iv_settings), event.x, event.y) ||
-                isInsideVisibleOverlay(findViewById(R.id.fullscreen), event.x, event.y) ||
-                isInsideVisibleOverlay(findViewById(R.id.btn_reset_screen), event.x, event.y)
-            handlingBlackAreaGesture = outsideVideo && !onControls
+            val rootLocation = IntArray(2)
+            getLocationOnScreen(rootLocation)
+            val screenX = rootLocation[0] + event.x
+            val screenY = rootLocation[1] + event.y
+            handlingPlayerGesture = !isInsideInteractiveChild(this, screenX, screenY)
         }
 
-        if (handlingBlackAreaGesture) {
+        if (handlingPlayerGesture) {
+            // 整个触摸序列固定交给同一套 GSY onTouch，确保 DOWN/MOVE/UP/CANCEL 不被拆开。
             onTouch(this, event)
             if (event.actionMasked == MotionEvent.ACTION_UP ||
                 event.actionMasked == MotionEvent.ACTION_CANCEL
             ) {
-                handlingBlackAreaGesture = false
+                handlingPlayerGesture = false
             }
             return true
         }
@@ -1175,7 +1183,6 @@ class VideoPlayer : StandardGSYVideoPlayer {
         findViewById<View>(R.id.video_title)?.visibility = if (fullscreen) VISIBLE else GONE
         findViewById<View>(R.id.video_subtitle)?.visibility = if (fullscreen) VISIBLE else GONE
         findViewById<View>(R.id.back)?.visibility = if (fullscreen) VISIBLE else GONE
-        findViewById<View>(R.id.rotate_screen)?.visibility = if (fullscreen) VISIBLE else GONE
         findViewById<View>(R.id.status_container)?.visibility = if (fullscreen) VISIBLE else GONE
         findViewById<View>(R.id.top_divider)?.visibility = if (fullscreen) VISIBLE else GONE
         findViewById<View>(R.id.prev)?.visibility = if (fullscreen && !VideoPlay.episodes.isNullOrEmpty()) VISIBLE else GONE
@@ -1188,7 +1195,6 @@ class VideoPlayer : StandardGSYVideoPlayer {
         findViewById<View>(R.id.fullscreen)?.visibility = VISIBLE
         mBottomProgressBar = if (fullscreen && !VideoPlay.fullBottomProgressBar) null else findViewById(R.id.bottom_progressbar)
         if (fullscreen) {
-            bindFullscreenRotateButton()
             initQuickJumpButtons()
             initFullscreenExtras()
             applyFullscreenOrientationLayout()
@@ -1246,18 +1252,8 @@ class VideoPlayer : StandardGSYVideoPlayer {
         }
     }
 
-    private fun bindFullscreenRotateButton() {
-        findViewById<ImageView>(R.id.rotate_screen)?.apply {
-            isClickable = true
-            isFocusable = true
-            isEnabled = true
-            setOnClickListener { rotateFullscreen() }
-        }
-    }
-
     private fun initFullscreenExtras() {
         if (!mIfCurrentIsFullscreen) return
-        bindFullscreenRotateButton()
         updateFullscreenMetadata()
         applyFullscreenOrientationLayout()
         findViewById<View>(R.id.float_window)?.setOnClickListener {
@@ -1271,22 +1267,6 @@ class VideoPlayer : StandardGSYVideoPlayer {
     private fun startStatusTimer() {
         statusHandler.removeCallbacks(statusRunnable)
         statusRunnable.run()
-    }
-
-    /** 全屏下在纵向与横向之间切换 */
-    private fun rotateFullscreen() {
-        val activity = CommonUtil.scanForActivity(context) ?: return
-        (activity as? VideoPlayerActivity)?.let {
-            it.rotateFullscreenScreen()
-            return
-        }
-        val isLandscape =
-            activity.resources.configuration.orientation == Configuration.ORIENTATION_LANDSCAPE
-        activity.requestedOrientation = if (isLandscape) {
-            ActivityInfo.SCREEN_ORIENTATION_PORTRAIT
-        } else {
-            ActivityInfo.SCREEN_ORIENTATION_LANDSCAPE
-        }
     }
 
     private fun updateStatusInfo() {

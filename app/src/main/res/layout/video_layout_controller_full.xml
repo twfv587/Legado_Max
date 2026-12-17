@@ -361,8 +361,7 @@
             android:layout_width="match_parent"
             android:layout_height="48dp"
             android:layout_gravity="top"
-            android:gravity="center_vertical"
-            android:paddingEnd="48dp">
+            android:gravity="center_vertical">
 
         <ImageView
             android:id="@+id/back"
@@ -382,16 +381,6 @@
             android:textColor="@android:color/white"
             android:textSize="18sp"
             tools:ignore="RtlSymmetry" />
-
-        <ImageView
-            android:id="@+id/rotate_screen"
-            android:layout_width="40dp"
-            android:layout_height="48dp"
-            android:contentDescription="@string/video_rotate_screen"
-            android:padding="10dp"
-            android:scaleType="centerInside"
-            android:src="@drawable/ic_rotate_screen"
-            app:tint="@android:color/white" />
 
         <!-- 时间与电量：放在右上角三点菜单左侧，电量只画填充条不显示数字 -->
         <LinearLayout
