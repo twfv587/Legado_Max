@@ -169,10 +169,9 @@ class Exo2MediaPlayer(context: Context) : IjkExo2MediaPlayer(context) {
     }
 
     override fun setDataSource(context: Context?, uri: Uri?, headers: MutableMap<String, String>?) {
-        if (headers != null) {
-            mHeaders.clear()
-            mHeaders.putAll(headers)
-        }
+        // 每次切换媒体都完整替换请求头；没有传入请求头时也必须清空上一集的 Referer/Cookie。
+        mHeaders.clear()
+        headers?.let(mHeaders::putAll)
         setDataSource(context, uri)
     }
 
