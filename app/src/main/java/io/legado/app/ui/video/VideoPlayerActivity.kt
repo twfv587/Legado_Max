@@ -449,12 +449,14 @@ class VideoPlayerActivity :
         lifecycleScope.launch(IO) {
             try {
                 val oldChapter = VideoPlay.chapter ?: VideoPlay.episodes?.getOrNull(VideoPlay.chapterInVolumeIndex)
+                val oldStableIds = appDb.bookChapterDao.getChapterList(book.bookUrl).associate { it.url to it.stableId }
                 val detailBook = try { WebBook.getBookInfoAwait(source, book) }
                     catch (e: CancellationException) { throw e } catch (_: Throwable) { book }
                 val loaded = mutableListOf<BookChapter>()
                 WebBook.getChapterListFlow(source, detailBook, runPerJs = true, isFromBookInfo = true)
                     .collect { loaded.clear(); loaded.addAll(it.chapters) }
                 if (loaded.isEmpty()) throw IllegalStateException("获取到的目录为空")
+                loaded.forEach { chapter -> oldStableIds[chapter.url]?.let { chapter.stableId = it } }
                 appDb.bookChapterDao.delByBook(book.bookUrl)
                 appDb.bookChapterDao.insert(*loaded.toTypedArray())
                 withContext(Main) {
@@ -463,9 +465,12 @@ class VideoPlayerActivity :
                     loaded.filter { it.isVolume }.forEach { VideoPlay.volumes.add(it) }
                     val oldUrl = oldChapter?.url.orEmpty()
                     val oldTitle = oldChapter?.title.orEmpty()
-                    val target = loaded.indexOfFirst {
-                        (oldUrl.isNotBlank() && it.url == oldUrl) || (oldTitle.isNotBlank() && it.title == oldTitle)
-                    }.let { if (it >= 0) it else 0 }
+                    val oldStableId = oldChapter?.stableId ?: 0L
+                    val target = loaded.indexOfFirst { oldStableId > 0L && it.stableId == oldStableId }
+                        .takeIf { it >= 0 }
+                        ?: loaded.indexOfFirst {
+                            (oldUrl.isNotBlank() && it.url == oldUrl) || (oldTitle.isNotBlank() && it.title == oldTitle)
+                        }.let { if (it >= 0) it else 0 }
                     if (VideoPlay.volumes.isEmpty()) {
                         VideoPlay.durVolumeIndex = 0
                         VideoPlay.chapterInVolumeIndex = target.coerceIn(0, loaded.lastIndex)
@@ -476,6 +481,7 @@ class VideoPlayerActivity :
                         VideoPlay.chapterInVolumeIndex = (target - volume.index - 1).coerceIn(0, (end - volume.index - 2).coerceAtLeast(0))
                     }
                     VideoPlay.upEpisodes()
+                    VideoPlay.chapter = VideoPlay.episodes?.getOrNull(VideoPlay.chapterInVolumeIndex)
                     renderInfoPanel()
                     upView()
                     toastOnUi("目录已刷新，共 ${loaded.size} 项")
