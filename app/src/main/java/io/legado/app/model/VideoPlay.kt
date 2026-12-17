@@ -779,7 +779,7 @@ object VideoPlay : CoroutineScope by MainScope() {
     }
 
     /** 在主线程的资源绑定阶段重新解析当前可见播放器；无 Activity 场景回退到调用方实例。 */
-    private fun resolveActivePlayer(player: StandardGSYVideoPlayer): GSYBaseVideoPlayer {
+    private fun resolveActivePlayer(player: GSYBaseVideoPlayer): GSYBaseVideoPlayer {
         val activity = CommonUtil.scanForActivity(player.context) as? VideoPlayerActivity
         return activity?.getActiveVideoPlayer() ?: player.getCurrentPlayer()
     }
