@@ -250,10 +250,10 @@ class VideoPlayerActivity :
             binding.titleBar.title = VideoPlay.videoTitle
         }
         setupPlayerView()
-        VideoPlay.onVideoCompleted = { handleVideoCompleted() }
+        VideoPlay.onVideoCompleted = { activePlayer -> handleVideoCompleted(activePlayer) }
         playerView.onPlaylistSwipe =
             if (VideoPlay.book != null || videoPlaylist.isNotEmpty()) {
-                { offset -> switchPlaylistOrEpisode(offset) }
+                { offset, activePlayer -> switchPlaylistOrEpisode(offset, activePlayer = activePlayer) }
             } else {
                 null
             }
@@ -275,7 +275,11 @@ class VideoPlayerActivity :
     /**
      * 初始化新的播放会话：停止旧播放、重置状态、加载新书源数据、开始播放。
      */
-    private fun startNewSession(inPlaceSwitch: Boolean = false, forcePlay: Boolean = false) {
+    private fun startNewSession(
+        inPlaceSwitch: Boolean = false,
+        forcePlay: Boolean = false,
+        activePlayer: VideoPlayer = playerView,
+    ) {
         // 标记新会话启动，跳过 onResume 恢复旧视频
         isStartingNew = true
         // 停止上一次的播放并释放媒体，防止 onResume 时旧视频被恢复
@@ -302,7 +306,7 @@ class VideoPlayerActivity :
             finish()
             return
         }
-        VideoPlay.startPlay(playerView, forcePlay = forcePlay)
+        VideoPlay.startPlay(activePlayer, forcePlay = forcePlay)
         VideoPlay.saveRead()
         // Activity 已经处于 resumed 状态时不会再触发一次 onResume，不能留下待清除标记。
         if (inPlaceSwitch) {
@@ -528,7 +532,11 @@ class VideoPlayerActivity :
         renderInfoPanel()
     }
 
-    private fun selectPlaylistItem(index: Int, forcePlay: Boolean = true) {
+    private fun selectPlaylistItem(
+        index: Int,
+        forcePlay: Boolean = true,
+        activePlayer: VideoPlayer = playerView,
+    ) {
         if (isPreparingPlaylistItem) return
         val item = videoPlaylist.getOrNull(index) ?: return
         if (index == currentPlaylistIndex) {
@@ -553,7 +561,7 @@ class VideoPlayerActivity :
                 targetBook.addType(BookType.notShelf)
                 targetBook.save()
             }
-            switchToPlaylistBook(targetBook, index, inBookshelf, forcePlay)
+            switchToPlaylistBook(targetBook, index, inBookshelf, forcePlay, activePlayer)
             return
         }
 
@@ -604,7 +612,7 @@ class VideoPlayerActivity :
                 }
                 withContext(Main) {
                     if (!isFinishing) {
-                        switchToPlaylistBook(detailBook, index, inBookshelf, forcePlay)
+                        switchToPlaylistBook(detailBook, index, inBookshelf, forcePlay, activePlayer)
                     }
                 }
             } catch (e: CancellationException) {
@@ -623,7 +631,13 @@ class VideoPlayerActivity :
         }
     }
 
-    private fun switchToPlaylistBook(book: Book, index: Int, inBookshelf: Boolean, forcePlay: Boolean = false) {
+    private fun switchToPlaylistBook(
+        book: Book,
+        index: Int,
+        inBookshelf: Boolean,
+        forcePlay: Boolean = false,
+        activePlayer: VideoPlayer = playerView,
+    ) {
         currentPlaylistIndex = index
         VideoPlay.updateVideoPlaylistIndex(videoPlaylistId, index)
         intent.putExtra("sourceKey", book.origin)
@@ -640,7 +654,7 @@ class VideoPlayerActivity :
         introTextView.text = ""
         // 复用已创建的简介 TextView 时，通知 showBookIntro 重新挂载到容器。
         initIntroView = false
-        startNewSession(inPlaceSwitch = true, forcePlay = forcePlay)
+        startNewSession(inPlaceSwitch = true, forcePlay = forcePlay, activePlayer = activePlayer)
         val newBook = VideoPlay.book ?: return
         binding.titleBar.title = newBook.name
         binding.data.visible()
@@ -661,9 +675,13 @@ class VideoPlayerActivity :
      * 上下滑动时先在当前视频目录内切集；跨越目录边界后再切换来源列表中的视频。
      * offset=1 表示下一集/下一个视频，offset=-1 表示上一集/上一个视频。
      */
-    private fun switchPlaylistOrEpisode(offset: Int, forcePlay: Boolean = true) {
+    private fun switchPlaylistOrEpisode(
+        offset: Int,
+        forcePlay: Boolean = true,
+        activePlayer: VideoPlayer = playerView,
+    ) {
         if (offset == 0 || isPreparingPlaylistItem) return
-        if (moveToAdjacentEpisode(offset, forcePlay)) return
+        if (moveToAdjacentEpisode(offset, forcePlay, activePlayer)) return
         if (currentPlaylistIndex !in videoPlaylist.indices) {
             toastOnUi(if (offset > 0) "已到目录末尾" else "已到目录开头")
             return
@@ -673,10 +691,14 @@ class VideoPlayerActivity :
             toastOnUi(if (offset > 0) "已经是列表最后一个视频" else "已经是列表第一个视频")
             return
         }
-        selectPlaylistItem(target, forcePlay)
+        selectPlaylistItem(target, forcePlay, activePlayer)
     }
 
-    private fun moveToAdjacentEpisode(offset: Int, forcePlay: Boolean = false): Boolean {
+    private fun moveToAdjacentEpisode(
+        offset: Int,
+        forcePlay: Boolean,
+        activePlayer: VideoPlayer,
+    ): Boolean {
         val episodes = VideoPlay.episodes.orEmpty()
         // 没有分集的目录中，卷本身就是可播放条目（例如同一视频的多条线路）。
         if (episodes.isEmpty() && VideoPlay.volumes.isNotEmpty()) {
@@ -685,7 +707,7 @@ class VideoPlayerActivity :
                 VideoPlay.durVolumeIndex = nextVolume
                 VideoPlay.upEpisodes()
                 VideoPlay.saveRead(0)
-                VideoPlay.startPlay(playerView, forcePlay = forcePlay)
+                VideoPlay.startPlay(activePlayer, forcePlay = forcePlay)
                 renderInfoPanel()
                 upView()
                 return true
@@ -725,13 +747,13 @@ class VideoPlayerActivity :
     }
 
     /** 播放结束时按当前模式循环本集，或按目录优先、播放列表兜底的顺序继续播放。 */
-    private fun handleVideoCompleted() {
+    private fun handleVideoCompleted(activePlayer: VideoPlayer) {
         if (isFinishing || isPreparingPlaylistItem) return
         if (VideoPlay.playMode == 1) {
             VideoPlay.saveRead(0)
-            VideoPlay.startPlay(playerView, startPosition = 0L, forcePlay = true)
+            VideoPlay.startPlay(activePlayer, startPosition = 0L, forcePlay = true)
         } else {
-            switchPlaylistOrEpisode(1, forcePlay = true)
+            switchPlaylistOrEpisode(1, forcePlay = true, activePlayer = activePlayer)
         }
     }
 
