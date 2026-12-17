@@ -2698,6 +2698,15 @@
     <string name="cache_manage_books">书籍</string>
     <string name="cache_manage_audio">音频</string>
     <string name="cache_manage_video">视频</string>
+    <string name="cache_manage_temp_video">临时视频</string>
+    <string name="temp_video_cache_cleanup">临时视频缓存自动清理</string>
+    <string name="temp_video_cache_cleanup_off">关闭自动清理</string>
+    <string name="temp_video_cache_by_days">按保留天数清理</string>
+    <string name="temp_video_cache_by_size">按占用容量清理</string>
+    <string name="temp_video_cache_keep_days">临时缓存保留天数</string>
+    <string name="temp_video_cache_limit">临时缓存容量上限</string>
+    <string name="temp_video_cache_keep_days_summary">超过 %1$d 天未使用的临时缓存将自动清理</string>
+    <string name="temp_video_cache_limit_summary">临时缓存超过 %1$d GB 时，优先清理最久未使用的视频</string>
     <string name="cache_manage_manga">漫画</string>
     <string name="cache_manage_stats">统计</string>
     <string name="cache_manage_empty">暂无%1$s缓存</string>
