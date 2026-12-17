@@ -782,7 +782,7 @@ object VideoPlay : CoroutineScope by MainScope() {
      * 开始播放
      */
     fun startPlay(player: StandardGSYVideoPlayer, startPosition: Long? = null, forcePlay: Boolean = false) {
-        if (source == null) return
+        val requestSource = source ?: return
         val requestId = playbackGeneration.incrementAndGet()
         isLoading = true
         val shouldAutoPlay = autoPlay || forcePlay
@@ -809,7 +809,7 @@ object VideoPlay : CoroutineScope by MainScope() {
                 }
                 val analyzeUrl = AnalyzeUrl(
                     mUrl,
-                    source = source,
+                    source = requestSource,
                     ruleData = book,
                     chapter = null,
                 )
@@ -848,7 +848,7 @@ object VideoPlay : CoroutineScope by MainScope() {
                     val mUrl = rssArticle.link
                     val analyzeUrl = AnalyzeUrl(
                         mUrl,
-                        source = source,
+                        source = s,
                         ruleData = rssArticle,
                     )
                     withContext(Main) {
@@ -939,7 +939,7 @@ object VideoPlay : CoroutineScope by MainScope() {
             appCtx.toastOnUi("未找到章节")
             return
         }
-        val bookSource = source as BookSource
+        val bookSource = requestSource as BookSource
         // 已经离线缓存的章节直接播本地缓存，不再解析链接（链接可能已过期）；
         // 缓存按缓存当时的地址做 key，所以这里取"确实有缓存的地址"，章节表里的地址变了也能读到缓存；
         // 清单功能之前缓存的老书连地址都没留下，只有一章时按缓存内容反推一次
@@ -981,7 +981,7 @@ object VideoPlay : CoroutineScope by MainScope() {
                 val qualitySources = parsedQualitySources?.map { quality ->
                     val qualityAnalyze = AnalyzeUrl(
                         quality.url,
-                        source = source,
+                        source = bookSource,
                         ruleData = book,
                         chapter = chapter,
                     )
@@ -1002,29 +1002,29 @@ object VideoPlay : CoroutineScope by MainScope() {
                     }
                     else -> content
                 }
-                if (qualitySources != null) {
-                    externalVideoQualities = qualitySources
-                    pendingExternalQuality = qualitySources.first()
-                }
-                videoUrl = mUrl
                 val analyzeUrl = AnalyzeUrl(
                     mUrl,
-                    source = source,
+                    source = bookSource,
                     ruleData = book,
                     chapter = chapter,
                 )
-                when (val danmaku = chapter.getDanmaku()) {
-                    is String -> danmakuStr = danmaku
-                    is File -> danmakuFile = danmaku
-                }
                 val playUrl = analyzeUrl.url
                 val playHeaders = analyzeUrl.headerMap.toMutableMap().apply {
                     qualitySources?.firstOrNull()?.headers?.let { putAll(it) }
                 }
                 if (!isCurrentPlaybackRequest(requestId)) return@onSuccess
+                // 只有当前请求才能修改全局播放状态，避免旧请求晚返回时覆盖新视频。
+                if (qualitySources != null) {
+                    externalVideoQualities = qualitySources
+                    pendingExternalQuality = qualitySources.first()
+                }
+                videoUrl = mUrl
+                when (val danmaku = chapter.getDanmaku()) {
+                    is String -> danmakuStr = danmaku
+                    is File -> danmakuFile = danmaku
+                }
                 // 资源地址与清晰度状态延迟到播放器 onPrepared 后提交；
                 // 解析成功但 MediaSource 无法准备时，不把无效地址写进章节缓存记录。
-                if (!isCurrentPlaybackRequest(requestId)) return@onSuccess
                 pendingResourceUrl = playUrl.takeIf { it.isAbsUrl() }
                 pendingResourceChapter = chapter.takeIf { pendingResourceUrl != null }
                 pendingResourceGeneration = requestId
