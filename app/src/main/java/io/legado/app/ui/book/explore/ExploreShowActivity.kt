@@ -118,7 +118,7 @@ class ExploreShowActivity : BaseComposeActivity(), GroupSelectDialog.CallBack {
                     controller.requestLoadNext(forceLoad = true)
                     lifecycleScope.launch {
                         kotlinx.coroutines.delay(5000)
-                        VideoPlay.appendVideoPlaylist(playlistId, controller.books)
+                        VideoPlay.appendVideoPlaylist(playlistId, viewModel.booksData.value ?: controller.books)
                     }
                 }
             } else {
