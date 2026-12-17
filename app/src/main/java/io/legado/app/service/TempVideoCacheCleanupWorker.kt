@@ -50,7 +50,8 @@ class TempVideoCacheCleanupWorker(
         temporaryVideoBooks().forEach { book ->
             if (book.bookUrl == VideoPlay.book?.bookUrl) return@forEach
             val dir = videoCacheDir(book)
-            if (dir.exists() && dir.latestModified() in 1 until cutoff) {
+            val lastUsed = VideoPlay.tempVideoCacheLastUsed(book.bookUrl, dir.latestModified())
+            if (dir.exists() && lastUsed in 1 until cutoff) {
                 ExoPlayerHelper.clearVideoBookCache(book)
             }
         }
@@ -64,7 +65,7 @@ class TempVideoCacheCleanupWorker(
                 CacheEntry(
                     book = book,
                     size = dir.directorySize(),
-                    lastUsed = dir.latestModified(),
+                    lastUsed = VideoPlay.tempVideoCacheLastUsed(book.bookUrl, dir.latestModified()),
                     isActive = book.bookUrl == activeBookUrl,
                 )
             }
