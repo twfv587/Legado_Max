@@ -67,7 +67,7 @@ class HomepageFragment() : Fragment(), MainFragmentInterface {
                     HomepageScreen(
                         viewModel = viewModel,
                         bottomPaddingPx = bottomPaddingPx,
-                        onBookClick = { name, author, bookUrl, origin, coverPath ->
+                        onBookClick = { name, author, bookUrl, origin, coverPath, type ->
                             // RSS 订阅源文章 → 直接加载文章 URL（openUrl 路径，不依赖 DB 预存）
                             if (origin != null && appDb.rssSourceDao.has(origin)) {
                                 ReadRssActivity.start(
@@ -77,6 +77,19 @@ class HomepageFragment() : Fragment(), MainFragmentInterface {
                                     title = name,
                                     url = bookUrl
                                 )
+                                return@HomepageScreen
+                            }
+                            // 视频作品先确认目录已经落库，再进入播放器；普通书籍仍进入详情页。
+                            if (type and BookType.video != 0 && origin != null) {
+                                val videoBook = SearchBook(
+                                    name = name.orEmpty(),
+                                    author = author.orEmpty(),
+                                    bookUrl = bookUrl,
+                                    origin = origin,
+                                    type = type,
+                                    coverUrl = coverPath
+                                )
+                                VideoPlay.openSearchBook(requireActivity(), videoBook, listOf(videoBook))
                                 return@HomepageScreen
                             }
                             // 书源书籍 → 跳转详情页
