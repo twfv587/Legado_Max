@@ -26,6 +26,7 @@ import com.google.android.flexbox.FlexboxLayoutManager
 import io.legado.app.R
 import io.legado.app.base.VMBaseActivity
 import io.legado.app.constant.AppLog
+import io.legado.app.constant.BookType
 import io.legado.app.constant.PreferKey
 import io.legado.app.data.appDb
 import io.legado.app.data.entities.Book
@@ -684,6 +685,18 @@ class SearchActivity :
      * 显示书籍详情
      */
     override fun showBookInfo(name: String, author: String, bookUrl: String, origin: String) {
+        val item = filteredSearchBooks.firstOrNull {
+            it.bookUrl == bookUrl && (origin.isBlank() || it.origin == origin)
+        }
+        if (item != null && item.type and BookType.video != 0) {
+            VideoPlay.openSearchBook(this, item, filteredSearchBooks)
+            return
+        }
+        openBookInfoPage(name, author, bookUrl, origin)
+    }
+
+    /** 信息弹窗中的"查看详情"仍进入作品信息页，不触发直接播放。 */
+    private fun openBookInfoPage(name: String, author: String, bookUrl: String, origin: String) {
         val playlistId = VideoPlay.registerVideoPlaylist(filteredSearchBooks, bookUrl, origin)
         startActivity<BookInfoActivity> {
             putExtra("name", name)
@@ -815,7 +828,7 @@ class SearchActivity :
                                     viewModel.addToBookshelf(book)
                                 },
                                 onShowInfo = { book ->
-                                    showBookInfo(book.name, book.author, book.bookUrl, book.origin)
+                                    openBookInfoPage(book.name, book.author, book.bookUrl, book.origin)
                                 },
                             )
                         }
