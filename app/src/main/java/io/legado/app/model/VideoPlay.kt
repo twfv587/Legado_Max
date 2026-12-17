@@ -18,6 +18,7 @@ import com.shuyu.gsyvideoplayer.video.base.GSYBaseVideoPlayer
 import io.legado.app.R
 import io.legado.app.constant.AppConst
 import io.legado.app.constant.AppLog
+import io.legado.app.constant.BookType
 import io.legado.app.constant.EventBus
 import io.legado.app.constant.SourceType
 import io.legado.app.data.appDb
@@ -77,7 +78,8 @@ object VideoPlay : CoroutineScope by MainScope() {
         currentBookUrl: String,
         currentOrigin: String,
     ): String? {
-        val snapshot = books.distinctBy { it.origin to it.bookUrl }
+        val snapshot = books.filter { it.type and BookType.video != 0 }
+            .distinctBy { it.origin to it.bookUrl }
         if (snapshot.size < 2 || snapshot.none {
                 it.bookUrl == currentBookUrl && it.origin == currentOrigin
             }
