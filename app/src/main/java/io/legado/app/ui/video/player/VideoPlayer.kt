@@ -387,7 +387,11 @@ class VideoPlayer : StandardGSYVideoPlayer {
         if (isLongPressSpeed) return
         // 中央区域上下滑动只在松手时触发一次切换，避免移动过程中重复加载视频。
         if (playlistSwipeActive) {
-            playlistSwipeDirection = if (deltaY < 0f) 1 else -1
+            playlistSwipeDirection = when {
+                deltaY < 0f -> 1
+                deltaY > 0f -> -1
+                else -> playlistSwipeDirection
+            }
             return
         }
         if (playlistSwipeCandidate &&
