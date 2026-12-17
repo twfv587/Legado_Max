@@ -92,6 +92,7 @@ import io.legado.app.ui.book.search.SearchAdapter
 import io.legado.app.ui.book.search.SearchWaterfallAdapter
 import io.legado.app.domain.model.BookShelfState
 import io.legado.app.model.SourceCallBack
+import io.legado.app.model.VideoPlay
 import io.legado.app.model.login.isLoginUiV2
 import io.legado.app.ui.association.OnLineImportActivity
 import io.legado.app.ui.book.source.edit.BookSourceEditActivity
@@ -1705,13 +1706,21 @@ class BookInfoActivity :
     // SearchAdapter.CallBack 实现
     override fun getBookShelfState(book: SearchBook): BookShelfState = viewModel.getBookShelfState(book)
 
+    private fun relatedVideoPlaylistId(bookUrl: String, origin: String): String? {
+        val currentRelatedBooks =
+            if (showingRecommendedVideos) recommendedVideosRawBooks else authorOtherWorksRawBooks
+        return VideoPlay.registerVideoPlaylist(currentRelatedBooks, bookUrl, origin)
+    }
+
     override fun showBookInfo(name: String, author: String, bookUrl: String, origin: String) {
+        val playlistId = relatedVideoPlaylistId(bookUrl, origin)
         jumpToBookInfo(this) {
             putExtra("name", name)
             putExtra("author", author)
             putExtra("bookUrl", bookUrl)
             putExtra("origin", origin)
             putExtra("fromAuthorOtherWorks", true)
+            playlistId?.let { putExtra("videoPlaylistId", it) }
         }
     }
 
@@ -1746,11 +1755,13 @@ class BookInfoActivity :
                                     viewModel.addAuthorOtherWorkToBookshelf(book)
                                 },
                                 onShowInfo = { book ->
+                                    val playlistId = relatedVideoPlaylistId(book.bookUrl, book.origin)
                                     jumpToBookInfo(this@BookInfoActivity) {
                                         putExtra("name", book.name)
                                         putExtra("author", book.author)
                                         putExtra("bookUrl", book.bookUrl)
                                         putExtra("fromAuthorOtherWorks", true)
+                                        playlistId?.let { putExtra("videoPlaylistId", it) }
                                     }
                                 },
                             )
