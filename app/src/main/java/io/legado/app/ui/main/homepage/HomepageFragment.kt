@@ -13,6 +13,9 @@ import androidx.compose.ui.platform.ViewCompositionStrategy
 import androidx.fragment.app.Fragment
 import androidx.fragment.app.activityViewModels
 import io.legado.app.data.appDb
+import io.legado.app.constant.BookType
+import io.legado.app.data.entities.SearchBook
+import io.legado.app.model.VideoPlay
 import io.legado.app.ui.book.info.BookInfoActivity
 import io.legado.app.ui.book.explore.ExploreShowActivity
 import io.legado.app.ui.main.MainActivity
