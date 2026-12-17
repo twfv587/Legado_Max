@@ -688,7 +688,7 @@ class SearchActivity :
         val item = filteredSearchBooks.firstOrNull {
             it.bookUrl == bookUrl && (origin.isBlank() || it.origin == origin)
         }
-        if (item != null && item.type and BookType.video != 0) {
+        if (item != null && (item.type and BookType.video) != 0) {
             VideoPlay.openSearchBook(this, item, filteredSearchBooks)
             return
         }
