@@ -55,6 +55,7 @@ class Exo2MediaPlayer(context: Context) : IjkExo2MediaPlayer(context) {
     private var currentVideoCacheDir: java.io.File? = null
     private var currentVideoCacheIdentity: String? = null
     private var currentMediaIsHls = false
+    @Volatile private var mediaSourceGeneration = 0L
     private val cachedHlsSegments = java.util.TreeMap<Long, Long>()
     @Volatile private var hlsCacheScanStarted = false
     @Volatile private var hlsCacheScanGeneration = 0
@@ -146,6 +147,7 @@ class Exo2MediaPlayer(context: Context) : IjkExo2MediaPlayer(context) {
     override fun setDataSource(context: Context?, uri: Uri?) {
         val dataSource = uri?.toString() ?: return
         mDataSource = dataSource
+        mediaSourceGeneration++
         currentVideoCacheDir = mCacheDir
         currentVideoCacheIdentity = VideoPlay.currentVideoCacheIdentity
         currentMediaIsHls =
@@ -304,7 +306,10 @@ class Exo2MediaPlayer(context: Context) : IjkExo2MediaPlayer(context) {
 
     @OptIn(UnstableApi::class)
     override fun prepareAsyncInternal() {
+        val generation = mediaSourceGeneration
         Handler(Looper.myLooper()!!).post {
+            // setDataSource 可能已切到下一条媒体；丢弃排队中的旧 prepare。
+            if (generation != mediaSourceGeneration) return@post
             if (mTrackSelector == null) {
                 mTrackSelector = DefaultTrackSelector(mAppContext)
             }
@@ -328,7 +333,7 @@ class Exo2MediaPlayer(context: Context) : IjkExo2MediaPlayer(context) {
                 // 保留 ExoPlayer 字节阈值，限制内存占用；激进模式只取消 300 秒时间上限。
                 .setPrioritizeTimeOverSizeThresholds(false)
                 .build()
-            mInternalPlayer =
+            val newPlayer =
                 ExoPlayer.Builder(mAppContext, mRendererFactory).setLooper(Looper.myLooper()!!)
                     .setTrackSelector(mTrackSelector).setLoadControl(mLoadControl)
                     .setMediaSourceFactory(
@@ -338,6 +343,11 @@ class Exo2MediaPlayer(context: Context) : IjkExo2MediaPlayer(context) {
                             .setLiveTargetOffsetMs(5000) //直播时延5秒
                     )
                     .build()
+            if (generation != mediaSourceGeneration) {
+                newPlayer.release()
+                return@post
+            }
+            mInternalPlayer = newPlayer
             mInternalPlayer.addListener(this@Exo2MediaPlayer)
             mInternalPlayer.setVolume((storedLeftVolume + storedRightVolume) / 2f)
             mInternalPlayer.addAnalyticsListener(this@Exo2MediaPlayer)
