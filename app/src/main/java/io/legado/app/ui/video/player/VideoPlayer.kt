@@ -1430,6 +1430,13 @@ class VideoPlayer : StandardGSYVideoPlayer {
             onPrepareDanmaku(gsyVideoPlayer)
             // 同步列表选集手势回调，确保全屏播放器也能切集/切列表视频。
             gsyVideoPlayer.onPlaylistSwipe = onPlaylistSwipe
+            // GSY 在克隆全屏播放器时才会确定 mIfCurrentIsFullscreen；在克隆完成后再次绑定，
+            // 避免 initView 的首次 post 早于全屏状态设置，导致旋转按钮没有点击监听。
+            gsyVideoPlayer.post {
+                gsyVideoPlayer.initFullscreenExtras()
+                gsyVideoPlayer.initQuickJumpButtons()
+                gsyVideoPlayer.applyVideoTransform()
+            }
             // 同步静音状态到全屏播放器
             gsyVideoPlayer.gsyVideoManager.setNeedMute(VideoPlay.mutePlay)
         }
