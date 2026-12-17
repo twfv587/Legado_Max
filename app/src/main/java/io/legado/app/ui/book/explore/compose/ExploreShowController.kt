@@ -48,6 +48,8 @@ class ExploreShowActions(
     val onAddAllToShelfClick: () -> Unit,
     val onShowBlockRuleClick: () -> Unit,
     val onShowBookInfo: (SearchBook) -> Unit,
+    /** 单击列表作品：视频直接播放，非视频打开信息页。 */
+    val onOpenBook: (SearchBook) -> Unit = onShowBookInfo,
     val addToShelf: (SearchBook) -> Unit,
     /** 分类区书源规则求值失败时弹出错误详情（仅新版发现的分类区使用） */
     val onShowError: (String) -> Unit = {},
