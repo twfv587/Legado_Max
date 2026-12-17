@@ -291,22 +291,15 @@ object VideoPlay : CoroutineScope by MainScope() {
             videoPrefs.edit { putBoolean("mutePlay", value) }
         }
 
-    /**  边播放边缓存：开启后播放的数据会写进书籍视频缓存目录（看完即可离线），默认关闭  **/
-    var playCacheEnabled
-        get() = videoPrefs.getBoolean("playCacheEnabled", false)
-        set(value) {
-            videoPrefs.edit { putBoolean("playCacheEnabled", value) }
-        }
+    /** 播放时始终写入本地媒体缓存；保留只读兼容属性供旧调用点使用。 */
+    val playCacheEnabled: Boolean
+        get() = true
 
     /** 激进缓冲：取消播放器向前缓冲的 300 秒时间上限，不启动独立下载任务。 */
     var aggressiveBufferEnabled
         get() = videoPrefs.getBoolean("aggressiveBufferEnabled", false)
         set(value) {
             videoPrefs.edit { putBoolean("aggressiveBufferEnabled", value) }
-            if (value) {
-                // 激进模式仍通过播放器自己的 CacheDataSource 写入磁盘缓存。
-                playCacheEnabled = true
-            }
         }
 
     /**  双击快退/快进功能开关  **/
