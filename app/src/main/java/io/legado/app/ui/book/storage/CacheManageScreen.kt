@@ -251,7 +251,7 @@ fun CacheManageScreen(
                     //与底部批量栏同门槛：明细还没算完时 cachedCount 还是 0，点了只会提示"没有可删的"
                     IconButton(
                         onClick = cacheViewModel::requestDeleteAll,
-                        enabled = state.items.any { it.cachedCount > 0 } && !state.working
+                        enabled = state.items.any { it.hasCache } && !state.working
                     ) {
                         Icon(
                             imageVector = Icons.Default.DeleteSweep,
@@ -264,7 +264,7 @@ fun CacheManageScreen(
         bottomBar = {
             if (!showStats) {
                 CacheBatchBar(
-                    enabled = state.items.any { it.cachedCount > 0 } && !state.working,
+                    enabled = state.items.any { it.hasCache } && !state.working,
                     onUploadAll = cacheViewModel::uploadAllCaches,
                     onDeleteAll = cacheViewModel::requestDeleteAll
                 )
