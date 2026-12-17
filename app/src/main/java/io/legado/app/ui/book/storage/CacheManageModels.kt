@@ -44,7 +44,11 @@ data class CacheBookItem(
     val storageCalculated: Boolean = false,
     val manifest: CacheBookManifest? = null,
     val inBookshelf: Boolean = true
-)
+) {
+    /** 缓存章节识别可能因旧清单/媒体地址变化而为 0；目录实际有文件时仍应允许管理。 */
+    val hasCache: Boolean
+        get() = cachedCount > 0 || (storageCalculated && storageSizeBytes > 0L)
+}
 
 /** 章节弹窗里的一项 */
 @Immutable
