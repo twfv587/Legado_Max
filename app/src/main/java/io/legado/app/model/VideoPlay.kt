@@ -830,6 +830,7 @@ object VideoPlay : CoroutineScope by MainScope() {
             }.onError {
                 finishPlaybackRequest(requestId)
                 AppLog.put("加载视频链接失败", it, true)
+                appCtx.toastOnUi("加载视频链接失败：${it.localizedMessage ?: "未知错误"}")
             }
             return
         }
@@ -872,6 +873,7 @@ object VideoPlay : CoroutineScope by MainScope() {
                 }.onError {
                     finishPlaybackRequest(requestId)
                     AppLog.put("加载订阅源视频链接失败", it, true)
+                    appCtx.toastOnUi("加载订阅源视频失败：${it.localizedMessage ?: "未知错误"}")
                 }
             } else {
                 Rss.getContent(loadScope, rssArticle, ruleContent, s)
@@ -909,6 +911,7 @@ object VideoPlay : CoroutineScope by MainScope() {
                     }.onError {
                         finishPlaybackRequest(requestId)
                         AppLog.put("加载订阅源为链接的正文失败", it, true)
+                        appCtx.toastOnUi("获取订阅视频地址失败：${it.localizedMessage ?: "未知错误"}")
                     }
             }
             return
@@ -1050,9 +1053,11 @@ object VideoPlay : CoroutineScope by MainScope() {
                     }.onError {
                         finishPlaybackRequest(requestId)
                         AppLog.put("使用已有视频缓存地址失败", it, true)
+                        appCtx.toastOnUi("使用已有视频缓存地址失败：${it.localizedMessage ?: "未知错误"}")
                     }
                 } else {
                     finishPlaybackRequest(requestId)
+                    appCtx.toastOnUi("获取视频播放地址失败：${error.localizedMessage ?: "未知错误"}")
                 }
             }
     }
