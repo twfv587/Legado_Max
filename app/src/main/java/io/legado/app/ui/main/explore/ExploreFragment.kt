@@ -161,7 +161,7 @@ class ExploreFragment() :
     /** 新版发现复用发现列表页的 ViewModel：单源 + 分类 + 三布局 + 双向翻页 */
     private val exploreShowViewModel by viewModels<ExploreShowViewModel>()
 
-    private val modernController by lazy {
+    private val modernController: ExploreShowController by lazy {
         ExploreShowController(
             viewModel = exploreShowViewModel,
             actions = modernExploreActions,
