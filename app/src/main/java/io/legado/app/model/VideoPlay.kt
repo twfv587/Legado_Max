@@ -25,6 +25,7 @@ import io.legado.app.data.entities.BaseSource
 import io.legado.app.data.entities.Book
 import io.legado.app.data.entities.BookChapter
 import io.legado.app.data.entities.BookSource
+import io.legado.app.data.entities.SearchBook
 import io.legado.app.data.entities.RssReadRecord
 import io.legado.app.data.entities.RssSource
 import io.legado.app.data.entities.RssStar
@@ -66,6 +67,35 @@ import splitties.init.appCtx
 import java.io.File
 
 object VideoPlay : CoroutineScope by MainScope() {
+    // 搜索/发现列表进入播放器时保留轻量列表快照；Intent 只传 ID，避免 Binder 超限。
+    private val videoPlaylistLock = Any()
+    private val videoPlaylists = LinkedHashMap<String, List<SearchBook>>()
+
+    @Synchronized
+    fun registerVideoPlaylist(
+        books: List<SearchBook>,
+        currentBookUrl: String,
+        currentOrigin: String,
+    ): String? {
+        val snapshot = books.distinctBy { it.origin + "\\u0000" + it.bookUrl }
+        if (snapshot.size < 2 || snapshot.none {
+                it.bookUrl == currentBookUrl && it.origin == currentOrigin
+            }
+        ) return null
+        val id = java.util.UUID.randomUUID().toString()
+        synchronized(videoPlaylistLock) {
+            videoPlaylists[id] = snapshot
+            while (videoPlaylists.size > 12) {
+                videoPlaylists.remove(videoPlaylists.keys.first())
+            }
+        }
+        return id
+    }
+
+    fun getVideoPlaylist(id: String?): List<SearchBook> {
+        if (id.isNullOrBlank()) return emptyList()
+        return synchronized(videoPlaylistLock) { videoPlaylists[id].orEmpty() }
+    }
     private const val VIDEO_POS_NAME = "video_pos_" // 单链接播放进度
     private const val VIDEO_POS_SAVE_TIME = 60 * 60 * 24 * 20 // 20天
     private var needClearTemp = true // 需要清理缓存
