@@ -814,7 +814,9 @@ object VideoPlay : CoroutineScope by MainScope() {
                 // 解析出的真实地址写回章节，离线缓存与缓存判定都依赖它。
                 // 正文是 mpd 文本时 playUrl 是刚落盘的本地临时文件（file://，退出播放即被清理），
                 // 它既不是媒体地址、也无法再解析出来，写进章节表会污染缓存判定与缓存清单，所以只写网络地址
-                if (qualitySources == null && playUrl.isAbsUrl() && chapter.resourceUrl != playUrl) {
+                if (playUrl.isAbsUrl() && chapter.resourceUrl != playUrl) {
+                    // 单清晰度与多清晰度规则都要把当前实际播放地址持久化，
+                    // 否则缓存管理无法用章节身份反查 video_media 中的媒体缓存。
                     chapter.resourceUrl = playUrl
                     appDb.bookChapterDao.upResourceUrl(chapter.bookUrl, chapter.url, playUrl)
                 }
@@ -898,6 +900,14 @@ object VideoPlay : CoroutineScope by MainScope() {
         val position = videoManager.currentPosition.coerceAtLeast(0).toLong()
         videoUrl = target.url
         currentExternalQualityLabel = target.label
+        chapter?.let { currentChapter ->
+            if (target.url.isAbsUrl() && currentChapter.resourceUrl != target.url) {
+                currentChapter.resourceUrl = target.url
+                Coroutine.async(loadScope, IO) {
+                    appDb.bookChapterDao.upResourceUrl(currentChapter.bookUrl, currentChapter.url, target.url)
+                }
+            }
+        }
         currentVideoCacheIdentity = chapter?.let {
             book?.let { currentBook -> videoCacheIdentity(currentBook, it, logIdentity = true) }
         }
