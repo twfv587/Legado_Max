@@ -29,16 +29,6 @@
         android:background="#000000"
         android:scaleType="fitCenter" />
 
-    <!-- 全屏整屏手势捕获层：覆盖视频画面与所有黑边，控制控件在其后绘制并优先响应 -->
-    <View
-        android:id="@+id/fullscreen_gesture_overlay"
-        android:layout_width="match_parent"
-        android:layout_height="match_parent"
-        android:background="@android:color/transparent"
-        android:clickable="true"
-        android:focusable="false"
-        android:visibility="gone" />
-
     <androidx.constraintlayout.widget.ConstraintLayout
         android:id="@+id/layout_bottom"
         android:layout_width="match_parent"
