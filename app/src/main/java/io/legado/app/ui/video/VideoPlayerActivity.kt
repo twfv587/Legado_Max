@@ -1264,7 +1264,11 @@ class VideoPlayerActivity :
         applyPlayerContainerMode(false)
         playerView.setFullscreenDisplayMode(false)
         playerView.isNeedOrientationUtils = false // 关闭自带的屏幕方向控制
-        playerView.fullscreenButton.setOnClickListener { toggleFullScreen() }
+        playerView.findViewById<View>(R.id.fullscreen)?.apply {
+            isClickable = true
+            isFocusable = true
+            setOnClickListener { toggleFullScreen() }
+        }
         playerView.setBackFromFullScreenListener { toggleFullScreen() }
         playerView.setVideoAllCallBack(object : GSYSampleCallBack() {
             @SuppressLint("SourceLockedOrientationActivity")

@@ -182,8 +182,7 @@ class VideoPlayer : StandardGSYVideoPlayer {
                     override fun onDoubleTap(e: MotionEvent): Boolean {
                         // 全屏画面中央双击：暂停/播放；两侧仍保持快退/快进
                         val screenWidth = width.toFloat()
-                        if (mIfCurrentIsFullscreen &&
-                            e.x > screenWidth * DOUBLE_TAP_CENTER_RATIO &&
+                        if (e.x > screenWidth * DOUBLE_TAP_CENTER_RATIO &&
                             e.x < screenWidth * (1 - DOUBLE_TAP_CENTER_RATIO)
                         ) {
                             togglePlayPauseByDoubleTap()
@@ -995,7 +994,10 @@ class VideoPlayer : StandardGSYVideoPlayer {
             val onControls = isInsideVisibleOverlay(findViewById(R.id.layout_top), event.x, event.y) ||
                 isInsideVisibleOverlay(findViewById(R.id.layout_bottom), event.x, event.y) ||
                 isInsideVisibleOverlay(settingsPanel, event.x, event.y) ||
-                isInsideVisibleOverlay(findViewById(R.id.lock_screen), event.x, event.y)
+                isInsideVisibleOverlay(findViewById(R.id.lock_screen), event.x, event.y) ||
+                isInsideVisibleOverlay(findViewById(R.id.iv_settings), event.x, event.y) ||
+                isInsideVisibleOverlay(findViewById(R.id.fullscreen), event.x, event.y) ||
+                isInsideVisibleOverlay(findViewById(R.id.btn_reset_screen), event.x, event.y)
             handlingBlackAreaGesture = outsideVideo && !onControls
         }
 
@@ -1194,8 +1196,16 @@ class VideoPlayer : StandardGSYVideoPlayer {
             stopStatusTimer()
             applyNormalProgressTimeLayout()
         }
-        findViewById<View>(R.id.iv_settings)?.visibility = VISIBLE
-        findViewById<View>(R.id.fullscreen)?.visibility = VISIBLE
+        findViewById<View>(R.id.iv_settings)?.apply {
+            visibility = VISIBLE
+            isClickable = true
+            isFocusable = true
+        }
+        findViewById<View>(R.id.fullscreen)?.apply {
+            visibility = VISIBLE
+            isClickable = true
+            isFocusable = true
+        }
         applyVideoTransform()
         applyFullscreenVideoBounds()
     }
@@ -1240,6 +1250,7 @@ class VideoPlayer : StandardGSYVideoPlayer {
         findViewById<ImageView>(R.id.rotate_screen)?.apply {
             isClickable = true
             isFocusable = true
+            isEnabled = true
             setOnClickListener { rotateFullscreen() }
         }
     }

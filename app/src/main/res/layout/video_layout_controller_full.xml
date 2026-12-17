@@ -361,7 +361,8 @@
             android:layout_width="match_parent"
             android:layout_height="48dp"
             android:layout_gravity="top"
-            android:gravity="center_vertical">
+            android:gravity="center_vertical"
+            android:paddingEnd="48dp">
 
         <ImageView
             android:id="@+id/back"
@@ -417,15 +418,6 @@
                 android:importantForAccessibility="no" />
         </LinearLayout>
 
-        <ImageView
-            android:id="@+id/iv_settings"
-            android:layout_width="48dp"
-            android:layout_height="48dp"
-            android:paddingEnd="10dp"
-            android:scaleType="centerInside"
-            android:src="@drawable/ic_more_horiz"
-            tools:ignore="RtlSymmetry" />
-
         </LinearLayout>
 
         <View
@@ -436,6 +428,20 @@
             android:background="#66FFFFFF" />
     </FrameLayout>
 
+    <!-- 设置菜单独立锚定播放器右上角，不受标题/状态栏控件显隐影响 -->
+    <ImageView
+        android:id="@+id/iv_settings"
+        android:layout_width="48dp"
+        android:layout_height="48dp"
+        android:layout_alignParentTop="true"
+        android:layout_alignParentEnd="true"
+        android:contentDescription="@string/config_settings"
+        android:elevation="10dp"
+        android:paddingEnd="10dp"
+        android:scaleType="centerInside"
+        android:src="@drawable/ic_more_horiz"
+        tools:ignore="RtlSymmetry" />
+
     <ImageView
         android:id="@+id/fullscreen"
         android:layout_width="44dp"
@@ -445,7 +451,9 @@
         android:layout_marginEnd="10dp"
         android:layout_marginBottom="4dp"
         android:contentDescription="@string/video_rotate_screen"
-        android:elevation="8dp"
+        android:clickable="true"
+        android:focusable="true"
+        android:elevation="12dp"
         android:padding="10dp"
         android:scaleType="centerInside"
         android:src="@drawable/video_enlarge"
