@@ -7,7 +7,6 @@ import androidx.work.PeriodicWorkRequestBuilder
 import androidx.work.WorkManager
 import androidx.work.WorkerParameters
 import io.legado.app.data.appDb
-import io.legado.app.help.book.BookHelp
 import io.legado.app.help.book.isNotShelf
 import io.legado.app.help.book.isVideo
 import io.legado.app.help.exoplayer.ExoPlayerHelper
@@ -58,16 +57,21 @@ class TempVideoCacheCleanupWorker(
     }
 
     private fun cleanBySize(limitBytes: Long) {
+        val activeBookUrl = VideoPlay.book?.bookUrl
         val candidates = temporaryVideoBooks()
-            .filterNot { it.bookUrl == VideoPlay.book?.bookUrl }
             .map { book ->
                 val dir = videoCacheDir(book)
-                CacheEntry(book, dir, dir.directorySize(), dir.latestModified())
+                CacheEntry(
+                    book = book,
+                    size = dir.directorySize(),
+                    lastUsed = dir.latestModified(),
+                    isActive = book.bookUrl == activeBookUrl,
+                )
             }
             .filter { it.size > 0L }
         var total = candidates.sumOf { it.size }
         if (total <= limitBytes) return
-        candidates.sortedBy { it.lastUsed }.forEach { entry ->
+        candidates.filterNot { it.isActive }.sortedBy { it.lastUsed }.forEach { entry ->
             if (total <= limitBytes) return
             ExoPlayerHelper.clearVideoBookCache(entry.book)
             total -= entry.size
@@ -76,9 +80,9 @@ class TempVideoCacheCleanupWorker(
 
     private data class CacheEntry(
         val book: io.legado.app.data.entities.Book,
-        val dir: File,
         val size: Long,
         val lastUsed: Long,
+        val isActive: Boolean,
     )
 
     private fun File.directorySize(): Long {
