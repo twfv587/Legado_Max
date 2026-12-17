@@ -256,7 +256,7 @@ class VideoPlayerActivity :
     /**
      * 初始化新的播放会话：停止旧播放、重置状态、加载新书源数据、开始播放。
      */
-    private fun startNewSession() {
+    private fun startNewSession(inPlaceSwitch: Boolean = false) {
         // 标记新会话启动，跳过 onResume 恢复旧视频
         isStartingNew = true
         // 停止上一次的播放并释放媒体，防止 onResume 时旧视频被恢复
@@ -285,6 +285,11 @@ class VideoPlayerActivity :
         }
         VideoPlay.startPlay(playerView)
         VideoPlay.saveRead()
+        // Activity 已经处于 resumed 状态时不会再触发一次 onResume，不能留下待清除标记。
+        if (inPlaceSwitch) {
+            isStartingNew = false
+            VideoPlay.markReadStart()
+        }
     }
 
     private fun initView() {
@@ -433,7 +438,7 @@ class VideoPlayerActivity :
         destroyWeb()
         binding.tvIntroContainer.removeAllViews()
         introTextView.text = ""
-        startNewSession()
+        startNewSession(inPlaceSwitch = true)
         val newBook = VideoPlay.book ?: return
         binding.titleBar.title = newBook.name
         binding.data.visible()
