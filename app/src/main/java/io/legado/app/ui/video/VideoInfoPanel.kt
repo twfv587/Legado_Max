@@ -1,6 +1,8 @@
 package io.legado.app.ui.video
 
 import androidx.compose.foundation.background
+import androidx.compose.foundation.ExperimentalFoundationApi
+import androidx.compose.foundation.combinedClickable
 import androidx.compose.foundation.clickable
 import androidx.compose.foundation.horizontalScroll
 import androidx.compose.foundation.lazy.LazyRow
@@ -20,6 +22,11 @@ import androidx.compose.ui.text.font.FontWeight
 import androidx.compose.ui.text.style.TextOverflow
 import androidx.compose.ui.unit.dp
 import androidx.compose.ui.unit.sp
+import androidx.compose.ui.platform.LocalContext
+import androidx.compose.ui.viewinterop.AndroidView
+import io.legado.app.data.entities.SearchBook
+import io.legado.app.help.config.AppConfig
+import io.legado.app.ui.widget.image.CoverImageView
 import io.legado.app.data.entities.BookChapter
 
 /**
@@ -27,6 +34,7 @@ import io.legado.app.data.entities.BookChapter
  * 这里只负责排版，所有弹窗仍由 Max 原有 Activity / GSY 播放器处理。
  */
 @Composable
+@OptIn(ExperimentalFoundationApi::class)
 internal fun VideoInfoPanel(
     title: String,
     author: String,
@@ -45,6 +53,10 @@ internal fun VideoInfoPanel(
     onVolume: (Int) -> Unit,
     onEpisode: (Int) -> Unit,
     onAllEpisodes: () -> Unit,
+    playlist: List<SearchBook> = emptyList(),
+    currentPlaylistIndex: Int = -1,
+    onPlaylistClick: (Int) -> Unit = {},
+    onPlaylistLongClick: (SearchBook) -> Unit = {},
 ) {
     val colors = MaterialTheme.colorScheme
     Column(
@@ -131,6 +143,92 @@ internal fun VideoInfoPanel(
                 }
             }
         }
+
+        if (playlist.isNotEmpty()) {
+            Spacer(Modifier.height(16.dp))
+            Text(
+                "列表选集 · ${playlist.size}",
+                color = colors.onBackground,
+                fontSize = 14.sp,
+                fontWeight = FontWeight.Medium
+            )
+            val playlistState = rememberLazyListState()
+            LaunchedEffect(currentPlaylistIndex, playlist.size) {
+                if (currentPlaylistIndex in playlist.indices) {
+                    playlistState.animateScrollToItem(currentPlaylistIndex)
+                }
+            }
+            LazyRow(
+                state = playlistState,
+                modifier = Modifier.fillMaxWidth().padding(top = 8.dp),
+                horizontalArrangement = Arrangement.spacedBy(10.dp)
+            ) {
+                itemsIndexed(playlist, key = { _, item -> item.origin + item.bookUrl }) { index, item ->
+                    PlaylistBookCard(
+                        book = item,
+                        selected = index == currentPlaylistIndex,
+                        onClick = { onPlaylistClick(index) },
+                        onLongClick = { onPlaylistLongClick(item) }
+                    )
+                }
+            }
+        }
+    }
+}
+
+@OptIn(ExperimentalFoundationApi::class)
+@Composable
+private fun PlaylistBookCard(
+    book: SearchBook,
+    selected: Boolean,
+    onClick: () -> Unit,
+    onLongClick: () -> Unit,
+) {
+    val context = LocalContext.current
+    val colors = MaterialTheme.colorScheme
+    Column(
+        Modifier.width(148.dp)
+            .clip(RoundedCornerShape(10.dp))
+            .background(if (selected) colors.primary.copy(alpha = 0.10f) else colors.surfaceVariant)
+            .combinedClickable(onClick = onClick, onLongClick = onLongClick)
+            .padding(8.dp)
+    ) {
+        Row(verticalAlignment = Alignment.CenterVertically) {
+            AndroidView(
+                modifier = Modifier.width(48.dp).height(64.dp).clip(RoundedCornerShape(6.dp)),
+                factory = { ctx -> CoverImageView(ctx).apply { load(book, AppConfig.loadCoverOnlyWifi) } },
+                update = { it.load(book, AppConfig.loadCoverOnlyWifi) }
+            )
+            Spacer(Modifier.width(8.dp))
+            Column(Modifier.weight(1f)) {
+                Text(
+                    book.name,
+                    color = if (selected) colors.primary else colors.onSurface,
+                    fontSize = 12.sp,
+                    fontWeight = if (selected) FontWeight.SemiBold else FontWeight.Medium,
+                    maxLines = 3,
+                    overflow = TextOverflow.Ellipsis
+                )
+                if (book.author.isNotBlank()) {
+                    Text(
+                        book.author,
+                        Modifier.padding(top = 4.dp),
+                        color = colors.onSurfaceVariant,
+                        fontSize = 10.sp,
+                        maxLines = 2,
+                        overflow = TextOverflow.Ellipsis
+                    )
+                }
+            }
+        }
+        Text(
+            if (selected) "正在播放" else book.originName,
+            Modifier.padding(top = 6.dp),
+            color = if (selected) colors.primary else colors.onSurfaceVariant,
+            fontSize = 10.sp,
+            maxLines = 1,
+            overflow = TextOverflow.Ellipsis
+        )
     }
 }
 
