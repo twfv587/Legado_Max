@@ -1292,6 +1292,7 @@ class VideoPlayerActivity :
                         if (isFullScreen) {
                             applyPlayerContainerMode(true)
                             player.updateFullscreenOrientationLayout()
+                            player.applyFullscreenVideoBounds()
                             return@post
                         }
                         if (VideoPlay.startFull && VideoPlay.autoPlay && !isFullScreen) {

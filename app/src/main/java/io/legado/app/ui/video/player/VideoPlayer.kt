@@ -25,6 +25,7 @@ import android.view.Window
 import android.widget.FrameLayout
 import android.widget.ImageView
 import android.widget.LinearLayout
+import android.widget.RelativeLayout
 import android.widget.SeekBar
 import android.widget.TextView
 import androidx.appcompat.app.AppCompatActivity
@@ -1084,6 +1085,7 @@ class VideoPlayer : StandardGSYVideoPlayer {
     fun updateFullscreenOrientationLayout() {
         if (!mIfCurrentIsFullscreen) return
         applyFullscreenOrientationLayout()
+        applyFullscreenVideoBounds()
     }
 
     /** 全屏只切换同一个播放器 View 的显示状态，不拆卸 TextureView。 */
@@ -1114,6 +1116,43 @@ class VideoPlayer : StandardGSYVideoPlayer {
             stopStatusTimer()
         }
         applyVideoTransform()
+        applyFullscreenVideoBounds()
+    }
+
+    /**
+     * 按视频原始宽高比约束渲染容器，使用 contain 适配当前播放器可用区域。
+     * 只修改 surface_container 的布局参数，不拆卸 TextureView，也不重置 ExoPlayer。
+     */
+    fun applyFullscreenVideoBounds() {
+        post {
+            val container = findViewById<View>(R.id.surface_container) ?: return@post
+            val params = container.layoutParams as? RelativeLayout.LayoutParams ?: return@post
+            if (!mIfCurrentIsFullscreen) {
+                params.width = ViewGroup.LayoutParams.MATCH_PARENT
+                params.height = ViewGroup.LayoutParams.MATCH_PARENT
+                params.removeRule(RelativeLayout.CENTER_IN_PARENT)
+                container.layoutParams = params
+                return@post
+            }
+            val videoWidth = currentVideoWidth
+            val videoHeight = currentVideoHeight
+            val availableWidth = width.takeIf { it > 0 } ?: resources.displayMetrics.widthPixels
+            val availableHeight = height.takeIf { it > 0 } ?: resources.displayMetrics.heightPixels
+            if (videoWidth <= 0 || videoHeight <= 0 || availableWidth <= 0 || availableHeight <= 0) {
+                params.width = ViewGroup.LayoutParams.MATCH_PARENT
+                params.height = ViewGroup.LayoutParams.MATCH_PARENT
+                params.removeRule(RelativeLayout.CENTER_IN_PARENT)
+            } else {
+                val scale = minOf(
+                    availableWidth.toFloat() / videoWidth,
+                    availableHeight.toFloat() / videoHeight,
+                )
+                params.width = (videoWidth * scale).roundToInt().coerceAtLeast(1)
+                params.height = (videoHeight * scale).roundToInt().coerceAtLeast(1)
+                params.addRule(RelativeLayout.CENTER_IN_PARENT, RelativeLayout.TRUE)
+            }
+            container.layoutParams = params
+        }
     }
 
     private fun bindFullscreenRotateButton() {
