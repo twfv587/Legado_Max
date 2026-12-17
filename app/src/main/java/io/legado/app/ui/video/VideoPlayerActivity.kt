@@ -180,6 +180,9 @@ class VideoPlayerActivity :
     private var selectedPlaylistBook by mutableStateOf<SearchBook?>(null)
     private var playlistBookShelfState by mutableStateOf(BookShelfState.NOT_IN_SHELF)
     private var isFullScreen = false
+    /** 屏幕方向变化与 GSY 全屏克隆切换期间，禁止配置回调重复进入/退出全屏。 */
+    private var fullscreenTransitionInProgress = false
+    private var fullscreenTransitionRunnable: Runnable? = null
     private var orientation = ActivityInfo.SCREEN_ORIENTATION_UNSPECIFIED
     private var menuCustomBtn: MenuItem? = null
 
@@ -250,10 +253,11 @@ class VideoPlayerActivity :
             binding.titleBar.title = VideoPlay.videoTitle
         }
         setupPlayerView()
-        VideoPlay.onVideoCompleted = { activePlayer -> handleVideoCompleted(activePlayer) }
+        // 切集统一从普通播放器根实例发起；VideoPlay 会在主线程解析当前 GSY 活动实例。
+        VideoPlay.onVideoCompleted = { _ -> handleVideoCompleted() }
         playerView.onPlaylistSwipe =
             if (VideoPlay.book != null || videoPlaylist.isNotEmpty()) {
-                { offset, activePlayer -> switchPlaylistOrEpisode(offset, activePlayer = activePlayer) }
+                { offset, _ -> switchPlaylistOrEpisode(offset, activePlayer = playerView) }
             } else {
                 null
             }
@@ -561,7 +565,7 @@ class VideoPlayerActivity :
                 targetBook.addType(BookType.notShelf)
                 targetBook.save()
             }
-            switchToPlaylistBook(targetBook, index, inBookshelf, forcePlay, activePlayer)
+            switchToPlaylistBook(targetBook, index, inBookshelf, forcePlay, playerView)
             return
         }
 
@@ -612,7 +616,7 @@ class VideoPlayerActivity :
                 }
                 withContext(Main) {
                     if (!isFinishing) {
-                        switchToPlaylistBook(detailBook, index, inBookshelf, forcePlay, activePlayer)
+                        switchToPlaylistBook(detailBook, index, inBookshelf, forcePlay, playerView)
                     }
                 }
             } catch (e: CancellationException) {
@@ -654,7 +658,7 @@ class VideoPlayerActivity :
         introTextView.text = ""
         // 复用已创建的简介 TextView 时，通知 showBookIntro 重新挂载到容器。
         initIntroView = false
-        startNewSession(inPlaceSwitch = true, forcePlay = forcePlay, activePlayer = activePlayer)
+        startNewSession(inPlaceSwitch = true, forcePlay = forcePlay, activePlayer = playerView)
         val newBook = VideoPlay.book ?: return
         binding.titleBar.title = newBook.name
         binding.data.visible()
@@ -747,13 +751,13 @@ class VideoPlayerActivity :
     }
 
     /** 播放结束时按当前模式循环本集，或按目录优先、播放列表兜底的顺序继续播放。 */
-    private fun handleVideoCompleted(activePlayer: VideoPlayer) {
+    private fun handleVideoCompleted() {
         if (isFinishing || isPreparingPlaylistItem) return
         if (VideoPlay.playMode == 1) {
             VideoPlay.saveRead(0)
-            VideoPlay.startPlay(activePlayer, startPosition = 0L, forcePlay = true)
+            VideoPlay.startPlay(playerView, startPosition = 0L, forcePlay = true)
         } else {
-            switchPlaylistOrEpisode(1, forcePlay = true, activePlayer = activePlayer)
+            switchPlaylistOrEpisode(1, forcePlay = true, activePlayer = playerView)
         }
     }
 
@@ -1113,7 +1117,19 @@ class VideoPlayerActivity :
         }
     }
 
+    private fun beginFullscreenTransition(unlockDelayMs: Long = 550L) {
+        fullscreenTransitionInProgress = true
+        fullscreenTransitionRunnable?.let(playerView::removeCallbacks)
+        val unlock = Runnable {
+            fullscreenTransitionInProgress = false
+            fullscreenTransitionRunnable = null
+        }
+        fullscreenTransitionRunnable = unlock
+        playerView.postDelayed(unlock, unlockDelayMs)
+    }
+
     fun rotateFullscreenScreen() {
+        if (fullscreenTransitionInProgress) return
         if (!isFullScreen) {
             enterPortraitFullscreen()
             return
@@ -1127,10 +1143,12 @@ class VideoPlayerActivity :
     }
 
     private fun enterPortraitFullscreen() {
+        if (fullscreenTransitionInProgress) return
         if (isFullScreen) {
             rotateFullscreenScreen()
             return
         }
+        beginFullscreenTransition()
         isFullScreen = true
         orientation = requestedOrientation
         toggleSystemBar(false)
@@ -1144,6 +1162,10 @@ class VideoPlayerActivity :
     }
 
     private fun toggleFullScreen() {
+        if (fullscreenTransitionInProgress) return
+        beginFullscreenTransition(
+            if (isFullScreen && VideoPlay.isPortraitVideo) 850L else 550L
+        )
         isFullScreen = !isFullScreen
         toggleSystemBar(!isFullScreen)
         if (isFullScreen) {
@@ -1168,9 +1190,10 @@ class VideoPlayerActivity :
             }
             // 快捷跳转和书籍详情无关，订阅源/直链播放退出全屏后同样要恢复
             updateQuickJumpButtonsState()
+            val backDelay = if (VideoPlay.isPortraitVideo) 300L else 0L
             playerView.postDelayed({
                 playerView.backFromFull(this)
-            }, if (VideoPlay.isPortraitVideo) 300 else 0)
+            }, backDelay)
             upView()
         }
     }
@@ -1186,19 +1209,27 @@ class VideoPlayerActivity :
         } else {
             window.clearFlags(WindowManager.LayoutParams.FLAG_FULLSCREEN)
             window.addFlags(WindowManager.LayoutParams.FLAG_FORCE_NOT_FULLSCREEN)
+        }
+
+        // 过渡期间只更新系统栏/全屏布局，不允许方向回调反向触发新的全屏切换。
+        if (fullscreenTransitionInProgress) return
+        if (!isFullScreen) {
             when (newConfig.orientation) {
                 Configuration.ORIENTATION_LANDSCAPE -> {
-                    if (!VideoPlay.isPortraitVideo) {
-                        toggleFullScreen()
-                    }
+                    if (!VideoPlay.isPortraitVideo) toggleFullScreen()
                 }
                 Configuration.ORIENTATION_PORTRAIT -> {
-                    if (VideoPlay.isPortraitVideo) {
-                        toggleFullScreen()
-                    }
+                    if (VideoPlay.isPortraitVideo) toggleFullScreen()
                 }
             }
         }
+    }
+
+    /** 播放器错误重试统一从 Activity 持有的普通播放器根实例发起。 */
+    fun retryPlayback(position: Long) {
+        if (isFinishing) return
+        VideoPlay.stopLoading()
+        VideoPlay.startPlay(playerView, position, forcePlay = true)
     }
 
     private fun setupPlayerView() {
