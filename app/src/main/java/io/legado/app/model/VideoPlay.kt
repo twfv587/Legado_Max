@@ -55,6 +55,7 @@ import io.legado.app.ui.video.player.VideoPlayer
 import io.legado.app.model.analyzeRule.AnalyzeUrl
 import io.legado.app.model.rss.Rss
 import io.legado.app.model.webBook.WebBook
+import io.legado.app.service.TempVideoCacheCleanupWorker
 import io.legado.app.utils.FileUtils
 import io.legado.app.utils.MD5Utils
 import io.legado.app.utils.NetworkUtils
@@ -294,6 +295,28 @@ object VideoPlay : CoroutineScope by MainScope() {
     /** 播放时始终写入本地媒体缓存；保留只读兼容属性供旧调用点使用。 */
     val playCacheEnabled: Boolean
         get() = true
+
+    /** 临时视频缓存自动清理模式：0=关闭，1=按时间，2=按容量。 */
+    var tempCacheCleanMode: Int
+        get() = videoPrefs.getInt("tempCacheCleanMode", 0).coerceIn(0, 2)
+        set(value) {
+            videoPrefs.edit { putInt("tempCacheCleanMode", value.coerceIn(0, 2)) }
+            TempVideoCacheCleanupWorker.sync(appCtx)
+        }
+
+    var tempCacheKeepDays: Int
+        get() = videoPrefs.getInt("tempCacheKeepDays", 7).let { it.takeIf { d -> d in listOf(1, 3, 5, 7, 15) } ?: 7 }
+        set(value) {
+            videoPrefs.edit { putInt("tempCacheKeepDays", value.coerceIn(1, 15)) }
+            TempVideoCacheCleanupWorker.sync(appCtx)
+        }
+
+    var tempCacheMaxGb: Int
+        get() = videoPrefs.getInt("tempCacheMaxGb", 10).let { it.takeIf { gb -> gb in listOf(5, 10, 15, 20) } ?: 10 }
+        set(value) {
+            videoPrefs.edit { putInt("tempCacheMaxGb", value.coerceIn(5, 20)) }
+            TempVideoCacheCleanupWorker.sync(appCtx)
+        }
 
     /** 激进缓冲：取消播放器向前缓冲的 300 秒时间上限，不启动独立下载任务。 */
     var aggressiveBufferEnabled
