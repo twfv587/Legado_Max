@@ -216,7 +216,7 @@ class VideoPlayerActivity :
                     adapter?.updateData(VideoPlay.episodes)
                 }
                 upView()
-                VideoPlay.startPlay(playerView)
+                VideoPlay.startPlay(playerView, forcePlay = true)
             }
         }
     }
@@ -1025,7 +1025,7 @@ class VideoPlayerActivity :
                 VideoPlay.chapterInVolumeIndex = index
                 VideoPlay.saveRead(0)
                 upEpisodesView()
-                VideoPlay.startPlay(playerView)
+                VideoPlay.startPlay(playerView, forcePlay = true)
             }
         }
         recyclerView.adapter = adapter
@@ -1050,7 +1050,7 @@ class VideoPlayerActivity :
                 }
                 VideoPlay.saveRead(0)
                 upVolumesView()
-                VideoPlay.startPlay(playerView)
+                VideoPlay.startPlay(playerView, forcePlay = true)
             }
         }
         recyclerView.adapter = adapter
