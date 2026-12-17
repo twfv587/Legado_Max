@@ -13,6 +13,7 @@ import android.widget.ListView
 import android.widget.ListAdapter
 import io.legado.app.R
 import io.legado.app.data.entities.BookChapter
+import io.legado.app.data.entities.SearchBook
 
 class ChoiceEpisodeDialog(private val mContext: Context) :
     Dialog(
@@ -90,6 +91,38 @@ class ChoiceEpisodeDialog(private val mContext: Context) :
         val lp = dialogWindow!!.attributes
         val display = mContext.resources.displayMetrics
         lp.width = (display.widthPixels * 0.4).toInt()
+        lp.height = display.heightPixels
+        lp.gravity = Gravity.END
+        dialogWindow.setAttributes(lp)
+    }
+
+    /** 带封面的视频作品列表，供搜索、发现和书架入口共用。 */
+    fun initVideoList(
+        data: List<SearchBook>,
+        onItemClickListener: OnListItemClickListener,
+        initialSelection: Int = -1,
+        title: String = "列表选集",
+    ) {
+        this.onItemClickListener = onItemClickListener
+        val view = LayoutInflater.from(mContext).inflate(R.layout.switch_episode_video_dialog, null)
+        view.findViewById<TextView>(R.id.listCount).text = "$title（${data.size}）"
+        listView = view.findViewById(R.id.switch_dialog_list)
+        setContentView(view)
+        listView!!.adapter = SwitchVideoAdapter(
+            mContext,
+            data,
+            titleProvider = { item -> (if (data.indexOf(item) == initialSelection) "▶ " else "") + item.name },
+            coverProvider = { item -> item.coverUrl },
+            selectedIndex = initialSelection,
+        )
+        if (initialSelection in data.indices) {
+            listView!!.setSelectionFromTop(initialSelection, 0)
+        }
+        listView!!.onItemClickListener = this@ChoiceEpisodeDialog.OnItemClickListener()
+        val dialogWindow = window
+        val lp = dialogWindow!!.attributes
+        val display = mContext.resources.displayMetrics
+        lp.width = (display.widthPixels * 0.62).toInt()
         lp.height = display.heightPixels
         lp.gravity = Gravity.END
         dialogWindow.setAttributes(lp)
