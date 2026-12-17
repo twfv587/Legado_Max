@@ -1199,7 +1199,7 @@ object VideoPlay : CoroutineScope by MainScope() {
             appCtx.toastOnUi("清晰度切换失败，无法初始化视频资源")
             return
         }
-        if (autoPlay) startPlayLogicAfterSetup(player, requestId)
+        if (autoPlay) startPlayLogicAfterSetup(playerView, requestId)
     }
 
     /**
