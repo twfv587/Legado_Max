@@ -443,6 +443,8 @@ class VideoPlayerActivity :
         destroyWeb()
         binding.tvIntroContainer.removeAllViews()
         introTextView.text = ""
+        // 复用已创建的简介 TextView 时，通知 showBookIntro 重新挂载到容器。
+        initIntroView = false
         startNewSession(inPlaceSwitch = true)
         val newBook = VideoPlay.book ?: return
         binding.titleBar.title = newBook.name
@@ -1259,6 +1261,7 @@ class VideoPlayerActivity :
     }
 
     override fun onDestroy() {
+        playerView.getCurrentPlayer().onPlaylistSwipe = null
         playerView.onPlaylistSwipe = null
         destroyWeb()
         if (currentInstance?.get() == this) {
