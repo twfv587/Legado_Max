@@ -697,6 +697,16 @@ class VideoPlayer : StandardGSYVideoPlayer {
         btnSettings?.setOnClickListener {
             toggleSettingsPanel()
         }
+        // 独立全屏手势覆盖层：覆盖整个播放器（包括 contain 留出的黑边），
+        // 控制栏/按钮在 XML 中位于其上方，不会被覆盖层抢走点击。
+        findViewById<View>(R.id.fullscreen_gesture_overlay)?.apply {
+            isClickable = true
+            isFocusable = false
+            setOnTouchListener { _, event ->
+                onTouch(this@VideoPlayer, event)
+                true
+            }
+        }
         tipView = findViewById(R.id.tip_view)
         if (mIfCurrentIsFullscreen && !VideoPlay.fullBottomProgressBar) {
             mBottomProgressBar = null
@@ -971,56 +981,6 @@ class VideoPlayer : StandardGSYVideoPlayer {
 
     /* ---------------- 双指捏合缩放 ---------------- */
 
-    /**
-     * 整个播放器视图统一分发手势：视频画面、contain 留出的黑边以及普通模式的留黑区域
-     * 都走同一套 GSY 手势逻辑。真正可点击/可聚焦的子控件仍由 Android 正常派发点击。
-     */
-    private var handlingPlayerGesture = false
-
-    private fun isPointInsideView(view: View, screenX: Float, screenY: Float): Boolean {
-        if (view.visibility != VISIBLE || view.width <= 0 || view.height <= 0) return false
-        val location = IntArray(2)
-        view.getLocationOnScreen(location)
-        return screenX >= location[0] && screenX < location[0] + view.width &&
-            screenY >= location[1] && screenY < location[1] + view.height
-    }
-
-    /** 递归检测触点下方是否有真正的交互控件，避免根手势层抢走按钮/进度条点击。 */
-    private fun isInsideInteractiveChild(group: ViewGroup, screenX: Float, screenY: Float): Boolean {
-        for (index in 0 until group.childCount) {
-            val child = group.getChildAt(index)
-            if (child.visibility != VISIBLE) continue
-            if (child is ViewGroup && isInsideInteractiveChild(child, screenX, screenY)) {
-                return true
-            }
-            val interactive = child.isClickable || child.isLongClickable || child.isFocusable
-            if (interactive && isPointInsideView(child, screenX, screenY)) return true
-        }
-        return false
-    }
-
-    override fun dispatchTouchEvent(event: MotionEvent): Boolean {
-        if (event.actionMasked == MotionEvent.ACTION_DOWN) {
-            val rootLocation = IntArray(2)
-            getLocationOnScreen(rootLocation)
-            val screenX = rootLocation[0] + event.x
-            val screenY = rootLocation[1] + event.y
-            handlingPlayerGesture = !isInsideInteractiveChild(this, screenX, screenY)
-        }
-
-        if (handlingPlayerGesture) {
-            // 整个触摸序列固定交给同一套 GSY onTouch，确保 DOWN/MOVE/UP/CANCEL 不被拆开。
-            onTouch(this, event)
-            if (event.actionMasked == MotionEvent.ACTION_UP ||
-                event.actionMasked == MotionEvent.ACTION_CANCEL
-            ) {
-                handlingPlayerGesture = false
-            }
-            return true
-        }
-        return super.dispatchTouchEvent(event)
-    }
-
     override fun onTouch(v: View?, event: MotionEvent?): Boolean {
         if (event == null) return super.onTouch(v, event)
         when (event.actionMasked) {
@@ -1179,6 +1139,9 @@ class VideoPlayer : StandardGSYVideoPlayer {
     /** 全屏只切换同一个播放器 View 的显示状态，不拆卸 TextureView。 */
     fun setFullscreenDisplayMode(fullscreen: Boolean) {
         mIfCurrentIsFullscreen = fullscreen
+        // 仅全屏启用整屏手势层；普通播放仍由原有 GSY 触摸逻辑处理。
+        findViewById<View>(R.id.fullscreen_gesture_overlay)?.visibility =
+            if (fullscreen) VISIBLE else GONE
         findViewById<View>(R.id.layout_top)?.visibility = VISIBLE
         findViewById<View>(R.id.video_title)?.visibility = if (fullscreen) VISIBLE else GONE
         findViewById<View>(R.id.video_subtitle)?.visibility = if (fullscreen) VISIBLE else GONE
