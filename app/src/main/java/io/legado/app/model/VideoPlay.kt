@@ -151,7 +151,8 @@ object VideoPlay : CoroutineScope by MainScope() {
                 throw e
             } catch (e: Throwable) {
                 if (!activity.isFinishing && !activity.isDestroyed) {
-                    activity.toastOnUi("准备视频失败：${e.localizedMessage ?: "未知错误"}")
+                    val message = e.localizedMessage.orEmpty()
+                    activity.toastOnUi(if (message.contains("没有可播放目录章节")) "该作品没有可播放目录章节，无法进入播放页" else "准备视频失败：${message.ifBlank { "未知错误" }}")
                 }
             }
         }
@@ -180,7 +181,7 @@ object VideoPlay : CoroutineScope by MainScope() {
         targetBook.type = targetBook.type or BookType.video
 
         val cachedChapters = appDb.bookChapterDao.getChapterList(item.bookUrl)
-        if (cachedChapters.isNotEmpty()) {
+        if (cachedChapters.any { !it.isVolume && it.url.isNotBlank() }) {
             targetBook.type = if (inBookshelf) {
                 targetBook.type and BookType.notShelf.inv()
             } else {
@@ -214,8 +215,8 @@ object VideoPlay : CoroutineScope by MainScope() {
         ).collect { partial ->
             chapters = partial.chapters
         }
-        if (chapters.isEmpty()) {
-            throw IllegalStateException("获取到的视频目录为空")
+        if (chapters.none { !it.isVolume && it.url.isNotBlank() }) {
+            throw IllegalStateException("该作品没有可播放目录章节")
         }
 
         detailBook.type = if (inBookshelf) {
