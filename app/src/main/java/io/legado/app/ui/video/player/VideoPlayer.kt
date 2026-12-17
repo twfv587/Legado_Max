@@ -1129,12 +1129,16 @@ class VideoPlayer : StandardGSYVideoPlayer {
     /** 全屏下在纵向与横向之间切换 */
     private fun rotateFullscreen() {
         val activity = CommonUtil.scanForActivity(context) ?: return
+        (activity as? VideoPlayerActivity)?.let {
+            it.rotateFullscreenScreen()
+            return
+        }
         val isLandscape =
             activity.resources.configuration.orientation == Configuration.ORIENTATION_LANDSCAPE
         activity.requestedOrientation = if (isLandscape) {
-            ActivityInfo.SCREEN_ORIENTATION_SENSOR_PORTRAIT
+            ActivityInfo.SCREEN_ORIENTATION_PORTRAIT
         } else {
-            ActivityInfo.SCREEN_ORIENTATION_SENSOR_LANDSCAPE
+            ActivityInfo.SCREEN_ORIENTATION_LANDSCAPE
         }
     }
 
