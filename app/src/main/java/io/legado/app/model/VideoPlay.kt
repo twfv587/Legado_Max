@@ -176,6 +176,7 @@ object VideoPlay : CoroutineScope by MainScope() {
                 val activity = context as? android.app.Activity
                 if (activity?.isFinishing == true || activity?.isDestroyed == true) return@launch
                 val intent = Intent(context, VideoPlayerActivity::class.java)
+                    .addFlags(Intent.FLAG_ACTIVITY_NEW_TASK)
                     .putExtra("sourceKey", preparedBook.origin)
                     .putExtra("sourceType", SourceType.book)
                     .putExtra("bookUrl", preparedBook.bookUrl)
