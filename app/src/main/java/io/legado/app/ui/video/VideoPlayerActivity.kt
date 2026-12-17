@@ -1195,7 +1195,7 @@ class VideoPlayerActivity :
             }
             // 快捷跳转和书籍详情无关，订阅源/直链播放退出全屏后同样要恢复
             updateQuickJumpButtonsState()
-            playerView.resolveNormalVideoShow(null, null, null)
+            playerView.exitFullscreenDisplayMode()
             applyPlayerContainerMode(false)
             upView()
         }

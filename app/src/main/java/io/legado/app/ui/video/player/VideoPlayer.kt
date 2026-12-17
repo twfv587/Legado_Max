@@ -1088,6 +1088,15 @@ class VideoPlayer : StandardGSYVideoPlayer {
         applyFullscreenVideoBounds()
     }
 
+    /** 退出全屏时恢复弹幕时间轴和同一个播放器的普通显示状态。 */
+    fun exitFullscreenDisplayMode() {
+        if (mDanmakuView != null && mDanmakuView!!.isPrepared) {
+            resolveDanmakuSeek(getCurrentPositionWhenPlaying())
+            resolveDanmakuShow()
+        }
+        setFullscreenDisplayMode(false)
+    }
+
     /** 全屏只切换同一个播放器 View 的显示状态，不拆卸 TextureView。 */
     fun setFullscreenDisplayMode(fullscreen: Boolean) {
         mIfCurrentIsFullscreen = fullscreen
@@ -1496,11 +1505,7 @@ class VideoPlayer : StandardGSYVideoPlayer {
         vp: ViewGroup?,
         gsyVideoPlayer: GSYVideoPlayer?,
     ) {
-        if (mDanmakuView != null && mDanmakuView!!.isPrepared) {
-            resolveDanmakuSeek(getCurrentPositionWhenPlaying())
-            resolveDanmakuShow()
-        }
-        setFullscreenDisplayMode(false)
+        exitFullscreenDisplayMode()
     }
 
     override fun release() {
