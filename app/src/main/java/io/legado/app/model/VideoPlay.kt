@@ -821,11 +821,15 @@ object VideoPlay : CoroutineScope by MainScope() {
                     player.mapHeadData = analyzeUrl.headerMap
                     val url = analyzeUrl.url
                     applyOverrideExtension(player, url)
-                    player.setUp(url, false, File(appCtx.externalCache, "exoplayer"), requestTitle)
+                    val setupSuccess = player.setUp(url, false, File(appCtx.externalCache, "exoplayer"), requestTitle)
+                    if (!setupSuccess) {
+                        finishPlaybackRequest(requestId)
+                        appCtx.toastOnUi("视频资源初始化失败")
+                        return@withContext
+                    }
                     if (shouldAutoPlay) {
                         startPlayLogicAfterSetup(player, requestId)
                     }
-                    finishPlaybackRequest(requestId)
                 }
             }.onError {
                 finishPlaybackRequest(requestId)
@@ -859,16 +863,20 @@ object VideoPlay : CoroutineScope by MainScope() {
                         videoUrl = mUrl
                         player.mapHeadData = analyzeUrl.headerMap
                         applyOverrideExtension(player, analyzeUrl.url)
-                        player.setUp(
+                        val setupSuccess = player.setUp(
                             analyzeUrl.url,
                             false,
                             File(appCtx.externalCache, "exoplayer"),
                             rssArticle.title,
                         )
+                        if (!setupSuccess) {
+                            finishPlaybackRequest(requestId)
+                            appCtx.toastOnUi("订阅视频资源初始化失败")
+                            return@withContext
+                        }
                         if (shouldAutoPlay) {
                             startPlayLogicAfterSetup(player, requestId)
                         }
-                        finishPlaybackRequest(requestId)
                     }
                 }.onError {
                     finishPlaybackRequest(requestId)
@@ -902,11 +910,15 @@ object VideoPlay : CoroutineScope by MainScope() {
                             videoUrl = mUrl
                             player.mapHeadData = analyzeUrl.headerMap
                             applyOverrideExtension(player, playUrl)
-                            player.setUp(playUrl, false, File(appCtx.externalCache, "exoplayer"), rssArticle.title)
+                            val setupSuccess = player.setUp(playUrl, false, File(appCtx.externalCache, "exoplayer"), rssArticle.title)
+                            if (!setupSuccess) {
+                                finishPlaybackRequest(requestId)
+                                appCtx.toastOnUi("订阅视频资源初始化失败")
+                                return@withContext
+                            }
                             if (shouldAutoPlay) {
                                 startPlayLogicAfterSetup(player, requestId)
                             }
-                            finishPlaybackRequest(requestId)
                         }
                     }.onError {
                         finishPlaybackRequest(requestId)
@@ -1118,6 +1130,7 @@ object VideoPlay : CoroutineScope by MainScope() {
         pendingExternalQuality = null
         pendingResourceUrl = null
         pendingResourceChapter = null
+        finishPlaybackRequest(generation)
     }
 
     /** 新媒体准备失败时丢弃尚未提交的资源/清晰度状态。 */
@@ -1126,6 +1139,7 @@ object VideoPlay : CoroutineScope by MainScope() {
         pendingExternalQuality = null
         pendingResourceUrl = null
         pendingResourceChapter = null
+        finishPlaybackRequest(playbackGeneration.get())
     }
 
     /** 获取弹窗需要展示的清晰度；独立 URL 优先于当前 HLS manifest 内部轨道。 */
@@ -1163,6 +1177,7 @@ object VideoPlay : CoroutineScope by MainScope() {
         pendingResourceUrl = target.url.takeIf { it.isAbsUrl() }
         pendingResourceChapter = chapter?.takeIf { pendingResourceUrl != null }
         pendingResourceGeneration = requestId
+        isLoading = true
         currentVideoCacheIdentity = chapter?.let {
             book?.let { currentBook -> videoCacheIdentity(currentBook, it, logIdentity = true) }
         }
@@ -1171,8 +1186,13 @@ object VideoPlay : CoroutineScope by MainScope() {
         applyOverrideExtension(player, target.url)
         val cacheDir = book?.let { ExoPlayerHelper.videoBookCacheDir(it) }
             ?: File(appCtx.externalCache, "exoplayer")
-        player.setUp(target.url, false, cacheDir, chapter?.title ?: videoTitle)
+        val setupSuccess = player.setUp(target.url, false, cacheDir, chapter?.title ?: videoTitle)
         currentMediaHeaders = target.headers
+        if (!setupSuccess) {
+            onVideoPlaybackError()
+            appCtx.toastOnUi("清晰度切换失败，无法初始化视频资源")
+            return
+        }
         if (autoPlay) startPlayLogicAfterSetup(player, requestId)
     }
 
@@ -1201,11 +1221,16 @@ object VideoPlay : CoroutineScope by MainScope() {
         player.mapHeadData = headers.toMutableMap()
         currentMediaHeaders = headers.toMap()
         applyOverrideExtension(player, playUrl)
-        player.setUp(playUrl, false, cacheDir, chapter.title)
+        val setupSuccess = player.setUp(playUrl, false, cacheDir, chapter.title)
+        if (!setupSuccess) {
+            currentVideoCacheIdentity = null
+            finishPlaybackRequest(requestId)
+            appCtx.toastOnUi("视频资源初始化失败")
+            return@withContext
+        }
         if (shouldAutoPlay) {
             startPlayLogicAfterSetup(player, requestId)
         }
-        finishPlaybackRequest(requestId)
     }
 
     /**
