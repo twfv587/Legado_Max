@@ -794,7 +794,7 @@ object VideoPlay : CoroutineScope by MainScope() {
         pendingExternalQuality = null
         pendingResourceUrl = null
         pendingResourceChapter = null
-        pendingResourceGeneration = requestId
+        pendingResourceGeneration = 0L
         danmakuStr = null
         danmakuFile = null
         val player = player.getCurrentPlayer()
@@ -818,6 +818,7 @@ object VideoPlay : CoroutineScope by MainScope() {
                 withContext(Main) {
                     if (!isCurrentPlaybackRequest(requestId)) return@withContext
                     inBookshelf = true
+                    pendingResourceGeneration = requestId
                     player.mapHeadData = analyzeUrl.headerMap
                     val url = analyzeUrl.url
                     applyOverrideExtension(player, url)
@@ -861,6 +862,7 @@ object VideoPlay : CoroutineScope by MainScope() {
                     withContext(Main) {
                         if (!isCurrentPlaybackRequest(requestId)) return@withContext
                         videoUrl = mUrl
+                        pendingResourceGeneration = requestId
                         player.mapHeadData = analyzeUrl.headerMap
                         applyOverrideExtension(player, analyzeUrl.url)
                         val setupSuccess = player.setUp(
@@ -908,6 +910,7 @@ object VideoPlay : CoroutineScope by MainScope() {
                         withContext(Main) {
                             if (!isCurrentPlaybackRequest(requestId)) return@withContext
                             videoUrl = mUrl
+                            pendingResourceGeneration = requestId
                             player.mapHeadData = analyzeUrl.headerMap
                             applyOverrideExtension(player, playUrl)
                             val setupSuccess = player.setUp(playUrl, false, File(appCtx.externalCache, "exoplayer"), rssArticle.title)
@@ -1213,6 +1216,7 @@ object VideoPlay : CoroutineScope by MainScope() {
     ) = withContext(Main) {
         if (!isCurrentPlaybackRequest(requestId)) return@withContext
         val cacheDir = ExoPlayerHelper.videoBookCacheDir(book)
+        pendingResourceGeneration = requestId
         currentVideoCacheIdentity = videoCacheIdentity(
             book,
             chapter,
