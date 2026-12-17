@@ -1760,6 +1760,7 @@ class BookInfoActivity :
                                         putExtra("name", book.name)
                                         putExtra("author", book.author)
                                         putExtra("bookUrl", book.bookUrl)
+                                        putExtra("origin", book.origin)
                                         putExtra("fromAuthorOtherWorks", true)
                                         playlistId?.let { putExtra("videoPlaylistId", it) }
                                     }
