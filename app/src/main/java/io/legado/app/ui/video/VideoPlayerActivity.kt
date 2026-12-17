@@ -480,7 +480,7 @@ class VideoPlayerActivity :
                     targetBook
                 }
                 if (detailBook.tocUrl.isBlank()) {
-                    detailBook.tocUrl = originalTocUrl
+                    detailBook.tocUrl = originalTocUrl.ifBlank { detailBook.bookUrl }
                 }
                 detailBook.origin = item.origin
                 var chapters: List<BookChapter> = emptyList()
