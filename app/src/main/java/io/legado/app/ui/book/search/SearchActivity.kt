@@ -691,7 +691,8 @@ class SearchActivity :
         if (item != null && (item.type and BookType.video) != 0) {
             VideoPlay.openSearchBook(this, item, filteredSearchBooks) { playlistId ->
                 var sawRunning = false
-                val observer = androidx.lifecycle.Observer<Boolean> { running ->
+                lateinit var observer: androidx.lifecycle.Observer<Boolean>
+                observer = androidx.lifecycle.Observer { running ->
                     if (running == true) sawRunning = true
                     else if (sawRunning) {
                         viewModel.isSearchLiveData.removeObserver(observer)
