@@ -53,9 +53,7 @@ internal fun VideoInfoPanel(
     onEpisode: (Int) -> Unit,
     onAllEpisodes: () -> Unit,
     onRefreshToc: () -> Unit = {},
-    onLoadMorePlaylist: () -> Unit = {},
     isRefreshingToc: Boolean = false,
-    isLoadingMorePlaylist: Boolean = false,
     playlist: List<SearchBook> = emptyList(),
     currentPlaylistIndex: Int = -1,
     onPlaylistClick: (Int) -> Unit = {},
@@ -114,21 +112,21 @@ internal fun VideoInfoPanel(
             Spacer(Modifier.height(10.dp))
         }
 
-        if (episodes.isNotEmpty()) {
-            Row(Modifier.fillMaxWidth(), verticalAlignment = Alignment.CenterVertically) {
-                Text(
-                    "选集 · ${episodes.size}",
-                    Modifier.weight(1f),
-                    color = colors.onBackground,
-                    fontSize = 14.sp,
-                    fontWeight = FontWeight.Medium
-                )
-                Text(
-                    "刷新目录",
-                    Modifier.clickable(enabled = !isRefreshingToc, onClick = onRefreshToc).padding(8.dp),
-                    color = if (isRefreshingToc) colors.onSurfaceVariant else colors.primary,
-                    fontSize = 13.sp
-                )
+        Row(Modifier.fillMaxWidth(), verticalAlignment = Alignment.CenterVertically) {
+            Text(
+                "选集 · ${episodes.size}",
+                Modifier.weight(1f),
+                color = colors.onBackground,
+                fontSize = 14.sp,
+                fontWeight = FontWeight.Medium
+            )
+            Text(
+                if (isRefreshingToc) "刷新中…" else "刷新目录",
+                Modifier.clickable(enabled = !isRefreshingToc, onClick = onRefreshToc).padding(8.dp),
+                color = if (isRefreshingToc) colors.onSurfaceVariant else colors.primary,
+                fontSize = 13.sp
+            )
+            if (episodes.isNotEmpty()) {
                 Text(
                     "全部",
                     Modifier.clickable(onClick = onAllEpisodes).padding(8.dp),
@@ -136,11 +134,11 @@ internal fun VideoInfoPanel(
                     fontSize = 13.sp
                 )
             }
+        }
+        if (episodes.isNotEmpty()) {
             val episodeListState = rememberLazyListState()
             LaunchedEffect(currentVolume, currentEpisode, episodes.size) {
-                if (episodes.isNotEmpty()) {
-                    episodeListState.animateScrollToItem(currentEpisode.coerceIn(0, episodes.lastIndex))
-                }
+                episodeListState.animateScrollToItem(currentEpisode.coerceIn(0, episodes.lastIndex))
             }
             LazyRow(
                 state = episodeListState,
@@ -162,12 +160,6 @@ internal fun VideoInfoPanel(
                     color = colors.onBackground,
                     fontSize = 14.sp,
                     fontWeight = FontWeight.Medium
-                )
-                Text(
-                    if (isLoadingMorePlaylist) "加载中…" else "加载更多",
-                    Modifier.clickable(enabled = !isLoadingMorePlaylist, onClick = onLoadMorePlaylist).padding(8.dp),
-                    color = if (isLoadingMorePlaylist) colors.onSurfaceVariant else colors.primary,
-                    fontSize = 13.sp
                 )
             }
             val playlistState = rememberLazyListState()
