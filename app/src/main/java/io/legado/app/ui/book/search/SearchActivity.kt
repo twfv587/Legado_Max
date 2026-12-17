@@ -696,7 +696,7 @@ class SearchActivity :
                     if (running == true) sawRunning = true
                     else if (sawRunning) {
                         viewModel.isSearchLiveData.removeObserver(observer)
-                        VideoPlay.appendVideoPlaylist(playlistId, filteredSearchBooks)
+                        VideoPlay.appendVideoPlaylist(playlistId, viewModel.searchBookLiveData.value?.let { BlockRuleStore.filterSearchBooks(this, it) } ?: filteredSearchBooks)
                     }
                 }
                 viewModel.isSearchLiveData.observeForever(observer)
