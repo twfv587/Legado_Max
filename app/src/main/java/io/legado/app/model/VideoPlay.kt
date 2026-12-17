@@ -627,12 +627,10 @@ object VideoPlay : CoroutineScope by MainScope() {
         playerRoot: StandardGSYVideoPlayer,
         requestId: Long,
     ) {
-        // 使用稳定的普通播放器作为入口；真正启动时重新解析当前活动实例，
-        // 避免解析期间进入/退出全屏后仍向旧的 GSY 克隆实例发送播放命令。
+        // startPlayLogic 被 post 到主线程；执行前再次校验，防止旧请求排队后抢先启动。
         Handler(Looper.getMainLooper()).post {
             if (isCurrentPlaybackRequest(requestId)) {
-                val activePlayer = playerRoot.getCurrentPlayer()
-                activePlayer.startPlayLogic()
+                playerRoot.getCurrentPlayer().startPlayLogic()
             }
         }
     }
@@ -775,7 +773,15 @@ object VideoPlay : CoroutineScope by MainScope() {
             deviceId = AppConst.androidId,
             bookName = book.name,
             bookAuthor = book.author,
-            chapterTitle = book.fun startPlay(player: StandardGSYVideoPlayer, startPosition: Long? = null, forcePlay: Boolean = false) {
+            chapterTitle = book.durChapterTitle.orEmpty(),
+        )
+        ReadSessionRecorder.flush()
+    }
+
+    /**
+     * 开始播放
+     */
+    fun startPlay(player: StandardGSYVideoPlayer, startPosition: Long? = null, forcePlay: Boolean = false) {
         val requestSource = source ?: return
         val requestBook = book
         val requestTitle = videoTitle
@@ -791,8 +797,7 @@ object VideoPlay : CoroutineScope by MainScope() {
         pendingResourceGeneration = 0L
         danmakuStr = null
         danmakuFile = null
-        // 不在异步解析开始前固定全屏/普通播放器实例。
-        // Activity 传入稳定的普通播放器根实例，主线程设置媒体时再获取当前活动实例。
+        // 保留普通播放器根实例，不在异步解析前固定全屏克隆实例。
         val playerRoot = player
         val requestedStartPosition = startPosition
             ?: durChapterPos.takeIf { it > 0 }?.toLong()
@@ -984,7 +989,7 @@ object VideoPlay : CoroutineScope by MainScope() {
                     ).headerMap
                 }.getOrDefault(emptyMap())
                 if (!isCurrentPlaybackRequest(requestId)) return@async
-                playVideo(playerRoot, book, cachedUrl, chapter, headers, requestedStartPosition, shouldAutoPlay, requestId)
+                playVideo(playerRoot, book, cachedUrl, chapter, requestedStartPosition, headers, shouldAutoPlay, requestId)
             }.onError {
                 finishPlaybackRequest(requestId)
                 AppLog.put("播放已有视频缓存地址失败", it, true)
@@ -1046,7 +1051,7 @@ object VideoPlay : CoroutineScope by MainScope() {
                 pendingResourceUrl = playUrl.takeIf { it.isAbsUrl() }
                 pendingResourceChapter = chapter.takeIf { pendingResourceUrl != null }
                 pendingResourceGeneration = requestId
-                playVideo(playerRoot, book, playUrl, chapter, playHeaders, requestedStartPosition, shouldAutoPlay, requestId)
+                playVideo(playerRoot, book, playUrl, chapter, requestedStartPosition, playHeaders, shouldAutoPlay, requestId)
             }.onError { error ->
                 if (!isCurrentPlaybackRequest(requestId)) return@onError
                 AppLog.put("获取最新资源链接出错，尝试使用已有缓存地址\n$error", error, true)
@@ -1062,7 +1067,7 @@ object VideoPlay : CoroutineScope by MainScope() {
                             ).headerMap
                         }.getOrDefault(emptyMap())
                         if (!isCurrentPlaybackRequest(requestId)) return@async
-                        playVideo(playerRoot, book, cachedUrl, chapter, cachedHeaders, requestedStartPosition, shouldAutoPlay, requestId)
+                        playVideo(playerRoot, book, cachedUrl, chapter, requestedStartPosition, cachedHeaders, shouldAutoPlay, requestId)
                     }.onError {
                         finishPlaybackRequest(requestId)
                         AppLog.put("使用已有视频缓存地址失败", it, true)
@@ -1071,10 +1076,6 @@ object VideoPlay : CoroutineScope by MainScope() {
                 } else {
                     finishPlaybackRequest(requestId)
                     appCtx.toastOnUi("获取视频播放地址失败：${error.localizedMessage ?: "未知错误"}")
-                }
-            }
-    }
-       appCtx.toastOnUi("获取视频播放地址失败：${error.localizedMessage ?: "未知错误"}")
                 }
             }
     }
@@ -1198,7 +1199,7 @@ object VideoPlay : CoroutineScope by MainScope() {
             appCtx.toastOnUi("清晰度切换失败，无法初始化视频资源")
             return
         }
-        if (autoPlay) startPlayLogicAfterSetup(playerView, requestId)
+        if (autoPlay) startPlayLogicAfterSetup(player, requestId)
     }
 
     /**
@@ -1212,13 +1213,12 @@ object VideoPlay : CoroutineScope by MainScope() {
         book: Book,
         playUrl: String,
         chapter: BookChapter,
-        headers: Map<String, String>,
         startPosition: Long?,
+        headers: Map<String, String>,
         shouldAutoPlay: Boolean,
         requestId: Long,
     ) = withContext(Main) {
         if (!isCurrentPlaybackRequest(requestId)) return@withContext
-        val activePlayer = playerRoot.getCurrentPlayer()
         val cacheDir = ExoPlayerHelper.videoBookCacheDir(book)
         pendingResourceGeneration = requestId
         currentVideoCacheIdentity = videoCacheIdentity(
@@ -1226,6 +1226,7 @@ object VideoPlay : CoroutineScope by MainScope() {
             chapter,
             logIdentity = true,
         )
+        val activePlayer = playerRoot.getCurrentPlayer()
         activePlayer.seekOnStart = startPosition ?: 0L
         activePlayer.mapHeadData = headers.toMutableMap()
         currentMediaHeaders = headers.toMap()
