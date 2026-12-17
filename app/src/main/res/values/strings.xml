@@ -2714,6 +2714,15 @@ Night: %5$s / %6$s / %7$s / %8$s</string>
     <string name="cache_manage_books">Books</string>
     <string name="cache_manage_audio">Audio</string>
     <string name="cache_manage_video">Video</string>
+    <string name="cache_manage_temp_video">Temporary videos</string>
+    <string name="temp_video_cache_cleanup">Temporary video cache cleanup</string>
+    <string name="temp_video_cache_cleanup_off">Disable automatic cleanup</string>
+    <string name="temp_video_cache_by_days">Clean by retention days</string>
+    <string name="temp_video_cache_by_size">Clean by storage size</string>
+    <string name="temp_video_cache_keep_days">Temporary cache retention</string>
+    <string name="temp_video_cache_limit">Temporary cache size limit</string>
+    <string name="temp_video_cache_keep_days_summary">Automatically remove temporary caches unused for more than %1$d days</string>
+    <string name="temp_video_cache_limit_summary">When temporary cache exceeds %1$d GB, remove least recently used videos first</string>
     <string name="cache_manage_manga">Manga</string>
     <string name="cache_manage_stats">Stats</string>
     <string name="cache_manage_empty">No %1$s cache</string>
