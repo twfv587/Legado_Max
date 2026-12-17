@@ -661,6 +661,10 @@ object VideoPlay : CoroutineScope by MainScope() {
     var externalVideoQualities: List<ExternalVideoQuality> = emptyList()
         private set
     private var currentExternalQualityLabel: String? = null
+    private var pendingExternalQuality: ExternalVideoQuality? = null
+    private var pendingResourceUrl: String? = null
+    private var pendingResourceChapter: BookChapter? = null
+    private var pendingResourceGeneration: Long = 0L
 
     /** 当前书籍章节对应的稳定缓存身份；具体清晰度由分片 URL 区分。 */
     var currentVideoCacheIdentity: String? = null
@@ -777,6 +781,10 @@ object VideoPlay : CoroutineScope by MainScope() {
         currentVideoCacheIdentity = null
         externalVideoQualities = emptyList()
         currentExternalQualityLabel = null
+        pendingExternalQuality = null
+        pendingResourceUrl = null
+        pendingResourceChapter = null
+        pendingResourceGeneration = requestId
         danmakuStr = null
         danmakuFile = null
         val player = player.getCurrentPlayer()
@@ -988,7 +996,7 @@ object VideoPlay : CoroutineScope by MainScope() {
                 }
                 if (qualitySources != null) {
                     externalVideoQualities = qualitySources
-                    currentExternalQualityLabel = qualitySources.first().label
+                    pendingExternalQuality = qualitySources.first()
                 }
                 videoUrl = mUrl
                 val analyzeUrl = AnalyzeUrl(
@@ -1006,16 +1014,12 @@ object VideoPlay : CoroutineScope by MainScope() {
                     qualitySources?.firstOrNull()?.headers?.let { putAll(it) }
                 }
                 if (!isCurrentPlaybackRequest(requestId)) return@onSuccess
-                // 解析出的真实地址写回章节，离线缓存与缓存判定都依赖它。
-                // 正文是 mpd 文本时 playUrl 是刚落盘的本地临时文件（file://，退出播放即被清理），
-                // 它既不是媒体地址、也无法再解析出来，写进章节表会污染缓存判定与缓存清单，所以只写网络地址
-                if (playUrl.isAbsUrl() && chapter.resourceUrl != playUrl) {
-                    // 单清晰度与多清晰度规则都要把当前实际播放地址持久化，
-                    // 否则缓存管理无法用章节身份反查 video_media 中的媒体缓存。
-                    chapter.resourceUrl = playUrl
-                    appDb.bookChapterDao.upResourceUrl(chapter.bookUrl, chapter.url, playUrl)
-                }
+                // 资源地址与清晰度状态延迟到播放器 onPrepared 后提交；
+                // 解析成功但 MediaSource 无法准备时，不把无效地址写进章节缓存记录。
                 if (!isCurrentPlaybackRequest(requestId)) return@onSuccess
+                pendingResourceUrl = playUrl.takeIf { it.isAbsUrl() }
+                pendingResourceChapter = chapter.takeIf { pendingResourceUrl != null }
+                pendingResourceGeneration = requestId
                 playVideo(player, book, playUrl, chapter, playHeaders, shouldAutoPlay, requestId)
             }.onError { error ->
                 if (!isCurrentPlaybackRequest(requestId)) return@onError
@@ -1073,6 +1077,42 @@ object VideoPlay : CoroutineScope by MainScope() {
         return result.distinctBy { it.label }.takeIf { it.isNotEmpty() }
     }
 
+    /** MediaSource 已成功准备后，才提交清晰度标签与章节实际资源地址。 */
+    fun onVideoPrepared() {
+        val generation = playbackGeneration.get()
+        if (pendingResourceGeneration != generation) return
+        pendingExternalQuality?.let { currentExternalQualityLabel = it.label }
+        val targetChapter = pendingResourceChapter
+        val targetUrl = pendingResourceUrl
+        if (targetChapter != null && !targetUrl.isNullOrBlank() &&
+            targetChapter.resourceUrl != targetUrl
+        ) {
+            targetChapter.resourceUrl = targetUrl
+            Coroutine.async(loadScope, IO) {
+                if (isCurrentPlaybackRequest(generation)) {
+                    appDb.bookChapterDao.upResourceUrl(
+                        targetChapter.bookUrl,
+                        targetChapter.url,
+                        targetUrl,
+                    )
+                }
+            }.onError {
+                AppLog.put("保存视频实际资源地址失败", it, true)
+            }
+        }
+        pendingExternalQuality = null
+        pendingResourceUrl = null
+        pendingResourceChapter = null
+    }
+
+    /** 新媒体准备失败时丢弃尚未提交的资源/清晰度状态。 */
+    fun onVideoPlaybackError() {
+        if (pendingResourceGeneration != playbackGeneration.get()) return
+        pendingExternalQuality = null
+        pendingResourceUrl = null
+        pendingResourceChapter = null
+    }
+
     /** 获取弹窗需要展示的清晰度；独立 URL 优先于当前 HLS manifest 内部轨道。 */
     fun getVideoQualityOptions(): List<VideoQualityOption> {
         if (externalVideoQualities.isNotEmpty()) {
@@ -1093,6 +1133,9 @@ object VideoPlay : CoroutineScope by MainScope() {
         playbackGeneration.incrementAndGet()
         val externalUrl = option.externalUrl
         if (externalUrl.isNullOrBlank()) {
+            pendingExternalQuality = null
+            pendingResourceUrl = null
+            pendingResourceChapter = null
             videoManager.selectVideoQuality(option)
             return
         }
@@ -1100,15 +1143,10 @@ object VideoPlay : CoroutineScope by MainScope() {
         val player = playerView.getCurrentPlayer()
         val position = videoManager.currentPosition.coerceAtLeast(0).toLong()
         videoUrl = target.url
-        currentExternalQualityLabel = target.label
-        chapter?.let { currentChapter ->
-            if (target.url.isAbsUrl() && currentChapter.resourceUrl != target.url) {
-                currentChapter.resourceUrl = target.url
-                Coroutine.async(loadScope, IO) {
-                    appDb.bookChapterDao.upResourceUrl(currentChapter.bookUrl, currentChapter.url, target.url)
-                }
-            }
-        }
+        pendingExternalQuality = target
+        pendingResourceUrl = target.url.takeIf { it.isAbsUrl() }
+        pendingResourceChapter = chapter?.takeIf { pendingResourceUrl != null }
+        pendingResourceGeneration = playbackGeneration.get()
         currentVideoCacheIdentity = chapter?.let {
             book?.let { currentBook -> videoCacheIdentity(currentBook, it, logIdentity = true) }
         }
