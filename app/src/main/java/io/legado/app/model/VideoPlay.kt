@@ -624,13 +624,14 @@ object VideoPlay : CoroutineScope by MainScope() {
      * 先让 GSY 完成旧播放状态收尾，再启动新媒体，避免全屏播放器停留在 AUTO_COMPLETE/PAUSE 状态。
      */
     private fun startPlayLogicAfterSetup(
-        playerRoot: StandardGSYVideoPlayer,
+        activePlayer: StandardGSYVideoPlayer,
         requestId: Long,
     ) {
-        // startPlayLogic 被 post 到主线程；执行前再次校验，防止旧请求排队后抢先启动。
+        // 必须启动 setUp() 使用的同一个实例。全屏期间重新通过根播放器查找，
+        // 可能拿到普通/全屏的另一个克隆实例，导致音频启动但当前画面 Surface 未绑定。
         Handler(Looper.getMainLooper()).post {
             if (isCurrentPlaybackRequest(requestId)) {
-                playerRoot.getCurrentPlayer().startPlayLogic()
+                activePlayer.startPlayLogic()
             }
         }
     }
@@ -831,7 +832,7 @@ object VideoPlay : CoroutineScope by MainScope() {
                         return@withContext
                     }
                     if (shouldAutoPlay) {
-                        startPlayLogicAfterSetup(playerRoot, requestId)
+                        startPlayLogicAfterSetup(activePlayer, requestId)
                     }
                 }
             }.onError {
@@ -878,7 +879,7 @@ object VideoPlay : CoroutineScope by MainScope() {
                             return@withContext
                         }
                         if (shouldAutoPlay) {
-                            startPlayLogicAfterSetup(playerRoot, requestId)
+                            startPlayLogicAfterSetup(activePlayer, requestId)
                         }
                     }
                 }.onError {
@@ -923,7 +924,7 @@ object VideoPlay : CoroutineScope by MainScope() {
                                 return@withContext
                             }
                             if (shouldAutoPlay) {
-                                startPlayLogicAfterSetup(playerRoot, requestId)
+                                startPlayLogicAfterSetup(activePlayer, requestId)
                             }
                         }
                     }.onError {
@@ -1199,7 +1200,7 @@ object VideoPlay : CoroutineScope by MainScope() {
             appCtx.toastOnUi("清晰度切换失败，无法初始化视频资源")
             return
         }
-        if (autoPlay) startPlayLogicAfterSetup(playerView, requestId)
+        if (autoPlay) startPlayLogicAfterSetup(player, requestId)
     }
 
     /**
@@ -1239,7 +1240,7 @@ object VideoPlay : CoroutineScope by MainScope() {
             return@withContext
         }
         if (shouldAutoPlay) {
-            startPlayLogicAfterSetup(playerRoot, requestId)
+            startPlayLogicAfterSetup(activePlayer, requestId)
         }
     }
 
