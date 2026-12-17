@@ -444,11 +444,17 @@ class VideoPlayerActivity :
             return
         }
 
+        val source = appDb.bookSourceDao.getBookSource(item.origin)
+        if (source == null) {
+            toastOnUi("找不到视频书源，无法加载目录")
+            return
+        }
         val existingBook = appDb.bookDao.getBook(item.bookUrl)
             ?.takeIf { it.origin == item.origin }
         val inBookshelf = existingBook != null &&
             (existingBook.type and BookType.notShelf) == 0
         val targetBook = existingBook ?: item.toBook()
+        targetBook.origin = item.origin
         val cachedChapters = appDb.bookChapterDao.getChapterList(item.bookUrl)
         if (cachedChapters.isNotEmpty()) {
             if (existingBook == null) {
@@ -456,12 +462,6 @@ class VideoPlayerActivity :
                 targetBook.save()
             }
             switchToPlaylistBook(targetBook, index, inBookshelf)
-            return
-        }
-
-        val source = appDb.bookSourceDao.getBookSource(item.origin)
-        if (source == null) {
-            toastOnUi("找不到视频书源，无法加载目录")
             return
         }
 
