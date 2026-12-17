@@ -74,6 +74,7 @@ import kotlinx.coroutines.launch
 import kotlinx.coroutines.withContext
 import splitties.init.appCtx
 import java.io.File
+import java.util.concurrent.atomic.AtomicLong
 
 object VideoPlay : CoroutineScope by MainScope() {
     // 搜索/发现列表进入播放器时保留轻量列表快照；Intent 只传 ID，避免 Binder 超限。
@@ -642,6 +643,10 @@ object VideoPlay : CoroutineScope by MainScope() {
     }
     private var isLoading = false
     private val loadScope = CoroutineScope(SupervisorJob() + IO)
+    /** 每次切换播放目标都会递增；旧请求即使晚返回也不得覆盖当前视频。 */
+    private val playbackGeneration = AtomicLong(0L)
+    private fun isCurrentPlaybackRequest(requestId: Long): Boolean =
+        playbackGeneration.get() == requestId
     data class ExternalVideoQuality(
         val label: String,
         val url: String,
@@ -762,6 +767,8 @@ object VideoPlay : CoroutineScope by MainScope() {
      */
     fun startPlay(player: StandardGSYVideoPlayer, startPosition: Long? = null, forcePlay: Boolean = false) {
         if (source == null) return
+        val requestId = playbackGeneration.incrementAndGet()
+        isLoading = true
         val shouldAutoPlay = autoPlay || forcePlay
         currentVideoCacheIdentity = null
         externalVideoQualities = emptyList()
@@ -784,6 +791,7 @@ object VideoPlay : CoroutineScope by MainScope() {
                     chapter = null,
                 )
                 withContext(Main) {
+                    if (!isCurrentPlaybackRequest(requestId)) return@withContext
                     player.mapHeadData = analyzeUrl.headerMap
                     val url = analyzeUrl.url
                     applyOverrideExtension(player, url)
@@ -818,6 +826,7 @@ object VideoPlay : CoroutineScope by MainScope() {
                         ruleData = rssArticle,
                     )
                     withContext(Main) {
+                        if (!isCurrentPlaybackRequest(requestId)) return@withContext
                         player.mapHeadData = analyzeUrl.headerMap
                         applyOverrideExtension(player, analyzeUrl.url)
                         player.setUp(
@@ -836,6 +845,7 @@ object VideoPlay : CoroutineScope by MainScope() {
             } else {
                 Rss.getContent(loadScope, rssArticle, ruleContent, s)
                     .onSuccess(IO) { content ->
+                        if (!isCurrentPlaybackRequest(requestId)) return@onSuccess
                         val content = content.trim()
                         val mUrl = if (content.isEmpty()) {
                             throw ContentEmptyException("正文为空")
@@ -855,6 +865,7 @@ object VideoPlay : CoroutineScope by MainScope() {
                         )
                         val playUrl = analyzeUrl.url
                         withContext(Main) {
+                            if (!isCurrentPlaybackRequest(requestId)) return@withContext
                             player.mapHeadData = analyzeUrl.headerMap
                             applyOverrideExtension(player, playUrl)
                             player.setUp(playUrl, false, File(appCtx.externalCache, "exoplayer"), rssArticle.title)
@@ -921,13 +932,14 @@ object VideoPlay : CoroutineScope by MainScope() {
                         chapter = chapter,
                     ).headerMap
                 }.getOrDefault(emptyMap())
-                playVideo(player, book, cachedUrl, chapter, headers, shouldAutoPlay)
+                playVideo(player, book, cachedUrl, chapter, headers, shouldAutoPlay, requestId)
             }
             isLoading = false
             return
         }
         WebBook.getContent(loadScope, bookSource, book, chapter)
             .onSuccess(IO) { content ->
+                if (!isCurrentPlaybackRequest(requestId)) return@onSuccess
                 val content = content.trim()
                 val parsedQualitySources = parseExternalVideoQualities(content)
                 val qualitySources = parsedQualitySources?.map { quality ->
@@ -982,8 +994,10 @@ object VideoPlay : CoroutineScope by MainScope() {
                     chapter.resourceUrl = playUrl
                     appDb.bookChapterDao.upResourceUrl(chapter.bookUrl, chapter.url, playUrl)
                 }
-                playVideo(player, book, playUrl, chapter, playHeaders, shouldAutoPlay)
+                if (!isCurrentPlaybackRequest(requestId)) return@onSuccess
+                playVideo(player, book, playUrl, chapter, playHeaders, shouldAutoPlay, requestId)
             }.onError { error ->
+                if (!isCurrentPlaybackRequest(requestId)) return@onError
                 AppLog.put("获取最新资源链接出错，尝试使用已有缓存地址\n$error", error, true)
                 // 最新地址解析失败时，已有缓存仍可作为兜底；缓存缺失部分可能因旧签名失效而无法回源。
                 if (cachedUrl != null) {
@@ -996,7 +1010,8 @@ object VideoPlay : CoroutineScope by MainScope() {
                                 chapter = chapter,
                             ).headerMap
                         }.getOrDefault(emptyMap())
-                        playVideo(player, book, cachedUrl, chapter, cachedHeaders, shouldAutoPlay)
+                        if (!isCurrentPlaybackRequest(requestId)) return@async
+                        playVideo(player, book, cachedUrl, chapter, cachedHeaders, shouldAutoPlay, requestId)
                     }.onError {
                         AppLog.put("使用已有视频缓存地址失败", it, true)
                     }
@@ -1052,6 +1067,7 @@ object VideoPlay : CoroutineScope by MainScope() {
 
     /** 切换到正文规则提供的独立清晰度地址，并尽量恢复原播放位置。 */
     fun selectVideoQuality(playerView: StandardGSYVideoPlayer, option: VideoQualityOption) {
+        playbackGeneration.incrementAndGet()
         val externalUrl = option.externalUrl
         if (externalUrl.isNullOrBlank()) {
             videoManager.selectVideoQuality(option)
@@ -1096,7 +1112,9 @@ object VideoPlay : CoroutineScope by MainScope() {
         chapter: BookChapter,
         headers: Map<String, String>,
         shouldAutoPlay: Boolean,
+        requestId: Long,
     ) = withContext(Main) {
+        if (!isCurrentPlaybackRequest(requestId)) return@withContext
         val cacheDir = ExoPlayerHelper.videoBookCacheDir(book)
         currentVideoCacheIdentity = videoCacheIdentity(
             book,
@@ -1147,6 +1165,7 @@ object VideoPlay : CoroutineScope by MainScope() {
      * 页面销毁了记得调用是否所有的video
      */
     fun releaseAllVideos() {
+        playbackGeneration.incrementAndGet()
         flushReadTime()
         if (videoManager.listener() != null) {
             videoManager.listener().onCompletion()
@@ -1245,6 +1264,7 @@ object VideoPlay : CoroutineScope by MainScope() {
     }
 
     fun stopLoading() {
+        playbackGeneration.incrementAndGet()
         loadScope.coroutineContext.cancelChildren()
     }
 
@@ -1341,7 +1361,8 @@ object VideoPlay : CoroutineScope by MainScope() {
         }
         chapterInVolumeIndex = index
         saveRead(0)
-        startPlay(player)
+        // 用户主动点击上一集/下一集，必须立即播放，不受自动播放偏好开关影响。
+        startPlay(player, forcePlay = true)
         postEvent(EventBus.UP_VIDEO_INFO, arrayListOf(1)) // 更新选集视图
         return true
     }
