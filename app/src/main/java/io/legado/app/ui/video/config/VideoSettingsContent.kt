@@ -52,6 +52,9 @@ fun VideoSettingsContent(
     var mutePlay by remember { mutableStateOf(VideoPlay.mutePlay) }
     var autoRetryEnabled by remember { mutableStateOf(VideoPlay.autoRetryEnabled) }
     var aggressiveBufferEnabled by remember { mutableStateOf(VideoPlay.aggressiveBufferEnabled) }
+    var tempCacheCleanMode by remember { mutableIntStateOf(VideoPlay.tempCacheCleanMode) }
+    var tempCacheKeepDays by remember { mutableIntStateOf(VideoPlay.tempCacheKeepDays) }
+    var tempCacheMaxGb by remember { mutableIntStateOf(VideoPlay.tempCacheMaxGb) }
     var longPressSpeed by remember { mutableIntStateOf(VideoPlay.longPressSpeed) }
     var doubleTapSeekEnabled by remember { mutableStateOf(VideoPlay.doubleTapSeekEnabled) }
     var doubleTapSeekSeconds by remember { mutableIntStateOf(VideoPlay.doubleTapSeekSeconds) }
@@ -397,6 +400,54 @@ fun VideoSettingsContent(
 
             AppSettingsPanel(modifier = Modifier.fillMaxWidth()) {
                 AppSettingsSectionTitle(title = stringResource(R.string.video_cache_settings))
+                VideoSettingRow(
+                    item = clickSetting(
+                        title = stringResource(R.string.temp_video_cache_cleanup),
+                        summary = stringResource(
+                            when (tempCacheCleanMode) {
+                                1 -> R.string.temp_video_cache_keep_days_summary
+                                2 -> R.string.temp_video_cache_limit_summary
+                                else -> R.string.temp_video_cache_cleanup_off
+                            },
+                            if (tempCacheCleanMode == 1) tempCacheKeepDays else tempCacheMaxGb
+                        )
+                    ) {
+                        val modes = arrayOf(
+                            context.getString(R.string.temp_video_cache_cleanup_off),
+                            context.getString(R.string.temp_video_cache_by_days),
+                            context.getString(R.string.temp_video_cache_by_size)
+                        )
+                        AlertDialog.Builder(context)
+                            .setTitle(R.string.temp_video_cache_cleanup)
+                            .setSingleChoiceItems(modes, tempCacheCleanMode) { dialog, which ->
+                                tempCacheCleanMode = which
+                                VideoPlay.tempCacheCleanMode = which
+                                dialog.dismiss()
+                                if (which == 1) {
+                                    val days = intArrayOf(1, 3, 5, 7, 15)
+                                    AlertDialog.Builder(context)
+                                        .setTitle(R.string.temp_video_cache_keep_days)
+                                        .setSingleChoiceItems(days.map { "$it 天" }.toTypedArray(), days.indexOf(tempCacheKeepDays)) { d, index ->
+                                            tempCacheKeepDays = days[index]
+                                            VideoPlay.tempCacheKeepDays = days[index]
+                                            d.dismiss()
+                                        }.show()
+                                } else if (which == 2) {
+                                    val sizes = intArrayOf(5, 10, 15, 20)
+                                    AlertDialog.Builder(context)
+                                        .setTitle(R.string.temp_video_cache_limit)
+                                        .setSingleChoiceItems(sizes.map { "$it GB" }.toTypedArray(), sizes.indexOf(tempCacheMaxGb)) { d, index ->
+                                            tempCacheMaxGb = sizes[index]
+                                            VideoPlay.tempCacheMaxGb = sizes[index]
+                                            d.dismiss()
+                                        }.show()
+                                }
+                            }
+                            .setNegativeButton(android.R.string.cancel, null)
+                            .show()
+                    },
+                    showDivider = true
+                )
                 VideoSettingRow(
                     item = switchSetting(
                         title = stringResource(R.string.aggressive_buffer),
