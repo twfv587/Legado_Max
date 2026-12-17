@@ -18,11 +18,12 @@ enum class CacheManageMode(
     BOOK(R.string.cache_manage_books, BookType.text),
     AUDIO(R.string.cache_manage_audio, BookType.audio),
     VIDEO(R.string.cache_manage_video, BookType.video),
+    TEMP_VIDEO(R.string.cache_manage_temp_video, BookType.video),
     MANGA(R.string.cache_manage_manga, BookType.image);
 
     /** 音视频的缓存内容是媒体文件，已缓存判定与统计走 ExoPlayer 媒体缓存 */
     val isMedia: Boolean
-        get() = this == AUDIO || this == VIDEO
+        get() = this == AUDIO || this == VIDEO || this == TEMP_VIDEO
 }
 
 /** 章节弹窗的筛选条件 */
