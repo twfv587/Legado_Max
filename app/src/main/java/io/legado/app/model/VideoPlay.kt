@@ -1373,6 +1373,10 @@ object VideoPlay : CoroutineScope by MainScope() {
     fun stopLoading() {
         playbackGeneration.incrementAndGet()
         isLoading = false
+        pendingExternalQuality = null
+        pendingResourceUrl = null
+        pendingResourceChapter = null
+        pendingResourceGeneration = 0L
         loadScope.coroutineContext.cancelChildren()
     }
 
