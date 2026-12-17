@@ -42,6 +42,7 @@ import io.legado.app.help.CacheManager
 import io.legado.app.help.book.CacheManifestHelper
 import io.legado.app.help.book.getDanmaku
 import io.legado.app.help.book.update
+import io.legado.app.help.book.removeType
 import io.legado.app.help.config.AppConfig
 import io.legado.app.help.coroutine.Coroutine
 import io.legado.app.help.exoplayer.ExoPlayerHelper
