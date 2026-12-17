@@ -418,7 +418,7 @@ object VideoPlay : CoroutineScope by MainScope() {
         }
 
     /** 当前播放会话结束时由 Activity 决定切换目录/列表或循环当前视频。 */
-    var onVideoCompleted: (() -> Unit)? = null
+    var onVideoCompleted: ((VideoPlayer) -> Unit)? = null
 
     /**  直接全屏，需先启用自动播放 **/
     var startFull
