@@ -113,7 +113,13 @@ class ExploreShowActivity : BaseComposeActivity(), GroupSelectDialog.CallBack {
         onShowBookInfo = { book -> showBookInfo(book) },
         onOpenBook = { book ->
             if ((book.type and BookType.video) != 0) {
-                VideoPlay.openSearchBook(this, book, controller.books)
+                VideoPlay.openSearchBook(this, book, controller.books) { playlistId ->
+                    controller.requestLoadNext(forceLoad = true)
+                    lifecycleScope.launch {
+                        kotlinx.coroutines.delay(1500)
+                        VideoPlay.appendVideoPlaylist(playlistId, controller.books)
+                    }
+                }
             } else {
                 showBookInfo(book)
             }
