@@ -598,7 +598,12 @@ class VideoPlayer : StandardGSYVideoPlayer {
         autoRetryRunnable = null
         autoRetryCount = 0
         super.onAutoCompletion()
-        VideoPlay.upDurIndex(1, this)
+        val completionHandler = VideoPlay.onVideoCompleted
+        if (completionHandler != null) {
+            completionHandler.invoke()
+        } else {
+            VideoPlay.upDurIndex(1, this)
+        }
     }
 
     override fun onCompletion() {
