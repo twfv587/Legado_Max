@@ -206,6 +206,8 @@ object VideoPlay : CoroutineScope by MainScope() {
         detailBook.origin = item.origin
         detailBook.type = detailBook.type or BookType.video
 
+        // 目录 Flow 可能连续发射分页结果；保留章节数最多的一份，避免末尾空/不完整发射
+        // 覆盖前面已经解析出的有效章节。
         var chapters: List<BookChapter> = emptyList()
         WebBook.getChapterListFlow(
             source,
@@ -213,7 +215,9 @@ object VideoPlay : CoroutineScope by MainScope() {
             runPerJs = true,
             isFromBookInfo = true
         ).collect { partial ->
-            chapters = partial.chapters
+            if (partial.chapters.size >= chapters.size) {
+                chapters = partial.chapters
+            }
         }
         if (chapters.none { !it.isVolume && it.url.isNotBlank() }) {
             throw IllegalStateException("该作品没有可播放目录章节")
@@ -228,6 +232,13 @@ object VideoPlay : CoroutineScope by MainScope() {
         appDb.bookDao.insert(detailBook)
         appDb.bookChapterDao.delByBook(detailBook.bookUrl)
         appDb.bookChapterDao.insert(*chapters.toTypedArray())
+
+        // 必须以数据库实际落库结果作为跳转条件。只检查解析结果不够：
+        // 播放器启动时会重新从 bookChapterDao 读取目录，若未成功写入就会出现“未找到章节”。
+        val savedChapters = appDb.bookChapterDao.getChapterList(detailBook.bookUrl)
+        if (savedChapters.none { !it.isVolume && it.url.isNotBlank() }) {
+            throw IllegalStateException("目录获取成功，但保存后没有可播放章节")
+        }
         return detailBook to inBookshelf
     }
 
