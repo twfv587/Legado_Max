@@ -968,7 +968,8 @@ class HomepageViewModel(application: Application) : BaseViewModel(application) {
                     book.author,
                     book.bookUrl,
                     book.origin,
-                    book.coverUrl
+                    book.coverUrl,
+                    book.type
                 )
             )
         }
