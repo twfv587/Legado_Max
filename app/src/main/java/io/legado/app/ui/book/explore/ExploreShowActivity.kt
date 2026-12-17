@@ -4,6 +4,7 @@ import android.os.Bundle
 import androidx.activity.viewModels
 import androidx.compose.runtime.Composable
 import androidx.lifecycle.viewModelScope
+import androidx.lifecycle.lifecycleScope
 import io.legado.app.R
 import io.legado.app.base.BaseComposeActivity
 import io.legado.app.constant.BookType
@@ -116,7 +117,7 @@ class ExploreShowActivity : BaseComposeActivity(), GroupSelectDialog.CallBack {
                 VideoPlay.openSearchBook(this, book, controller.books) { playlistId ->
                     controller.requestLoadNext(forceLoad = true)
                     lifecycleScope.launch {
-                        kotlinx.coroutines.delay(1500)
+                        kotlinx.coroutines.delay(5000)
                         VideoPlay.appendVideoPlaylist(playlistId, controller.books)
                     }
                 }
