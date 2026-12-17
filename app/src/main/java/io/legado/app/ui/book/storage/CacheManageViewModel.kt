@@ -260,7 +260,14 @@ class CacheManageViewModel(
         manifests.asSequence()
             .filter { !bookUrls.contains(it.bookUrl) }
             .filter { it.type and mode.bookType > 0 }
-            .filter { mode != CacheManageMode.TEMP_VIDEO }
+            .filter { manifest ->
+                val temporaryVideo = manifest.type and BookType.notShelf != 0
+                when (mode) {
+                    CacheManageMode.TEMP_VIDEO -> temporaryVideo
+                    CacheManageMode.VIDEO -> !temporaryVideo
+                    else -> true
+                }
+            }
             .forEach { items.add(buildItemFromManifest(it, mode)) }
         return items.sortedByDescending { it.book.durChapterTime }
     }
@@ -734,8 +741,8 @@ class CacheManageViewModel(
         _uiState.update { it.copy(confirm = null) }
         when (confirm) {
             is CacheManageConfirm.DeleteChapters -> deleteChapterCaches(confirm.book, confirm.chapters)
-            is CacheManageConfirm.DeleteBook -> deleteBookCaches(listOf(confirm.book))
-            is CacheManageConfirm.DeleteAll -> deleteBookCaches(confirm.books)
+            is CacheManageConfirm.DeleteBook -> deleteBookCaches(listOf(confirm.book), _uiState.value.mode)
+            is CacheManageConfirm.DeleteAll -> deleteBookCaches(confirm.books, _uiState.value.mode)
         }
     }
 
@@ -776,8 +783,13 @@ class CacheManageViewModel(
      * 目录名以清单里的 folderName 为准：书改过名时按当前书名算出的目录名对不上，
      * 会删不掉缓存
      */
-    private fun clearBookCache(book: Book) {
+    private fun clearBookCache(book: Book, mode: CacheManageMode) {
         CacheBook.cacheBookMap[book.bookUrl]?.stop()
+        if (mode == CacheManageMode.TEMP_VIDEO) {
+            // 临时视频分组只允许清理 video_media，不能连带删除书籍封面或其他缓存。
+            ExoPlayerHelper.clearVideoBookCache(book)
+            return
+        }
         val cacheDir = cacheDirOf(book, findManifestDeep(book))
         if (cacheDir.exists()) {
             ExoPlayerHelper.releaseBookMediaCacheOf(cacheDir)
@@ -787,12 +799,12 @@ class CacheManageViewModel(
         }
     }
 
-    private fun deleteBookCaches(books: List<Book>) {
+    private fun deleteBookCaches(books: List<Book>, mode: CacheManageMode) {
         viewModelScope.launch {
             _uiState.update { it.copy(working = true) }
             try {
                 withContext(Dispatchers.IO) {
-                    books.forEach { book -> clearBookCache(book) }
+                    books.forEach { book -> clearBookCache(book, mode) }
                 }
                 // 概况会喂给重建后的列表当"已算过"的初值，不丢掉的话删完还显示删除前的数字
                 books.forEach { computedByBookUrl.remove(it.bookUrl) }
