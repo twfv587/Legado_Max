@@ -162,8 +162,8 @@ class Exo2MediaPlayer(context: Context) : IjkExo2MediaPlayer(context) {
             mHeaders ?: emptyMap(),
             mCacheDir,
             ExoPlayerHelper.mimeTypeOfExtension(overrideExtension),
-            //关闭边播放边缓存时只读缓存：已离线缓存的章节照常本地播，播放过程不再写新数据
-            writable = VideoPlay.playCacheEnabled,
+            // 播放统一写入书级媒体缓存；临时缓存与书架缓存共用同一章节身份。
+            writable = true,
             cacheIdentity = VideoPlay.currentVideoCacheIdentity,
         )
     }
