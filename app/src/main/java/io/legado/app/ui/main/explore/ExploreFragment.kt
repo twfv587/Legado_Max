@@ -24,6 +24,7 @@ import androidx.lifecycle.viewModelScope
 import io.legado.app.R
 import io.legado.app.base.VMBaseFragment
 import io.legado.app.constant.AppLog
+import io.legado.app.constant.BookType
 import io.legado.app.constant.PreferKey
 import io.legado.app.data.AppDatabase
 import io.legado.app.data.appDb
@@ -40,6 +41,7 @@ import io.legado.app.ui.book.explore.compose.ExploreShowInitArgs
 import io.legado.app.ui.book.explore.compose.EXPLORE_LAYOUT_GRID
 import io.legado.app.ui.book.explore.compose.EXPLORE_LAYOUT_WATERFALL
 import io.legado.app.ui.book.info.BookInfoActivity
+import io.legado.app.model.VideoPlay
 import io.legado.app.ui.book.group.GroupSelectDialog
 import io.legado.app.ui.book.search.SearchActivity
 import io.legado.app.ui.book.source.edit.BookSourceEditLauncher
@@ -202,11 +204,31 @@ class ExploreFragment() :
             },
             onShowBlockRuleClick = { showModernBlockRuleConfig() },
             onShowBookInfo = { book ->
+                val playlistId = VideoPlay.registerVideoPlaylist(
+                    modernController.books, book.bookUrl, book.origin
+                )
                 startActivity<BookInfoActivity> {
                     putExtra("name", book.name)
                     putExtra("author", book.author)
                     putExtra("bookUrl", book.bookUrl)
                     putExtra("origin", book.origin)
+                    playlistId?.let { putExtra("videoPlaylistId", it) }
+                }
+            },
+            onOpenBook = { book ->
+                if (book.type and BookType.video != 0) {
+                    VideoPlay.openSearchBook(requireActivity(), book, modernController.books)
+                } else {
+                    val playlistId = VideoPlay.registerVideoPlaylist(
+                        modernController.books, book.bookUrl, book.origin
+                    )
+                    startActivity<BookInfoActivity> {
+                        putExtra("name", book.name)
+                        putExtra("author", book.author)
+                        putExtra("bookUrl", book.bookUrl)
+                        putExtra("origin", book.origin)
+                        playlistId?.let { putExtra("videoPlaylistId", it) }
+                    }
                 }
             },
             addToShelf = { exploreShowViewModel.addToShelf(it) },
