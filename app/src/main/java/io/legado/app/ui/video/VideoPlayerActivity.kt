@@ -494,12 +494,24 @@ class VideoPlayerActivity :
             return
         }
         isLoadingMoreVideoPlaylist = true
+        val oldSize = videoPlaylist.size
         renderInfoPanel()
         lifecycleScope.launch {
-            kotlinx.coroutines.delay(1200)
+            repeat(60) {
+                kotlinx.coroutines.delay(500)
+                val updated = VideoPlay.getVideoPlaylist(videoPlaylistId)
+                if (updated.size > oldSize) {
+                    videoPlaylist = updated
+                    isLoadingMoreVideoPlaylist = false
+                    renderInfoPanel()
+                    toastOnUi("已加载 ${updated.size - oldSize} 个作品")
+                    return@launch
+                }
+            }
             videoPlaylist = VideoPlay.getVideoPlaylist(videoPlaylistId)
             isLoadingMoreVideoPlaylist = false
             renderInfoPanel()
+            toastOnUi("没有获取到新的作品，请检查列表分页状态")
         }
     }
     private fun selectEpisodeFromInfoPanel(volumeIndex: Int, episodeIndex: Int) {
