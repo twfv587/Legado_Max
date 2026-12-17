@@ -318,6 +318,17 @@ object VideoPlay : CoroutineScope by MainScope() {
             TempVideoCacheCleanupWorker.sync(appCtx)
         }
 
+    fun markTempVideoCacheAccess(book: Book) {
+        if (book.type and BookType.notShelf == 0) return
+        val key = "tempVideoCacheLastUsed_${MD5Utils.md5Encode(book.bookUrl)}"
+        videoPrefs.edit { putLong(key, System.currentTimeMillis()) }
+    }
+
+    fun tempVideoCacheLastUsed(bookUrl: String, fallback: Long): Long {
+        val key = "tempVideoCacheLastUsed_${MD5Utils.md5Encode(bookUrl)}"
+        return videoPrefs.getLong(key, fallback)
+    }
+
     /** 激进缓冲：取消播放器向前缓冲的 300 秒时间上限，不启动独立下载任务。 */
     var aggressiveBufferEnabled
         get() = videoPrefs.getBoolean("aggressiveBufferEnabled", false)
@@ -701,6 +712,7 @@ object VideoPlay : CoroutineScope by MainScope() {
             appCtx.toastOnUi("未找到书籍")
             return
         }
+        markTempVideoCacheAccess(book)
         chapter = if (episodes.isNullOrEmpty()) {
             // 没有卷目录，那么卷就是播放的章节（适合电影类，没有剧集，全是线路卷章节，如果全是章节没有卷的写法，播放完后会继续下一个线路重复播放）
             val durVolume = durVolume
