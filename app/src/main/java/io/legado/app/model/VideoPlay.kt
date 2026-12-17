@@ -783,6 +783,8 @@ object VideoPlay : CoroutineScope by MainScope() {
      */
     fun startPlay(player: StandardGSYVideoPlayer, startPosition: Long? = null, forcePlay: Boolean = false) {
         val requestSource = source ?: return
+        val requestBook = book
+        val requestTitle = videoTitle
         val requestId = playbackGeneration.incrementAndGet()
         isLoading = true
         val shouldAutoPlay = autoPlay || forcePlay
@@ -810,7 +812,7 @@ object VideoPlay : CoroutineScope by MainScope() {
                 val analyzeUrl = AnalyzeUrl(
                     mUrl,
                     source = requestSource,
-                    ruleData = book,
+                    ruleData = requestBook,
                     chapter = null,
                 )
                 withContext(Main) {
@@ -819,7 +821,7 @@ object VideoPlay : CoroutineScope by MainScope() {
                     player.mapHeadData = analyzeUrl.headerMap
                     val url = analyzeUrl.url
                     applyOverrideExtension(player, url)
-                    player.setUp(url, false, File(appCtx.externalCache, "exoplayer"), videoTitle)
+                    player.setUp(url, false, File(appCtx.externalCache, "exoplayer"), requestTitle)
                     if (shouldAutoPlay) {
                         startPlayLogicAfterSetup(player, requestId)
                     }
@@ -889,7 +891,7 @@ object VideoPlay : CoroutineScope by MainScope() {
                         }
                         val analyzeUrl = AnalyzeUrl(
                             mUrl,
-                            source = source,
+                            source = s,
                             ruleData = rssArticle,
                         )
                         val playUrl = analyzeUrl.url
