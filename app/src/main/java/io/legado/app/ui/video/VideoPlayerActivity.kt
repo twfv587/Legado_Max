@@ -24,6 +24,10 @@ import androidx.core.content.ContextCompat
 import androidx.core.net.toUri
 import androidx.lifecycle.lifecycleScope
 import androidx.media3.common.util.UnstableApi
+import androidx.compose.foundation.layout.Box
+import androidx.compose.runtime.getValue
+import androidx.compose.runtime.mutableStateOf
+import androidx.compose.runtime.setValue
 import androidx.recyclerview.widget.LinearLayoutManager
 import androidx.recyclerview.widget.LinearSmoothScroller
 import androidx.recyclerview.widget.RecyclerView
@@ -34,10 +38,12 @@ import io.legado.app.R
 import io.legado.app.base.VMBaseActivity
 import io.legado.app.constant.BookType
 import io.legado.app.constant.EventBus
+import io.legado.app.constant.SourceType
 import io.legado.app.data.appDb
 import io.legado.app.data.entities.Book
 import io.legado.app.data.entities.BookChapter
 import io.legado.app.data.entities.BookSource
+import io.legado.app.data.entities.SearchBook
 import io.legado.app.data.entities.RssSource
 import io.legado.app.databinding.ActivityVideoPlayerBinding
 import io.legado.app.help.GlideImageGetter
@@ -64,16 +70,20 @@ import io.legado.app.lib.theme.backgroundColor
 import io.legado.app.lib.theme.primaryTextColor
 import io.legado.app.model.CacheBook
 import io.legado.app.model.VideoPlay
+import io.legado.app.domain.model.BookShelfState
+import io.legado.app.help.book.BookshelfMatcher
 import io.legado.app.service.VideoPlayService
 import io.legado.app.ui.about.AppLogDialog
 import io.legado.app.model.SourceCallBack
 import io.legado.app.ui.association.OnLineImportActivity
 import io.legado.app.ui.book.source.edit.BookSourceEditActivity
+import io.legado.app.ui.book.info.BookInfoActivity
 import io.legado.app.ui.book.toc.TocActivityResult
 import io.legado.app.ui.login.SourceLoginActivity
 import io.legado.app.ui.rss.favorites.RssFavoritesDialog
 import io.legado.app.ui.rss.source.edit.RssSourceEditActivity
 import io.legado.app.ui.video.config.SettingsDialog
+import io.legado.app.ui.widget.components.BookBottomSheet
 import io.legado.app.ui.widget.dialog.PhotoDialog
 import io.legado.app.ui.widget.text.ScrollTextView
 import io.legado.app.utils.StartActivityContract
@@ -155,6 +165,12 @@ class VideoPlayerActivity :
     }
     private var isNew = true
     private var isStartingNew = false
+    private var videoPlaylistId: String? = null
+    private var videoPlaylist: List<SearchBook> = emptyList()
+    private var currentPlaylistIndex = -1
+    private var showPlaylistBookSheet by mutableStateOf(false)
+    private var selectedPlaylistBook by mutableStateOf<SearchBook?>(null)
+    private var playlistBookShelfState by mutableStateOf(BookShelfState.NOT_IN_SHELF)
     private var isFullScreen = false
     private var orientation = ActivityInfo.SCREEN_ORIENTATION_UNSPECIFIED
     private var menuCustomBtn: MenuItem? = null
@@ -207,6 +223,10 @@ class VideoPlayerActivity :
         }
         currentInstance = WeakReference(this)
         playerView.enlargeImageRes = R.drawable.ic_fullscreen
+        videoPlaylistId = intent.getStringExtra("videoPlaylistId")
+        videoPlaylist = VideoPlay.getVideoPlaylist(videoPlaylistId)
+        val initialBookUrl = intent.getStringExtra("bookUrl")
+        currentPlaylistIndex = videoPlaylist.indexOfFirst { it.bookUrl == initialBookUrl }
         isNew = intent.getBooleanExtra("isNew", true)
         if (isNew) {
             startNewSession()
@@ -217,6 +237,7 @@ class VideoPlayerActivity :
             binding.titleBar.title = VideoPlay.videoTitle
         }
         setupPlayerView()
+        playerView.onPlaylistSwipe = { offset -> switchPlaylistOrEpisode(offset) }
         initView()
         // 静音播放视频toast提示
         if (VideoPlay.mutePlay) {
@@ -322,29 +343,60 @@ class VideoPlayerActivity :
         binding.infoPanelHost.visible()
         binding.infoPanelHost.setContent {
             LegadoTheme {
-                VideoInfoPanel(
-                    title = book.name,
-                    author = book.getRealAuthor(),
-                    volumes = VideoPlay.volumes.toList(),
-                    episodes = VideoPlay.episodes.orEmpty().toList(),
-                    currentVolume = VideoPlay.durVolumeIndex,
-                    currentEpisode = VideoPlay.chapterInVolumeIndex,
-                    qualityLabel = currentVideoQualityLabel(),
-                    speedLabel = playerView.currentSpeedLabel(),
-                    timerLabel = currentSleepTimerLabel(),
-                    onQuality = { showVideoQualityDialog() },
-                    onSpeed = { playerView.showSpeedDialog { renderInfoPanel() } },
-                    onPortrait = { enterPortraitFullscreen() },
-                    onFloat = { startFloatingWindow() },
-                    onTimer = { showSleepTimerDialog() },
-                    onVolume = { index -> selectEpisodeFromInfoPanel(index, 0) },
-                    onEpisode = { index ->
-                        selectEpisodeFromInfoPanel(VideoPlay.durVolumeIndex, index)
-                    },
-                    onAllEpisodes = {
-                        VideoPlay.book?.bookUrl?.let { tocActivityResult.launch(it) }
-                    }
-                )
+                Box {
+                    VideoInfoPanel(
+                        title = book.name,
+                        author = book.getRealAuthor(),
+                        volumes = VideoPlay.volumes.toList(),
+                        episodes = VideoPlay.episodes.orEmpty().toList(),
+                        currentVolume = VideoPlay.durVolumeIndex,
+                        currentEpisode = VideoPlay.chapterInVolumeIndex,
+                        qualityLabel = currentVideoQualityLabel(),
+                        speedLabel = playerView.currentSpeedLabel(),
+                        timerLabel = currentSleepTimerLabel(),
+                        onQuality = { showVideoQualityDialog() },
+                        onSpeed = { playerView.showSpeedDialog { renderInfoPanel() } },
+                        onPortrait = { enterPortraitFullscreen() },
+                        onFloat = { startFloatingWindow() },
+                        onTimer = { showSleepTimerDialog() },
+                        onVolume = { index -> selectEpisodeFromInfoPanel(index, 0) },
+                        onEpisode = { index ->
+                            selectEpisodeFromInfoPanel(VideoPlay.durVolumeIndex, index)
+                        },
+                        onAllEpisodes = {
+                            VideoPlay.book?.bookUrl?.let { tocActivityResult.launch(it) }
+                        },
+                        playlist = videoPlaylist,
+                        currentPlaylistIndex = currentPlaylistIndex,
+                        onPlaylistClick = { index -> selectPlaylistItem(index) },
+                        onPlaylistLongClick = { item ->
+                            selectedPlaylistBook = item
+                            playlistBookShelfState = BookshelfMatcher.getState(
+                                item.name, item.author, item.bookUrl
+                            )
+                            showPlaylistBookSheet = true
+                        }
+                    )
+                    BookBottomSheet(
+                        show = showPlaylistBookSheet,
+                        book = selectedPlaylistBook,
+                        shelfState = playlistBookShelfState,
+                        onDismiss = { showPlaylistBookSheet = false },
+                        onAddToShelf = { item ->
+                            viewModel.addToBookshelf(item)
+                            playlistBookShelfState = BookShelfState.IN_SHELF
+                        },
+                        onShowInfo = { item ->
+                            startActivity<BookInfoActivity> {
+                                putExtra("name", item.name)
+                                putExtra("author", item.author)
+                                putExtra("bookUrl", item.bookUrl)
+                                putExtra("origin", item.origin)
+                                videoPlaylistId?.let { putExtra("videoPlaylistId", it) }
+                            }
+                        }
+                    )
+                }
             }
         }
     }
@@ -360,6 +412,95 @@ class VideoPlayerActivity :
         VideoPlay.saveRead(0)
         VideoPlay.startPlay(playerView)
         renderInfoPanel()
+    }
+
+    private fun selectPlaylistItem(index: Int) {
+        val item = videoPlaylist.getOrNull(index) ?: return
+        if (item.bookUrl == VideoPlay.book?.bookUrl) {
+            currentPlaylistIndex = index
+            renderInfoPanel()
+            return
+        }
+        currentPlaylistIndex = index
+        intent.putExtra("sourceKey", item.origin)
+        intent.putExtra("sourceType", SourceType.book)
+        intent.putExtra("bookUrl", item.bookUrl)
+        intent.putExtra("inBookshelf", appDb.bookDao.getBook(item.bookUrl) != null)
+        intent.removeExtra("record")
+        intent.removeExtra("videoUrl")
+        intent.removeExtra("videoTitle")
+        // 清除上一部视频的简介/WebView 内容，避免新视频简介为空时残留旧内容。
+        destroyWeb()
+        binding.tvIntroContainer.removeAllViews()
+        introTextView.text = ""
+        startNewSession()
+        val newBook = VideoPlay.book ?: return
+        binding.titleBar.title = newBook.name
+        binding.data.visible()
+        binding.infoPanelHost.visible()
+        binding.tvIntroTitle.visible()
+        binding.scrollViewR.visible()
+        showBook(newBook)
+        binding.tvName.gone()
+        binding.tvAuthor.gone()
+        binding.playActions.gone()
+        binding.chaptersContainer.gone()
+        renderInfoPanel()
+        upView()
+        invalidateOptionsMenu()
+    }
+
+    /**
+     * 上下滑动时先在当前视频目录内切集；跨越目录边界后再切换来源列表中的视频。
+     * offset=1 表示下一集/下一个视频，offset=-1 表示上一集/上一个视频。
+     */
+    private fun switchPlaylistOrEpisode(offset: Int) {
+        if (offset == 0) return
+        if (moveToAdjacentEpisode(offset)) return
+        if (currentPlaylistIndex !in videoPlaylist.indices) {
+            toastOnUi(if (offset > 0) "已到目录末尾" else "已到目录开头")
+            return
+        }
+        val target = currentPlaylistIndex + offset
+        if (target !in videoPlaylist.indices) {
+            toastOnUi(if (offset > 0) "已经是列表最后一个视频" else "已经是列表第一个视频")
+            return
+        }
+        selectPlaylistItem(target)
+    }
+
+    private fun moveToAdjacentEpisode(offset: Int): Boolean {
+        val episodes = VideoPlay.episodes.orEmpty()
+        val nextEpisode = VideoPlay.chapterInVolumeIndex + offset
+        if (nextEpisode in episodes.indices) {
+            VideoPlay.chapterInVolumeIndex = nextEpisode
+            VideoPlay.saveRead(0)
+            VideoPlay.startPlay(playerView)
+            renderInfoPanel()
+            return true
+        }
+        if (VideoPlay.volumes.isEmpty()) return false
+
+        val originalVolume = VideoPlay.durVolumeIndex
+        var volumeIndex = originalVolume + offset
+        while (volumeIndex in VideoPlay.volumes.indices) {
+            VideoPlay.durVolumeIndex = volumeIndex
+            VideoPlay.upEpisodes()
+            val nextVolumeEpisodes = VideoPlay.episodes.orEmpty()
+            if (nextVolumeEpisodes.isNotEmpty()) {
+                VideoPlay.chapterInVolumeIndex =
+                    if (offset > 0) 0 else nextVolumeEpisodes.lastIndex
+                VideoPlay.saveRead(0)
+                VideoPlay.startPlay(playerView)
+                renderInfoPanel()
+                upView()
+                return true
+            }
+            volumeIndex += offset
+        }
+        VideoPlay.durVolumeIndex = originalVolume
+        VideoPlay.upEpisodes()
+        return false
     }
 
     private fun currentSleepTimerLabel(): String =
