@@ -88,6 +88,7 @@ fun CacheManageScreen(
         CacheManageMode.BOOK,
         CacheManageMode.AUDIO,
         CacheManageMode.VIDEO,
+        CacheManageMode.TEMP_VIDEO,
         CacheManageMode.MANGA,
         null
     )
