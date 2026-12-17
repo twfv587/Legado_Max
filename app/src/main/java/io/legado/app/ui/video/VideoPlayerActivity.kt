@@ -49,6 +49,7 @@ import io.legado.app.databinding.ActivityVideoPlayerBinding
 import io.legado.app.help.GlideImageGetter
 import io.legado.app.help.TextViewTagHandler
 import io.legado.app.help.WebCacheManager
+import io.legado.app.help.book.addType
 import io.legado.app.help.book.removeType
 import io.legado.app.help.config.AppConfig
 import io.legado.app.ui.video.player.VideoPlayer
@@ -70,6 +71,7 @@ import io.legado.app.lib.theme.backgroundColor
 import io.legado.app.lib.theme.primaryTextColor
 import io.legado.app.model.CacheBook
 import io.legado.app.model.VideoPlay
+import io.legado.app.model.webBook.WebBook
 import io.legado.app.domain.model.BookShelfState
 import io.legado.app.help.book.BookshelfMatcher
 import io.legado.app.service.VideoPlayService
@@ -112,7 +114,10 @@ import io.noties.markwon.MarkwonConfiguration
 import io.noties.markwon.ext.tables.TablePlugin
 import io.noties.markwon.html.HtmlPlugin
 import io.noties.markwon.image.glide.GlideImagesPlugin
+import kotlinx.coroutines.CancellationException
 import kotlinx.coroutines.Dispatchers.IO
+import kotlinx.coroutines.Dispatchers.Main
+import kotlinx.coroutines.flow.collect
 import kotlinx.coroutines.launch
 import kotlinx.coroutines.withContext
 
@@ -168,6 +173,7 @@ class VideoPlayerActivity :
     private var videoPlaylistId: String? = null
     private var videoPlaylist: List<SearchBook> = emptyList()
     private var currentPlaylistIndex = -1
+    private var isPreparingPlaylistItem = false
     private var showPlaylistBookSheet by mutableStateOf(false)
     private var selectedPlaylistBook by mutableStateOf<SearchBook?>(null)
     private var playlistBookShelfState by mutableStateOf(BookShelfState.NOT_IN_SHELF)
@@ -431,20 +437,99 @@ class VideoPlayerActivity :
     }
 
     private fun selectPlaylistItem(index: Int) {
+        if (isPreparingPlaylistItem) return
         val item = videoPlaylist.getOrNull(index) ?: return
-        if (item.bookUrl == VideoPlay.book?.bookUrl) {
-            currentPlaylistIndex = index
+        if (index == currentPlaylistIndex) {
             renderInfoPanel()
             return
         }
+
+        val existingBook = appDb.bookDao.getBook(item.bookUrl)
+            ?.takeIf { it.origin == item.origin }
+        val inBookshelf = existingBook != null &&
+            (existingBook.type and BookType.notShelf) == 0
+        val targetBook = existingBook ?: item.toBook()
+        val cachedChapters = appDb.bookChapterDao.getChapterList(item.bookUrl)
+        if (cachedChapters.isNotEmpty()) {
+            if (existingBook == null) {
+                targetBook.addType(BookType.notShelf)
+                targetBook.save()
+            }
+            switchToPlaylistBook(targetBook, index, inBookshelf)
+            return
+        }
+
+        val source = appDb.bookSourceDao.getBookSource(item.origin)
+        if (source == null) {
+            toastOnUi("找不到视频书源，无法加载目录")
+            return
+        }
+
+        // 目录未缓存时先在后台准备书籍和目录；准备完成前旧视频继续播放。
+        isPreparingPlaylistItem = true
+        toastOnUi("正在获取视频目录…")
+        lifecycleScope.launch(IO) {
+            try {
+                val detailBook = try {
+                    WebBook.getBookInfoAwait(source, targetBook)
+                } catch (e: CancellationException) {
+                    throw e
+                } catch (_: Throwable) {
+                    // 搜索结果已带有 tocUrl 时，即使详情页规则不可用，也继续尝试读取目录。
+                    targetBook
+                }
+                detailBook.origin = item.origin
+                var chapters: List<BookChapter> = emptyList()
+                WebBook.getChapterListFlow(
+                    source,
+                    detailBook,
+                    runPerJs = true,
+                    isFromBookInfo = true
+                ).collect { partial ->
+                    chapters = partial.chapters
+                }
+                if (chapters.isEmpty()) {
+                    throw IllegalStateException("获取到的目录为空")
+                }
+                if (inBookshelf) {
+                    detailBook.removeType(BookType.notShelf)
+                } else {
+                    detailBook.addType(BookType.notShelf)
+                }
+                detailBook.save()
+                appDb.bookChapterDao.delByBook(detailBook.bookUrl)
+                appDb.bookChapterDao.insert(*chapters.toTypedArray())
+                withContext(Main) {
+                    if (!isFinishing) {
+                        switchToPlaylistBook(detailBook, index, inBookshelf)
+                    }
+                }
+            } catch (e: CancellationException) {
+                throw e
+            } catch (e: Throwable) {
+                withContext(Main) {
+                    if (!isFinishing) {
+                        toastOnUi("获取视频目录失败：${e.localizedMessage ?: "未知错误"}")
+                    }
+                }
+            } finally {
+                withContext(Main) {
+                    isPreparingPlaylistItem = false
+                }
+            }
+        }
+    }
+
+    private fun switchToPlaylistBook(book: Book, index: Int, inBookshelf: Boolean) {
         currentPlaylistIndex = index
-        intent.putExtra("sourceKey", item.origin)
+        intent.putExtra("sourceKey", book.origin)
         intent.putExtra("sourceType", SourceType.book)
-        intent.putExtra("bookUrl", item.bookUrl)
-        intent.putExtra("inBookshelf", appDb.bookDao.getBook(item.bookUrl) != null)
+        intent.putExtra("bookUrl", book.bookUrl)
+        intent.putExtra("inBookshelf", inBookshelf)
         intent.removeExtra("record")
         intent.removeExtra("videoUrl")
         intent.removeExtra("videoTitle")
+
         // 清除上一部视频的简介/WebView 内容，避免新视频简介为空时残留旧内容。
         destroyWeb()
         binding.tvIntroContainer.removeAllViews()
@@ -473,7 +558,7 @@ class VideoPlayerActivity :
      * offset=1 表示下一集/下一个视频，offset=-1 表示上一集/上一个视频。
      */
     private fun switchPlaylistOrEpisode(offset: Int) {
-        if (offset == 0) return
+        if (offset == 0 || isPreparingPlaylistItem) return
         if (moveToAdjacentEpisode(offset)) return
         if (currentPlaylistIndex !in videoPlaylist.indices) {
             toastOnUi(if (offset > 0) "已到目录末尾" else "已到目录开头")
