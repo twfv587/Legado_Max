@@ -1176,22 +1176,10 @@ class VideoPlayer : StandardGSYVideoPlayer {
         post {
             val container = findViewById<View>(R.id.surface_container) ?: return@post
             val params = container.layoutParams as? RelativeLayout.LayoutParams ?: return@post
-            var changed = false
-            if (params.width != ViewGroup.LayoutParams.MATCH_PARENT) {
-                params.width = ViewGroup.LayoutParams.MATCH_PARENT
-                changed = true
-            }
-            if (params.height != ViewGroup.LayoutParams.MATCH_PARENT) {
-                params.height = ViewGroup.LayoutParams.MATCH_PARENT
-                changed = true
-            }
-            if (params.rules[RelativeLayout.CENTER_IN_PARENT] != 0) {
-                params.removeRule(RelativeLayout.CENTER_IN_PARENT)
-                changed = true
-            }
-            if (changed) {
-                container.layoutParams = params
-            }
+            params.width = ViewGroup.LayoutParams.MATCH_PARENT
+            params.height = ViewGroup.LayoutParams.MATCH_PARENT
+            params.removeRule(RelativeLayout.CENTER_IN_PARENT)
+            container.layoutParams = params
             container.requestLayout()
         }
     }
