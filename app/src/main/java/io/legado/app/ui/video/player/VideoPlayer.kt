@@ -387,10 +387,21 @@ class VideoPlayer : StandardGSYVideoPlayer {
         if (isLongPressSpeed) return
         // 中央区域上下滑动只在松手时触发一次切换，避免移动过程中重复加载视频。
         if (playlistSwipeActive) {
-            playlistSwipeDirection = when {
-                deltaY < 0f -> 1
-                deltaY > 0f -> -1
-                else -> playlistSwipeDirection
+            // 手指回到起点附近时取消候选方向；再次越过阈值可重新选择方向。
+            val direction = when {
+                deltaY < -mThreshold -> 1
+                deltaY > mThreshold -> -1
+                else -> 0
+            }
+            if (direction != playlistSwipeDirection) {
+                playlistSwipeDirection = direction
+                showOverlayTip(
+                    when (direction) {
+                        1 -> "松手切换下一个视频"
+                        -1 -> "松手切换上一个视频"
+                        else -> "松手取消切换视频"
+                    }
+                )
             }
             return
         }
@@ -405,6 +416,13 @@ class VideoPlayer : StandardGSYVideoPlayer {
             mBrightness = false
             mShowVKey = false
             cancelProgressTimer()
+            showOverlayTip(
+                if (playlistSwipeDirection > 0) {
+                    "松手切换下一个视频"
+                } else {
+                    "松手切换上一个视频"
+                }
+            )
             return
         }
         // 纵向手势完全由子类处理，不能再调用父类的 setStreamVolume/onBrightnessSlide
