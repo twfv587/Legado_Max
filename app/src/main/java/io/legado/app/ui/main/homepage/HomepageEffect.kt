@@ -31,6 +31,7 @@ sealed interface HomepageEffect {
         val bookUrl: String,
         val origin: String? = null,
         val coverPath: String? = null,
+        val type: Int = 0,
     ) : HomepageEffect
 
     /**
