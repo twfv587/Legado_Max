@@ -8,7 +8,6 @@ import io.legado.app.lib.prefs.fragment.PreferenceFragment
 import io.legado.app.lib.theme.primaryColor
 import io.legado.app.service.McpService
 import io.legado.app.ui.autoTask.AutoTaskActivity
-import io.legado.app.ui.book.storage.StorageManageActivity
 import io.legado.app.ui.download.DownloadManageActivity
 import io.legado.app.ui.file.FileManageActivity
 import io.legado.app.ui.mcp.McpManageActivity
@@ -34,7 +33,6 @@ class PreciseManageFragment : PreferenceFragment() {
     override fun onPreferenceTreeClick(preference: Preference): Boolean {
         when (preference.key) {
             "urlRecord" -> startActivity<UrlRecordActivity>()
-            "storageManage" -> startActivity<StorageManageActivity>()
             "downloadManage" -> startActivity<DownloadManageActivity>()
             "moduleStatus" -> startActivity<ModuleStatusActivity>()
             "autoTaskManage" -> startActivity<AutoTaskActivity>()
