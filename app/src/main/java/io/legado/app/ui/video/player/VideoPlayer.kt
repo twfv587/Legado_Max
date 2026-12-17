@@ -305,6 +305,8 @@ class VideoPlayer : StandardGSYVideoPlayer {
         lastGestureTipPercent = -1
         lastAppliedGestureVolume = -1
         super.touchSurfaceUp()
+        // 切换提示只在手势期间显示；无论是否触发切换，松手后都立即清理。
+        showOverlayTip()
         if (switchDirection != 0) onPlaylistSwipe?.invoke(switchDirection)
     }
 
@@ -1014,10 +1016,9 @@ class VideoPlayer : StandardGSYVideoPlayer {
                 playlistSwipeCandidate = false
                 playlistSwipeActive = false
                 playlistSwipeDirection = 0
-                if (isPinching) {
-                    isPinching = false
-                    showOverlayTip()
-                }
+                isPinching = false
+                // ACTION_CANCEL 不一定会经过 touchSurfaceUp，必须在这里兜底清理提示。
+                showOverlayTip()
             }
             MotionEvent.ACTION_UP -> {
                 if (isPinching) {
