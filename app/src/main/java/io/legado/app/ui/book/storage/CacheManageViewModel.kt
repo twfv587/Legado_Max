@@ -721,7 +721,7 @@ class CacheManageViewModel(
      * 确认弹窗里也会给出具体的本数，不会删掉用户当前没看到的书
      */
     fun requestDeleteAll() {
-        val books = _uiState.value.items.filter { it.cachedCount > 0 }.map { it.book }
+        val books = _uiState.value.items.filter { it.hasCache }.map { it.book }
         if (books.isEmpty()) {
             toast(R.string.cache_manage_batch_empty)
             return
@@ -848,7 +848,7 @@ class CacheManageViewModel(
 
     /** 批量上传当前列表里有缓存的书（同样只处理过滤后可见的那些，见 [requestDeleteAll]） */
     fun uploadAllCaches() {
-        val items = _uiState.value.items.filter { it.cachedCount > 0 }
+        val items = _uiState.value.items.filter { it.hasCache }
         if (items.isEmpty()) {
             toast(R.string.cache_manage_batch_empty)
             return
