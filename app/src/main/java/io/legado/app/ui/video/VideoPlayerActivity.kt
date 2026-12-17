@@ -254,10 +254,10 @@ class VideoPlayerActivity :
         }
         setupPlayerView()
         // 切集统一从普通播放器根实例发起；VideoPlay 会在主线程解析当前 GSY 活动实例。
-        VideoPlay.onVideoCompleted = { _ -> handleVideoCompleted() }
+        VideoPlay.onVideoCompleted = { currentPlayer -> handleVideoCompleted(currentPlayer) }
         playerView.onPlaylistSwipe =
             if (VideoPlay.book != null || videoPlaylist.isNotEmpty()) {
-                { offset, _ -> switchPlaylistOrEpisode(offset, activePlayer = playerView) }
+                { offset, currentPlayer -> switchPlaylistOrEpisode(offset, activePlayer = currentPlayer) }
             } else {
                 null
             }
@@ -565,7 +565,7 @@ class VideoPlayerActivity :
                 targetBook.addType(BookType.notShelf)
                 targetBook.save()
             }
-            switchToPlaylistBook(targetBook, index, inBookshelf, forcePlay, playerView)
+            switchToPlaylistBook(targetBook, index, inBookshelf, forcePlay, activePlayer)
             return
         }
 
@@ -616,7 +616,7 @@ class VideoPlayerActivity :
                 }
                 withContext(Main) {
                     if (!isFinishing) {
-                        switchToPlaylistBook(detailBook, index, inBookshelf, forcePlay, playerView)
+                        switchToPlaylistBook(detailBook, index, inBookshelf, forcePlay, activePlayer)
                     }
                 }
             } catch (e: CancellationException) {
@@ -722,7 +722,7 @@ class VideoPlayerActivity :
         if (nextEpisode in episodes.indices) {
             VideoPlay.chapterInVolumeIndex = nextEpisode
             VideoPlay.saveRead(0)
-            VideoPlay.startPlay(playerView, forcePlay = forcePlay)
+            VideoPlay.startPlay(activePlayer, forcePlay = forcePlay)
             renderInfoPanel()
             return true
         }
@@ -738,7 +738,7 @@ class VideoPlayerActivity :
                 VideoPlay.chapterInVolumeIndex =
                     if (offset > 0) 0 else nextVolumeEpisodes.lastIndex
                 VideoPlay.saveRead(0)
-                VideoPlay.startPlay(playerView, forcePlay = forcePlay)
+                VideoPlay.startPlay(activePlayer, forcePlay = forcePlay)
                 renderInfoPanel()
                 upView()
                 return true
@@ -751,13 +751,13 @@ class VideoPlayerActivity :
     }
 
     /** 播放结束时按当前模式循环本集，或按目录优先、播放列表兜底的顺序继续播放。 */
-    private fun handleVideoCompleted() {
+    private fun handleVideoCompleted(activePlayer: VideoPlayer) {
         if (isFinishing || isPreparingPlaylistItem) return
         if (VideoPlay.playMode == 1) {
             VideoPlay.saveRead(0)
-            VideoPlay.startPlay(playerView, startPosition = 0L, forcePlay = true)
+            VideoPlay.startPlay(activePlayer, startPosition = 0L, forcePlay = true)
         } else {
-            switchPlaylistOrEpisode(1, forcePlay = true, activePlayer = playerView)
+            switchPlaylistOrEpisode(1, forcePlay = true, activePlayer = activePlayer)
         }
     }
 
