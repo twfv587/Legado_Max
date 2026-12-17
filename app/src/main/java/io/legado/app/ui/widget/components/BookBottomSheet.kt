@@ -116,7 +116,7 @@ fun BookBottomSheet(
             Column(
                 modifier = Modifier
                     .fillMaxWidth()
-                    .fillMaxHeight()
+                    .fillMaxHeight(0.5f)
                     .eInkGrayscale()
                     .padding(top = statusBarTop)
                     .padding(horizontal = 16.dp)
