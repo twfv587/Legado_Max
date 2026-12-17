@@ -641,12 +641,16 @@ object VideoPlay : CoroutineScope by MainScope() {
         if (url.isNullOrBlank()) return
         player.setOverrideExtension(mediaExtensionOfUrl(url))
     }
-    private var isLoading = false
+    @Volatile private var isLoading = false
     private val loadScope = CoroutineScope(SupervisorJob() + IO)
     /** 每次切换播放目标都会递增；旧请求即使晚返回也不得覆盖当前视频。 */
     private val playbackGeneration = AtomicLong(0L)
     private fun isCurrentPlaybackRequest(requestId: Long): Boolean =
         playbackGeneration.get() == requestId
+
+    private fun finishPlaybackRequest(requestId: Long) {
+        if (isCurrentPlaybackRequest(requestId)) isLoading = false
+    }
     data class ExternalVideoQuality(
         val label: String,
         val url: String,
@@ -780,6 +784,7 @@ object VideoPlay : CoroutineScope by MainScope() {
         if (singleUrl) {
             val mUrl = videoUrl ?: return
             Coroutine.async(loadScope, IO) {
+                if (!isCurrentPlaybackRequest(requestId)) return@async
                 CacheManager.getLong(VIDEO_POS_NAME + mUrl)?.let {
                     if (startPosition == null) player.seekOnStart = it
                 }
@@ -799,11 +804,12 @@ object VideoPlay : CoroutineScope by MainScope() {
                     if (shouldAutoPlay) {
                         startPlayLogicAfterSetup(player)
                     }
+                    finishPlaybackRequest(requestId)
                 }
             }.onError {
+                finishPlaybackRequest(requestId)
                 AppLog.put("加载视频链接失败", it, true)
             }
-            isLoading = false
             return
         }
         if (startPosition == null) {
@@ -812,12 +818,14 @@ object VideoPlay : CoroutineScope by MainScope() {
         (source as? RssSource)?.let { s ->
             val rssArticle = rssStar?.toRssArticle() ?: rssRecord?.toRssArticle()
             if (rssArticle == null) {
+                finishPlaybackRequest(requestId)
                 appCtx.toastOnUi("未找到订阅文章")
                 return
             }
             val ruleContent = s.ruleContent
             if (ruleContent.isNullOrBlank()) {
                 Coroutine.async(loadScope, IO) {
+                    if (!isCurrentPlaybackRequest(requestId)) return@async
                     val mUrl = rssArticle.link
                     videoUrl = mUrl
                     val analyzeUrl = AnalyzeUrl(
@@ -838,8 +846,10 @@ object VideoPlay : CoroutineScope by MainScope() {
                         if (shouldAutoPlay) {
                             startPlayLogicAfterSetup(player)
                         }
+                        finishPlaybackRequest(requestId)
                     }
                 }.onError {
+                    finishPlaybackRequest(requestId)
                     AppLog.put("加载订阅源视频链接失败", it, true)
                 }
             } else {
@@ -847,6 +857,7 @@ object VideoPlay : CoroutineScope by MainScope() {
                     .onSuccess(IO) { content ->
                         if (!isCurrentPlaybackRequest(requestId)) return@onSuccess
                         val content = content.trim()
+                        if (!isCurrentPlaybackRequest(requestId)) return@onSuccess
                         val mUrl = if (content.isEmpty()) {
                             throw ContentEmptyException("正文为空")
                         } else if (content.startsWith("<")) { // 当作mpd文本
@@ -857,7 +868,6 @@ object VideoPlay : CoroutineScope by MainScope() {
                         } else {
                             NetworkUtils.getAbsoluteURL(rssArticle.link, content)
                         }
-                        videoUrl = mUrl
                         val analyzeUrl = AnalyzeUrl(
                             mUrl,
                             source = source,
@@ -866,22 +876,25 @@ object VideoPlay : CoroutineScope by MainScope() {
                         val playUrl = analyzeUrl.url
                         withContext(Main) {
                             if (!isCurrentPlaybackRequest(requestId)) return@withContext
+                            videoUrl = mUrl
                             player.mapHeadData = analyzeUrl.headerMap
                             applyOverrideExtension(player, playUrl)
                             player.setUp(playUrl, false, File(appCtx.externalCache, "exoplayer"), rssArticle.title)
                             if (shouldAutoPlay) {
                                 startPlayLogicAfterSetup(player)
                             }
+                            finishPlaybackRequest(requestId)
                         }
                     }.onError {
+                        finishPlaybackRequest(requestId)
                         AppLog.put("加载订阅源为链接的正文失败", it, true)
                     }
             }
-            isLoading = false
             return
         }
         val book = book
         if (book == null) {
+            finishPlaybackRequest(requestId)
             appCtx.toastOnUi("未找到书籍")
             return
         }
@@ -903,6 +916,7 @@ object VideoPlay : CoroutineScope by MainScope() {
         }
         val chapter = chapter
         if (chapter == null) {
+            finishPlaybackRequest(requestId)
             appCtx.toastOnUi("未找到章节")
             return
         }
@@ -932,9 +946,12 @@ object VideoPlay : CoroutineScope by MainScope() {
                         chapter = chapter,
                     ).headerMap
                 }.getOrDefault(emptyMap())
+                if (!isCurrentPlaybackRequest(requestId)) return@async
                 playVideo(player, book, cachedUrl, chapter, headers, shouldAutoPlay, requestId)
+            }.onError {
+                finishPlaybackRequest(requestId)
+                AppLog.put("播放已有视频缓存地址失败", it, true)
             }
-            isLoading = false
             return
         }
         WebBook.getContent(loadScope, bookSource, book, chapter)
@@ -1013,11 +1030,13 @@ object VideoPlay : CoroutineScope by MainScope() {
                         if (!isCurrentPlaybackRequest(requestId)) return@async
                         playVideo(player, book, cachedUrl, chapter, cachedHeaders, shouldAutoPlay, requestId)
                     }.onError {
+                        finishPlaybackRequest(requestId)
                         AppLog.put("使用已有视频缓存地址失败", it, true)
                     }
+                } else {
+                    finishPlaybackRequest(requestId)
                 }
             }
-        isLoading = false
     }
 
     /**
@@ -1128,6 +1147,7 @@ object VideoPlay : CoroutineScope by MainScope() {
         if (shouldAutoPlay) {
             startPlayLogicAfterSetup(player)
         }
+        finishPlaybackRequest(requestId)
     }
 
     /**
@@ -1165,7 +1185,7 @@ object VideoPlay : CoroutineScope by MainScope() {
      * 页面销毁了记得调用是否所有的video
      */
     fun releaseAllVideos() {
-        playbackGeneration.incrementAndGet()
+        stopLoading()
         flushReadTime()
         if (videoManager.listener() != null) {
             videoManager.listener().onCompletion()
@@ -1265,6 +1285,7 @@ object VideoPlay : CoroutineScope by MainScope() {
 
     fun stopLoading() {
         playbackGeneration.incrementAndGet()
+        isLoading = false
         loadScope.coroutineContext.cancelChildren()
     }
 
