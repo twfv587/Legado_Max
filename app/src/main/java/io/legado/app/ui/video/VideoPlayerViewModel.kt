@@ -7,6 +7,7 @@ import com.script.rhino.runScriptWithContext
 import io.legado.app.base.BaseViewModel
 import io.legado.app.constant.AppLog
 import io.legado.app.data.appDb
+import io.legado.app.data.entities.SearchBook
 import io.legado.app.data.entities.BookSource
 import io.legado.app.data.entities.RssSource
 import io.legado.app.help.book.BookHelp
@@ -25,6 +26,15 @@ class VideoPlayerViewModel(application: Application) : BaseViewModel(application
             }
         }.onSuccess {
             success?.invoke()
+        }
+    }
+
+    fun addToBookshelf(book: SearchBook) {
+        execute {
+            appDb.bookDao.insert(book.toBook())
+        }.onError {
+            AppLog.put("加入书架失败", it)
+            context.toastOnUi("加入书架失败：${it.localizedMessage}")
         }
     }
 
