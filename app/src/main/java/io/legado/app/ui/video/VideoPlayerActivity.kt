@@ -393,13 +393,14 @@ class VideoPlayerActivity :
                         shelfState = playlistBookShelfState,
                         onDismiss = { showPlaylistBookSheet = false },
                         onAddToShelf = { item ->
-                            viewModel.addToBookshelf(item)
-                            if (item.bookUrl == VideoPlay.book?.bookUrl) {
-                                VideoPlay.inBookshelf = true
-                                VideoPlay.book?.removeType(BookType.notShelf)
-                                VideoPlay.book?.save()
+                            viewModel.addToBookshelf(item) {
+                                if (item.bookUrl == VideoPlay.book?.bookUrl) {
+                                    VideoPlay.inBookshelf = true
+                                    VideoPlay.book?.removeType(BookType.notShelf)
+                                    VideoPlay.book?.save()
+                                }
+                                playlistBookShelfState = BookShelfState.IN_SHELF
                             }
-                            playlistBookShelfState = BookShelfState.IN_SHELF
                         },
                         onShowInfo = { item ->
                             startActivity<BookInfoActivity> {
