@@ -1385,7 +1385,12 @@ class BookInfoActivity :
             book.isVideo -> readBookResult.launch(
                 Intent(this, VideoPlayerActivity::class.java)
                     .putExtra("bookUrl", book.bookUrl)
-                    .putExtra("inBookshelf", viewModel.inBookshelf),
+                    .putExtra("inBookshelf", viewModel.inBookshelf)
+                    .apply {
+                        intent.getStringExtra("videoPlaylistId")?.let {
+                            putExtra("videoPlaylistId", it)
+                        }
+                    },
             )
 
             else -> readBookResult.launch(
