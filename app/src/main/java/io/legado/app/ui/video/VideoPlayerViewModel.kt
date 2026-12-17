@@ -31,7 +31,7 @@ class VideoPlayerViewModel(application: Application) : BaseViewModel(application
 
     fun addToBookshelf(book: SearchBook, success: (() -> Unit)? = null) {
         execute {
-            appDb.bookDao.insert(book.toBook())
+            VideoPlay.prepareSearchBookForBookshelf(book)
         }.onSuccess {
             success?.invoke()
         }.onError {
