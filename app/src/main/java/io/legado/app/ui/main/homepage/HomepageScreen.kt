@@ -130,7 +130,7 @@ import kotlinx.coroutines.withContext
 fun HomepageScreen(
     viewModel: HomepageViewModel = viewModel(),
     bottomPaddingPx: Int = 0,
-    onBookClick: (name: String?, author: String?, bookUrl: String, origin: String?, coverPath: String?) -> Unit,
+    onBookClick: (name: String?, author: String?, bookUrl: String, origin: String?, coverPath: String?, type: Int) -> Unit,
     onModuleHeaderClick: (title: String?, sourceUrl: String, exploreUrl: String?) -> Unit,
 ) {
     val uiState by viewModel.uiState.collectAsStateWithLifecycle()
@@ -150,7 +150,7 @@ fun HomepageScreen(
         viewModel.effects.collectLatest { effect ->
             when (effect) {
                 is HomepageEffect.NavigateToBookInfo ->
-                    onBookClick(effect.name, effect.author, effect.bookUrl, effect.origin, effect.coverPath)
+                    onBookClick(effect.name, effect.author, effect.bookUrl, effect.origin, effect.coverPath, effect.type)
 
                 is HomepageEffect.NavigateToExploreShow ->
                     onModuleHeaderClick(effect.title, effect.sourceUrl, effect.exploreUrl)
