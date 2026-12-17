@@ -50,6 +50,7 @@ import io.legado.app.help.GlideImageGetter
 import io.legado.app.help.TextViewTagHandler
 import io.legado.app.help.WebCacheManager
 import io.legado.app.help.book.addType
+import io.legado.app.help.book.CacheManifestHelper
 import io.legado.app.help.book.removeType
 import io.legado.app.help.config.AppConfig
 import io.legado.app.ui.video.player.VideoPlayer
@@ -1314,7 +1315,7 @@ class VideoPlayerActivity :
         }
         if (!AppConfig.showAddToShelfAlert) {
             callBackBookEnd()
-            viewModel.removeFromBookshelf {
+            viewModel.keepAsTemporary {
                 super.finish()
             }
         } else {
@@ -1405,7 +1406,12 @@ class VideoPlayerActivity :
             VideoPlay.stopLoading()
         }
         // 以下操作的是本实例自己的资源，被替换时也必须执行，否则媒体播放器资源泄漏
+        val cacheBookSnapshot = VideoPlay.book?.copy()
         playerView.getCurrentPlayer().release()
+        // 播放器释放后再刷新清单，确保本次播放写入的媒体缓存已可被缓存管理识别。
+        if (!isFinishingDueToReplacement) {
+            cacheBookSnapshot?.let { CacheManifestHelper.refreshAsync(it) }
+        }
         window.clearFlags(WindowManager.LayoutParams.FLAG_KEEP_SCREEN_ON)
     }
 
