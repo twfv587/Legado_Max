@@ -51,7 +51,6 @@ fun VideoSettingsContent(
     var fullBottomProgressBar by remember { mutableStateOf(VideoPlay.fullBottomProgressBar) }
     var mutePlay by remember { mutableStateOf(VideoPlay.mutePlay) }
     var autoRetryEnabled by remember { mutableStateOf(VideoPlay.autoRetryEnabled) }
-    var playCacheEnabled by remember { mutableStateOf(VideoPlay.playCacheEnabled) }
     var aggressiveBufferEnabled by remember { mutableStateOf(VideoPlay.aggressiveBufferEnabled) }
     var longPressSpeed by remember { mutableIntStateOf(VideoPlay.longPressSpeed) }
     var doubleTapSeekEnabled by remember { mutableStateOf(VideoPlay.doubleTapSeekEnabled) }
@@ -406,26 +405,9 @@ fun VideoSettingsContent(
                     ) {
                         aggressiveBufferEnabled = it
                         VideoPlay.aggressiveBufferEnabled = it
-                        if (it) {
-                            playCacheEnabled = true
-                            VideoPlay.playCacheEnabled = true
-                        }
                         postEvent(EventBus.VIDEO_CONFIG_CHANGED, true)
                     },
                     showDivider = true
-                )
-                VideoSettingRow(
-                    item = switchSetting(
-                        title = stringResource(R.string.video_play_cache),
-                        checked = playCacheEnabled,
-                        summary = stringResource(R.string.video_play_cache_summary)
-                    ) {
-                        // 激进缓冲依赖磁盘缓存；开启激进缓冲时不允许单独关闭此项。
-                        val enabled = it || aggressiveBufferEnabled
-                        playCacheEnabled = enabled
-                        VideoPlay.playCacheEnabled = enabled
-                    },
-                    showDivider = false
                 )
             }
         }
