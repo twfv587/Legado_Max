@@ -1509,10 +1509,8 @@ class VideoPlayer : StandardGSYVideoPlayer {
 
     override fun getSmallId(): Int = ExoVideoManager.SMALL_ID
     override fun setDisplay(surface: Surface?) {
-        if (surface != null && mTextureView.getShowView() is SurfaceView) {
-            val surfaceView = (mTextureView.getShowView() as SurfaceView?)
-            gsyVideoManager.setDisplayNew(surfaceView)
-        } else if (surface != null) {
+        // GSY 回调传入的已经是 Surface；不能把 SurfaceView 本身交给管理器再强转为 Surface。
+        if (surface != null) {
             gsyVideoManager.setDisplay(surface)
         } else {
             gsyVideoManager.setDisplayNew(null)
