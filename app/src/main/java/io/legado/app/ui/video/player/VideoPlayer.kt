@@ -57,6 +57,7 @@ import java.util.Date
 import java.util.Locale
 import kotlin.math.abs
 import kotlin.math.roundToInt
+import kotlin.math.abs
 
 class VideoPlayer : StandardGSYVideoPlayer {
     constructor(context: Context?, fullFlag: Boolean?) : super(context, fullFlag) // 必须的,全屏时依靠这个构建知道获取全屏布局
@@ -142,6 +143,11 @@ class VideoPlayer : StandardGSYVideoPlayer {
     private var gestureStartBrightness = 0.5f
     private var lastGestureTipPercent = -1
     private var lastAppliedGestureVolume = -1
+    /** 播放画面中央区域上下滑动切换目录/列表视频。 */
+    var onPlaylistSwipe: ((Int) -> Unit)? = null
+    private var playlistSwipeCandidate = false
+    private var playlistSwipeActive = false
+    private var playlistSwipeDirection = 0
     private var segmentedSeekDrawable: SegmentedCacheProgressDrawable? = null
     private var segmentedBottomDrawable: SegmentedCacheProgressDrawable? = null
     private var usingHlsProgressDrawable = false
@@ -257,6 +263,11 @@ class VideoPlayer : StandardGSYVideoPlayer {
     }
     protected override fun touchSurfaceDown(x: Float, y: Float) {
         super.touchSurfaceDown(x, y)
+        val centerStart = width * 0.32f
+        val centerEnd = width * 0.68f
+        playlistSwipeCandidate = onPlaylistSwipe != null && x in centerStart..centerEnd
+        playlistSwipeActive = false
+        playlistSwipeDirection = 0
         gestureStartBrightness = readWindowBrightness()
         lastGestureTipPercent = -1
         lastAppliedGestureVolume = mAudioManager.getStreamVolume(AudioManager.STREAM_MUSIC)
@@ -277,6 +288,10 @@ class VideoPlayer : StandardGSYVideoPlayer {
     }
 
     override fun touchSurfaceUp() {
+        val switchDirection = if (playlistSwipeActive) playlistSwipeDirection else 0
+        playlistSwipeCandidate = false
+        playlistSwipeActive = false
+        playlistSwipeDirection = 0
         if (isLongPressSpeed) {
             isLongPressSpeed = false
             setVideoSpeed(playSpeed)
@@ -291,6 +306,7 @@ class VideoPlayer : StandardGSYVideoPlayer {
         lastGestureTipPercent = -1
         lastAppliedGestureVolume = -1
         super.touchSurfaceUp()
+        if (switchDirection != 0) onPlaylistSwipe?.invoke(switchDirection)
     }
 
     /**
@@ -299,6 +315,20 @@ class VideoPlayer : StandardGSYVideoPlayer {
      * 右侧滑动调节音量（需rightSlideVolumeEnabled为true）
      */
     override fun touchSurfaceMoveFullLogic(absDeltaX: Float, absDeltaY: Float) {
+        // 中央区域的明显纵向滑动保留给列表/目录切换；左右两侧仍执行亮度/音量手势。
+        if (playlistSwipeActive) return
+        if (playlistSwipeCandidate &&
+            absDeltaY > mThreshold &&
+            absDeltaY > absDeltaX * 1.2f
+        ) {
+            playlistSwipeActive = true
+            mChangePosition = false
+            mChangeVolume = false
+            mBrightness = false
+            mShowVKey = false
+            cancelProgressTimer()
+            return
+        }
         // 长按倍速期间锁定手势：不进入横向进度或纵向音量/亮度识别。
         if (isLongPressSpeed) return
         val curWidth = if (CommonUtil.getCurrentScreenLand(getActivityContext() as Activity)) {
@@ -354,6 +384,24 @@ class VideoPlayer : StandardGSYVideoPlayer {
      * 重写滑动进度显示，添加亮度/音量提示
      */
     override fun touchSurfaceMove(deltaX: Float, deltaY: Float, y: Float) {
+        // 中央区域上下滑动只在松手时触发一次切换，避免移动过程中重复加载视频。
+        if (playlistSwipeActive) {
+            playlistSwipeDirection = if (deltaY < 0f) 1 else -1
+            return
+        }
+        if (playlistSwipeCandidate &&
+            abs(deltaY) > mThreshold &&
+            abs(deltaY) > abs(deltaX) * 1.2f
+        ) {
+            playlistSwipeActive = true
+            playlistSwipeDirection = if (deltaY < 0f) 1 else -1
+            mChangePosition = false
+            mChangeVolume = false
+            mBrightness = false
+            mShowVKey = false
+            cancelProgressTimer()
+            return
+        }
         // 长按倍速期间只维持临时倍速，不执行快进/快退、音量或亮度调节。
         if (isLongPressSpeed) return
         // 纵向手势完全由子类处理，不能再调用父类的 setStreamVolume/onBrightnessSlide
@@ -923,6 +971,9 @@ class VideoPlayer : StandardGSYVideoPlayer {
         if (event == null) return super.onTouch(v, event)
         when (event.actionMasked) {
             MotionEvent.ACTION_POINTER_DOWN -> {
+                playlistSwipeCandidate = false
+                playlistSwipeActive = false
+                playlistSwipeDirection = 0
                 if (event.pointerCount >= 2) {
                     isPinching = true
                     // 单指手势还停在进行中（如拖动进度），先收尾再交给缩放
@@ -933,7 +984,16 @@ class VideoPlayer : StandardGSYVideoPlayer {
                 }
             }
 
-            MotionEvent.ACTION_UP, MotionEvent.ACTION_CANCEL -> {
+            MotionEvent.ACTION_CANCEL -> {
+                playlistSwipeCandidate = false
+                playlistSwipeActive = false
+                playlistSwipeDirection = 0
+                if (isPinching) {
+                    isPinching = false
+                    showOverlayTip()
+                }
+            }
+            MotionEvent.ACTION_UP -> {
                 if (isPinching) {
                     isPinching = false
                     showOverlayTip()
