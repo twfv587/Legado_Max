@@ -511,6 +511,10 @@ class VideoPlayerActivity :
         dialog.show()
     }
 
+    fun refreshVideoQualityInfo() {
+        renderInfoPanel()
+    }
+
     private fun selectEpisodeFromInfoPanel(volumeIndex: Int, episodeIndex: Int) {
         if (VideoPlay.volumes.isNotEmpty()) {
             VideoPlay.durVolumeIndex = volumeIndex
@@ -520,7 +524,7 @@ class VideoPlayerActivity :
             VideoPlay.chapterInVolumeIndex = episodeIndex
         }
         VideoPlay.saveRead(0)
-        VideoPlay.startPlay(playerView)
+        VideoPlay.startPlay(playerView, forcePlay = true)
         renderInfoPanel()
     }
 
