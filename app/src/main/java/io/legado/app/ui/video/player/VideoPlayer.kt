@@ -143,7 +143,7 @@ class VideoPlayer : StandardGSYVideoPlayer {
     private var lastGestureTipPercent = -1
     private var lastAppliedGestureVolume = -1
     /** 播放画面中央区域上下滑动切换目录/列表视频。 */
-    var onPlaylistSwipe: ((Int) -> Unit)? = null
+    var onPlaylistSwipe: ((Int, VideoPlayer) -> Unit)? = null
     private var playlistSwipeCandidate = false
     private var playlistSwipeActive = false
     private var playlistSwipeDirection = 0
@@ -170,6 +170,9 @@ class VideoPlayer : StandardGSYVideoPlayer {
     override fun getSmallWindowPlayer(): VideoPlayer? = null
 
     override fun getCurrentPlayer(): VideoPlayer {
+        // 全屏克隆播放器必须优先返回自身；避免从全屏实例再次按 Activity 根视图查找时
+        // 误取到普通播放器，导致新媒体被 setUp 到隐藏的原始视图。
+        if (mIfCurrentIsFullscreen) return this
         val fullVideoPlayer = getFullWindowPlayer()
         if (fullVideoPlayer != null) {
             return fullVideoPlayer
@@ -307,7 +310,7 @@ class VideoPlayer : StandardGSYVideoPlayer {
         super.touchSurfaceUp()
         // 切换提示只在手势期间显示；无论是否触发切换，松手后都立即清理。
         showOverlayTip()
-        if (switchDirection != 0) onPlaylistSwipe?.invoke(switchDirection)
+        if (switchDirection != 0) onPlaylistSwipe?.invoke(switchDirection, this)
     }
 
     /**
@@ -622,7 +625,7 @@ class VideoPlayer : StandardGSYVideoPlayer {
         super.onAutoCompletion()
         val completionHandler = VideoPlay.onVideoCompleted
         if (completionHandler != null) {
-            completionHandler.invoke()
+            completionHandler.invoke(this)
         } else {
             VideoPlay.upDurIndex(1, this)
         }
