@@ -495,13 +495,9 @@ class VideoPlayerActivity :
             toastOnUi("当前没有可切换的列表作品")
             return
         }
-        val labels = videoPlaylist.mapIndexed { index, item ->
-            val prefix = if (index == currentPlaylistIndex) "▶ " else ""
-            prefix + item.name
-        }
         val dialog = io.legado.app.ui.video.player.ChoiceEpisodeDialog(this)
-        dialog.initStringList(
-            labels,
+        dialog.initVideoList(
+            videoPlaylist,
             object : io.legado.app.ui.video.player.ChoiceEpisodeDialog.OnListItemClickListener {
                 override fun onItemClick(position: Int) {
                     selectPlaylistItem(position)
@@ -548,7 +544,7 @@ class VideoPlayerActivity :
         val targetBook = existingBook ?: item.toBook()
         targetBook.origin = item.origin
         val cachedChapters = appDb.bookChapterDao.getChapterList(item.bookUrl)
-        if (cachedChapters.isNotEmpty()) {
+        if (cachedChapters.any { !it.isVolume && it.url.isNotBlank() }) {
             if (existingBook == null) {
                 targetBook.addType(BookType.notShelf)
                 targetBook.save()
@@ -575,6 +571,7 @@ class VideoPlayerActivity :
                     detailBook.tocUrl = originalTocUrl.ifBlank { detailBook.bookUrl }
                 }
                 detailBook.origin = item.origin
+                detailBook.type = detailBook.type or BookType.video
                 var chapters: List<BookChapter> = emptyList()
                 WebBook.getChapterListFlow(
                     source,
@@ -582,10 +579,12 @@ class VideoPlayerActivity :
                     runPerJs = true,
                     isFromBookInfo = true
                 ).collect { partial ->
-                    chapters = partial.chapters
+                    if (partial.chapters.size >= chapters.size) {
+                        chapters = partial.chapters
+                    }
                 }
-                if (chapters.isEmpty()) {
-                    throw IllegalStateException("获取到的目录为空")
+                if (chapters.none { !it.isVolume && it.url.isNotBlank() }) {
+                    throw IllegalStateException("该作品没有可播放目录章节")
                 }
                 if (inBookshelf) {
                     detailBook.removeType(BookType.notShelf)
@@ -595,6 +594,10 @@ class VideoPlayerActivity :
                 detailBook.save()
                 appDb.bookChapterDao.delByBook(detailBook.bookUrl)
                 appDb.bookChapterDao.insert(*chapters.toTypedArray())
+                val savedChapters = appDb.bookChapterDao.getChapterList(detailBook.bookUrl)
+                if (savedChapters.none { !it.isVolume && it.url.isNotBlank() }) {
+                    throw IllegalStateException("目录获取成功，但保存后没有可播放章节")
+                }
                 withContext(Main) {
                     if (!isFinishing) {
                         switchToPlaylistBook(detailBook, index, inBookshelf, forcePlay)
