@@ -236,7 +236,10 @@ function PH_speedPublishedLines(rawInput){
         var elapsed=999999,body='',valid=false,begin=(new Date()).getTime();
         if(root){
             try{
-                var response=java.ajax(root+'/enter');
+                var response=java.connect(root+'/enter',JSON.stringify({
+                    'User-Agent':'Mozilla/5.0 (Linux; Android 13; Mobile) AppleWebKit/537.36 (KHTML, like Gecko) Chrome/131.0.0.0 Mobile Safari/537.36',
+                    'Referer':root+'/'
+                }),12000);
                 elapsed=(new Date()).getTime()-begin;
                 if(elapsed<1)elapsed=1;
                 if(response&&typeof response.body==='function')body=String(response.body()||'');
