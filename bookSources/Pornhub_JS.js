@@ -3,7 +3,7 @@ var config = {
   "bookSourceName": "Pornhub（JS独立版）",
   "bookSourceType": 4,
   "bookSourceGroup": "视频·JavaScript",
-  "bookSourceComment": "参考原版功能独立迁移；原版文件不修改。线路由 X99 发布页动态获取；支持全线路测速与手动切换，测速不自动切换线路。请求失败在当前线路重试一次；发现和目录空解析最多重试两次。新增空页面诊断：记录页面类型、标题和正文片段；识别 KEY、Cloudflare、站内访问确认、频率限制、网关错误及 404 页面，验证/错误页和未知短页面停止盲目重试；不自动切换线路。空解析诊断增加视频卡片/视频链接/演员卡片标记计数；若当前线路连续返回完全相同的HTML则提前停止重试，避免无效请求。视频解析阶段的诊断日志采用异常隔离，日志接口异常不应丢弃已提取的视频列表。 视频详情简介恢复旧版演员入口：从 userInfoContainer 和 pornstarsWrapper 提取演员，生成可点击演员主页按钮；频道入口同步保留。 演员按钮使用旧版两阶段虚拟书籍流程：_actor_book 先生成单张演员主页卡片，点击卡片后建立演员书籍，目录指向演员 /videos，不直接把入口解析成作品列表。 演员主页头像兼容旧版 userBoxWrapper/imageContainer/userAvatar 结构，优先提取头像图片地址。",
+  "bookSourceComment": "参考原版功能独立迁移；原版文件不修改。线路由 X99 发布页动态获取；支持全线路测速与手动切换，测速不自动切换线路。请求失败在当前线路重试一次；发现和目录空解析最多重试两次。新增空页面诊断：记录页面类型、标题和正文片段；识别 KEY、Cloudflare、站内访问确认、频率限制、网关错误及 404 页面，验证/错误页和未知短页面停止盲目重试；不自动切换线路。空解析诊断增加视频卡片/视频链接/演员卡片标记计数；若当前线路连续返回完全相同的HTML则提前停止重试，避免无效请求。视频解析阶段的诊断日志采用异常隔离，日志接口异常不应丢弃已提取的视频列表。 视频详情简介恢复旧版演员入口：从 userInfoContainer 和 pornstarsWrapper 提取演员，生成可点击演员主页按钮；频道入口同步保留。 演员按钮使用旧版两阶段虚拟书籍流程：_actor_book 先生成单张演员主页卡片，点击卡片后建立演员书籍，目录指向演员 /videos，不直接把入口解析成作品列表。 演员主页头像兼容旧版 userBoxWrapper/imageContainer/userAvatar 结构，优先提取头像图片地址。 若未提取到头像，输出 HTML 长度、头像节点数量及首个头像节点属性用于定位实际响应差异。",
   "header": "{\"User-Agent\":\"Mozilla/5.0 (Linux; Android 13; Mobile) AppleWebKit/537.36 (KHTML, like Gecko) Chrome/131.0.0.0 Mobile Safari/537.36\",\"Referer\":\"https://cn.pornhub365.com/\"}",
   "concurrentRate": "1/800",
   "enabledCookieJar": true,
@@ -220,6 +220,18 @@ function explore(url,page){
                 actorName=String(actorName||'').replace(/\s*[-|｜].*$/,'').trim();
                 var avatar=doc.selectFirst('.userBoxWrapper .imageContainer img.userAvatar, .userBoxWrapper img.userAvatar, .avatarWrapper img, img.pornstarAvatar, img.modelAvatar, img[class*=avatar]');
                 if(avatar)actorCover=String(avatar.attr('data-src')||avatar.attr('data-thumb_url')||avatar.attr('data-original')||avatar.attr('src')||'');
+                var avatarCount=0,wrapperCount=0,avatarHtml='',avatarSrc='',avatarData='';
+                try{
+                    wrapperCount=doc.select('div.userBoxWrapper').size();
+                    avatarCount=doc.select('img.userAvatar').size();
+                    var firstAvatar=doc.selectFirst('img.userAvatar');
+                    if(firstAvatar){
+                        avatarSrc=String(firstAvatar.attr('src')||'');
+                        avatarData=String(firstAvatar.attr('data-src')||firstAvatar.attr('data-thumb_url')||firstAvatar.attr('data-original')||'');
+                        avatarHtml=String(firstAvatar.outerHtml()||'').substring(0,500);
+                    }
+                }catch(avatarDiagError){}
+                java.log('[PH JS演员头像诊断] HTML长度='+String(h||'').length+'；userBoxWrapper='+wrapperCount+'；userAvatar='+avatarCount+'；已匹配头像='+(avatar?'是':'否')+'；src='+avatarSrc+'；data='+avatarData+'；节点='+avatarHtml);
             }catch(actorParseError){
                 java.log('[PH JS演员虚拟书籍] 演员资料解析异常：'+String(actorParseError));
             }
