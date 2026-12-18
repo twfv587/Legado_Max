@@ -3,7 +3,7 @@ var config = {
   "bookSourceName": "Pornhub（JS独立版）",
   "bookSourceType": 4,
   "bookSourceGroup": "视频·JavaScript",
-  "bookSourceComment": "参考原版功能独立迁移；原版文件不修改。线路由 X99 发布页动态获取；支持全线路测速与手动切换，测速不自动切换线路。请求失败在当前线路重试一次；发现和目录解析空结果最多重试两次，不把超时当作正常空列表。",
+  "bookSourceComment": "参考原版功能独立迁移；原版文件不修改。线路由 X99 发布页动态获取；支持全线路测速与手动切换，测速不自动切换线路。请求失败在当前线路重试一次；发现和目录空解析最多重试两次。新增空页面诊断：记录页面类型、标题和正文片段；识别 KEY、Cloudflare、站内访问确认、频率限制、网关错误及 404 页面，验证/错误页和未知短页面停止盲目重试；不自动切换线路。",
   "header": "{\"User-Agent\":\"Mozilla/5.0 (Linux; Android 13; Mobile) AppleWebKit/537.36 (KHTML, like Gecko) Chrome/131.0.0.0 Mobile Safari/537.36\",\"Referer\":\"https://cn.pornhub365.com/\"}",
   "concurrentRate": "1/800",
   "enabledCookieJar": true,
@@ -110,7 +110,32 @@ function phReq(u,ref){
     }
     return '';
 }
-function phVerify(h){h=String(h||'');if(!h)return 'EMPTY';try{var t=PH_challengeType(h);if(t)return String(t);}catch(e){}if(/document\.cookie\s*=\s*["']KEY=|leastFactor\s*\(|onload\s*=\s*["']go\(\)/i.test(h))return 'KEY';if(/cf-chl-|challenge-platform|Just a moment|Checking your browser/i.test(h))return 'Cloudflare';if(/x-index-auth|继续访问|Continue to visit/i.test(h))return '站内验证';return '';}
+function phPageDiagnosis(h){
+    h=String(h||'');
+    var title='',m=h.match(/<title\\b[^>]*>([\\s\\S]*?)<\\/title>/i);
+    if(m)title=String(m[1]||'').replace(/<[^>]*>/g,' ').replace(/\\s+/g,' ').trim().substring(0,100);
+    var text=h.replace(/<script\\b[^>]*>[\\s\\S]*?<\\/script>/gi,' ')
+        .replace(/<style\\b[^>]*>[\\s\\S]*?<\\/style>/gi,' ')
+        .replace(/<[^>]*>/g,' ').replace(/&nbsp;|&#160;/gi,' ')
+        .replace(/&amp;/gi,'&').replace(/\\s+/g,' ').trim();
+    var kind='';
+    if(/leastFactor\\s*\\(|document\\.cookie\\s*=\\s*["']KEY=|KEY\\s*\\+/i.test(h))kind='KEY验证页';
+    else if(/cf-chl-|challenge-platform|Just a moment|Checking your browser|Enable JavaScript and cookies/i.test(h))kind='Cloudflare验证页';
+    else if(/x-index-auth|继续访问|Continue to visit|Please click.{0,30}Continue/i.test(h))kind='站内访问确认页';
+    else if(/访问过于频繁|Too many requests|请求过于频繁|Rate limit/i.test(text))kind='访问频率限制页';
+    else if(/502 Bad Gateway|503 Service Unavailable|504 Gateway Time-out|500 Internal Server Error|Bad Gateway|Service Unavailable/i.test(text))kind='网关或服务器错误页';
+    else if(/页面不存在|Page not found|404 Not Found/i.test(text))kind='404错误页';
+    else if(h.length<1200)kind='未知短页面';
+    else kind='未知页面';
+    return {kind:kind,title:title,text:text.substring(0,240),length:h.length};
+}
+function phLogPageDiagnosis(h,where){
+    var d=phPageDiagnosis(h);
+    var snippet=d.text.replace(/[\\r\\n\\t]+/g,' ').substring(0,220);
+    java.log('[PH JS页面诊断] '+where+'；类型='+d.kind+'；长度='+d.length+'；标题='+(d.title||'(无)')+'；正文片段='+(snippet||'(无)'));
+    return d;
+}
+function phVerify(h){h=String(h||'');if(!h)return 'EMPTY';try{var t=PH_challengeType(h);if(t)return String(t);}catch(e){}if(/document\\.cookie\\s*=\\s*["']KEY=|leastFactor\\s*\\(|onload\\s*=\\s*["']go\\(\\)/i.test(h))return 'KEY';if(/cf-chl-|challenge-platform|Just a moment|Checking your browser/i.test(h))return 'Cloudflare';if(/x-index-auth|继续访问|Continue to visit/i.test(h))return '站内验证';return '';}
 function phValid(h,where){
     var t=phVerify(h);
     if(!t)return true;
@@ -119,6 +144,7 @@ function phValid(h,where){
         java.toast(phLastRequestError==='timeout'?'Pornhub请求超时，已在当前线路重试；请稍后再试':'Pornhub请求无响应，已在当前线路重试');
         return false;
     }
+    phLogPageDiagnosis(h,where);
     java.log('[PH JS验证] '+where+'：'+t+'，HTML长度='+String(h||'').length);
     if(t==='KEY')java.toast('网站要求完成KEY浏览器验证，请打开当前线路验证页后重试');
     else java.toast('网站返回访问验证页：'+t);
@@ -131,9 +157,21 @@ function phParsePageWithRetry(url,ref,where,parser){
         if(!phValid(html,where))return {html:'',items:[],failed:true};
         try{items=parser(html)||[];}catch(e){items=[];java.log('[PH JS解析] '+where+'解析异常：'+String(e));}
         if(items.length)return {html:html,items:items,failed:false};
+        var diagnosis=phLogPageDiagnosis(html,where+'第'+attempt+'次解析为空');
+        if(diagnosis.kind!=='未知页面'&&diagnosis.kind!=='未知短页面'){
+            java.log('[PH JS空结果停止] '+where+'识别为'+diagnosis.kind+'，不再对该页面盲目重试；当前线路保持不变');
+            if(diagnosis.kind==='访问频率限制页')java.toast('网站限制了当前线路的访问频率，请稍后再试');
+            else if(diagnosis.kind==='网关或服务器错误页')java.toast('当前线路返回服务器错误，请稍后重试或手动选择其他线路');
+            else if(diagnosis.kind==='404错误页')java.toast('当前线路返回404页面，请检查线路或页面地址');
+            return {html:html,items:[],failed:true};
+        }
+        if(diagnosis.kind==='未知短页面'){
+            java.log('[PH JS空结果停止] '+where+'返回未知短页面，避免重复请求；请根据标题和正文片段判断原因');
+            return {html:html,items:[],failed:true};
+        }
         if(attempt<3)java.log('[PH JS空结果重试] '+where+'第'+attempt+'次解析为0条，当前线路再次请求（最多重试2次）：'+url);
     }
-    java.log('[PH JS空结果] '+where+'连续3次均未解析到项目；HTML长度='+String(html||'').length);
+    java.log('[PH JS空结果] '+where+'连续3次均未解析到项目；HTML长度='+String(html||'').length+'；页面诊断已在上方输出');
     return {html:html,items:items,failed:false};
 }
 function phItem(x,type){return {name:String(x.name||'未命名'),bookUrl:phUrl(x.url),coverUrl:phUrl(x.cover||''),intro:String(x.intro||''),kind:type||'',tocUrl:phUrl(x.url),type:4};}
