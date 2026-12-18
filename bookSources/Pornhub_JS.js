@@ -3,7 +3,7 @@ var config = {
   "bookSourceName": "Pornhub（JS独立版）",
   "bookSourceType": 4,
   "bookSourceGroup": "视频·JavaScript",
-  "bookSourceComment": "参考原版功能独立迁移；原版文件不修改。线路由 X99 发布页动态获取；支持全线路测速与手动切换，测速不自动切换线路。请求失败在当前线路重试一次；发现和目录空解析最多重试两次。新增空页面诊断：记录页面类型、标题和正文片段；识别 KEY、Cloudflare、站内访问确认、频率限制、网关错误及 404 页面，验证/错误页和未知短页面停止盲目重试；不自动切换线路。",
+  "bookSourceComment": "参考原版功能独立迁移；原版文件不修改。线路由 X99 发布页动态获取；支持全线路测速与手动切换，测速不自动切换线路。请求失败在当前线路重试一次；发现和目录空解析最多重试两次。新增空页面诊断：记录页面类型、标题和正文片段；识别 KEY、Cloudflare、站内访问确认、频率限制、网关错误及 404 页面，验证/错误页和未知短页面停止盲目重试；不自动切换线路。空解析诊断增加视频卡片/视频链接/演员卡片标记计数；若当前线路连续返回完全相同的HTML则提前停止重试，避免无效请求。",
   "header": "{\"User-Agent\":\"Mozilla/5.0 (Linux; Android 13; Mobile) AppleWebKit/537.36 (KHTML, like Gecko) Chrome/131.0.0.0 Mobile Safari/537.36\",\"Referer\":\"https://cn.pornhub365.com/\"}",
   "concurrentRate": "1/800",
   "enabledCookieJar": true,
@@ -118,6 +118,16 @@ function phPageDiagnosis(h){
         .replace(/<style\b[^>]*>[\s\S]*?<\/style>/gi,' ')
         .replace(/<[^>]*>/g,' ').replace(/&nbsp;|&#160;/gi,' ')
         .replace(/&amp;/gi,'&').replace(/\s+/g,' ').trim();
+    function count(re){var a=h.match(re);return a?a.length:0;}
+    var markers={
+        videoWrapper:count(/\bvideoWrapper\b/gi),
+        jsVideoElement:count(/\bjs-video-element\b/gi),
+        videoLinks:count(/view_video\.php[^"'<>]*viewkey=/gi),
+        oldVideoCards:count(/\bpcVideoListItem\b/gi),
+        pornstarWrap:count(/\bpornstarWrap\b/gi),
+        performerCard:count(/\bperformerCard\b/gi),
+        loginMarkers:count(/login|log-in|sign.?in|member.?login/gi)
+    };
     var kind='';
     if(/leastFactor\s*\(|document\.cookie\s*=\s*["']KEY=|KEY\s*\+/i.test(h))kind='KEY验证页';
     else if(/cf-chl-|challenge-platform|Just a moment|Checking your browser|Enable JavaScript and cookies/i.test(h))kind='Cloudflare验证页';
@@ -127,12 +137,13 @@ function phPageDiagnosis(h){
     else if(/页面不存在|Page not found|404 Not Found/i.test(text))kind='404错误页';
     else if(h.length<1200)kind='未知短页面';
     else kind='未知页面';
-    return {kind:kind,title:title,text:text.substring(0,240),length:h.length};
+    return {kind:kind,title:title,text:text.substring(0,240),length:h.length,markers:markers};
 }
 function phLogPageDiagnosis(h,where){
     var d=phPageDiagnosis(h);
     var snippet=d.text.replace(/[\r\n\t]+/g,' ').substring(0,220);
-    java.log('[PH JS页面诊断] '+where+'；类型='+d.kind+'；长度='+d.length+'；标题='+(d.title||'(无)')+'；正文片段='+(snippet||'(无)'));
+    var c=d.markers;
+    java.log('[PH JS页面诊断] '+where+'；类型='+d.kind+'；长度='+d.length+'；标题='+(d.title||'(无)')+'；卡片标记 videoWrapper='+c.videoWrapper+', js-video-element='+c.jsVideoElement+', view_video链接='+c.videoLinks+', pcVideoListItem='+c.oldVideoCards+'；演员标记 pornstarWrap='+c.pornstarWrap+', performerCard='+c.performerCard+'；登录相关标记='+c.loginMarkers+'；正文片段='+(snippet||'(无)'));
     return d;
 }
 function phVerify(h){h=String(h||'');if(!h)return 'EMPTY';try{var t=PH_challengeType(h);if(t)return String(t);}catch(e){}if(/document\.cookie\s*=\s*["']KEY=|leastFactor\s*\(|onload\s*=\s*["']go\(\)/i.test(h))return 'KEY';if(/cf-chl-|challenge-platform|Just a moment|Checking your browser/i.test(h))return 'Cloudflare';if(/x-index-auth|继续访问|Continue to visit/i.test(h))return '站内验证';return '';}
@@ -151,10 +162,16 @@ function phValid(h,where){
     return false;
 }
 function phParsePageWithRetry(url,ref,where,parser){
-    var html='',items=[];
+    var html='',items=[],previousHtml=null;
     for(var attempt=1;attempt<=3;attempt++){
         html=phReq(url,ref);
         if(!phValid(html,where))return {html:'',items:[],failed:true};
+        if(attempt>1&&html===previousHtml){
+            phLogPageDiagnosis(html,where+'第'+attempt+'次收到与上次完全相同的页面');
+            java.log('[PH JS空结果停止] '+where+'当前线路连续返回完全相同的HTML，停止重复请求；请检查页面卡片标记与视频链接数量；不自动切换线路');
+            return {html:html,items:[],failed:true};
+        }
+        previousHtml=html;
         try{items=parser(html)||[];}catch(e){items=[];java.log('[PH JS解析] '+where+'解析异常：'+String(e));}
         if(items.length)return {html:html,items:items,failed:false};
         var diagnosis=phLogPageDiagnosis(html,where+'第'+attempt+'次解析为空');
