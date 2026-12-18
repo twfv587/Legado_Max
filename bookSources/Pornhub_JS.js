@@ -205,9 +205,19 @@ function explore(url,page){
     java.log('[PH JS发现] '+u);
     var result=phParsePageWithRetry(u,phRoot()+'/','发现',function(h){
         var a=[];
-        if(/\/channels(?:\?|$)/i.test(u)){try{a=phChannelItems(h)||[];}catch(e){}}
-        if(!a.length){try{a=phModelItems(h)||[];}catch(e){}}
-        if(!a.length){try{a=phVideoItems(h)||[];}catch(e){}}
+        if(/\/channels(?:\?|$)/i.test(u)){
+            try{a=phChannelItems(h)||[];}
+            catch(e){java.log('[PH JS解析异常] 频道解析：'+String(e));}
+        }
+        if(!a.length){
+            try{a=phModelItems(h)||[];}
+            catch(e){java.log('[PH JS解析异常] 演员解析：'+String(e));}
+        }
+        if(!a.length){
+            try{a=phVideoItems(h)||[];}
+            catch(e){java.log('[PH JS解析异常] 视频解析：'+String(e));}
+        }
+        java.log('[PH JS发现解析汇总] 发现页解析最终条数='+a.length);
         return a;
     });
     if(result.failed)return [];
