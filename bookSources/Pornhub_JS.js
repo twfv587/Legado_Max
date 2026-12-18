@@ -112,14 +112,14 @@ function phReq(u,ref){
 }
 function phPageDiagnosis(h){
     h=String(h||'');
-    var title='',m=h.match(/<title\\b[^>]*>([\\s\\S]*?)<\\/title>/i);
-    if(m)title=String(m[1]||'').replace(/<[^>]*>/g,' ').replace(/\\s+/g,' ').trim().substring(0,100);
-    var text=h.replace(/<script\\b[^>]*>[\\s\\S]*?<\\/script>/gi,' ')
-        .replace(/<style\\b[^>]*>[\\s\\S]*?<\\/style>/gi,' ')
+    var title='',m=h.match(/<title\b[^>]*>([\s\S]*?)<\/title>/i);
+    if(m)title=String(m[1]||'').replace(/<[^>]*>/g,' ').replace(/\s+/g,' ').trim().substring(0,100);
+    var text=h.replace(/<script\b[^>]*>[\s\S]*?<\/script>/gi,' ')
+        .replace(/<style\b[^>]*>[\s\S]*?<\/style>/gi,' ')
         .replace(/<[^>]*>/g,' ').replace(/&nbsp;|&#160;/gi,' ')
-        .replace(/&amp;/gi,'&').replace(/\\s+/g,' ').trim();
+        .replace(/&amp;/gi,'&').replace(/\s+/g,' ').trim();
     var kind='';
-    if(/leastFactor\\s*\\(|document\\.cookie\\s*=\\s*["']KEY=|KEY\\s*\\+/i.test(h))kind='KEY验证页';
+    if(/leastFactor\s*\(|document\.cookie\s*=\s*["']KEY=|KEY\s*\+/i.test(h))kind='KEY验证页';
     else if(/cf-chl-|challenge-platform|Just a moment|Checking your browser|Enable JavaScript and cookies/i.test(h))kind='Cloudflare验证页';
     else if(/x-index-auth|继续访问|Continue to visit|Please click.{0,30}Continue/i.test(h))kind='站内访问确认页';
     else if(/访问过于频繁|Too many requests|请求过于频繁|Rate limit/i.test(text))kind='访问频率限制页';
@@ -131,11 +131,11 @@ function phPageDiagnosis(h){
 }
 function phLogPageDiagnosis(h,where){
     var d=phPageDiagnosis(h);
-    var snippet=d.text.replace(/[\\r\\n\\t]+/g,' ').substring(0,220);
+    var snippet=d.text.replace(/[\r\n\t]+/g,' ').substring(0,220);
     java.log('[PH JS页面诊断] '+where+'；类型='+d.kind+'；长度='+d.length+'；标题='+(d.title||'(无)')+'；正文片段='+(snippet||'(无)'));
     return d;
 }
-function phVerify(h){h=String(h||'');if(!h)return 'EMPTY';try{var t=PH_challengeType(h);if(t)return String(t);}catch(e){}if(/document\\.cookie\\s*=\\s*["']KEY=|leastFactor\\s*\\(|onload\\s*=\\s*["']go\\(\\)/i.test(h))return 'KEY';if(/cf-chl-|challenge-platform|Just a moment|Checking your browser/i.test(h))return 'Cloudflare';if(/x-index-auth|继续访问|Continue to visit/i.test(h))return '站内验证';return '';}
+function phVerify(h){h=String(h||'');if(!h)return 'EMPTY';try{var t=PH_challengeType(h);if(t)return String(t);}catch(e){}if(/document\.cookie\s*=\s*["']KEY=|leastFactor\s*\(|onload\s*=\s*["']go\(\)/i.test(h))return 'KEY';if(/cf-chl-|challenge-platform|Just a moment|Checking your browser/i.test(h))return 'Cloudflare';if(/x-index-auth|继续访问|Continue to visit/i.test(h))return '站内验证';return '';}
 function phValid(h,where){
     var t=phVerify(h);
     if(!t)return true;
