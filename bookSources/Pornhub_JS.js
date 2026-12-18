@@ -3,7 +3,7 @@ var config = {
   "bookSourceName": "Pornhub（JS独立版）",
   "bookSourceType": 4,
   "bookSourceGroup": "视频·JavaScript",
-  "bookSourceComment": "参考原版功能独立迁移；原版文件不修改。线路由 X99 发布页动态获取；支持全线路测速与手动切换，测速不自动切换线路。请求失败在当前线路重试一次；发现和目录空解析最多重试两次。新增空页面诊断：记录页面类型、标题和正文片段；识别 KEY、Cloudflare、站内访问确认、频率限制、网关错误及 404 页面，验证/错误页和未知短页面停止盲目重试；不自动切换线路。空解析诊断增加视频卡片/视频链接/演员卡片标记计数；若当前线路连续返回完全相同的HTML则提前停止重试，避免无效请求。",
+  "bookSourceComment": "参考原版功能独立迁移；原版文件不修改。线路由 X99 发布页动态获取；支持全线路测速与手动切换，测速不自动切换线路。请求失败在当前线路重试一次；发现和目录空解析最多重试两次。新增空页面诊断：记录页面类型、标题和正文片段；识别 KEY、Cloudflare、站内访问确认、频率限制、网关错误及 404 页面，验证/错误页和未知短页面停止盲目重试；不自动切换线路。空解析诊断增加视频卡片/视频链接/演员卡片标记计数；若当前线路连续返回完全相同的HTML则提前停止重试，避免无效请求。视频解析阶段的诊断日志采用异常隔离，日志接口异常不应丢弃已提取的视频列表。",
   "header": "{\"User-Agent\":\"Mozilla/5.0 (Linux; Android 13; Mobile) AppleWebKit/537.36 (KHTML, like Gecko) Chrome/131.0.0.0 Mobile Safari/537.36\",\"Referer\":\"https://cn.pornhub365.com/\"}",
   "concurrentRate": "1/800",
   "enabledCookieJar": true,
