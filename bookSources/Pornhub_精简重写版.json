@@ -1,6 +1,6 @@
 [
   {
-    "bookSourceComment": "全新精简版 Pornhub 视频源。单线路、独立列表/目录/播放解析；遇到网站验证页会明确记录，不将验证页误判为空列表。",
+    "bookSourceComment": "全新精简版 Pornhub 视频源。单线路、独立列表/目录/播放解析；列表字段按实际 videoWrapper HTML 结构提取，遇到网站验证页会明确记录。",
     "bookSourceGroup": "视频",
     "bookSourceName": "Pornhub 精简重写版",
     "bookSourceType": 4,
@@ -30,18 +30,18 @@
     },
     "ruleExplore": {
       "bookList": "@js:\nvar h=String(result||\"\");\nif(/leastFactor|document\\.cookie\\s*=\\s*[\"']KEY=|<body[^>]*onload=[\"']go\\(\\)/i.test(h)){\n  java.log(\"[PH列表] 返回KEY验证页，不是视频列表；请先在浏览器完成网站验证或稍后重试。\");\n  \"\";\n}else if(h.indexOf(\"videoWrapper\")<0){\n  java.log(\"[PH列表] 页面未发现 videoWrapper；HTML长度：\"+h.length+\"；请检查页面是否改版或请求是否被拦截。\");\n  \"\";\n}else{\n  java.log(\"[PH列表] 检测到 videoWrapper，交由列表选择器解析。\");\n  h;\n}",
-      "name": "a.thumbnailTitle@text",
-      "author": ".uploaderLink@text",
-      "coverUrl": "img.videoThumb@src",
-      "bookUrl": "a.thumbnailTitle@href",
+      "name": ".vidTitleWrapper a.thumbnailTitle@text",
+      "author": ".videoUploaderBlock a.uploaderLink@text",
+      "coverUrl": "a.imageLink img.videoThumb@data-path||a.imageLink img.videoThumb@src||a.imageLink@data-poster",
+      "bookUrl": "a.imageLink@href||.vidTitleWrapper a.thumbnailTitle@href",
       "intro": ".duration .time@text"
     },
     "ruleSearch": {
       "bookList": ".videoWrapper.js-video-element",
-      "name": "a.thumbnailTitle@text",
-      "author": ".uploaderLink@text",
-      "coverUrl": "img.videoThumb@src",
-      "bookUrl": "a.thumbnailTitle@href",
+      "name": ".vidTitleWrapper a.thumbnailTitle@text",
+      "author": ".videoUploaderBlock a.uploaderLink@text",
+      "coverUrl": "a.imageLink img.videoThumb@data-path||a.imageLink img.videoThumb@src||a.imageLink@data-poster",
+      "bookUrl": "a.imageLink@href||.vidTitleWrapper a.thumbnailTitle@href",
       "intro": ".duration .time@text"
     },
     "ruleToc": {
