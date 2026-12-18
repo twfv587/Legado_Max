@@ -170,13 +170,13 @@ function PH_fetchPublishedLines(pubInput){
     try{source.put('ph_lines',saved);}catch(e){}
     java.log('[PH JS线路] 发布页获取成功，线路数='+lines.length+'；当前 ph_base 保持不变');
     java.toast('已获取 '+lines.length+' 条线路，请在下方手动选择');
-    return true;
+    return saved;
 }
-function PH_selectPublishedLine(index){
-    var raw='';
-    try{raw=String(java.get('ph_lines')||source.get('ph_lines')||'[]');}catch(e){}
+function PH_selectPublishedLine(index,rawInput){
+    var raw=String(rawInput||'');
+    if(!raw){try{raw=String(java.get('ph_lines')||source.get('ph_lines')||'[]');}catch(e){}}
     var lines=[];
-    try{lines=JSON.parse(raw);}catch(e){}
+    try{lines=JSON.parse(raw)||[];}catch(e){}
     index=parseInt(index,10);
     if(isNaN(index)||index<0||index>=lines.length){java.toast('线路序号无效');return;}
     var u=String(lines[index]||'').trim();
@@ -227,11 +227,15 @@ function loginAction(action,state,form){
     if(action==='fetchLines'){
         var pub='',raw='[]',base='';
         try{pub=String(form.pub||'').trim();}catch(e){}
-        var ok=PH_fetchPublishedLines(pub);
+        var fetched=PH_fetchPublishedLines(pub);
+        var ok=!!fetched;
         if(ok){
-            try{raw=String(java.get('ph_lines')||source.get('ph_lines')||'[]');}catch(e){}
-            try{pub=String(java.get('pub')||source.get('pub')||pub);}catch(e){}
-            try{base=String(java.get('ph_base')||source.get('ph_base')||'');}catch(e){}
+            /* 直接接收获取函数返回的线路 JSON，避免依赖持久化读取 */
+            raw=String(fetched);
+            try{java.put('ph_lines',raw);}catch(e){}
+            try{source.put('ph_lines',raw);}catch(e){}
+            try{java.put('pub',pub);source.put('pub',pub);}catch(e){}
+            try{base=String(state.ph_base||java.get('ph_base')||source.get('ph_base')||'');}catch(e){}
         }
         var verifyLines=[];
         try{verifyLines=JSON.parse(raw)||[];}catch(e){}
@@ -246,11 +250,13 @@ function loginAction(action,state,form){
     }
     if(String(action).indexOf('useLine:')===0){
         var idx=String(action).substring(8);
-        PH_selectPublishedLine(idx);
+        var stateLines='';
+        try{stateLines=String(state.ph_lines||'');}catch(e){}
+        PH_selectPublishedLine(idx,stateLines);
         var selected='';
         try{selected=String(java.get('ph_base')||source.get('ph_base')||'');}catch(e){}
-        var rawLines='[]';
-        try{rawLines=String(java.get('ph_lines')||source.get('ph_lines')||'[]');}catch(e){}
+        if(!selected){try{selected=String(state.ph_base||'');}catch(e){}}
+        var rawLines=stateLines||'[]';
         return {state:{selectedLine:idx,ph_base:selected,ph_lines:rawLines}};
     }
     if(action==='openVerify'){
