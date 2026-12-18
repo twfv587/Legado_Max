@@ -88,5 +88,152 @@ function explore(url,page){var u=String(url||phRoot()+'/recommended');u=u.replac
 function getBookInfo(book){var u=phUrl(String(book.bookUrl||''));if(/\/view_video\.php(?:\?|$)/i.test(u)){try{source.put('ph_verify_url',u);java.put('ph_verify_url',u);}catch(e){}}var h=phReq(u,phRoot()+'/');if(!phValid(h,'详情'))return {name:String(book.name||''),intro:String(book.intro||''),coverUrl:String(book.coverUrl||''),tocUrl:u,type:4};var title=phMeta(h,'og:title');var cover=phMeta(h,'og:image');var intro=phMeta(h,'og:description');var toc=u;if(/\/(?:pornstar|model)\//i.test(u))toc=phGetModelVideosUrl(u);if(/\/channels\//i.test(u))toc=u.replace(/\/+$/,'')+'/videos';return {name:title||String(book.name||''),intro:intro||String(book.intro||''),coverUrl:phUrl(cover||book.coverUrl||''),tocUrl:toc,type:4};}
 function getChapters(book){var u=phUrl(String(book.tocUrl||book.bookUrl||''));if(/\/view_video\.php(?:\?|$)/i.test(u)){try{source.put('ph_verify_url',u);java.put('ph_verify_url',u);}catch(e){}}if(/\/view_video\.php(?:\?|$)/i.test(u)){var title=String(book.name||'').trim()||'视频播放';var one=[{title:title,url:u,tag:String(book.intro||''),coverUrl:phUrl(String(book.coverUrl||'')),type:4}];java.log('[PH JS目录] 单视频详情页，直接建立播放章节：'+title+'；章节数量=1');return one;}if(/\/(?:pornstar|model)\/[^/?#]+\/?$/i.test(u))u=phGetModelVideosUrl(u);if(/\/channels\/[^/?#]+\/?$/i.test(u))u=u.replace(/\/+$/,'')+'/videos';var p=1,m=u.match(/[?&]page=(\d+)/i);if(m)p=parseInt(m[1],10)||1;var req=/[?&]page=\d+/i.test(u)?u:phPage(u,p);java.log('[PH JS目录] '+req);var h=phReq(req,phRoot()+'/');if(!phValid(h,'目录'))return [];var out=phChapters(h),seen={};for(var i=0;i<out.length;i++)seen[out[i].url]=1;try{var d=Jsoup.parse(h,req);var links=d.select('a[href*="page="]');var max=p;for(var k=0;k<links.size();k++){var mm=String(links.get(k).attr('abs:href')).match(/[?&]page=(\d+)/i);if(mm)max=Math.max(max,parseInt(mm[1],10)||p);}}catch(e){var max=p;}for(var n=p+1;n<=Math.min(max,p+4);n++){var nh=phReq(phPage(u,n),req);if(!phValid(nh,'目录分页'))break;var more=phChapters(nh);if(!more.length)break;for(var j=0;j<more.length;j++)if(!seen[more[j].url]){seen[more[j].url]=1;out.push(more[j]);}}java.log('[PH JS目录] 章节数量='+out.length);return out;}
 function getContent(chapter,book,nextChapterUrl){var page=phUrl(String(chapter.url||''));var h=phReq(page,phRoot()+'/');if(!phValid(h,'播放解析'))return '';var arr=[],pos=Math.max(0,h.indexOf('mediaDefinitions')),count=0;while(pos<h.length&&count<100){var vp=h.indexOf('videoUrl',pos);if(vp<0)break;var obj=h.substring(Math.max(0,vp-500),Math.min(h.length,vp+1200));var m=obj.match(/["']videoUrl["']\s*:\s*["']([^"']+)["']/);if(m){var u=m[1].replace(/\\\//g,'/').replace(/&amp;/g,'&').replace(/\\u0026/g,'&');var q=(obj.match(/["']quality["']\s*:\s*["']([^"']+)["']/)||[])[1]||'';var ht=(obj.match(/["']height["']\s*:\s*(\d+)/)||[])[1]||'';var hm=u.match(/(?:^|[/_])(\d{3,4})P(?:[_/.?]|$)/i);var n=parseInt(ht,10)||(hm?parseInt(hm[1],10):0);var label=n>=2160?'4K':n>=1000?'1080P':n>=700?'720P':n>=450?'480P':n>=200?'240P':((q.match(/\d{3,4}\s*P?/i)||[])[0]||'');if(label&&/\.m3u8(?:[?#]|$)/i.test(u)){var dup=false;for(var z=0;z<arr.length;z++)if(arr[z].label===label)dup=true;if(!dup)arr.push({label:label,url:u});}}pos=vp+8;count++;}var rank={'4K':2160,'1080P':1080,'720P':720,'480P':480,'240P':240};arr.sort(function(a,b){return rank[b.label]-rank[a.label];});if(!arr.length){java.log('[PH JS播放] 未找到HLS清晰度');return '';}var src=[];for(var i=0;i<arr.length;i++)src.push({label:arr[i].label,url:phUrl(arr[i].url),headers:{Referer:page,'User-Agent':'Mozilla/5.0 (Linux; Android 13; Mobile) AppleWebKit/537.36 (KHTML, like Gecko) Chrome/131.0.0.0 Mobile Safari/537.36'}});return 'LEGADO_VIDEO_QUALITY_V1:'+JSON.stringify({sources:src});}
-function loginUi(state){var v='';try{v=String(java.get('ph_base')||source.get('ph_base')||'');}catch(e){}return {rows:[{name:'当前线路 ph_base',type:'text',key:'ph_base',default:v||config.bookSourceUrl,helpText:'填写当前可用线路域名'},{name:'保存当前线路',type:'button',action:'saveLine'},{name:'打开当前线路浏览器验证',type:'button',action:'openVerify'},{name:'说明',type:'label',text:'独立 JS 版不使用旧动态线路池、测速和自动切换。浏览器验证必须与当前线路同域。'}]};}
-function loginAction(action,state,form){if(action==='saveLine'){var v=String(form.ph_base||'').trim();if(!v)return {error:{ph_base:'请填写当前线路'}};if(!/^https?:\/\//i.test(v))v='https://'+v;var m=v.match(/^(https?:\/\/[^\/?#]+)/i);if(!m)return {error:{ph_base:'线路地址无效'}};v=m[1].replace(/\/+$/,'');source.put('ph_base',v);try{java.put('ph_base',v);}catch(e){}java.toast('当前线路已保存：'+v);return {state:{ph_base:v}};}if(action==='openVerify'){var r=phRoot();var target='';try{target=String(PH_getStore('ph_verify_url')||'');}catch(e){}if(!target||!/^https?:\/\//i.test(target))target=r+'/recommended?page=1';else target=phUrl(target);java.log('[PH JS验证] 内置浏览器打开验证目标：'+target);java.startBrowser(target,'Pornhub 作品验证');return {};}throw '未知操作';}
+
+function PH_fetchPublishedLines(pubInput){
+    var pub=String(pubInput||'').trim();
+    if(!pub){try{pub=String(java.get('pub')||source.get('pub')||'').trim();}catch(e){}}
+    if(!pub)pub='https://x99dh.github.io/';
+    if(!/^https?:\/\//i.test(pub))pub='https://'+pub;
+    pub=pub.replace(/\/+$/,'');
+    var navs=[pub];
+    if(pub.toLowerCase()!=='https://x99dh.github.io')navs.push('https://x99dh.github.io');
+    navs.push('https://x99dh.pages.dev');
+    var headers=JSON.stringify({
+        'User-Agent':'Mozilla/5.0 (Windows NT 10.0; Win64; x64) AppleWebKit/537.36 (KHTML, like Gecko) Chrome/124.0.0.0 Safari/537.36',
+        'Accept-Language':'zh-CN,zh;q=0.9'
+    });
+    var data=null,errors=[];
+    for(var n=0;n<navs.length;n++){
+        try{
+            var response=java.connect(navs[n],headers,15000);
+            var html='';
+            if(response&&typeof response.body==='function')html=String(response.body()||'');
+            else if(response)html=String(response.body||'');
+            var m=html.match(/encodedData\s*=\s*(['"])([^'"]+)\1/);
+            if(!m){errors.push(navs[n]+':未找到encodedData');continue;}
+            var decoded=String(java.base64Decode(m[2]));
+            try{decoded=decodeURIComponent(decoded);}catch(e){}
+            var parsed=JSON.parse(decoded);
+            if(!parsed||!parsed.length){errors.push(navs[n]+':数据为空');continue;}
+            data=parsed;
+            break;
+        }catch(e){
+            errors.push(navs[n]+':'+String(e).substring(0,70));
+            try{java.log('[PH JS线路] 发布页请求失败：'+e);}catch(e2){}
+        }
+    }
+    if(!data){
+        java.toast('线路获取失败：'+errors.join('；').substring(0,130));
+        java.log('[PH JS线路] '+errors.join(' | '));
+        return false;
+    }
+    var item=null,names=[];
+    for(var i=0;i<data.length;i++){
+        var nm=String(data[i]&&data[i].name||'');
+        names.push(nm);
+        if(/porn[\s_-]*hub/i.test(nm)){item=data[i];break;}
+    }
+    if(!item){
+        java.toast('发布页没有找到 Pornhub 项目');
+        java.log('[PH JS线路] 发布页项目：'+names.join(','));
+        return false;
+    }
+    function rootOf(value){
+        var u=String(value||'').trim();
+        if(!u)return '';
+        if(!/^https?:\/\//i.test(u))u='https://'+u;
+        var mm=u.match(/^(https?:\/\/[^\/?#]+)/i);
+        return mm?mm[1].replace(/\/+$/,'').toLowerCase():'';
+    }
+    var lines=[],entries=item.urls||[];
+    if(!Array.isArray(entries))entries=[entries];
+    for(var k=0;k<entries.length;k++){
+        var value='';
+        if(typeof entries[k]==='string')value=entries[k];
+        else if(entries[k])value=entries[k].url||entries[k].domain||'';
+        var root=rootOf(value);
+        if(!root)continue;
+        var exists=false;
+        for(var j=0;j<lines.length;j++)if(lines[j].toLowerCase()===root.toLowerCase())exists=true;
+        if(!exists)lines.push(root);
+    }
+    var def=rootOf(item.url||'');
+    if(def){
+        var found=false;
+        for(var z=0;z<lines.length;z++)if(lines[z].toLowerCase()===def.toLowerCase())found=true;
+        if(!found)lines.unshift(def);
+    }
+    if(!lines.length){java.toast('Pornhub 项目中没有有效线路');return false;}
+    try{java.put('pub',pub);source.put('pub',pub);}catch(e){}
+    var saved=JSON.stringify(lines);
+    try{java.put('ph_lines',saved);}catch(e){}
+    try{source.put('ph_lines',saved);}catch(e){}
+    java.log('[PH JS线路] 发布页获取成功，线路数='+lines.length+'；当前 ph_base 保持不变');
+    java.toast('已获取 '+lines.length+' 条线路，请在下方手动选择');
+    return true;
+}
+function PH_selectPublishedLine(index){
+    var raw='';
+    try{raw=String(java.get('ph_lines')||source.get('ph_lines')||'[]');}catch(e){}
+    var lines=[];
+    try{lines=JSON.parse(raw);}catch(e){}
+    index=parseInt(index,10);
+    if(isNaN(index)||index<0||index>=lines.length){java.toast('线路序号无效');return;}
+    var u=String(lines[index]||'').trim();
+    if(!/^https?:\/\//i.test(u))u='https://'+u;
+    var m=u.match(/^(https?:\/\/[^\/?#]+)/i);
+    if(!m){java.toast('线路地址无效');return;}
+    u=m[1].replace(/\/+$/,'');
+    try{java.put('ph_base',u);}catch(e){}
+    try{source.put('ph_base',u);}catch(e){}
+    java.toast('已选择线路 '+(index+1)+'：'+u.replace(/^https?:\/\//i,''));
+    try{java.reLoginView(false);}catch(e){}
+    try{java.refreshExplore();}catch(e){}
+}
+function loginUi(state){
+    var v='',pub='',raw='',lines=[];
+    try{v=String(java.get('ph_base')||source.get('ph_base')||'');}catch(e){}
+    try{pub=String(java.get('pub')||source.get('pub')||'https://x99dh.github.io/');}catch(e){pub='https://x99dh.github.io/';}
+    try{raw=String(java.get('ph_lines')||source.get('ph_lines')||'[]');lines=JSON.parse(raw)||[];}catch(e){lines=[];}
+    var rows=[
+        {name:'Pornhub 发布页地址',type:'text',key:'pub',default:pub,helpText:'默认使用 X99 发布页，可修改备用发布页地址'},
+        {name:'自动获取线路',type:'button',action:'fetchLines'},
+        {name:'当前使用线路',type:'text',key:'ph_base',default:v||config.bookSourceUrl,helpText:'实际请求只使用这里选定的线路'},
+        {name:'打开当前作品浏览器验证',type:'button',action:'openVerify'}
+    ];
+    if(lines.length){
+        rows.push({name:'已获取线路（点击选择）',type:'label',text:'共 '+lines.length+' 条；不会自动测速或自动切换'});
+        for(var i=0;i<lines.length;i++){
+            var line=String(lines[i]||'');
+            var selected=v&&line.toLowerCase()===v.toLowerCase();
+            rows.push({name:(selected?'▶ ':'')+'线路'+(i+1)+'：'+line.replace(/^https?:\/\//i,''),type:'button',action:'useLine:'+i});
+        }
+    }else{
+        rows.push({name:'尚未获取线路',type:'label',text:'点击“自动获取线路”后，线路会显示在这里'});
+    }
+    return {rows:rows};
+}
+function loginAction(action,state,form){
+    if(action==='fetchLines'){
+        var pub='';
+        try{pub=String(form.pub||'').trim();}catch(e){}
+        var ok=PH_fetchPublishedLines(pub);
+        try{java.reLoginView(false);}catch(e){}
+        return {};
+    }
+    if(String(action).indexOf('useLine:')===0){
+        PH_selectPublishedLine(String(action).substring(8));
+        return {};
+    }
+    if(action==='openVerify'){
+        var r=phRoot(),target='';
+        try{target=String(PH_getStore('ph_verify_url')||'');}catch(e){}
+        if(!target||!/^https?:\/\//i.test(target))target=r+'/recommended?page=1';
+        else target=phUrl(target);
+        java.log('[PH JS验证] 内置浏览器打开验证目标：'+target);
+        java.startBrowser(target,'Pornhub 作品验证');
+        return {};
+    }
+    throw '未知操作';
+}
+
