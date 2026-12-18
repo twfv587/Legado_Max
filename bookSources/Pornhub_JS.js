@@ -3,71 +3,275 @@ var config = {
   "bookSourceName": "Pornhub（JS独立版）",
   "bookSourceType": 4,
   "bookSourceGroup": "视频·JavaScript",
-  "bookSourceComment": "参考原版功能独立迁移；原版文件不修改。线路由 X99 发布页动态获取；支持全线路测速与手动切换，测速不自动切换线路。请求失败在当前线路重试一次；发现和目录空解析最多重试两次。页面诊断识别验证页和常见错误页，避免无效重试。演员简介按钮与虚拟书籍流程保留。演员主页头像提取按旧版规则。列表封面 phImage() 完全恢复旧版实现，不额外过滤视频扩展名。详情封面单独封装为 phLegacyDetailCover()，逐项沿用旧版 ruleBookInfo.coverUrl：频道页调用 phChannelCover；普通页优先 og:image、twitter:image；类别页按旧版条件回退首个视频卡片封面及首张图片；不继承列表封面。",
+  "bookSourceComment": "参考原版功能独立迁移；原版文件不修改。线路由 X99 发布页动态获取；支持全线路测速与手动切换，测速不自动切换线路。请求失败在当前线路重试一次；发现和目录空解析最多重试两次。页面诊断识别验证页和常见错误页，避免无效重试。演员简介按钮与虚拟书籍流程保留。演员主页头像提取按旧版规则。列表封面 phImage() 完全恢复旧版实现，不额外过滤视频扩展名。详情封面单独封装为 phLegacyDetailCover()，逐项沿用旧版 ruleBookInfo.coverUrl：频道页调用 phChannelCover；普通页优先 og:image、twitter:image；类别页按旧版条件回退首个视频卡片封面及首张图片；不继承列表封面。；发现入口按旧版最大化移植：补齐首页、推荐、视频排序、频道排序、全部17种语言及演员高级筛选各条件快捷入口；类别页由JS发现解析器分层解析主类别和子类别。旧版动态文本框/下拉组合筛选与搜索词收藏管理不属于JS独立书源静态发现入口接口，关键词仍走App原生搜索。",
   "header": "{\"User-Agent\":\"Mozilla/5.0 (Linux; Android 13; Mobile) AppleWebKit/537.36 (KHTML, like Gecko) Chrome/131.0.0.0 Mobile Safari/537.36\",\"Referer\":\"https://cn.pornhub365.com/\"}",
   "concurrentRate": "1/800",
   "enabledCookieJar": true,
   "jsLib": "\n/* =====================================================\n * Pornhub 动态线路核心\n * 线路来源：phLines / ph_lines\n * 当前线路：ph_base\n * 不使用任何固定旧线路\n * ===================================================== */\n\n/* 安全读取持久化变量 */\nfunction PH_getStore(key){\n    var v = '';\n    /* source变量优先，避免java侧旧值覆盖用户刚选的线路 */\n    try{\n        if(typeof source !== 'undefined' && source && typeof source.get === 'function'){\n            v = source.get(key);\n        }\n    }catch(e){}\n    if(v === null || typeof v === 'undefined' || String(v) === ''){\n        try{\n            if(typeof java !== 'undefined' && java && typeof java.get === 'function'){\n                v = java.get(key);\n            }\n        }catch(e){}\n    }\n    return v;\n}\n\n/* 解析动态线路池 */\nfunction PH_dynamicLines(){\n    var raw=PH_getStore('ph_lines'),arr=[];\n    try{arr=JSON.parse(String(raw||'[]'))||[];}catch(e){arr=[];}\n    if(Object.prototype.toString.call(arr)!=='[object Array]')return [];\n    var out=[],seen={};\n    for(var i=0;i<arr.length;i++){\n        var u=String(arr[i]||'').trim();\n        if(!u)continue;\n        if(!/^https?:\\/\\//i.test(u))u='https://'+u;\n        var m=u.match(/^(https?:\\/\\/[^\\/?#]+)/i);\n        if(!m)continue;\n        u=m[1].replace(/\\/+$/,'');\n        var k=u.toLowerCase();\n        if(!seen[k]){seen[k]=1;out.push(u);}\n    }\n    return out;\n}\n\n/* 统一当前线路 */\nfunction phBase(){var b='';try{b=String(PH_getStore('ph_base')||'').trim();}catch(e){}if(!b)b='https://cn.pornhub365.com/';if(!/^https?:\\/\\//i.test(b))b='https://'+b;var m=b.match(/^(https?:\\/\\/[^\\/?#]+)/i);return m?m[1].replace(/\\/+$/,''):'';}\n\n/* 判断域名是否属于动态线路池 */\nfunction PH_isDynamicHost(host){\n    host=String(host||'').toLowerCase().replace(/:\\d+$/,'');\n    var roots=[phBase(),'https://cn.pornhub365.com/'].concat(PH_dynamicLines());\n    for(var i=0;i<roots.length;i++){\n        var m=String(roots[i]||'').match(/^https?:\\/\\/([^\\/?#]+)/i);\n        if(m&&m[1].toLowerCase().replace(/:\\d+$/,'')===host)return true;\n    }\n    return false;\n}\n\n/* URL 修正：仅映射动态线路池内的域名 */\nfunction phAbsUrl(u){\n    u = String(u || '').trim();\n    if(!u) return '';\n\n    var root = phBase();\n\n    if(/^https?:\\/\\//i.test(u)){\n        var m = u.match(/^(https?:\\/\\/)([^\\/?#]+)([\\s\\S]*)$/i);\n        if(!m) return u;\n\n        var host = String(m[2]).toLowerCase().replace(/:\\d+$/,'');\n\n        if(PH_isDynamicHost(host) && root){\n            return root + (m[3] || '');\n        }\n\n        /* 外部 CDN、图片和其他外链保持原样 */\n        return u;\n    }\n\n    if(/^\\/\\//.test(u)){\n        return 'https:' + u;\n    }\n\n    if(!root) return u;\n\n    if(u.charAt(0) !== '/') u = '/' + u;\n    return root + u;\n}\n\n/* Cloudflare / 访问验证页识别 */\n\n/* =====================================================\n * Pornhub 页面验证分类\n * 访问确认页与 Cloudflare 挑战页分开识别\n * ===================================================== */\n\n/* 识别 Pornhub 自身的访问确认页 */\nfunction PH_isEnterPage(html){\n    var s=String(html||'');\n\n    if(!s)return false;\n\n    return (\n        /请点击.{0,12}继续.{0,12}访问/i.test(s) ||\n        /Please click.{0,30}Continue/i.test(s) ||\n        /bookmark the site or visit.{0,30}\\/enter/i.test(s) ||\n        /[\"']\\/enter[\"']/i.test(s) ||\n        /继续访问[\\s\\S]{0,300}Continue/i.test(s)\n    );\n}\n\n/* Pornhub KEY 验证页：需要浏览器执行 JavaScript 设置会话 Cookie */\nfunction PH_isKeyChallenge(html){\n    var s=String(html||'');\n    if(!s)return false;\n    return (\n        /leastFactor\\s*\\(/i.test(s) ||\n        /document\\.cookie\\s*=\\s*[\"']KEY=/i.test(s) ||\n        /(?:^|[;\\s])KEY=|KEY\\s*\\+/i.test(s) && /Loading\\.\\.\\.|document\\.location\\.reload/i.test(s)\n    );\n}\n\n/* 只识别 Cloudflare 挑战页面 */\nfunction PH_isCloudflare(html){\n    var s=String(html||'');\n\n    if(!s)return false;\n\n    return (\n        /leastFactor\\s*\\(/i.test(s) ||\n        /document\\.cookie\\s*=\\s*[\"']KEY=/i.test(s) ||\n        /document\\.location\\.reload/i.test(s) ||\n        /onload\\s*=\\s*[\"']go\\(\\)/i.test(s) ||\n        /cf-chl-|challenge-platform/i.test(s) ||\n        /Just a moment/i.test(s) ||\n        /Checking your browser/i.test(s) ||\n        /Enable JavaScript and cookies/i.test(s)\n    );\n}\n\n/* 统一返回验证类型，便于日志和用户提示 */\nfunction PH_challengeType(html){\n    var s=String(html||'');\n    if(!s)return 'empty';\n    if(PH_isKeyChallenge(s))return 'KEY';\n    if(PH_isCloudflare(s))return 'Cloudflare';\n    if(/x-index-auth/i.test(s))return '站内访问验证';\n    if(PH_isEnterPage(s))return '站内继续访问页';\n    return '';\n}\n\n/* 兼容原有代码调用 */\nfunction PH_isChallenge(html){\n    var s=String(html||'');\n    if(!s)return true;\n    var type=PH_challengeType(s);\n    return !!type && type !== '站内继续访问页';\n}\n\nfunction phDecode(s){\n    return String(s||'')\n        .replace(/&nbsp;|&#160;/gi,' ')\n        .replace(/&amp;/gi,'&')\n        .replace(/&quot;/gi,'\"')\n        .replace(/&#39;|&apos;/gi,\"'\")\n        .replace(/&lt;/gi,String.fromCharCode(60))\n        .replace(/&gt;/gi,String.fromCharCode(62))\n        .replace(/&#(\\d+);/g,function(a,n){\n            return String.fromCharCode(parseInt(n,10));\n        })\n        .replace(/&#x([0-9a-f]+);/gi,function(a,n){\n            return String.fromCharCode(parseInt(n,16));\n        });\n}\n\nfunction phText(s){\n    return phDecode(\n        String(s||'')\n        .replace(/<script\\b[^>]*>[\\s\\S]*?<\\/script>/gi,'')\n        .replace(/<style\\b[^>]*>[\\s\\S]*?<\\/style>/gi,'')\n        .replace(/<!--[\\s\\S]*?-->/g,'')\n        .replace(/<br\\s*\\/?>/gi,' ')\n        .replace(/<[^>]*>/g,' ')\n    ).replace(/[\\r\\n\\t]+/g,' ').replace(/\\s+/g,' ').trim();\n}\n\nfunction phEsc(s){\n    return String(s==null?'':s)\n        .replace(/&/g,'&amp;')\n        .replace(/\"/g,'&quot;')\n        .replace(/</g,'&lt;')\n        .replace(/>/g,'&gt;')\n        .replace(/'/g,'&#39;');\n}\n\nfunction phAttr(tag,key){\n    var re=new RegExp(\n        '(?:^|\\\\s)'+key+'\\\\s*=\\\\s*(?:\"([^\"]*)\"|\\'([^\\']*)\\'|([^\\\\s>]+))',\n        'i'\n    );\n    var m=String(tag||'').match(re);\n    return m?phDecode(m[1]||m[2]||m[3]||''):'';\n}\n\nfunction phHasClass(tag,cls){\n    var c=phAttr(tag,'class');\n    return new RegExp('(^|\\\\s)'+cls+'(\\\\s|$)','i').test(c);\n}\n\nfunction phBlocks(html,tag,cls){\n    html=String(html||'');\n    var out=[];\n    var re=new RegExp('<'+tag+'\\\\b[^>]*>','ig');\n    var m;\n\n    while((m=re.exec(html))!==null){\n        if(!phHasClass(m[0],cls))continue;\n\n        var start=m.index;\n        var token=new RegExp('<\\\\/?'+tag+'\\\\b[^>]*>','ig');\n        token.lastIndex=re.lastIndex;\n\n        var depth=1,x,end=-1;\n\n        while((x=token.exec(html))!==null){\n            if(/^<\\//.test(x[0]))depth--;\n            else if(!/\\/>$/.test(x[0]))depth++;\n\n            if(depth===0){\n                end=token.lastIndex;\n                break;\n            }\n        }\n\n        if(end>start){\n            out.push(html.substring(start,end));\n            re.lastIndex=end;\n        }\n    }\n\n    return out;\n}\n\nfunction phAnchor(block,pattern){\n    var re=/<a\\b[^>]*>/ig,m;\n\n    while((m=re.exec(String(block||'')))!==null){\n        var h=phAttr(m[0],'href');\n\n        if(h&&(!pattern||pattern.test(h))){\n            return {\n                tag:m[0],\n                href:h,\n                title:phAttr(m[0],'title'),\n                pos:m.index\n            };\n        }\n    }\n\n    return null;\n}\n\n/* ==========================================================\n   图片封面提取\n   ========================================================== */\n\nfunction phImage(block){\n    var h=String(block||'');\n    var imgs=[];\n    var re=/<img\\b[^>]*>/ig;\n    var m;\n\n    while((m=re.exec(h))!==null){\n        imgs.push(m[0]);\n    }\n\n    function validImage(url){\n        url=String(url||'').trim();\n\n        if(!url)return false;\n        if(/^data:image\\//i.test(url))return false;\n        if(/^javascript:/i.test(url))return false;\n        if(/^about:/i.test(url))return false;\n        if(/^blob:/i.test(url))return false;\n\n        return true;\n    }\n\n    function getImage(tag,keys){\n        for(var k=0;k<keys.length;k++){\n            var value=phAttr(tag,keys[k]);\n\n            if(validImage(value)){\n                return phAbsUrl(value);\n            }\n        }\n\n        return '';\n    }\n\n    var videoThumb=null;\n    var pornstarThumb=null;\n    var firstImg=null;\n\n    for(var i=0;i<imgs.length;i++){\n        var tag=imgs[i];\n\n        if(!firstImg)firstImg=tag;\n\n        if(!videoThumb&&phHasClass(tag,'videoThumb')){\n            videoThumb=tag;\n        }\n\n        if(!pornstarThumb&&phHasClass(tag,'pornstarThumb')){\n            pornstarThumb=tag;\n        }\n    }\n\n    if(videoThumb){\n        var videoCover=getImage(videoThumb,[\n            'src',\n            'data-path',\n            'data-src',\n            'data-lazy-src',\n            'data-original',\n            'data-mediumthumb',\n            'data-thumb_url',\n            'data-thumb_url_small',\n            'data-thumb'\n        ]);\n\n        if(videoCover)return videoCover;\n    }\n\n    var linkRe=/<a\\b[^>]*>/ig;\n    var linkMatch;\n\n    while((linkMatch=linkRe.exec(h))!==null){\n        var linkTag=linkMatch[0];\n\n        if(!phHasClass(linkTag,'imageLink'))continue;\n\n        var poster=phAttr(linkTag,'data-poster');\n\n        if(validImage(poster)){\n            return phAbsUrl(poster);\n        }\n\n        poster=phAttr(linkTag,'data-src');\n\n        if(validImage(poster)){\n            return phAbsUrl(poster);\n        }\n    }\n\n    if(pornstarThumb){\n        var pornstarCover=getImage(pornstarThumb,[\n            'data-thumb_url',\n            'data-src',\n            'src',\n            'data-path',\n            'data-original',\n            'data-lazy-src'\n        ]);\n\n        if(pornstarCover)return pornstarCover;\n    }\n\n    if(firstImg){\n        var oldCover=getImage(firstImg,[\n            'data-mediumthumb',\n            'data-thumb_url',\n            'data-thumb_url_small',\n            'data-path',\n            'data-lazy-src',\n            'data-original',\n            'data-src',\n            'data-thumb',\n            'src'\n        ]);\n\n        if(oldCover)return oldCover;\n    }\n\n    return '';\n}\n\nfunction phClassHtml(block,cls){\n    var re=/<([a-z0-9]+)\\b[^>]*>/ig,m;\n\n    while((m=re.exec(String(block||'')))!==null){\n        if(!phHasClass(m[0],cls))continue;\n\n        var tag=m[1];\n        var start=m.index;\n        var tok=new RegExp('<\\\\/?'+tag+'\\\\b[^>]*>','ig');\n        tok.lastIndex=re.lastIndex;\n\n        var d=1,x;\n\n        while((x=tok.exec(block))!==null){\n            if(/^<\\//.test(x[0]))d--;\n            else if(!/\\/>$/.test(x[0]))d++;\n\n            if(d===0){\n                return block.substring(start,tok.lastIndex);\n            }\n        }\n    }\n\n    return '';\n}\n\nfunction phClassText(block,cls){\n    return phText(phClassHtml(block,cls));\n}\n\nfunction phFirstClassText(block,cls){\n    var x=phClassHtml(block,cls);\n    return x?phText(x):'';\n}\n\n/* ==========================================================\n   新版视频列表\n   ========================================================== */\n\nfunction phMobileVideoItems(html){\n    html=String(html||'');\n\n    var blocks=phBlocks(html,'div','videoWrapper');\n    var out=[],seen={};\n\n    var diag={\n        wrapper:blocks.length,\n        hasJs:0,\n        hasVideoLink:0,\n        titleOk:0,\n        noTitle:0,\n        duplicate:0,\n        output:0\n    };\n\n    for(var i=0;i<blocks.length;i++){\n        var b=blocks[i];\n\n        if(!/js-video-element/i.test(b))continue;\n        diag.hasJs++;\n\n        var a=phAnchor(b,/view_video\\.php\\?viewkey=/i);\n        if(!a)continue;\n        diag.hasVideoLink++;\n\n        var url=phAbsUrl(a.href);\n        if(!url)continue;\n\n        if(seen[url]){\n            diag.duplicate++;\n            continue;\n        }\n\n        var title='';\n        var titleAnchor=/<a\\b[^>]*class=[\"'][^\"']*thumbnailTitle[^\"']*[\"'][^>]*>[\\s\\S]*?<\\/a>/i.exec(b);\n\n        if(titleAnchor)title=phText(titleAnchor[0]);\n        if(!title)title=phFirstClassText(b,'vidTitleWrapper');\n        if(!title)title=phFirstClassText(b,'title');\n        if(!title)title=a.title;\n\n        if(!title){\n            var im=b.match(/<img\\b[^>]*>/i);\n            if(im)title=phAttr(im[0],'alt');\n        }\n\n        title=phText(title);\n        if(!title){\n            diag.noTitle++;\n            continue;\n        }\n        diag.titleOk++;\n\n        seen[url]=1;\n\n        var duration=phClassText(b,'time');\n        if(!duration)duration=phClassText(b,'duration');\n\n        var views=phClassText(b,'videoViews');\n        if(!views)views=phClassText(b,'views');\n\n        var author=phClassText(b,'uploaderLink');\n        if(!author)author=phClassText(b,'performerNameInfo');\n\n        var intro=[author,duration,views]\n            .filter(function(x){return !!x;})\n            .join(' · ');\n\n        var cover=phImage(b);\n        if(!cover){\n            try{java.log('[PH封面] 新版视频卡片没有提取到封面：'+url);}catch(logError){}\n        }\n\n        out.push({\n            name:title,\n            url:url,\n            cover:cover,\n            intro:intro\n        });\n    }\n\n    diag.output=out.length;\n    try{java.log('[PH JS视频解析] videoWrapper='+diag.wrapper+\n        '；含js-video-element='+diag.hasJs+\n        '；找到详情链接='+diag.hasVideoLink+\n        '；标题提取成功='+diag.titleOk+\n        '；标题为空='+diag.noTitle+\n        '；重复链接='+diag.duplicate+\n        '；最终输出='+diag.output);}catch(logError){}\n\n    return out;\n}\n\nfunction phVideoItems(html){\n    html=String(html||'');\n\n    var all=phMobileVideoItems(html);\n    var out=[],seen={};\n\n    for(var i=0;i<all.length;i++){\n        var x=all[i];\n\n        if(!x.url||seen[x.url])continue;\n\n        seen[x.url]=1;\n        out.push(x);\n    }\n\n    return out;\n}\n\n/* ==========================================================\n   新版演员列表\n   ========================================================== */\n\nfunction phMobileModelItems(html){\n    var blocks=phBlocks(html,'div','pornstarWrap');\n    var out=[],seen={};\n\n    for(var i=0;i<blocks.length;i++){\n        var b=blocks[i];\n\n        if(!/performerCard/i.test(b))continue;\n\n        var a=phAnchor(b,/\\/(?:model|pornstar)\\//i);\n        if(!a)continue;\n\n        var url=phAbsUrl(a.href);\n        if(!url||seen[url])continue;\n\n        var name=phClassText(b,'performerNameInfo');\n\n        if(!name)name=phClassText(b,'performerCardName');\n        if(!name)name=phText(a.title);\n\n        name=phText(name);\n        if(!name)continue;\n\n        var img='';\n        var im=b.match(/<img\\b[^>]*class=[\"'][^\"']*pornstarThumb[^\"']*[\"'][^>]*>/i);\n\n        if(im){\n            img=phAttr(im[0],'data-thumb_url')||\n                phAttr(im[0],'data-src')||\n                phAttr(im[0],'src');\n        }\n\n        if(!img)img=phImage(b);\n\n        var intro=phClassText(b,'performerVideosViewsCount');\n\n        seen[url]=1;\n\n        out.push({\n            name:name,\n            url:url,\n            cover:phAbsUrl(img),\n            intro:intro\n        });\n    }\n\n    return out;\n}\n\n/* ==========================================================\n   旧版演员列表\n   ========================================================== */\n\nfunction phOldModelItems(html){\n    var blocks=phBlocks(html,'div','wrap');\n    var out=[],seen={};\n\n    for(var i=0;i<blocks.length;i++){\n        var b=blocks[i];\n\n        if(!/performerCardName|modelName/i.test(b))continue;\n\n        var a=phAnchor(b,/\\/(?:model|pornstar)\\//i);\n        if(!a)continue;\n\n        var url=phAbsUrl(a.href);\n        if(!url||seen[url])continue;\n\n        var name=phClassText(b,'modelName')||\n            phClassText(b,'performerCardName');\n\n        if(!name)name=phText(a.title);\n\n        name=phText(name);\n        if(!name)continue;\n\n        seen[url]=1;\n\n        var intro=[\n            phClassText(b,'videosNumber'),\n            phClassText(b,'viewsNumber')\n        ].filter(function(x){return !!x;}).join(' · ');\n\n        out.push({\n            name:name,\n            url:url,\n            cover:phAbsUrl(phImage(b)),\n            intro:intro\n        });\n    }\n\n    return out;\n}\n\nfunction phModelItems(html){\n    html=String(html||'');\n\n    var all=phMobileModelItems(html).concat(phOldModelItems(html));\n    var out=[],seen={};\n\n    for(var i=0;i<all.length;i++){\n        var x=all[i];\n\n        if(!x.url||seen[x.url])continue;\n\n        seen[x.url]=1;\n        out.push(x);\n    }\n\n    return out;\n}\n\n/* ==========================================================\n   频道列表解析\n   ========================================================== */\n\nfunction phChannelItems(html){\n    var blocks=phBlocks(html,'div','channelsListWrapper');\n    var out=[],seen={};\n\n    for(var i=0;i<blocks.length;i++){\n        var b=blocks[i];\n        var a=phAnchor(b,/\\/channels\\/[^\\/?#]+/i);\n\n        if(!a)continue;\n\n        var url=phAbsUrl(a.href).replace(/\\/+$/,'');\n        if(!url||seen[url])continue;\n\n        var name=phClassText(b,'channelNameWrapper');\n\n        if(!name)name=phClassText(b,'usernameLink');\n        if(!name)name=phAttr(a.tag,'title');\n\n        if(!name){\n            var im=b.match(/<img\\b[^>]*>/i);\n            if(im)name=phAttr(im[0],'alt');\n        }\n\n        name=phText(name);\n        if(!name)continue;\n\n        var info=phBlocks(b,'li','info');\n        var stats={subscribe:'',videos:'',views:''};\n\n        for(var j=0;j<info.length;j++){\n            var item=info[j];\n            var span=item.match(/<span\\b[^>]*>([\\s\\S]*?)<\\/span>/i);\n            var value=span?phText(span[1]):'';\n            var label=span?phText(item.replace(span[0],'')):phText(item);\n\n            if(/订阅者|subscribers?/i.test(label)){\n                stats.subscribe=value;\n            }else if(/视频播放量|video\\s*views|views/i.test(label)){\n                stats.views=value;\n            }else if(/视频|videos?/i.test(label)){\n                stats.videos=value;\n            }\n        }\n\n        seen[url]=1;\n\n        out.push({\n            name:name,\n            url:url,\n            cover:phAbsUrl(phImage(b)),\n            stats:stats\n        });\n    }\n\n    return out;\n}\n\n/* ==========================================================\n   频道主页名称\n   ========================================================== */\n\nfunction phChannelName(html){\n    html=String(html||'');\n\n    var name=phClassText(html,'channelName');\n\n    if(!name)name=phClassText(html,'usernameLink');\n\n    if(!name){\n        var m=html.match(/<h1\\b[^>]*>([\\s\\S]*?)<\\/h1>/i);\n        if(m)name=phText(m[1]);\n    }\n\n    if(!name){\n        var m2=html.match(/<title\\b[^>]*>([\\s\\S]*?)<\\/title>/i);\n\n        if(m2)name=phText(m2[1]).replace(/\\s*[-|].*$/,'');\n    }\n\n    return phText(name);\n}\n\n/* ==========================================================\n   频道主页头像\n   ========================================================== */\n\nfunction phChannelCover(html){\n    html=String(html||'');\n\n    var avatar=phClassHtml(html,'avatar');\n    var img=avatar?phImage(avatar):'';\n\n    if(!img){\n        var m=html.match(/<img\\b[^>]*(?:class=[\"'][^\"']*(?:channel|avatar)[^\"']*[\"']|alt=[\"'][^\"']*[\"'])[^>]*>/i);\n\n        if(m){\n            img=phAttr(m[0],'data-src')||phAttr(m[0],'src');\n        }\n    }\n\n    if(!img)img=phGetMeta(html,'og:image');\n\n    return img?phAbsUrl(img):'';\n}\n\n/* ==========================================================\n   通用列表输出\n   ========================================================== */\n\nfunction phToList(items){\n    if(!items||!items.length)return '';\n\n    var s='<ul>';\n\n    for(var i=0;i<items.length;i++){\n        var x=items[i];\n        var itemUrl=phAbsUrl(x.url);\n\n        s+='<li><a href=\"'+phEsc(itemUrl)+'\">';\n\n        if(x.cover){\n            s+='<img src=\"'+phEsc(x.cover)+'\"/>';\n        }\n\n        s+='<span>'+phEsc(x.name)+'</span>';\n        s+='<small>'+phEsc(x.intro||'')+'</small>';\n        s+='</a></li>';\n    }\n\n    return s+'</ul>';\n}\n\nfunction phParseVideos(html){\n    return phToList(phVideoItems(html));\n}\n\nfunction phParseModels(html){\n    return phToList(phModelItems(html));\n}\n\n/* ==========================================================\n   频道列表输出\n   ========================================================== */\n\nfunction phParseChannels(html){\n    var items=phChannelItems(html);\n\n    if(!items||items.length===0){\n        return '';\n    }\n\n    var s='<ul>';\n\n    for(var i=0;i<items.length;i++){\n        var x=items[i];\n        var st=x.stats||{};\n\n        s+='<li>';\n        s+='<a href=\"'+phEsc(x.url)+'\">';\n\n        if(x.cover){\n            s+='<img src=\"'+phEsc(x.cover)+'\"/>';\n        }\n\n        s+='<span>'+phEsc(x.name)+'</span>';\n        s+='</a>';\n\n        var subscribe=String(st.subscribe||'').trim();\n        var videos=String(st.videos||'').trim();\n\n        if(subscribe||videos){\n            var info='';\n\n            if(subscribe){\n                info+=subscribe+' 订阅者';\n            }\n\n            if(videos){\n                if(info)info+=' · ';\n                info+=videos+' 视频';\n            }\n\n            s+='<small class=\"ph-kind\">'+phEsc(info)+'</small>';\n        }\n\n        s+='</li>';\n    }\n\n    s+='</ul>';\n\n    return s;\n}\n\nfunction phParseList(html,type){\n    return String(type||'')==='channel'\n        ?phParseChannels(html)\n        :String(type||'')==='model'\n            ?phParseModels(html)\n            :phParseVideos(html);\n}\n\n/* ==========================================================\n   目录解析\n   ========================================================== */\n\nfunction phParseChapters(html){\n    var a=phVideoItems(html);\n\n    if(!a.length)return '';\n\n    var s='<ul>';\n\n    for(var i=0;i<a.length;i++){\n        s+='<li><a href=\"'+phEsc(a[i].url)+'\">'+\n            phEsc(a[i].name)+'</a></li>';\n    }\n\n    return s+'</ul>';\n}\n\n/* ==========================================================\n   演员作品地址备用生成\n   ========================================================== */\n\nfunction phGetModelVideosUrl(url){\n    var u=phAbsUrl(url).replace(/\\/+$/,'');\n\n    u=u.split('?')[0].split('#')[0].replace(/\\/+$/,'');\n\n    if(!u)return '';\n\n    if(/\\/(?:model|pornstar)\\/[^\\/]+\\/videos(?:\\/upload)?$/i.test(u)){\n        return u;\n    }\n\n    var pornstarMatch=u.match(/^(.*\\/pornstar\\/[^\\/]+)$/i);\n\n    if(pornstarMatch){\n        var pornstarBase=pornstarMatch[1];\n\n        if(/\\/ksu-colt$/i.test(pornstarBase)){\n            return pornstarBase+'/videos/upload';\n        }\n\n        return pornstarBase+'/videos';\n    }\n\n    var modelMatch=u.match(/^(.*\\/model\\/[^\\/]+)$/i);\n\n    if(modelMatch){\n        return modelMatch[1]+'/videos';\n    }\n\n    return u+'/videos';\n}\n\n/* ==========================================================\n   页面元信息\n   ========================================================== */\n\nfunction phGetMeta(html,key){\n    var re=/<meta\\b[^>]*>/ig,m;\n\n    while((m=re.exec(String(html||'')))!==null){\n        var t=m[0];\n        var k=phAttr(t,'property')||phAttr(t,'name');\n\n        if(k.toLowerCase()===String(key).toLowerCase()){\n            return phAttr(t,'content');\n        }\n    }\n\n    return '';\n}\n\nfunction phModelName(html){\n    return phClassText(html,'performerNameInfo')||\n        phClassText(html,'modelName')||\n        phClassText(html,'performerCardName');\n}\n\nfunction phPageTitle(html){\n    var m=String(html||'').match(/<title\\b[^>]*>([\\s\\S]*?)<\\/title>/i);\n\n    return m?phText(m[1]):'';\n}\n\nfunction phBaseUrl(url){\n    return phAbsUrl(url);\n}\n\n/* ==========================================================\nPornhub 动态线路测速\n线路来源：PH_dynamicLines()\n验证识别：PH_isChallenge()\n当前线路：ph_base\n不使用固定旧线路\n========================================================== */\n\n",
   "exploreUrl": [
     {
-      "title": "推荐视频",
+      "title": "🌎 网站首页",
+      "url": "https://cn.pornhub365.com/enter?page={{page}}"
+    },
+    {
+      "title": "💡 推荐视频",
       "url": "https://cn.pornhub365.com/recommended?page={{page}}"
     },
     {
-      "title": "视频列表",
+      "title": "🎬 视频列表",
       "url": "https://cn.pornhub365.com/video?page={{page}}"
     },
     {
-      "title": "频道列表",
-      "url": "https://cn.pornhub365.com/channels?o=rk&page={{page}}"
+      "title": "🔥 最新视频",
+      "url": "https://cn.pornhub365.com/video?o=mr&page={{page}}"
     },
     {
-      "title": "演员列表",
+      "title": "👁 最多观看",
+      "url": "https://cn.pornhub365.com/video?o=mv&page={{page}}"
+    },
+    {
+      "title": "⭐ 最高评分",
+      "url": "https://cn.pornhub365.com/video?o=tr&page={{page}}"
+    },
+    {
+      "title": "⏱ 最长视频",
+      "url": "https://cn.pornhub365.com/video?o=lg&page={{page}}"
+    },
+    {
+      "title": "👤 演员列表",
       "url": "https://cn.pornhub365.com/pornstars?page={{page}}"
     },
     {
-      "title": "全部类别",
+      "title": "📺 频道列表",
+      "url": "https://cn.pornhub365.com/channels?o=rk&page={{page}}"
+    },
+    {
+      "title": "📺 最新频道",
+      "url": "https://cn.pornhub365.com/channels?o=mr&page={{page}}"
+    },
+    {
+      "title": "📺 最多观看频道",
+      "url": "https://cn.pornhub365.com/channels?o=mv&page={{page}}"
+    },
+    {
+      "title": "📂 全部类别",
       "url": "https://cn.pornhub365.com/categories"
     },
     {
-      "title": "日语",
-      "url": "https://cn.pornhub365.com/language/japanese?page={{page}}"
-    },
-    {
-      "title": "中文",
-      "url": "https://cn.pornhub365.com/language/chinese?page={{page}}"
-    },
-    {
-      "title": "法语",
+      "title": "🌐 法语",
       "url": "https://cn.pornhub365.com/language/french?page={{page}}"
     },
     {
-      "title": "西班牙语",
+      "title": "🌐 西班牙语",
       "url": "https://cn.pornhub365.com/language/spanish?page={{page}}"
     },
     {
-      "title": "德语",
+      "title": "🌐 德语",
       "url": "https://cn.pornhub365.com/language/german?page={{page}}"
     },
     {
-      "title": "意大利语",
+      "title": "🌐 意大利语",
       "url": "https://cn.pornhub365.com/language/italian?page={{page}}"
     },
     {
-      "title": "俄语",
+      "title": "🌐 俄语",
       "url": "https://cn.pornhub365.com/language/russian?page={{page}}"
     },
     {
-      "title": "葡萄牙语",
+      "title": "🌐 日语",
+      "url": "https://cn.pornhub365.com/language/japanese?page={{page}}"
+    },
+    {
+      "title": "🌐 阿拉伯语",
+      "url": "https://cn.pornhub365.com/language/arabic?page={{page}}"
+    },
+    {
+      "title": "🌐 葡萄牙语",
       "url": "https://cn.pornhub365.com/language/portuguese?page={{page}}"
     },
     {
-      "title": "泰语",
+      "title": "🌐 捷克语",
+      "url": "https://cn.pornhub365.com/language/czech?page={{page}}"
+    },
+    {
+      "title": "🌐 菲律宾语",
+      "url": "https://cn.pornhub365.com/language/filipino?page={{page}}"
+    },
+    {
+      "title": "🌐 泰语",
       "url": "https://cn.pornhub365.com/language/thai?page={{page}}"
     },
     {
-      "title": "阿拉伯语",
-      "url": "https://cn.pornhub365.com/language/arabic?page={{page}}"
+      "title": "🌐 乌克兰语",
+      "url": "https://cn.pornhub365.com/language/ukrainian?page={{page}}"
+    },
+    {
+      "title": "🌐 波兰语",
+      "url": "https://cn.pornhub365.com/language/polish?page={{page}}"
+    },
+    {
+      "title": "🌐 荷兰语",
+      "url": "https://cn.pornhub365.com/language/dutch?page={{page}}"
+    },
+    {
+      "title": "🌐 印地语",
+      "url": "https://cn.pornhub365.com/language/hindi?page={{page}}"
+    },
+    {
+      "title": "🌐 中文",
+      "url": "https://cn.pornhub365.com/language/chinese?page={{page}}"
+    },
+    {
+      "title": "🌐 波斯语",
+      "url": "https://cn.pornhub365.com/language/persian?page={{page}}"
+    },
+    {
+      "title": "👤 演员类型 · 色情明星",
+      "url": "https://cn.pornhub365.com/pornstars?performerType=pornstar&page={{page}}"
+    },
+    {
+      "title": "👤 演员类型 · 素人模特",
+      "url": "https://cn.pornhub365.com/pornstars?performerType=amateur&page={{page}}"
+    },
+    {
+      "title": "👤 时间区段 · 每周",
+      "url": "https://cn.pornhub365.com/pornstars?mp=w&page={{page}}"
+    },
+    {
+      "title": "👤 时间区段 · 每年",
+      "url": "https://cn.pornhub365.com/pornstars?mp=a&page={{page}}"
+    },
+    {
+      "title": "👤 性别 · 男性",
+      "url": "https://cn.pornhub365.com/pornstars?gender=male&page={{page}}"
+    },
+    {
+      "title": "👤 性别 · 女性",
+      "url": "https://cn.pornhub365.com/pornstars?gender=female&page={{page}}"
+    },
+    {
+      "title": "👤 性别 · 变性女",
+      "url": "https://cn.pornhub365.com/pornstars?gender=m2f&page={{page}}"
+    },
+    {
+      "title": "👤 性别 · 变性男",
+      "url": "https://cn.pornhub365.com/pornstars?gender=f2m&page={{page}}"
+    },
+    {
+      "title": "👤 种族 · 亚洲",
+      "url": "https://cn.pornhub365.com/pornstars?ethnicity=asian&page={{page}}"
+    },
+    {
+      "title": "👤 种族 · 黑人",
+      "url": "https://cn.pornhub365.com/pornstars?ethnicity=black&page={{page}}"
+    },
+    {
+      "title": "👤 种族 · 印度裔",
+      "url": "https://cn.pornhub365.com/pornstars?ethnicity=indian&page={{page}}"
+    },
+    {
+      "title": "👤 种族 · 拉丁裔",
+      "url": "https://cn.pornhub365.com/pornstars?ethnicity=latin&page={{page}}"
+    },
+    {
+      "title": "👤 种族 · 中东裔",
+      "url": "https://cn.pornhub365.com/pornstars?ethnicity=middle%20eastern&page={{page}}"
+    },
+    {
+      "title": "👤 种族 · 混血",
+      "url": "https://cn.pornhub365.com/pornstars?ethnicity=mixed&page={{page}}"
+    },
+    {
+      "title": "👤 种族 · 白人",
+      "url": "https://cn.pornhub365.com/pornstars?ethnicity=white&page={{page}}"
+    },
+    {
+      "title": "👤 种族 · 其他",
+      "url": "https://cn.pornhub365.com/pornstars?ethnicity=other&page={{page}}"
+    },
+    {
+      "title": "👤 纹身 · 有纹身",
+      "url": "https://cn.pornhub365.com/pornstars?tattoos=yes&page={{page}}"
+    },
+    {
+      "title": "👤 纹身 · 无纹身",
+      "url": "https://cn.pornhub365.com/pornstars?tattoos=no&page={{page}}"
+    },
+    {
+      "title": "👤 发色 · 赤褐色",
+      "url": "https://cn.pornhub365.com/pornstars?hair=auburn&page={{page}}"
+    },
+    {
+      "title": "👤 发色 · 光头",
+      "url": "https://cn.pornhub365.com/pornstars?hair=bald&page={{page}}"
+    },
+    {
+      "title": "👤 发色 · 黑色",
+      "url": "https://cn.pornhub365.com/pornstars?hair=black&page={{page}}"
+    },
+    {
+      "title": "👤 发色 · 金色",
+      "url": "https://cn.pornhub365.com/pornstars?hair=blonde&page={{page}}"
+    },
+    {
+      "title": "👤 发色 · 棕色",
+      "url": "https://cn.pornhub365.com/pornstars?hair=brunette&page={{page}}"
+    },
+    {
+      "title": "👤 发色 · 灰色",
+      "url": "https://cn.pornhub365.com/pornstars?hair=grey&page={{page}}"
+    },
+    {
+      "title": "👤 发色 · 红色",
+      "url": "https://cn.pornhub365.com/pornstars?hair=red&page={{page}}"
+    },
+    {
+      "title": "👤 发色 · 多种颜色",
+      "url": "https://cn.pornhub365.com/pornstars?hair=various&page={{page}}"
+    },
+    {
+      "title": "👤 发色 · 其他",
+      "url": "https://cn.pornhub365.com/pornstars?hair=other&page={{page}}"
+    },
+    {
+      "title": "👤 穿环 · 有穿环",
+      "url": "https://cn.pornhub365.com/pornstars?piercings=yes&page={{page}}"
+    },
+    {
+      "title": "👤 穿环 · 无穿环",
+      "url": "https://cn.pornhub365.com/pornstars?piercings=no&page={{page}}"
+    },
+    {
+      "title": "👤 罩杯 · A罩杯",
+      "url": "https://cn.pornhub365.com/pornstars?cup=a&page={{page}}"
+    },
+    {
+      "title": "👤 罩杯 · B罩杯",
+      "url": "https://cn.pornhub365.com/pornstars?cup=b&page={{page}}"
+    },
+    {
+      "title": "👤 罩杯 · C罩杯",
+      "url": "https://cn.pornhub365.com/pornstars?cup=c&page={{page}}"
+    },
+    {
+      "title": "👤 罩杯 · D罩杯",
+      "url": "https://cn.pornhub365.com/pornstars?cup=d&page={{page}}"
+    },
+    {
+      "title": "👤 罩杯 · E罩杯",
+      "url": "https://cn.pornhub365.com/pornstars?cup=e&page={{page}}"
+    },
+    {
+      "title": "👤 罩杯 · F-Z罩杯",
+      "url": "https://cn.pornhub365.com/pornstars?cup=f-z&page={{page}}"
+    },
+    {
+      "title": "👤 胸型 · Natural",
+      "url": "https://cn.pornhub365.com/pornstars?breasttype=natural&page={{page}}"
+    },
+    {
+      "title": "👤 胸型 · Fake",
+      "url": "https://cn.pornhub365.com/pornstars?breasttype=fake&page={{page}}"
     }
   ],
   "lastUpdateTime": 1797588714582
@@ -197,6 +401,44 @@ function phChapters(h){var a=[];try{a=phVideoItems(h)||[];}catch(e){}var out=[];
 function phPage(u,p){u=String(u||'').replace(/[?&]page=\d+/i,'').replace(/[?&]$/,'');return u+(u.indexOf('?')>=0?'&':'?')+'page='+(parseInt(p,10)||1);}
 function phMeta(h,key){try{var d=Jsoup.parse(String(h||''));var x=d.selectFirst('meta[property="'+key+'"]');if(x)return String(x.attr('content')||'');x=d.selectFirst('meta[name="'+key+'"]');return x?String(x.attr('content')||''):'';}catch(e){return '';}}
 function search(key,page){var u=phRoot()+'/video/search?search='+encodeURIComponent(String(key||''))+'&page='+(parseInt(page,10)||1);java.log('[PH JS搜索] '+u);var h=phReq(u,phRoot()+'/');if(!phValid(h,'搜索'))return [];var a=phSearchItems(h);java.log('[PH JS搜索] 结果数='+a.length);var out=[];for(var i=0;i<a.length;i++)out.push(phItem(a[i],a[i].videos?'演员':'视频'));return out;}
+function phCategoryItems(html){
+    html=String(html||'');
+    var cards=phBlocks(html,'li','catPic'),out=[],seen={};
+    function add(href,name,cover,intro){
+        href=String(href||'').trim();name=phText(name||'');
+        if(!href||!name)return;
+        var full=phAbsUrl(href),key=full.toLowerCase();
+        if(seen[key])return;
+        seen[key]=1;out.push({name:name,url:full,cover:cover||'',intro:intro||''});
+    }
+    for(var i=0;i<cards.length;i++){
+        var block=cards[i],titleBlock=phClassHtml(block,'categoryTitleWrapper')||block;
+        var anchors=titleBlock.match(/<a\b[^>]*>[\s\S]*?<\/a>/ig)||[];
+        var parentHref='',parentName='';
+        for(var j=0;j<anchors.length;j++){
+            if(/<strong\b/i.test(anchors[j])||!parentHref){
+                var at=anchors[j].match(/^<a\b[^>]*>/i);
+                if(at){parentHref=phAttr(at[0],'href');parentName=phText(anchors[j]);}
+                if(parentHref)break;
+            }
+        }
+        var cover=phImage(block),count='';
+        var cm=block.match(/<span\b[^>]*class=["'][^"']*\bvideoCount\b[^"']*["'][^>]*>([\s\S]*?)<\/span>/i);
+        if(cm)count=phText(cm[1]);
+        add(parentHref,parentName,cover,count);
+        var subs=phBlocks(block,'div','subcatsNoScroll');
+        for(var si=0;si<subs.length;si++){
+            var sas=subs[si].match(/<a\b[^>]*>[\s\S]*?<\/a>/ig)||[];
+            for(var ai=0;ai<sas.length;ai++){
+                var tag=sas[ai].match(/^<a\b[^>]*>/i);if(!tag)continue;
+                var href=phAttr(tag[0],'href'),name=phText(sas[ai]);
+                add(href,(parentName?parentName+' · ':'')+name,phImage(sas[ai])||cover,'');
+            }
+        }
+    }
+    java.log('[PH JS类别] 主子类别解析数量='+out.length);
+    return out;
+}
 function explore(url,page){
     var u=String(url||phRoot()+'/recommended');
     var actorEntry=u.match(/[?&]_actor_book=([^&#]+)/i);
@@ -273,7 +515,11 @@ function explore(url,page){
     java.log('[PH JS发现] '+u);
     var result=phParsePageWithRetry(u,phRoot()+'/','发现',function(h){
         var a=[];
-        if(/\/channels(?:\?|$)/i.test(u)){
+        if(/\/categories\/?(?:\?|$)/i.test(u)){
+            try{a=phCategoryItems(h)||[];}
+            catch(categoryError){java.log('[PH JS解析异常] 类别解析：'+String(categoryError));}
+        }
+        if(!a.length&&/\/channels(?:\?|$)/i.test(u)){
             try{a=phChannelItems(h)||[];}
             catch(e){java.log('[PH JS解析异常] 频道解析：'+String(e));}
         }
