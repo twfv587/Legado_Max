@@ -3,7 +3,7 @@ var config = {
   "bookSourceName": "Pornhub（JS独立版）",
   "bookSourceType": 4,
   "bookSourceGroup": "视频·JavaScript",
-  "bookSourceComment": "参考原版功能独立迁移；原版文件不修改。线路由 X99 发布页动态获取；支持全线路测速与手动切换，测速不自动切换线路。请求失败在当前线路重试一次；发现和目录空解析最多重试两次。新增空页面诊断：记录页面类型、标题和正文片段；识别 KEY、Cloudflare、站内访问确认、频率限制、网关错误及 404 页面，验证/错误页和未知短页面停止盲目重试；不自动切换线路。空解析诊断增加视频卡片/视频链接/演员卡片标记计数；若当前线路连续返回完全相同的HTML则提前停止重试，避免无效请求。视频解析阶段的诊断日志采用异常隔离，日志接口异常不应丢弃已提取的视频列表。",
+  "bookSourceComment": "参考原版功能独立迁移；原版文件不修改。线路由 X99 发布页动态获取；支持全线路测速与手动切换，测速不自动切换线路。请求失败在当前线路重试一次；发现和目录空解析最多重试两次。新增空页面诊断：记录页面类型、标题和正文片段；识别 KEY、Cloudflare、站内访问确认、频率限制、网关错误及 404 页面，验证/错误页和未知短页面停止盲目重试；不自动切换线路。空解析诊断增加视频卡片/视频链接/演员卡片标记计数；若当前线路连续返回完全相同的HTML则提前停止重试，避免无效请求。视频解析阶段的诊断日志采用异常隔离，日志接口异常不应丢弃已提取的视频列表。 视频详情简介恢复旧版演员入口：从 userInfoContainer 和 pornstarsWrapper 提取演员，生成可点击演员主页按钮；频道入口同步保留。",
   "header": "{\"User-Agent\":\"Mozilla/5.0 (Linux; Android 13; Mobile) AppleWebKit/537.36 (KHTML, like Gecko) Chrome/131.0.0.0 Mobile Safari/537.36\",\"Referer\":\"https://cn.pornhub365.com/\"}",
   "concurrentRate": "1/800",
   "enabledCookieJar": true,
@@ -225,7 +225,67 @@ function explore(url,page){
     for(var i=0;i<a.length;i++)out.push(phItem(a[i],/\/channels/i.test(u)?'频道':(/pornstar|model/i.test(String(a[i].url))?'演员':'视频')));
     return out;
 }
-function getBookInfo(book){var u=phUrl(String(book.bookUrl||''));if(/\/view_video\.php(?:\?|$)/i.test(u)){try{source.put('ph_verify_url',u);java.put('ph_verify_url',u);}catch(e){}}var h=phReq(u,phRoot()+'/');if(!phValid(h,'详情'))return {name:String(book.name||''),intro:String(book.intro||''),coverUrl:String(book.coverUrl||''),tocUrl:u,type:4};var title=phMeta(h,'og:title');var cover=phMeta(h,'og:image');var intro=phMeta(h,'og:description');var toc=u;if(/\/(?:pornstar|model)\//i.test(u))toc=phGetModelVideosUrl(u);if(/\/channels\//i.test(u))toc=u.replace(/\/+$/,'')+'/videos';return {name:title||String(book.name||''),intro:intro||String(book.intro||''),coverUrl:phUrl(cover||book.coverUrl||''),tocUrl:toc,type:4};}
+function phBookInfoEscape(s){return String(s==null?'':s).replace(/&/g,'&amp;').replace(/"/g,'&quot;').replace(/</g,'&lt;').replace(/>/g,'&gt;').replace(/'/g,'&#39;');}
+function phBookInfoJsQuote(s){return String(s==null?'':s).replace(/\\/g,'\\\\').replace(/"/g,'\\"').replace(/[\\r\\n]/g,'');}
+function phBookInfoButton(label,color,url,title){var action='java.open("explore","'+phBookInfoJsQuote(url)+'","'+phBookInfoJsQuote(title||label)+'")';return '<div style="margin:6px 0;"><button type="button" style="display:inline-block;width:100%;min-height:40px;padding:8px;background-color:'+color+';color:#fff;border-radius:7px;font-size:14px;border:none;text-align:center;">'+phBookInfoEscape(label)+'@onclick:'+action+'</button></div>';}
+function phBookInfoActorButtons(html,root){
+    var out='',seen={},actorCount=0,channelCount=0,doc;
+    try{doc=Jsoup.parse(String(html||''),String(root||phRoot())+'/');}catch(e){return '';}
+    function addActor(href,name,prefix){
+        var m=String(href||'').match(/\\/(pornstar|model)\\/([^\\/?#"' ]+)/i);
+        if(!m)return '';
+        var type=String(m[1]||'').toLowerCase(),slug=String(m[2]||'').replace(/\\/+$/,'');
+        if(!slug||/^(videos|upload)$/i.test(slug))return '';
+        var path='/'+type+'/'+slug,key=path.toLowerCase();
+        if(seen[key])return '';
+        var label=String(name||'').trim()||slug.replace(/[-_]+/g,' ');
+        if(!label)return '';
+        seen[key]=1;actorCount++;
+        return phBookInfoButton((prefix||'👤 演员：')+label,'#1976d2',root+'/?_actor_book='+encodeURIComponent(path),label+'的演员主页');
+    }
+    function addChannel(href,name){
+        var m=String(href||'').match(/\\/channels\\/([^\\/?#]+)/i);
+        if(!m)return '';
+        var slug=m[1],path='/channels/'+slug,key=path.toLowerCase();
+        if(seen[key])return '';
+        var label=String(name||'').trim()||slug.replace(/[-_]+/g,' ');
+        seen[key]=1;channelCount++;
+        return phBookInfoButton('📺 频道：'+label,'#00897b',root+path+'/videos',label+'的频道视频');
+    }
+    try{
+        var users=doc.select('div.userInfoContainer a[href]');
+        for(var i=0;i<users.size();i++){
+            var a=users.get(i),href=String(a.attr('href')||''),name=String(a.text()||'').trim();
+            var ch=addChannel(href,name);
+            if(ch){out+=ch;continue;}
+            out+=addActor(href,name,'👤 演员：');
+        }
+    }catch(e1){}
+    try{
+        var casts=doc.select('div.pornstarsWrapper .tags a[href]');
+        for(var j=0;j<casts.size();j++){
+            var ca=casts.get(j);
+            out+=addActor(String(ca.attr('href')||''),String(ca.text()||'').trim(),'🎭 参演演员：');
+        }
+    }catch(e2){}
+    try{java.log('[PH简介演员按钮] 频道='+channelCount+'；演员='+actorCount);}catch(logError){}
+    return out;
+}
+function getBookInfo(book){
+    var u=phUrl(String(book.bookUrl||''));
+    if(/\\/view_video\\.php(?:\\?|$)/i.test(u)){try{source.put('ph_verify_url',u);java.put('ph_verify_url',u);}catch(e){}}
+    var h=phReq(u,phRoot()+'/');
+    if(!phValid(h,'详情'))return {name:String(book.name||''),intro:String(book.intro||''),coverUrl:String(book.coverUrl||''),tocUrl:u,type:4};
+    var title=phMeta(h,'og:title'),cover=phMeta(h,'og:image'),description=phMeta(h,'og:description');
+    var intro=phBookInfoActorButtons(h,phRoot());
+    if(description)intro+='<div style="margin-top:10px;">'+phBookInfoEscape(description)+'</div>';
+    if(intro)intro='<usehtml>'+intro+'</usehtml>';
+    else intro=description||String(book.intro||'');
+    var toc=u;
+    if(/\\/(?:pornstar|model)\\//i.test(u))toc=phGetModelVideosUrl(u);
+    if(/\\/channels\\//i.test(u))toc=u.replace(/\\/+$/,'')+'/videos';
+    return {name:title||String(book.name||''),intro:intro,coverUrl:phUrl(cover||book.coverUrl||''),tocUrl:toc,type:4};
+}
 function getChapters(book){var u=phUrl(String(book.tocUrl||book.bookUrl||''));if(/\/view_video\.php(?:\?|$)/i.test(u)){try{source.put('ph_verify_url',u);java.put('ph_verify_url',u);}catch(e){}}if(/\/view_video\.php(?:\?|$)/i.test(u)){var title=String(book.name||'').trim()||'视频播放';var one=[{title:title,url:u,tag:String(book.intro||''),coverUrl:phUrl(String(book.coverUrl||'')),type:4}];java.log('[PH JS目录] 单视频详情页，直接建立播放章节：'+title+'；章节数量=1');return one;}if(/\/(?:pornstar|model)\/[^/?#]+\/?$/i.test(u))u=phGetModelVideosUrl(u);if(/\/channels\/[^/?#]+\/?$/i.test(u))u=u.replace(/\/+$/,'')+'/videos';var p=1,m=u.match(/[?&]page=(\d+)/i);if(m)p=parseInt(m[1],10)||1;var req=/[?&]page=\d+/i.test(u)?u:phPage(u,p);java.log('[PH JS目录] '+req);var pageResult=phParsePageWithRetry(req,phRoot()+'/','目录',function(html){return phChapters(html);});if(pageResult.failed)return [];var h=pageResult.html,out=pageResult.items,seen={};for(var i=0;i<out.length;i++)seen[out[i].url]=1;try{var d=Jsoup.parse(h,req);var links=d.select('a[href*="page="]');var max=p;for(var k=0;k<links.size();k++){var mm=String(links.get(k).attr('abs:href')).match(/[?&]page=(\d+)/i);if(mm)max=Math.max(max,parseInt(mm[1],10)||p);}}catch(e){var max=p;}for(var n=p+1;n<=Math.min(max,p+4);n++){var nextUrl=phPage(u,n);var nextResult=phParsePageWithRetry(nextUrl,req,'目录分页',function(html){return phChapters(html);});if(nextResult.failed||!nextResult.items.length)break;var more=nextResult.items;for(var j=0;j<more.length;j++)if(!seen[more[j].url]){seen[more[j].url]=1;out.push(more[j]);}}java.log('[PH JS目录] 章节数量='+out.length);return out;}
 function getContent(chapter,book,nextChapterUrl){var page=phUrl(String(chapter.url||''));var h=phReq(page,phRoot()+'/');if(!phValid(h,'播放解析'))return '';var arr=[],pos=Math.max(0,h.indexOf('mediaDefinitions')),count=0;while(pos<h.length&&count<100){var vp=h.indexOf('videoUrl',pos);if(vp<0)break;var obj=h.substring(Math.max(0,vp-500),Math.min(h.length,vp+1200));var m=obj.match(/["']videoUrl["']\s*:\s*["']([^"']+)["']/);if(m){var u=m[1].replace(/\\\//g,'/').replace(/&amp;/g,'&').replace(/\\u0026/g,'&');var q=(obj.match(/["']quality["']\s*:\s*["']([^"']+)["']/)||[])[1]||'';var ht=(obj.match(/["']height["']\s*:\s*(\d+)/)||[])[1]||'';var hm=u.match(/(?:^|[/_])(\d{3,4})P(?:[_/.?]|$)/i);var n=parseInt(ht,10)||(hm?parseInt(hm[1],10):0);var label=n>=2160?'4K':n>=1000?'1080P':n>=700?'720P':n>=450?'480P':n>=200?'240P':((q.match(/\d{3,4}\s*P?/i)||[])[0]||'');if(label&&/\.m3u8(?:[?#]|$)/i.test(u)){var dup=false;for(var z=0;z<arr.length;z++)if(arr[z].label===label)dup=true;if(!dup)arr.push({label:label,url:u});}}pos=vp+8;count++;}var rank={'4K':2160,'1080P':1080,'720P':720,'480P':480,'240P':240};arr.sort(function(a,b){return rank[b.label]-rank[a.label];});if(!arr.length){java.log('[PH JS播放] 未找到HLS清晰度');return '';}var src=[];for(var i=0;i<arr.length;i++)src.push({label:arr[i].label,url:phUrl(arr[i].url),headers:{Referer:page,'User-Agent':'Mozilla/5.0 (Linux; Android 13; Mobile) AppleWebKit/537.36 (KHTML, like Gecko) Chrome/131.0.0.0 Mobile Safari/537.36'}});return 'LEGADO_VIDEO_QUALITY_V1:'+JSON.stringify({sources:src});}
 
