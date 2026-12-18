@@ -1,0 +1,56 @@
+[
+  {
+    "bookSourceComment": "全新精简版 Pornhub 视频源。单线路、独立列表/目录/播放解析；遇到网站验证页会明确记录，不将验证页误判为空列表。",
+    "bookSourceGroup": "视频",
+    "bookSourceName": "Pornhub 精简重写版",
+    "bookSourceType": 4,
+    "bookSourceUrl": "https://cn.pornhub365.com/",
+    "customButton": false,
+    "customOrder": 4,
+    "enabled": true,
+    "enabledCookieJar": true,
+    "enabledExplore": true,
+    "eventListener": false,
+    "exploreUrl": "<js>\nvar root = \"https://cn.pornhub365.com\";\ntry {\n  var saved = String(java.get(\"ph_base\") || source.get(\"ph_base\") || \"\").trim();\n  if (saved) {\n    if (!/^https?:\\/\\//i.test(saved)) saved = \"https://\" + saved;\n    var m = saved.match(/^https?:\\/\\/[^\\/?#]+/i);\n    if (m) root = m[0];\n  }\n} catch(e) {}\nvar p = 1;\ntry { p = Math.max(1, parseInt(page, 10) || 1); } catch(e) {}\nvar s = \"?page=\" + p;\nJSON.stringify([\n  {title:\"🎬 视频列表\",url:root + \"/video\" + s},\n  {title:\"🔥 推荐视频\",url:root + \"/recommended\" + s},\n  {title:\"👤 演员列表\",url:root + \"/pornstars\" + s}\n]);\n</js>",
+    "header": "{\"User-Agent\":\"Mozilla/5.0 (Linux; Android 13; Mobile) AppleWebKit/537.36 (KHTML, like Gecko) Chrome/131.0.0.0 Mobile Safari/537.36\",\"Accept\":\"text/html,application/xhtml+xml,application/xml;q=0.9,*/*;q=0.8\",\"Accept-Language\":\"zh-CN,zh;q=0.9,en;q=0.8\",\"Referer\":\"https://cn.pornhub365.com/\"}",
+    "jsLib": "",
+    "lastUpdateTime": 1797552000000,
+    "loginUi": "@js:\nvar current = String(java.get(\"ph_base\") || source.get(\"ph_base\") || \"https://cn.pornhub365.com\");\nJSON.stringify([\n  {\"name\":\"当前线路域名\",\"type\":\"text\",\"default\":current,\"helpText\":\"填写完整域名，例如 https://cn.pornhub365.com\"},\n  {\"name\":\"保存线路\",\"type\":\"button\",\"action\":\"var v=String(result['当前线路域名']||'').trim();if(!v){java.toast('请输入域名');}else{if(!/^https?:\\\\/\\\\//i.test(v))v='https://'+v;var m=v.match(/^https?:\\\\/\\\\/[^\\\\/?#]+/i);if(!m){java.toast('域名格式不正确');}else{java.put('ph_base',m[0]);source.put('ph_base',m[0]);java.toast('已保存当前线路：'+m[0]);java.refreshExplore();}}\"}\n]);",
+    "loginUrl": "function login(){return \"ok\";}",
+    "ruleBookInfo": {
+      "name": "h1@text||meta[property=\"og:title\"]@content",
+      "author": "meta[name=\"author\"]@content",
+      "coverUrl": "meta[property=\"og:image\"]@content",
+      "intro": "meta[name=\"description\"]@content",
+      "kind": "meta[property=\"og:type\"]@content",
+      "tocUrl": "@js:\nvar u=String(book.bookUrl||baseUrl||\"\").trim();\nif(!/^https?:\\/\\//i.test(u)){var b=String(java.get(\"ph_base\")||source.get(\"ph_base\")||\"https://cn.pornhub365.com\");if(!/^https?:\\/\\//i.test(b))b=\"https://\"+b;u=b.replace(/\\/+$/,\"\")+(u.charAt(0)===\"/\"?u:\"/\"+u);}\nif(/\\/(?:model|pornstar)\\/[^/?#]+\\/?$/i.test(u)){u=u.replace(/\\/+$/,\"\")+\"/videos\";}\nu;"
+    },
+    "ruleContent": {
+      "content": "@js:\nvar html=String(result||\"\");\nvar pageUrl=String(baseUrl||book.bookUrl||\"\");\nvar ua=\"Mozilla/5.0 (Linux; Android 13; Mobile) AppleWebKit/537.36 (KHTML, like Gecko) Chrome/131.0.0.0 Mobile Safari/537.36\";\nif(/leastFactor|document\\.cookie\\s*=\\s*[\"']KEY=|<body[^>]*onload=[\"']go\\(\\)/i.test(html)){\n  java.log(\"[PH验证] 当前返回KEY验证页；Legado未执行页面跳转，停止播放解析。\");\n  \"\";\n}else{\n  var marker=html.search(/var\\s+flashvars_\\d+\\s*=/);\n  var data=null;\n  if(marker>=0){\n    var start=html.indexOf(\"{\",marker), depth=0, quote=\"\", esc=false, end=-1;\n    for(var i=start;i<html.length;i++){\n      var ch=html.charAt(i);\n      if(quote){\n        if(esc) esc=false;\n        else if(ch===\"\\\\\\\\\") esc=true;\n        else if(ch===quote) quote=\"\";\n      }else{\n        if(ch===\"\\\"\"||ch===\"'\") quote=ch;\n        else if(ch===\"{\") depth++;\n        else if(ch===\"}\"){depth--;if(depth===0){end=i+1;break;}}\n      }\n    }\n    if(end>start){try{data=JSON.parse(html.substring(start,end));}catch(e){java.log(\"[PH播放] flashvars JSON解析失败：\"+e);}}\n  }\n  var defs=data&&data.mediaDefinitions?data.mediaDefinitions:[];\n  var found=[];\n  function label(x){\n    var q=String(x.quality||\"\");\n    var h=parseInt(x.height||q,10)||0;\n    if(h>=2000)return \"4K\";\n    if(h>=1000)return \"1080P\";\n    if(h>=700)return \"720P\";\n    if(h>=450)return \"480P\";\n    if(h>=200)return \"240P\";\n    return \"\";\n  }\n  for(var j=0;j<defs.length;j++){\n    var x=defs[j]||{}, url=String(x.videoUrl||\"\").replace(/\\\\\\//g,\"/\").replace(/&amp;/g,\"&\");\n    var fmt=String(x.format||\"\").toLowerCase();\n    if(!url)continue;\n    if(fmt===\"hls\"||/\\.m3u8(?:[?#]|$)/i.test(url)){\n      var q=label(x);if(!q)continue;\n      var exists=false;for(var k=0;k<found.length;k++)if(found[k].label===q)exists=true;\n      if(!exists)found.push({label:q,url:url});\n    }\n  }\n  var rank={\"4K\":2160,\"1080P\":1080,\"720P\":720,\"480P\":480,\"240P\":240};\n  found.sort(function(a,b){return rank[b.label]-rank[a.label];});\n  var out=[];\n  for(var n=0;n<found.length;n++)out.push({label:found[n].label,url:found[n].url,headers:{Referer:pageUrl,\"User-Agent\":ua}});\n  if(out.length){\n    \"LEGADO_VIDEO_QUALITY_V1:\"+JSON.stringify({sources:out});\n  }else{\n    java.log(\"[PH播放] 未找到可用HLS清晰度，mediaDefinitions数量：\"+defs.length);\n    \"\";\n  }\n}"
+    },
+    "ruleExplore": {
+      "bookList": "@js:\nvar h=String(result||\"\");\nif(/leastFactor|document\\.cookie\\s*=\\s*[\"']KEY=|<body[^>]*onload=[\"']go\\(\\)/i.test(h)){\n  java.log(\"[PH列表] 返回KEY验证页，不是视频列表；请先在浏览器完成网站验证或稍后重试。\");\n  \"\";\n}else if(h.indexOf(\"videoWrapper\")<0){\n  java.log(\"[PH列表] 页面未发现 videoWrapper；HTML长度：\"+h.length+\"；请检查页面是否改版或请求是否被拦截。\");\n  \"\";\n}else{\n  java.log(\"[PH列表] 检测到 videoWrapper，交由列表选择器解析。\");\n  h;\n}",
+      "name": "a.thumbnailTitle@text",
+      "author": ".uploaderLink@text",
+      "coverUrl": "img.videoThumb@src",
+      "bookUrl": "a.thumbnailTitle@href",
+      "intro": ".duration .time@text"
+    },
+    "ruleSearch": {
+      "bookList": ".videoWrapper.js-video-element",
+      "name": "a.thumbnailTitle@text",
+      "author": ".uploaderLink@text",
+      "coverUrl": "img.videoThumb@src",
+      "bookUrl": "a.thumbnailTitle@href",
+      "intro": ".duration .time@text"
+    },
+    "ruleToc": {
+      "chapterList": "@js:\nvar h=String(result||\"\");\nvar u=String(baseUrl||book.tocUrl||book.bookUrl||\"\");\nif(/leastFactor|document\\.cookie\\s*=\\s*[\"']KEY=|<body[^>]*onload=[\"']go\\(\\)/i.test(h)){\n  java.log(\"[PH目录] 返回KEY验证页，停止目录解析。\");\n  \"<ul></ul>\";\n}else if(/\\/(?:model|pornstar)\\/[^/?#]+\\/videos(?:[/?#]|$)/i.test(u)){\n  h;\n}else{\n  var title=\"\";\n  var m=h.match(/<h1\\b[^>]*>([\\s\\S]*?)<\\/h1>/i);\n  if(m)title=m[1].replace(/<[^>]*>/g,\"\").replace(/&amp;/g,\"&\").trim();\n  if(!title){m=h.match(/<meta\\b[^>]*property=[\"']og:title[\"'][^>]*content=[\"']([^\"']+)/i);if(m)title=m[1];}\n  if(!title)title=\"播放视频\";\n  \"<ul><li><a href=\\\"\" + u.replace(/&/g,\"&amp;\").replace(/\"/g,\"&quot;\") + \"\\\">\"+title.replace(/&/g,\"&amp;\").replace(/</g,\"&lt;\").replace(/>/g,\"&gt;\")+\"</a></li></ul>\";\n}",
+      "chapterName": "a.thumbnailTitle@text||a@text",
+      "chapterUrl": "a.thumbnailTitle@href||a@href",
+      "nextTocUrl": "@js:\nvar u=String(baseUrl||book.tocUrl||\"\");\nvar p=1,m=u.match(/[?&]page=(\\d+)/i);if(m)p=parseInt(m[1],10)||1;\nif(!/\\/(?:model|pornstar)\\/[^/?#]+\\/videos(?:[/?#]|$)/i.test(u)||p>=100)\"\";else{\nvar sep=u.indexOf(\"?\")>=0?\"&\":\"?\";\nif(/[?&]page=\\d+/i.test(u))u=u.replace(/([?&]page=)\\d+/i,\"$1\"+(p+1));\nelse u+=sep+\"page=\"+(p+1);\nu;\n}"
+    },
+    "searchUrl": "@js:\nvar b=String(java.get(\"ph_base\")||source.get(\"ph_base\")||\"https://cn.pornhub365.com\").trim();\nif(!/^https?:\\/\\//i.test(b))b=\"https://\"+b;\nvar m=b.match(/^https?:\\/\\/[^\\/?#]+/i);b=m?m[0]:\"https://cn.pornhub365.com\";\nvar p=1;try{p=Math.max(1,parseInt(page,10)||1);}catch(e){}\nb+\"/video/search?search=\"+encodeURIComponent(String(key||\"\").trim())+\"&page=\"+p;",
+    "weight": 0
+  }
+]
