@@ -89,18 +89,79 @@ function phUrl(u){
     if(u.indexOf('//')===0)return 'https:'+u;
     return phRoot()+(u.charAt(0)==='/'?u:'/'+u);
 }
-function phReq(u,ref){u=phUrl(u);var h={'User-Agent':'Mozilla/5.0 (Linux; Android 13; Mobile) AppleWebKit/537.36 (KHTML, like Gecko) Chrome/131.0.0.0 Mobile Safari/537.36','Referer':ref||phRoot()+'/'};try{var r=java.connect(u,h,20000);if(r&&typeof r.body==='function')return String(r.body()||'');}catch(e){java.log('[PH JS] connect失败：'+e);}try{return String(java.ajax(u,20000)||'');}catch(e){java.log('[PH JS] ajax失败：'+e);return '';}}
+var phLastRequestError='';
+function phReq(u,ref){
+    u=phUrl(u);
+    var h={'User-Agent':'Mozilla/5.0 (Linux; Android 13; Mobile) AppleWebKit/537.36 (KHTML, like Gecko) Chrome/131.0.0.0 Mobile Safari/537.36','Referer':ref||phRoot()+'/'};
+    phLastRequestError='';
+    for(var attempt=1;attempt<=2;attempt++){
+        try{
+            var r=java.connect(u,h,12000),body='';
+            if(r&&typeof r.body==='function')body=String(r.body()||'');
+            else if(r)body=String(r.body||'');
+            if(body){if(attempt>1)java.log('[PH JS请求] 同一线路重试成功：'+u);return body;}
+            phLastRequestError='empty_response';
+            java.log('[PH JS请求] 第'+attempt+'次响应为空：'+u);
+        }catch(e){
+            phLastRequestError=/timeout|timed out|interrupted|cancel/i.test(String(e))?'timeout':'request_error';
+            java.log('[PH JS请求] 第'+attempt+'次请求失败('+phLastRequestError+')：'+u+'；'+String(e).substring(0,180));
+        }
+        if(attempt===1)java.log('[PH JS请求] 同一线路重试一次，不切换线路');
+    }
+    return '';
+}
 function phVerify(h){h=String(h||'');if(!h)return 'EMPTY';try{var t=PH_challengeType(h);if(t)return String(t);}catch(e){}if(/document\.cookie\s*=\s*["']KEY=|leastFactor\s*\(|onload\s*=\s*["']go\(\)/i.test(h))return 'KEY';if(/cf-chl-|challenge-platform|Just a moment|Checking your browser/i.test(h))return 'Cloudflare';if(/x-index-auth|继续访问|Continue to visit/i.test(h))return '站内验证';return '';}
-function phValid(h,where){var t=phVerify(h);if(!t)return true;java.log('[PH JS验证] '+where+'：'+t+'，HTML长度='+String(h||'').length);if(t==='KEY')java.toast('网站要求完成KEY浏览器验证，请打开当前线路验证页后重试');else if(t!=='EMPTY')java.toast('网站返回访问验证页：'+t);return false;}
+function phValid(h,where){
+    var t=phVerify(h);
+    if(!t)return true;
+    if(t==='EMPTY'){
+        java.log('[PH JS请求失败] '+where+'：'+(phLastRequestError||'empty_response')+'；未将网络失败当作空列表');
+        java.toast(phLastRequestError==='timeout'?'Pornhub请求超时，已在当前线路重试；请稍后再试':'Pornhub请求无响应，已在当前线路重试');
+        return false;
+    }
+    java.log('[PH JS验证] '+where+'：'+t+'，HTML长度='+String(h||'').length);
+    if(t==='KEY')java.toast('网站要求完成KEY浏览器验证，请打开当前线路验证页后重试');
+    else java.toast('网站返回访问验证页：'+t);
+    return false;
+}
+function phParsePageWithRetry(url,ref,where,parser){
+    var html='',items=[];
+    for(var attempt=1;attempt<=3;attempt++){
+        html=phReq(url,ref);
+        if(!phValid(html,where))return {html:'',items:[],failed:true};
+        try{items=parser(html)||[];}catch(e){items=[];java.log('[PH JS解析] '+where+'解析异常：'+String(e));}
+        if(items.length)return {html:html,items:items,failed:false};
+        if(attempt<3)java.log('[PH JS空结果重试] '+where+'第'+attempt+'次解析为0条，当前线路再次请求（最多重试2次）：'+url);
+    }
+    java.log('[PH JS空结果] '+where+'连续3次均未解析到项目；HTML长度='+String(html||'').length);
+    return {html:html,items:items,failed:false};
+}
 function phItem(x,type){return {name:String(x.name||'未命名'),bookUrl:phUrl(x.url),coverUrl:phUrl(x.cover||''),intro:String(x.intro||''),kind:type||'',tocUrl:phUrl(x.url),type:4};}
 function phSearchItems(h){var a=[];try{a=phModelItems(h)||[];}catch(e){}if(!a.length){try{a=phVideoItems(h)||[];}catch(e){}}return a;}
 function phChapters(h){var a=[];try{a=phVideoItems(h)||[];}catch(e){}var out=[];for(var i=0;i<a.length;i++){if(a[i].url)out.push({title:String(a[i].name||('视频'+(i+1))),url:phUrl(a[i].url),tag:String(a[i].intro||''),coverUrl:phUrl(a[i].cover||''),type:4});}return out;}
 function phPage(u,p){u=String(u||'').replace(/[?&]page=\d+/i,'').replace(/[?&]$/,'');return u+(u.indexOf('?')>=0?'&':'?')+'page='+(parseInt(p,10)||1);}
 function phMeta(h,key){try{var d=Jsoup.parse(String(h||''));var x=d.selectFirst('meta[property="'+key+'"]');if(x)return String(x.attr('content')||'');x=d.selectFirst('meta[name="'+key+'"]');return x?String(x.attr('content')||''):'';}catch(e){return '';}}
 function search(key,page){var u=phRoot()+'/video/search?search='+encodeURIComponent(String(key||''))+'&page='+(parseInt(page,10)||1);java.log('[PH JS搜索] '+u);var h=phReq(u,phRoot()+'/');if(!phValid(h,'搜索'))return [];var a=phSearchItems(h);java.log('[PH JS搜索] 结果数='+a.length);var out=[];for(var i=0;i<a.length;i++)out.push(phItem(a[i],a[i].videos?'演员':'视频'));return out;}
-function explore(url,page){var u=String(url||phRoot()+'/recommended');u=u.replace(/\{\{page\}\}/g,String(parseInt(page,10)||1));if(!/[?&]page=\d+/i.test(u)&&!/\/categories\/?$/i.test(u))u=phPage(u,page);u=phUrl(u);java.log('[PH JS发现] '+u);var h=phReq(u,phRoot()+'/');if(!phValid(h,'发现'))return [];var a=[];if(/\/channels(?:\?|$)/i.test(u)){try{a=phChannelItems(h)||[];}catch(e){}}if(!a.length){try{a=phModelItems(h)||[];}catch(e){}}if(!a.length){try{a=phVideoItems(h)||[];}catch(e){}}var out=[];for(var i=0;i<a.length;i++)out.push(phItem(a[i],/\/channels/i.test(u)?'频道':(/pornstar|model/i.test(String(a[i].url))?'演员':'视频')));return out;}
+function explore(url,page){
+    var u=String(url||phRoot()+'/recommended');
+    u=u.replace(/\{\{page\}\}/g,String(parseInt(page,10)||1));
+    if(!/[?&]page=\d+/i.test(u)&&! /\/categories\/?$/i.test(u))u=phPage(u,page);
+    u=phUrl(u);
+    java.log('[PH JS发现] '+u);
+    var result=phParsePageWithRetry(u,phRoot()+'/','发现',function(h){
+        var a=[];
+        if(/\/channels(?:\?|$)/i.test(u)){try{a=phChannelItems(h)||[];}catch(e){}}
+        if(!a.length){try{a=phModelItems(h)||[];}catch(e){}}
+        if(!a.length){try{a=phVideoItems(h)||[];}catch(e){}}
+        return a;
+    });
+    if(result.failed)return [];
+    var a=result.items,out=[];
+    for(var i=0;i<a.length;i++)out.push(phItem(a[i],/\/channels/i.test(u)?'频道':(/pornstar|model/i.test(String(a[i].url))?'演员':'视频')));
+    return out;
+}
 function getBookInfo(book){var u=phUrl(String(book.bookUrl||''));if(/\/view_video\.php(?:\?|$)/i.test(u)){try{source.put('ph_verify_url',u);java.put('ph_verify_url',u);}catch(e){}}var h=phReq(u,phRoot()+'/');if(!phValid(h,'详情'))return {name:String(book.name||''),intro:String(book.intro||''),coverUrl:String(book.coverUrl||''),tocUrl:u,type:4};var title=phMeta(h,'og:title');var cover=phMeta(h,'og:image');var intro=phMeta(h,'og:description');var toc=u;if(/\/(?:pornstar|model)\//i.test(u))toc=phGetModelVideosUrl(u);if(/\/channels\//i.test(u))toc=u.replace(/\/+$/,'')+'/videos';return {name:title||String(book.name||''),intro:intro||String(book.intro||''),coverUrl:phUrl(cover||book.coverUrl||''),tocUrl:toc,type:4};}
-function getChapters(book){var u=phUrl(String(book.tocUrl||book.bookUrl||''));if(/\/view_video\.php(?:\?|$)/i.test(u)){try{source.put('ph_verify_url',u);java.put('ph_verify_url',u);}catch(e){}}if(/\/view_video\.php(?:\?|$)/i.test(u)){var title=String(book.name||'').trim()||'视频播放';var one=[{title:title,url:u,tag:String(book.intro||''),coverUrl:phUrl(String(book.coverUrl||'')),type:4}];java.log('[PH JS目录] 单视频详情页，直接建立播放章节：'+title+'；章节数量=1');return one;}if(/\/(?:pornstar|model)\/[^/?#]+\/?$/i.test(u))u=phGetModelVideosUrl(u);if(/\/channels\/[^/?#]+\/?$/i.test(u))u=u.replace(/\/+$/,'')+'/videos';var p=1,m=u.match(/[?&]page=(\d+)/i);if(m)p=parseInt(m[1],10)||1;var req=/[?&]page=\d+/i.test(u)?u:phPage(u,p);java.log('[PH JS目录] '+req);var h=phReq(req,phRoot()+'/');if(!phValid(h,'目录'))return [];var out=phChapters(h),seen={};for(var i=0;i<out.length;i++)seen[out[i].url]=1;try{var d=Jsoup.parse(h,req);var links=d.select('a[href*="page="]');var max=p;for(var k=0;k<links.size();k++){var mm=String(links.get(k).attr('abs:href')).match(/[?&]page=(\d+)/i);if(mm)max=Math.max(max,parseInt(mm[1],10)||p);}}catch(e){var max=p;}for(var n=p+1;n<=Math.min(max,p+4);n++){var nh=phReq(phPage(u,n),req);if(!phValid(nh,'目录分页'))break;var more=phChapters(nh);if(!more.length)break;for(var j=0;j<more.length;j++)if(!seen[more[j].url]){seen[more[j].url]=1;out.push(more[j]);}}java.log('[PH JS目录] 章节数量='+out.length);return out;}
+function getChapters(book){var u=phUrl(String(book.tocUrl||book.bookUrl||''));if(/\/view_video\.php(?:\?|$)/i.test(u)){try{source.put('ph_verify_url',u);java.put('ph_verify_url',u);}catch(e){}}if(/\/view_video\.php(?:\?|$)/i.test(u)){var title=String(book.name||'').trim()||'视频播放';var one=[{title:title,url:u,tag:String(book.intro||''),coverUrl:phUrl(String(book.coverUrl||'')),type:4}];java.log('[PH JS目录] 单视频详情页，直接建立播放章节：'+title+'；章节数量=1');return one;}if(/\/(?:pornstar|model)\/[^/?#]+\/?$/i.test(u))u=phGetModelVideosUrl(u);if(/\/channels\/[^/?#]+\/?$/i.test(u))u=u.replace(/\/+$/,'')+'/videos';var p=1,m=u.match(/[?&]page=(\d+)/i);if(m)p=parseInt(m[1],10)||1;var req=/[?&]page=\d+/i.test(u)?u:phPage(u,p);java.log('[PH JS目录] '+req);var pageResult=phParsePageWithRetry(req,phRoot()+'/','目录',function(html){return phChapters(html);});if(pageResult.failed)return [];var h=pageResult.html,out=pageResult.items,seen={};for(var i=0;i<out.length;i++)seen[out[i].url]=1;try{var d=Jsoup.parse(h,req);var links=d.select('a[href*="page="]');var max=p;for(var k=0;k<links.size();k++){var mm=String(links.get(k).attr('abs:href')).match(/[?&]page=(\d+)/i);if(mm)max=Math.max(max,parseInt(mm[1],10)||p);}}catch(e){var max=p;}for(var n=p+1;n<=Math.min(max,p+4);n++){var nextUrl=phPage(u,n);var nextResult=phParsePageWithRetry(nextUrl,req,'目录分页',function(html){return phChapters(html);});if(nextResult.failed||!nextResult.items.length)break;var more=nextResult.items;for(var j=0;j<more.length;j++)if(!seen[more[j].url]){seen[more[j].url]=1;out.push(more[j]);}}java.log('[PH JS目录] 章节数量='+out.length);return out;}
 function getContent(chapter,book,nextChapterUrl){var page=phUrl(String(chapter.url||''));var h=phReq(page,phRoot()+'/');if(!phValid(h,'播放解析'))return '';var arr=[],pos=Math.max(0,h.indexOf('mediaDefinitions')),count=0;while(pos<h.length&&count<100){var vp=h.indexOf('videoUrl',pos);if(vp<0)break;var obj=h.substring(Math.max(0,vp-500),Math.min(h.length,vp+1200));var m=obj.match(/["']videoUrl["']\s*:\s*["']([^"']+)["']/);if(m){var u=m[1].replace(/\\\//g,'/').replace(/&amp;/g,'&').replace(/\\u0026/g,'&');var q=(obj.match(/["']quality["']\s*:\s*["']([^"']+)["']/)||[])[1]||'';var ht=(obj.match(/["']height["']\s*:\s*(\d+)/)||[])[1]||'';var hm=u.match(/(?:^|[/_])(\d{3,4})P(?:[_/.?]|$)/i);var n=parseInt(ht,10)||(hm?parseInt(hm[1],10):0);var label=n>=2160?'4K':n>=1000?'1080P':n>=700?'720P':n>=450?'480P':n>=200?'240P':((q.match(/\d{3,4}\s*P?/i)||[])[0]||'');if(label&&/\.m3u8(?:[?#]|$)/i.test(u)){var dup=false;for(var z=0;z<arr.length;z++)if(arr[z].label===label)dup=true;if(!dup)arr.push({label:label,url:u});}}pos=vp+8;count++;}var rank={'4K':2160,'1080P':1080,'720P':720,'480P':480,'240P':240};arr.sort(function(a,b){return rank[b.label]-rank[a.label];});if(!arr.length){java.log('[PH JS播放] 未找到HLS清晰度');return '';}var src=[];for(var i=0;i<arr.length;i++)src.push({label:arr[i].label,url:phUrl(arr[i].url),headers:{Referer:page,'User-Agent':'Mozilla/5.0 (Linux; Android 13; Mobile) AppleWebKit/537.36 (KHTML, like Gecko) Chrome/131.0.0.0 Mobile Safari/537.36'}});return 'LEGADO_VIDEO_QUALITY_V1:'+JSON.stringify({sources:src});}
 
 function PH_fetchPublishedLines(pubInput){
