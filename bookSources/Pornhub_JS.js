@@ -3,7 +3,7 @@ var config = {
   "bookSourceName": "Pornhub（JS独立版）",
   "bookSourceType": 4,
   "bookSourceGroup": "视频·JavaScript",
-  "bookSourceComment": "参考原版功能独立迁移；原版文件不修改。线路由 X99 发布页动态获取；支持全线路测速与手动切换，测速不自动切换线路。请求失败在当前线路重试一次；发现和目录空解析最多重试两次。新增空页面诊断：记录页面类型、标题和正文片段；识别 KEY、Cloudflare、站内访问确认、频率限制、网关错误及 404 页面，验证/错误页和未知短页面停止盲目重试；不自动切换线路。空解析诊断增加视频卡片/视频链接/演员卡片标记计数；若当前线路连续返回完全相同的HTML则提前停止重试，避免无效请求。视频解析阶段的诊断日志采用异常隔离，日志接口异常不应丢弃已提取的视频列表。 视频详情简介恢复旧版演员入口：从 userInfoContainer 和 pornstarsWrapper 提取演员，生成可点击演员主页按钮；频道入口同步保留。",
+  "bookSourceComment": "参考原版功能独立迁移；原版文件不修改。线路由 X99 发布页动态获取；支持全线路测速与手动切换，测速不自动切换线路。请求失败在当前线路重试一次；发现和目录空解析最多重试两次。新增空页面诊断：记录页面类型、标题和正文片段；识别 KEY、Cloudflare、站内访问确认、频率限制、网关错误及 404 页面，验证/错误页和未知短页面停止盲目重试；不自动切换线路。空解析诊断增加视频卡片/视频链接/演员卡片标记计数；若当前线路连续返回完全相同的HTML则提前停止重试，避免无效请求。视频解析阶段的诊断日志采用异常隔离，日志接口异常不应丢弃已提取的视频列表。 视频详情简介恢复旧版演员入口：从 userInfoContainer 和 pornstarsWrapper 提取演员，生成可点击演员主页按钮；频道入口同步保留。 演员按钮使用旧版两阶段虚拟书籍流程：_actor_book 先生成单张演员主页卡片，点击卡片后建立演员书籍，目录指向演员 /videos，不直接把入口解析成作品列表。",
   "header": "{\"User-Agent\":\"Mozilla/5.0 (Linux; Android 13; Mobile) AppleWebKit/537.36 (KHTML, like Gecko) Chrome/131.0.0.0 Mobile Safari/537.36\",\"Referer\":\"https://cn.pornhub365.com/\"}",
   "concurrentRate": "1/800",
   "enabledCookieJar": true,
@@ -203,14 +203,38 @@ function explore(url,page){
     if(actorEntry){
         var actorPath='';
         try{actorPath=decodeURIComponent(actorEntry[1]);}catch(actorDecodeError){actorPath=actorEntry[1];}
-        actorPath=String(actorPath||'').split('?')[0].split('#')[0].replace(/\/+$/,'');
-        if(/^\/(?:model|pornstar)\/[a-zA-Z0-9_-]+$/i.test(actorPath)){
-            u=phRoot()+actorPath;
-            java.log('[PH JS发现] 演员虚拟入口映射：'+actorPath);
-        }else{
-            java.log('[PH JS发现] 演员入口路径无效：'+actorPath);
+        actorPath=String(actorPath||'').trim().split('?')[0].split('#')[0].replace(/\/+$/,'');
+        if(!/^\/(?:model|pornstar)\/[a-zA-Z0-9_-]+$/i.test(actorPath)){
+            java.log('[PH JS演员虚拟书籍] 演员路径无效：'+actorPath);
             return [];
         }
+        var actorPageUrl=phRoot()+actorPath;
+        java.log('[PH JS演员虚拟书籍] 开始建立演员主页卡片：'+actorPageUrl);
+        var actorResult=phParsePageWithRetry(actorPageUrl,phRoot()+'/','演员主页',function(h){
+            var actorName='',actorCover='';
+            try{
+                var doc=Jsoup.parse(String(h||''),actorPageUrl);
+                var nameNode=doc.selectFirst('.performerNameInfo, .modelName, .performerCardName, h1');
+                if(nameNode)actorName=String(nameNode.text()||'').trim();
+                if(!actorName)actorName=phMeta(h,'og:title')||phPageTitle(h);
+                actorName=String(actorName||'').replace(/\s*[-|｜].*$/,'').trim();
+                var avatar=doc.selectFirst('.avatarWrapper img, img.pornstarAvatar, img.modelAvatar, img[class*=avatar]');
+                if(avatar)actorCover=String(avatar.attr('data-src')||avatar.attr('data-thumb_url')||avatar.attr('src')||'');
+            }catch(actorParseError){
+                java.log('[PH JS演员虚拟书籍] 演员资料解析异常：'+String(actorParseError));
+            }
+            if(!actorCover)actorCover=phMeta(h,'og:image');
+            if(!actorName){
+                var slug=actorPath.substring(actorPath.lastIndexOf('/')+1);
+                actorName=slug.replace(/[-_]+/g,' ');
+            }
+            actorCover=actorCover?phUrl(actorCover):'';
+            java.log('[PH JS演员虚拟书籍] 演员名称='+actorName+'；头像='+(actorCover?'已提取':'无'));
+            /* 这里只返回一张指向干净演员主页的卡片。点击卡片后 getBookInfo 建立演员虚拟书籍，目录由 getBookInfo 指向 /videos。 */
+            return [{name:actorName,url:actorPageUrl,cover:actorCover,intro:'演员主页 · 可收藏'}];
+        });
+        if(actorResult.failed||!actorResult.items.length)return [];
+        return [phItem(actorResult.items[0],'演员')];
     }
     u=u.replace(/\{\{page\}\}/g,String(parseInt(page,10)||1));
     if(!/[?&]page=\d+/i.test(u)&&! /\/categories\/?$/i.test(u))u=phPage(u,page);
