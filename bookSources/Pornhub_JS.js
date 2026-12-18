@@ -186,11 +186,25 @@ function PH_fetchPublishedLines(pubInput){
     java.toast('已获取 '+lines.length+' 条线路，请在下方手动选择');
     return saved;
 }
+function PH_readPublishedLines(rawInput){
+    var candidates=[],bestRaw='[]',bestLines=[];
+    try{if(rawInput)candidates.push(String(rawInput));}catch(e){}
+    try{var sv=source.get('ph_lines');if(sv)candidates.push(String(sv));}catch(e){}
+    try{var jv=java.get('ph_lines');if(jv)candidates.push(String(jv));}catch(e){}
+    for(var i=0;i<candidates.length;i++){
+        var parsed=[];
+        try{parsed=JSON.parse(candidates[i])||[];}catch(e){parsed=[];}
+        if(Object.prototype.toString.call(parsed)==='[object Array]' && parsed.length>bestLines.length){
+            bestLines=parsed;
+            bestRaw=candidates[i];
+        }
+    }
+    return {raw:bestRaw,lines:bestLines};
+}
 function PH_selectPublishedLine(index,rawInput){
-    var raw=String(rawInput||'');
-    if(!raw){try{raw=String(java.get('ph_lines')||source.get('ph_lines')||'[]');}catch(e){}}
-    var lines=[];
-    try{lines=JSON.parse(raw)||[];}catch(e){}
+    var stored=PH_readPublishedLines(rawInput);
+    var raw=stored.raw;
+    var lines=stored.lines;
     index=parseInt(index,10);
     if(isNaN(index)||index<0||index>=lines.length){java.toast('线路序号无效');return;}
     var u=String(lines[index]||'').trim();
@@ -202,7 +216,7 @@ function PH_selectPublishedLine(index,rawInput){
     try{java.put('ph_base',u);}catch(e){}
     java.log('[PH JS线路] 已写入当前线路：'+u);
     java.toast('已选择线路 '+(index+1)+'：'+u.replace(/^https?:\/\//i,''));
-    try{java.reLoginView(false);}catch(e){}
+    /* 不调用 reLoginView(false)：避免强制重建登录面板时丢失本次 state */
     try{java.refreshExplore();}catch(e){}
     return u;
 }
@@ -211,10 +225,10 @@ function loginUi(state){
     var v='',pub='',raw='',lines=[];
     try{v=String(source.get('ph_base')||java.get('ph_base')||state.ph_base||'');}catch(e){try{v=String(state.ph_base||'');}catch(e2){}}
     try{pub=String(state.pub||java.get('pub')||source.get('pub')||'https://x99dh.github.io/');}catch(e){pub='https://x99dh.github.io/';}
-    /* 优先使用 loginAction 返回的本次获取结果，避免 UI 重绘时存储读取不同步 */
-    try{raw=String(state.ph_lines||'');}catch(e){}
-    if(!raw){try{raw=String(java.get('ph_lines')||source.get('ph_lines')||'[]');}catch(e){raw='[]';}}
-    try{lines=JSON.parse(raw)||[];}catch(e){lines=[];}
+    /* 分别检查 state/source/java 三份数据，选取有效且内容最多的线路列表 */
+    var storedLines=PH_readPublishedLines(state.ph_lines||'');
+    raw=storedLines.raw;
+    lines=storedLines.lines;
     try{
         java.log('[PH JS线路诊断] loginUi渲染：state线路数据='+(state.ph_lines?String(state.ph_lines).length:0)
             +'字符，存储数据='+String(raw||'').length+'字符，解析线路数='+lines.length
@@ -270,7 +284,8 @@ function loginAction(action,state,form){
         try{stateLines=String(state.ph_lines||'');}catch(e){}
         var selected=String(PH_selectPublishedLine(idx,stateLines)||'');
         if(!selected){try{selected=String(java.get('ph_base')||source.get('ph_base')||state.ph_base||'');}catch(e){}}
-        var rawLines=stateLines||'[]';
+        var retained=PH_readPublishedLines(stateLines);
+        var rawLines=retained.raw;
         return {state:{selectedLine:idx,ph_base:selected,ph_lines:rawLines}};
     }
     if(action==='openVerify'){
