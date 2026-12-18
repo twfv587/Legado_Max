@@ -199,6 +199,11 @@ function loginUi(state){
     try{raw=String(state.ph_lines||'');}catch(e){}
     if(!raw){try{raw=String(java.get('ph_lines')||source.get('ph_lines')||'[]');}catch(e){raw='[]';}}
     try{lines=JSON.parse(raw)||[];}catch(e){lines=[];}
+    try{
+        java.log('[PH JS线路诊断] loginUi渲染：state线路数据='+(state.ph_lines?String(state.ph_lines).length:0)
+            +'字符，存储数据='+String(raw||'').length+'字符，解析线路数='+lines.length
+            +'，当前线路='+String(v||''));
+    }catch(e){}
     var rows=[
         {name:'Pornhub 发布页地址',type:'text',key:'pub',default:pub,helpText:'默认使用 X99 发布页，可修改备用发布页地址'},
         {name:'自动获取线路',type:'button',action:'fetchLines'},
@@ -228,6 +233,14 @@ function loginAction(action,state,form){
             try{pub=String(java.get('pub')||source.get('pub')||pub);}catch(e){}
             try{base=String(java.get('ph_base')||source.get('ph_base')||'');}catch(e){}
         }
+        var verifyLines=[];
+        try{verifyLines=JSON.parse(raw)||[];}catch(e){}
+        try{
+            java.log('[PH JS线路诊断] loginAction获取结果：ok='+ok
+                +'，返回数据长度='+String(raw||'').length
+                +'，解析线路数='+verifyLines.length
+                +'，发布页='+pub);
+        }catch(e){}
         /* 直接把线路数组交给下一次 loginUi 渲染，不依赖外部强制刷新 */
         return {state:{ph_lines:raw,pub:pub,ph_base:base,linesUpdated:ok?1:0}};
     }
