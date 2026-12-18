@@ -146,14 +146,19 @@ class MyFragment() : BaseFragment(R.layout.fragment_my_config), MainFragmentInte
             setPadding(horizontalPadding, 0, horizontalPadding, 0)
         }
 
+        val density = resources.displayMetrics.density
         val urlInput = EditText(requireContext()).apply {
-            hint = "输入网址"
+            hint = "输入网址或粘贴链接"
             setSingleLine(true)
             textSize = 14f
             inputType = InputType.TYPE_CLASS_TEXT or
                 InputType.TYPE_TEXT_VARIATION_URI
             imeOptions = EditorInfo.IME_ACTION_GO
             setSelectAllOnFocus(false)
+            setBackgroundResource(R.drawable.bg_searchview)
+            val horizontalPadding = (12 * density).toInt()
+            setPadding(horizontalPadding, 0, horizontalPadding, 0)
+            minHeight = (40 * density).toInt()
         }
 
         val openButton = Button(requireContext()).apply {
@@ -162,10 +167,14 @@ class MyFragment() : BaseFragment(R.layout.fragment_my_config), MainFragmentInte
             textSize = 14f
             minWidth = 0
             minimumWidth = 0
+            backgroundTintList = android.content.res.ColorStateList.valueOf(
+                io.legado.app.lib.theme.accentColor
+            )
+            setTextColor(android.graphics.Color.WHITE)
             setPadding(
-                (8 * resources.displayMetrics.density).toInt(),
+                (12 * density).toInt(),
                 0,
-                (8 * resources.displayMetrics.density).toInt(),
+                (12 * density).toInt(),
                 0
             )
         }
