@@ -148,7 +148,7 @@ class MyFragment() : BaseFragment(R.layout.fragment_my_config), MainFragmentInte
 
         val urlInput = EditText(requireContext()).apply {
             hint = "输入网址"
-            singleLine = true
+            setSingleLine(true)
             textSize = 14f
             inputType = InputType.TYPE_CLASS_TEXT or
                 InputType.TYPE_TEXT_VARIATION_URI
