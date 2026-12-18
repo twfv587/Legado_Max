@@ -39,6 +39,7 @@ import io.legado.app.ui.main.MainFragmentInterface
 import io.legado.app.ui.replace.ReplaceRuleActivity
 import io.legado.app.ui.rss.source.manage.RssSourceActivity
 import io.legado.app.ui.theme.LegadoTheme
+import io.legado.app.lib.theme.primaryColor
 import io.legado.app.ui.urlRecord.UrlRecordActivity
 import io.legado.app.utils.getPrefString
 import io.legado.app.utils.observeEvent
@@ -168,7 +169,7 @@ class MyFragment() : BaseFragment(R.layout.fragment_my_config), MainFragmentInte
             minWidth = 0
             minimumWidth = 0
             backgroundTintList = android.content.res.ColorStateList.valueOf(
-                io.legado.app.lib.theme.accentColor
+                requireContext().primaryColor
             )
             setTextColor(android.graphics.Color.WHITE)
             setPadding(
