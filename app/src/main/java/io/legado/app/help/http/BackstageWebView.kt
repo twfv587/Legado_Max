@@ -262,7 +262,8 @@ class BackstageWebView(
                     }
                     return@async
                 }
-                if (retry > 30) {
+                // 空结果最多重试 2 次（首次执行 + 2 次重试）。
+                if (retry >= 2) {
                     callback?.onError(NoStackTraceException("js执行超时"))
                     mHandler.post {
                         destroy()
