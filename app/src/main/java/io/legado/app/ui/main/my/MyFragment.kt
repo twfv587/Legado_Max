@@ -1,17 +1,16 @@
 package io.legado.app.ui.main.my
 
-import android.os.Bundle
 import android.net.Uri
+import android.os.Bundle
 import android.text.InputType
 import android.view.Gravity
+import android.view.Menu
+import android.view.MenuItem
+import android.view.View
 import android.view.inputmethod.EditorInfo
 import android.widget.Button
 import android.widget.EditText
 import android.widget.LinearLayout
-import android.widget.Toast
-import android.view.Menu
-import android.view.MenuItem
-import android.view.View
 import androidx.compose.runtime.getValue
 import androidx.compose.runtime.mutableIntStateOf
 import androidx.compose.runtime.mutableStateOf
@@ -44,8 +43,8 @@ import io.legado.app.ui.urlRecord.UrlRecordActivity
 import io.legado.app.utils.getPrefString
 import io.legado.app.utils.observeEvent
 import io.legado.app.utils.observeEventSticky
-import io.legado.app.utils.openUrl
 import io.legado.app.utils.openInInnerBrowser
+import io.legado.app.utils.openUrl
 import io.legado.app.utils.putPrefBoolean
 import io.legado.app.utils.putPrefString
 import io.legado.app.utils.sendToClip
