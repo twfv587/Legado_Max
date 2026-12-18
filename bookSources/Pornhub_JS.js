@@ -220,10 +220,10 @@ function explore(url,page){
                 actorName=String(actorName||'').replace(/\s*[-|｜].*$/,'').trim();
                 /* 与旧版 Pornhub.json 保持一致：先查 avatarWrapper，再查 userAvatar 原始 HTML。 */
                 var avatarWrapper=String(h||'').match(
-                    /<div\\b[^>]*class=["'][^"']*\\bavatarWrapper\\b[^"']*["'][^>]*>([\\s\\S]*?)<\\/div>/i
+                    /<div\b[^>]*class=["'][^"']*\bavatarWrapper\b[^"']*["'][^>]*>([\s\S]*?)<\/div>/i
                 );
                 if(avatarWrapper){
-                    var wrapperImg=avatarWrapper[1].match(/<img\\b[^>]*>/i);
+                    var wrapperImg=avatarWrapper[1].match(/<img\b[^>]*>/i);
                     if(wrapperImg){
                         actorCover=phAttr(wrapperImg[0],'src')||
                             phAttr(wrapperImg[0],'data-src')||
@@ -232,7 +232,7 @@ function explore(url,page){
                 }
                 if(!actorCover){
                     var userAvatarMatch=String(h||'').match(
-                        /<img\\b[^>]*class=["'][^"']*\\buserAvatar\\b[^"']*["'][^>]*>/i
+                        /<img\b[^>]*class=["'][^"']*\buserAvatar\b[^"']*["'][^>]*>/i
                     );
                     if(userAvatarMatch){
                         actorCover=phAttr(userAvatarMatch[0],'src')||
@@ -243,7 +243,7 @@ function explore(url,page){
                 if(!actorCover)actorCover=phMeta(h,'og:image')||'';
                 if(!actorCover){
                     var avatarMatch=String(h||'').match(
-                        /<img\\b[^>]*(?:class=["'][^"']*(?:pornstar|avatar|profile)[^"']*["'][^>]*)>/i
+                        /<img\b[^>]*(?:class=["'][^"']*(?:pornstar|avatar|profile)[^"']*["'][^>]*)>/i
                     );
                     if(avatarMatch){
                         actorCover=phAttr(avatarMatch[0],'data-src')||
