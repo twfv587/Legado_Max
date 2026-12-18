@@ -199,6 +199,19 @@ function phMeta(h,key){try{var d=Jsoup.parse(String(h||''));var x=d.selectFirst(
 function search(key,page){var u=phRoot()+'/video/search?search='+encodeURIComponent(String(key||''))+'&page='+(parseInt(page,10)||1);java.log('[PH JS搜索] '+u);var h=phReq(u,phRoot()+'/');if(!phValid(h,'搜索'))return [];var a=phSearchItems(h);java.log('[PH JS搜索] 结果数='+a.length);var out=[];for(var i=0;i<a.length;i++)out.push(phItem(a[i],a[i].videos?'演员':'视频'));return out;}
 function explore(url,page){
     var u=String(url||phRoot()+'/recommended');
+    var actorEntry=u.match(/[?&]_actor_book=([^&#]+)/i);
+    if(actorEntry){
+        var actorPath='';
+        try{actorPath=decodeURIComponent(actorEntry[1]);}catch(actorDecodeError){actorPath=actorEntry[1];}
+        actorPath=String(actorPath||'').split('?')[0].split('#')[0].replace(/\/+$/,'');
+        if(/^\/(?:model|pornstar)\/[a-zA-Z0-9_-]+$/i.test(actorPath)){
+            u=phRoot()+actorPath;
+            java.log('[PH JS发现] 演员虚拟入口映射：'+actorPath);
+        }else{
+            java.log('[PH JS发现] 演员入口路径无效：'+actorPath);
+            return [];
+        }
+    }
     u=u.replace(/\{\{page\}\}/g,String(parseInt(page,10)||1));
     if(!/[?&]page=\d+/i.test(u)&&! /\/categories\/?$/i.test(u))u=phPage(u,page);
     u=phUrl(u);
