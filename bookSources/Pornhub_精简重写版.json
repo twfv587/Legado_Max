@@ -30,18 +30,18 @@
     },
     "ruleExplore": {
       "bookList": ".videoWrapper.js-video-element",
-      "name": ".vidTitleWrapper a.thumbnailTitle@text",
+      "name": ".vidTitleWrapper .title a@text",
       "author": ".videoUploaderBlock a.uploaderLink@text",
       "coverUrl": "a.imageLink img.videoThumb@data-path||a.imageLink img.videoThumb@src||a.imageLink@data-poster",
-      "bookUrl": "a.imageLink@href||.vidTitleWrapper a.thumbnailTitle@href",
+      "bookUrl": "a.imageLink@href||.vidTitleWrapper .title a@href",
       "intro": ".duration .time@text"
     },
     "ruleSearch": {
       "bookList": ".videoWrapper.js-video-element",
-      "name": ".vidTitleWrapper a.thumbnailTitle@text",
+      "name": ".vidTitleWrapper .title a@text",
       "author": ".videoUploaderBlock a.uploaderLink@text",
       "coverUrl": "a.imageLink img.videoThumb@data-path||a.imageLink img.videoThumb@src||a.imageLink@data-poster",
-      "bookUrl": "a.imageLink@href||.vidTitleWrapper a.thumbnailTitle@href",
+      "bookUrl": "a.imageLink@href||.vidTitleWrapper .title a@href",
       "intro": ".duration .time@text"
     },
     "ruleToc": {
