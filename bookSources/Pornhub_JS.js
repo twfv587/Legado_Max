@@ -211,8 +211,8 @@ function loginUi(state){
     }else{
         rows.push({name:'尚未获取线路',type:'label',text:'点击“自动获取线路”后，线路会显示在这里'});
     }
-    /* loginUi v2 要求返回 JSON 字符串，而不是普通对象 */
-    return JSON.stringify(rows);
+    /* loginUi v2 协议要求返回 { rows: [...] } 对象 */
+    return {rows:rows};
 }
 function loginAction(action,state,form){
     if(action==='fetchLines'){
