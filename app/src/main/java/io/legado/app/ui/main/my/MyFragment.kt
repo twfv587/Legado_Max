@@ -1,6 +1,14 @@
 package io.legado.app.ui.main.my
 
 import android.os.Bundle
+import android.net.Uri
+import android.text.InputType
+import android.view.Gravity
+import android.view.inputmethod.EditorInfo
+import android.widget.Button
+import android.widget.EditText
+import android.widget.LinearLayout
+import android.widget.Toast
 import android.view.Menu
 import android.view.MenuItem
 import android.view.View
@@ -37,6 +45,7 @@ import io.legado.app.utils.getPrefString
 import io.legado.app.utils.observeEvent
 import io.legado.app.utils.observeEventSticky
 import io.legado.app.utils.openUrl
+import io.legado.app.utils.openInInnerBrowser
 import io.legado.app.utils.putPrefBoolean
 import io.legado.app.utils.putPrefString
 import io.legado.app.utils.sendToClip
@@ -71,6 +80,7 @@ class MyFragment() : BaseFragment(R.layout.fragment_my_config), MainFragmentInte
 
     override fun onFragmentCreated(view: View, savedInstanceState: Bundle?) {
         setSupportToolbar(binding.titleBar.toolbar)
+        setupUrlBar()
         bottomPaddingPx = (activity as? MainActivity)?.mainContentBottomPadding() ?: 0
         // 开关的初始值以服务真实运行状态为准：进程被回收后偏好里可能残留着上次的 true，
         // 但服务并没有起来，直接用偏好值会显示成"已开启但地址为空"的假状态
@@ -120,6 +130,105 @@ class MyFragment() : BaseFragment(R.layout.fragment_my_config), MainFragmentInte
 
     override fun updateMainBottomPadding(bottomPadding: Int) {
         bottomPaddingPx = bottomPadding
+    }
+
+    /**
+     * 在「我的」顶栏中间放置网址输入框，使用应用内置 WebView 打开。
+     * 左侧导航按钮和右侧菜单仍由 Toolbar 自己布局。
+     */
+    private fun setupUrlBar() {
+        val toolbar = binding.titleBar.toolbar
+        binding.titleBar.title = ""
+
+        val container = LinearLayout(requireContext()).apply {
+            orientation = LinearLayout.HORIZONTAL
+            gravity = Gravity.CENTER_VERTICAL
+            val horizontalPadding = (6 * resources.displayMetrics.density).toInt()
+            setPadding(horizontalPadding, 0, horizontalPadding, 0)
+        }
+
+        val urlInput = EditText(requireContext()).apply {
+            hint = "输入网址"
+            singleLine = true
+            textSize = 14f
+            inputType = InputType.TYPE_CLASS_TEXT or
+                InputType.TYPE_TEXT_VARIATION_URI
+            imeOptions = EditorInfo.IME_ACTION_GO
+            setSelectAllOnFocus(false)
+        }
+
+        val openButton = Button(requireContext()).apply {
+            text = "打开"
+            isAllCaps = false
+            textSize = 14f
+            minWidth = 0
+            minimumWidth = 0
+            setPadding(
+                (8 * resources.displayMetrics.density).toInt(),
+                0,
+                (8 * resources.displayMetrics.density).toInt(),
+                0
+            )
+        }
+
+        fun openEnteredUrl() {
+            val input = urlInput.text.toString().trim()
+            if (input.isEmpty()) {
+                urlInput.error = "请输入网址"
+                urlInput.requestFocus()
+                return
+            }
+            val normalized = when {
+                input.startsWith("https://", ignoreCase = true) ||
+                    input.startsWith("http://", ignoreCase = true) -> input
+                else -> "https://$input"
+            }
+            val uri = Uri.parse(normalized)
+            if (uri.scheme !in listOf("http", "https") ||
+                uri.host.isNullOrBlank() ||
+                normalized.any { it.isWhitespace() }
+            ) {
+                urlInput.error = "网址格式不正确"
+                urlInput.requestFocus()
+                return
+            }
+            urlInput.error = null
+            urlInput.clearFocus()
+            requireContext().openInInnerBrowser(uri)
+        }
+
+        openButton.setOnClickListener { openEnteredUrl() }
+        urlInput.setOnEditorActionListener { _, actionId, _ ->
+            if (actionId == EditorInfo.IME_ACTION_GO) {
+                openEnteredUrl()
+                true
+            } else {
+                false
+            }
+        }
+
+        container.addView(
+            urlInput,
+            LinearLayout.LayoutParams(0, LinearLayout.LayoutParams.WRAP_CONTENT, 1f)
+        )
+        container.addView(
+            openButton,
+            LinearLayout.LayoutParams(
+                LinearLayout.LayoutParams.WRAP_CONTENT,
+                LinearLayout.LayoutParams.WRAP_CONTENT
+            )
+        )
+
+        val margin = (48 * resources.displayMetrics.density).toInt()
+        val layoutParams = androidx.appcompat.widget.Toolbar.LayoutParams(
+            androidx.appcompat.widget.Toolbar.LayoutParams.MATCH_PARENT,
+            androidx.appcompat.widget.Toolbar.LayoutParams.WRAP_CONTENT,
+            Gravity.CENTER
+        ).apply {
+            marginStart = margin
+            marginEnd = margin
+        }
+        toolbar.addView(container, layoutParams)
     }
 
     /** 把外部可变来源（偏好、服务状态）对齐进 Compose 状态 */
