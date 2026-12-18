@@ -342,16 +342,16 @@ function phBookInfoActorButtons(html,root){
 function phLegacyDetailCover(h,u){
     h=String(h||'');
     u=String(u||'');
-    if(/\\/channels\\/[^\\/?#]+/i.test(u)){
+    if(/\/channels\/[^\/?#]+/i.test(u)){
         return phChannelCover(h);
     }
     var cover=phGetMeta(h,'og:image')||phGetMeta(h,'twitter:image')||'';
     /* 完全沿用旧版类别页封面回退规则 */
-    if(!cover&&(/\\/categories\\//i.test(u)||/[?&]c=\\d+/i.test(u)||/\\/video\\/incategories\\//i.test(u)||/\\/(?:sfw|interactive|popularwithwomen)/i.test(u))){
+    if(!cover&&(/\/categories\//i.test(u)||/[?&]c=\d+/i.test(u)||/\/video\/incategories\//i.test(u)||/\/(?:sfw|interactive|popularwithwomen)/i.test(u))){
         var first=phVideoItems(h);
         if(first&&first.length)cover=first[0].cover||first[0].img||'';
         if(!cover){
-            var im=h.match(/<img\\b[^>]*(?:data-src|data-thumb|data-image|src)=[\\"'][^\\"']+[\\"'][^>]*>/i);
+            var im=h.match(/<img\b[^>]*(?:data-src|data-thumb|data-image|src)=["'][^"']+["'][^>]*>/i);
             if(im)cover=phAttr(im[0],'data-src')||phAttr(im[0],'data-thumb')||phAttr(im[0],'data-image')||phAttr(im[0],'src');
         }
     }
