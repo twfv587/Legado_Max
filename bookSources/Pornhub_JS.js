@@ -191,10 +191,14 @@ function PH_selectPublishedLine(index){
     try{java.refreshExplore();}catch(e){}
 }
 function loginUi(state){
+    state=state||{};
     var v='',pub='',raw='',lines=[];
-    try{v=String(java.get('ph_base')||source.get('ph_base')||'');}catch(e){}
-    try{pub=String(java.get('pub')||source.get('pub')||'https://x99dh.github.io/');}catch(e){pub='https://x99dh.github.io/';}
-    try{raw=String(java.get('ph_lines')||source.get('ph_lines')||'[]');lines=JSON.parse(raw)||[];}catch(e){lines=[];}
+    try{v=String(state.ph_base||java.get('ph_base')||source.get('ph_base')||'');}catch(e){}
+    try{pub=String(state.pub||java.get('pub')||source.get('pub')||'https://x99dh.github.io/');}catch(e){pub='https://x99dh.github.io/';}
+    /* 优先使用 loginAction 返回的本次获取结果，避免 UI 重绘时存储读取不同步 */
+    try{raw=String(state.ph_lines||'');}catch(e){}
+    if(!raw){try{raw=String(java.get('ph_lines')||source.get('ph_lines')||'[]');}catch(e){raw='[]';}}
+    try{lines=JSON.parse(raw)||[];}catch(e){lines=[];}
     var rows=[
         {name:'Pornhub 发布页地址',type:'text',key:'pub',default:pub,helpText:'默认使用 X99 发布页，可修改备用发布页地址'},
         {name:'自动获取线路',type:'button',action:'fetchLines'},
@@ -211,20 +215,30 @@ function loginUi(state){
     }else{
         rows.push({name:'尚未获取线路',type:'label',text:'点击“自动获取线路”后，线路会显示在这里'});
     }
-    /* loginUi v2 协议要求返回 { rows: [...] } 对象 */
+    /* 返回符合 loginUi v2 的 rows JSON */
     return JSON.stringify({rows:rows});
 }
 function loginAction(action,state,form){
     if(action==='fetchLines'){
-        var pub='';
+        var pub='',raw='[]',base='';
         try{pub=String(form.pub||'').trim();}catch(e){}
         var ok=PH_fetchPublishedLines(pub);
-        try{java.reLoginView(false);}catch(e){}
-        return {state:{linesUpdated:ok?Date.now():0}};
+        if(ok){
+            try{raw=String(java.get('ph_lines')||source.get('ph_lines')||'[]');}catch(e){}
+            try{pub=String(java.get('pub')||source.get('pub')||pub);}catch(e){}
+            try{base=String(java.get('ph_base')||source.get('ph_base')||'');}catch(e){}
+        }
+        /* 直接把线路数组交给下一次 loginUi 渲染，不依赖外部强制刷新 */
+        return {state:{ph_lines:raw,pub:pub,ph_base:base,linesUpdated:ok?1:0}};
     }
     if(String(action).indexOf('useLine:')===0){
-        PH_selectPublishedLine(String(action).substring(8));
-        return {state:{selectedLine:String(action).substring(8)}};
+        var idx=String(action).substring(8);
+        PH_selectPublishedLine(idx);
+        var selected='';
+        try{selected=String(java.get('ph_base')||source.get('ph_base')||'');}catch(e){}
+        var rawLines='[]';
+        try{rawLines=String(java.get('ph_lines')||source.get('ph_lines')||'[]');}catch(e){}
+        return {state:{selectedLine:idx,ph_base:selected,ph_lines:rawLines}};
     }
     if(action==='openVerify'){
         var r=phRoot(),target='';
