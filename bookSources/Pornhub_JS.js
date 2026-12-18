@@ -3,7 +3,7 @@ var config = {
   "bookSourceName": "Pornhub（JS独立版）",
   "bookSourceType": 4,
   "bookSourceGroup": "视频·JavaScript",
-  "bookSourceComment": "参考原版功能独立迁移；原版文件不修改。线路由 X99 发布页动态获取；支持全线路测速与手动切换，测速不自动切换线路。请求失败在当前线路重试一次；发现和目录空解析最多重试两次。页面诊断识别验证页和常见错误页，避免无效重试。演员简介按钮与虚拟书籍流程保留。演员主页头像提取按旧版规则。列表封面提取函数 phImage() 完全恢复旧版实现：按 videoThumb、imageLink、pornstarThumb、firstImg 的原始顺序和属性优先级提取，不额外过滤 MP4/WebM 等 URL。详情封面按旧版 og:image、twitter:image、频道页及类别页回退规则处理。",
+  "bookSourceComment": "参考原版功能独立迁移；原版文件不修改。线路由 X99 发布页动态获取；支持全线路测速与手动切换，测速不自动切换线路。请求失败在当前线路重试一次；发现和目录空解析最多重试两次。页面诊断识别验证页和常见错误页，避免无效重试。演员简介按钮与虚拟书籍流程保留。演员主页头像提取按旧版规则。列表封面 phImage() 完全恢复旧版实现，不额外过滤视频扩展名。详情封面单独封装为 phLegacyDetailCover()，逐项沿用旧版 ruleBookInfo.coverUrl：频道页调用 phChannelCover；普通页优先 og:image、twitter:image；类别页按旧版条件回退首个视频卡片封面及首张图片；不继承列表封面。",
   "header": "{\"User-Agent\":\"Mozilla/5.0 (Linux; Android 13; Mobile) AppleWebKit/537.36 (KHTML, like Gecko) Chrome/131.0.0.0 Mobile Safari/537.36\",\"Referer\":\"https://cn.pornhub365.com/\"}",
   "concurrentRate": "1/800",
   "enabledCookieJar": true,
@@ -339,27 +339,31 @@ function phBookInfoActorButtons(html,root){
     try{java.log('[PH简介演员按钮] 频道='+channelCount+'；演员='+actorCount);}catch(logError){}
     return out;
 }
+function phLegacyDetailCover(h,u){
+    h=String(h||'');
+    u=String(u||'');
+    if(/\\/channels\\/[^\\/?#]+/i.test(u)){
+        return phChannelCover(h);
+    }
+    var cover=phGetMeta(h,'og:image')||phGetMeta(h,'twitter:image')||'';
+    /* 完全沿用旧版类别页封面回退规则 */
+    if(!cover&&(/\\/categories\\//i.test(u)||/[?&]c=\\d+/i.test(u)||/\\/video\\/incategories\\//i.test(u)||/\\/(?:sfw|interactive|popularwithwomen)/i.test(u))){
+        var first=phVideoItems(h);
+        if(first&&first.length)cover=first[0].cover||first[0].img||'';
+        if(!cover){
+            var im=h.match(/<img\\b[^>]*(?:data-src|data-thumb|data-image|src)=[\\"'][^\\"']+[\\"'][^>]*>/i);
+            if(im)cover=phAttr(im[0],'data-src')||phAttr(im[0],'data-thumb')||phAttr(im[0],'data-image')||phAttr(im[0],'src');
+        }
+    }
+    return cover?phAbsUrl(cover):'';
+}
 function getBookInfo(book){
     var u=phUrl(String(book.bookUrl||''));
     if(u.indexOf('/view_video.php')>=0){try{source.put('ph_verify_url',u);java.put('ph_verify_url',u);}catch(e){}}
     var h=phReq(u,phRoot()+'/');
     if(!phValid(h,'详情'))return {name:String(book.name||''),intro:String(book.intro||''),coverUrl:'',tocUrl:u,type:4};
     var title=phMeta(h,'og:title'),description=phMeta(h,'og:description');
-    var cover='';
-    if(/\/channels\/[^\/?#]+/i.test(u)){
-        cover=phChannelCover(h);
-    }else{
-        cover=phGetMeta(h,'og:image')||phGetMeta(h,'twitter:image')||'';
-        /* 类别页没有 og:image / twitter:image 时，回退到首个视频卡片封面 */
-        if(!cover&&(/\/categories\//i.test(u)||/[?&]c=\d+/i.test(u)||/\/video\/incategories\//i.test(u)||/\/(?:sfw|interactive|popularwithwomen)/i.test(u))){
-            var first=phVideoItems(h);
-            if(first&&first.length)cover=first[0].cover||first[0].img||'';
-            if(!cover){
-                var im=h.match(/<img\\b[^>]*(?:data-src|data-thumb|data-image|src)=[\"'][^\"']+[\"'][^>]*>/i);
-                if(im)cover=phAttr(im[0],'data-src')||phAttr(im[0],'data-thumb')||phAttr(im[0],'data-image')||phAttr(im[0],'src');
-            }
-        }
-    }
+    var cover=phLegacyDetailCover(h,u);
     var intro=phBookInfoActorButtons(h,phRoot());
     if(description)intro+='<div style="margin-top:10px;">'+phBookInfoEscape(description)+'</div>';
     if(intro)intro='<usehtml>'+intro+'</usehtml>';
