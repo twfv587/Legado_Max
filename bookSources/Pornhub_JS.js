@@ -211,7 +211,8 @@ function loginUi(state){
     }else{
         rows.push({name:'尚未获取线路',type:'label',text:'点击“自动获取线路”后，线路会显示在这里'});
     }
-    return {rows:rows};
+    /* loginUi v2 要求返回 JSON 字符串，而不是普通对象 */
+    return JSON.stringify(rows);
 }
 function loginAction(action,state,form){
     if(action==='fetchLines'){
@@ -219,11 +220,11 @@ function loginAction(action,state,form){
         try{pub=String(form.pub||'').trim();}catch(e){}
         var ok=PH_fetchPublishedLines(pub);
         try{java.reLoginView(false);}catch(e){}
-        return {};
+        return {state:{linesUpdated:ok?Date.now():0}};
     }
     if(String(action).indexOf('useLine:')===0){
         PH_selectPublishedLine(String(action).substring(8));
-        return {};
+        return {state:{selectedLine:String(action).substring(8)}};
     }
     if(action==='openVerify'){
         var r=phRoot(),target='';
@@ -232,7 +233,7 @@ function loginAction(action,state,form){
         else target=phUrl(target);
         java.log('[PH JS验证] 内置浏览器打开验证目标：'+target);
         java.startBrowser(target,'Pornhub 作品验证');
-        return {};
+        return {state:state||{}};
     }
     throw '未知操作';
 }
