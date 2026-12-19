@@ -278,7 +278,10 @@ class BackstageWebView(
                                 url = this@BackstageWebView.url ?: response.url,
                                 title = source.getTag(),
                                 useBrowser = true,
-                                refetchAfterSuccess = false,
+                                // After the visible browser completes verification, re-issue
+                                // the intercepted GET through the original HTTP request path.
+                                // Returning the browser DOM alone does not retry the original request.
+                                refetchAfterSuccess = true,
                                 requestHeaders = headerMap?.filterKeys {
                                     !it.equals(io.legado.app.help.http.CookieManager.cookieJarHeader, ignoreCase = true)
                                 }
