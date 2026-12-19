@@ -288,7 +288,7 @@ class BookSourceRepositoryActivity : AppCompatActivity() {
         lifecycleScope.launch {
             runCatching {
                 val raw = withContext(Dispatchers.IO) {
-                    val url = entry.downloadUrl ?: apiUrl(repo, "contents/${entry.path}")
+                    val url = entry.downloadUrl ?: apiUrl(repo, "contents/" + listOf(repo.directory, entry.path).filter { it.isNotBlank() }.joinToString("/"))
                     githubRequest(repo, url, accept = "application/vnd.github.raw+json").getOrThrow()
                 }
                 val imported = mutableListOf<BookSource>()
