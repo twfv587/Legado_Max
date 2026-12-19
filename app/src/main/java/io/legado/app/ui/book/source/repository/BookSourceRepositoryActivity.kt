@@ -4,7 +4,6 @@ import android.app.AlertDialog
 import android.os.Bundle
 import android.text.InputType
 import android.view.View
-import android.widget.Button
 import android.widget.EditText
 import android.widget.LinearLayout
 import android.widget.ScrollView
@@ -12,6 +11,7 @@ import android.widget.TextView
 import androidx.appcompat.app.AppCompatActivity
 import androidx.lifecycle.lifecycleScope
 import androidx.appcompat.widget.PopupMenu
+import io.legado.app.lib.theme.primaryColor
 import io.legado.app.lib.theme.primaryTextColor
 import io.legado.app.ui.widget.TitleBar
 import io.legado.app.lib.theme.view.ThemeCheckBox
@@ -104,9 +104,8 @@ class BookSourceRepositoryActivity : AppCompatActivity() {
 
         repositoryLabel = TextView(this).apply {
             textSize = 14f
-            setTextColor(primaryTextColor)
-            setPadding(dp(16), dp(12), dp(16), dp(12))
-            setBackgroundResource(android.R.drawable.list_selector_background)
+            setTextColor(getColor(R.color.secondaryText))
+            setPadding(dp(16), dp(10), dp(16), dp(10))
         }
         root.addView(repositoryLabel, LinearLayout.LayoutParams(-1, -2))
 
@@ -604,9 +603,13 @@ class BookSourceRepositoryActivity : AppCompatActivity() {
         preferences.edit().putString("repositories", array.toString()).apply()
     }
 
-    private fun button(label: String, action: () -> Unit) = Button(this).apply {
+    private fun button(label: String, action: () -> Unit) = TextView(this).apply {
         text = label
-        isAllCaps = false
+        textSize = 15f
+        setTextColor(primaryColor)
+        gravity = android.view.Gravity.CENTER_VERTICAL
+        setPadding(dp(16), dp(12), dp(16), dp(12))
+        background = selectableItemBackground()
         setOnClickListener { action() }
     }
 
