@@ -31,6 +31,18 @@ class VerificationDetectorTest {
     }
 
     @Test
+    fun `Cloudflare challenge is detected on unauthorized HTML response`() {
+        assertTrue(
+            VerificationDetector.isChallenge(
+                url = "https://example.com/verify",
+                statusCode = 401,
+                contentType = "text/html",
+                body = """<html><script>window.__cf_chl_opt = {};</script></html>"""
+            )
+        )
+    }
+
+    @Test
     fun `ordinary forbidden page is not treated as verification`() {
         assertFalse(
             VerificationDetector.isChallenge(
