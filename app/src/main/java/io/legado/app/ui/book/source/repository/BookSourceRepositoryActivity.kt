@@ -26,7 +26,6 @@ import okhttp3.RequestBody.Companion.toRequestBody
 import org.json.JSONArray
 import org.json.JSONObject
 import java.io.StringReader
-import java.util.Base64
 
 /**
  * GitHub 书源仓库管理器。
@@ -279,7 +278,7 @@ class BookSourceRepositoryActivity : AppCompatActivity() {
             if (type != "dir" && !(name.endsWith(".json", true) || name.endsWith(".js", true))) {
                 null
             } else {
-                RemoteEntry(name, item.optString("path"), type, item.optString("download_url").takeIf { it.isNotBlank() })
+                RemoteEntry(name, item.optString("path").removePrefix(repo.directory.trimEnd('/') + "/"), type, item.optString("download_url").takeIf { it.isNotBlank() })
             }
         }.sortedWith(compareBy<RemoteEntry> { if (it.type == "dir") 0 else 1 }.thenBy { it.name.lowercase() })
     }
@@ -351,11 +350,11 @@ class BookSourceRepositoryActivity : AppCompatActivity() {
                         val path = listOf(repo.directory, "Uploaded", filename).joinToString("/")
                         val fileUrl = apiUrl(repo, "contents/$path")
                         val existing = githubRequest(repo, fileUrl).getOrNull()?.let {
-                            runCatching { JSONObject(it).optString("sha").takeIf(String::isNotBlank) }.getOrNull()
+                            runCatching { JSONObject(it).optString("sha").takeIf { it.isNotBlank() } }.getOrNull()
                         }
                         val payload = JSONObject().apply {
                             put("message", "Upload book source: ${source.bookSourceName}")
-                            put("content", Base64.getEncoder().encodeToString(GSON.toJson(source).toByteArray(Charsets.UTF_8)))
+                            put("content", android.util.Base64.encodeToString(GSON.toJson(source).toByteArray(Charsets.UTF_8), android.util.Base64.NO_WRAP))
                             put("branch", repo.branch)
                             if (!existing.isNullOrBlank()) put("sha", existing)
                         }
