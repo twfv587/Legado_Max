@@ -6,16 +6,13 @@ import android.text.InputType
 import android.view.View
 import android.widget.Button
 import android.widget.EditText
-import android.widget.ImageButton
 import android.widget.LinearLayout
 import android.widget.ScrollView
 import android.widget.TextView
 import androidx.appcompat.app.AppCompatActivity
 import androidx.lifecycle.lifecycleScope
 import androidx.appcompat.widget.PopupMenu
-import androidx.appcompat.widget.Toolbar
 import io.legado.app.lib.theme.primaryTextColor
-import io.legado.app.lib.theme.secondaryTextColor
 import io.legado.app.ui.widget.TitleBar
 import io.legado.app.lib.theme.view.ThemeCheckBox
 import io.legado.app.R
@@ -79,6 +76,14 @@ class BookSourceRepositoryActivity : AppCompatActivity() {
         renderRepositories()
     }
 
+    private fun selectableItemBackground(): android.graphics.drawable.Drawable? {
+        val value = android.util.TypedValue()
+        theme.resolveAttribute(android.R.attr.selectableItemBackground, value, true)
+        return value.resourceId.takeIf { it != 0 }?.let {
+            androidx.appcompat.content.res.AppCompatResources.getDrawable(this, it)
+        }
+    }
+
     private fun buildScreen() {
         val root = LinearLayout(this).apply {
             orientation = LinearLayout.VERTICAL
@@ -108,7 +113,7 @@ class BookSourceRepositoryActivity : AppCompatActivity() {
         status = TextView(this).apply {
             text = "选择仓库后即可浏览、导入或管理远程书源。"
             textSize = 12f
-            setTextColor(secondaryTextColor)
+            setTextColor(getColor(R.color.secondaryText))
             setPadding(dp(16), dp(6), dp(16), dp(8))
         }
         root.addView(status)
@@ -173,7 +178,7 @@ class BookSourceRepositoryActivity : AppCompatActivity() {
                 orientation = LinearLayout.HORIZONTAL
                 gravity = android.view.Gravity.CENTER_VERTICAL
                 setPadding(dp(16), dp(10), dp(16), dp(10))
-                setBackgroundResource(android.R.attr.selectableItemBackground)
+                background = selectableItemBackground()
             }
             row.addView(TextView(this).apply {
                 text = repo.name + "\\n分支：${repo.branch}    目录：${repo.directory}"
@@ -203,7 +208,7 @@ class BookSourceRepositoryActivity : AppCompatActivity() {
             })
             content.addView(row)
             content.addView(View(this).apply {
-                setBackgroundColor(0x22000000)
+                setBackgroundColor(getColor(R.color.secondaryText) and 0x22FFFFFF)
             }, LinearLayout.LayoutParams(-1, dp(1)))
         }
     }
