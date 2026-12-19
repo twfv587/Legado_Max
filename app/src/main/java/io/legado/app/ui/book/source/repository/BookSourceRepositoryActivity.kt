@@ -5,7 +5,6 @@ import android.os.Bundle
 import android.text.InputType
 import android.view.View
 import android.widget.Button
-import android.widget.CheckBox
 import android.widget.EditText
 import android.widget.ImageButton
 import android.widget.LinearLayout
@@ -14,6 +13,11 @@ import android.widget.TextView
 import androidx.appcompat.app.AppCompatActivity
 import androidx.lifecycle.lifecycleScope
 import androidx.appcompat.widget.PopupMenu
+import androidx.appcompat.widget.Toolbar
+import io.legado.app.lib.theme.primaryTextColor
+import io.legado.app.lib.theme.secondaryTextColor
+import io.legado.app.ui.widget.TitleBar
+import io.legado.app.lib.theme.view.ThemeCheckBox
 import io.legado.app.R
 import io.legado.app.data.appDb
 import io.legado.app.data.entities.BookSource
@@ -76,27 +80,77 @@ class BookSourceRepositoryActivity : AppCompatActivity() {
     }
 
     private fun buildScreen() {
-        val root = LinearLayout(this).apply { orientation = LinearLayout.VERTICAL; setPadding(dp(16), dp(8), dp(16), 0) }
-        val toolbar = LinearLayout(this).apply { orientation = LinearLayout.HORIZONTAL; gravity = android.view.Gravity.CENTER_VERTICAL }
-        toolbar.addView(TextView(this).apply { text = "书源仓库"; textSize = 21f; setTypeface(typeface, android.graphics.Typeface.BOLD) }, LinearLayout.LayoutParams(0, dp(52), 1f))
-        toolbar.addView(ImageButton(this).apply { setImageResource(android.R.drawable.ic_menu_manage); contentDescription = "仓库设置"; setOnClickListener { showSettingsMenu(it) } }, LinearLayout.LayoutParams(dp(48), dp(48)))
-        root.addView(toolbar)
-        repositoryLabel = TextView(this).apply { textSize = 14f; setPadding(dp(14), dp(12), dp(14), dp(12)); setBackgroundColor(0x11000000) }
-        root.addView(repositoryLabel, LinearLayout.LayoutParams(-1, -2).apply { bottomMargin = dp(8) })
-        status = TextView(this).apply { text = "选择仓库后即可浏览、导入或管理远程书源。"; textSize = 12f; setPadding(dp(4), dp(4), dp(4), dp(8)) }; root.addView(status)
-        val scroll = ScrollView(this); content = LinearLayout(this).apply { orientation = LinearLayout.VERTICAL }; scroll.addView(content)
+        val root = LinearLayout(this).apply {
+            orientation = LinearLayout.VERTICAL
+        }
+        val titleBar = TitleBar(this).apply {
+            title = "书源仓库"
+            setNavigationOnClickListener { finish() }
+            toolbar.menu.add("设置").apply {
+                setIcon(R.drawable.ic_more_vert)
+                setShowAsAction(android.view.MenuItem.SHOW_AS_ACTION_ALWAYS)
+            }
+            toolbar.setOnMenuItemClickListener {
+                showSettingsMenu(this)
+                true
+            }
+        }
+        root.addView(titleBar, LinearLayout.LayoutParams(-1, -2))
+
+        repositoryLabel = TextView(this).apply {
+            textSize = 14f
+            setTextColor(primaryTextColor)
+            setPadding(dp(16), dp(12), dp(16), dp(12))
+            setBackgroundResource(android.R.drawable.list_selector_background)
+        }
+        root.addView(repositoryLabel, LinearLayout.LayoutParams(-1, -2))
+
+        status = TextView(this).apply {
+            text = "选择仓库后即可浏览、导入或管理远程书源。"
+            textSize = 12f
+            setTextColor(secondaryTextColor)
+            setPadding(dp(16), dp(6), dp(16), dp(8))
+        }
+        root.addView(status)
+
+        val scroll = ScrollView(this).apply {
+            isFillViewport = true
+            clipToPadding = false
+        }
+        content = LinearLayout(this).apply {
+            orientation = LinearLayout.VERTICAL
+            setPadding(0, 0, 0, dp(8))
+        }
+        scroll.addView(content)
         root.addView(scroll, LinearLayout.LayoutParams(-1, 0, 1f))
+
         selectionBar = SelectActionBar(this).apply {
-            setMainActionText("删除"); inflateMenu(R.menu.book_source_repository_sel)
+            setMainActionText("删除")
+            inflateMenu(R.menu.book_source_repository_sel)
             setCallBack(object : SelectActionBar.CallBack {
-                override fun selectAll(selectAll: Boolean) { if (selectAll) currentEntries.filter { it.type == "file" }.forEach { selectedEntries[it.path] = it } else selectedEntries.clear(); renderEntries() }
-                override fun revertSelection() { val old = selectedEntries.keys.toSet(); selectedEntries.clear(); currentEntries.filter { it.type == "file" && it.path !in old }.forEach { selectedEntries[it.path] = it }; renderEntries() }
+                override fun selectAll(selectAll: Boolean) {
+                    if (selectAll) currentEntries.filter { it.type == "file" }
+                        .forEach { selectedEntries[it.path] = it }
+                    else selectedEntries.clear()
+                    renderEntries()
+                }
+                override fun revertSelection() {
+                    val old = selectedEntries.keys.toSet()
+                    selectedEntries.clear()
+                    currentEntries.filter { it.type == "file" && it.path !in old }
+                        .forEach { selectedEntries[it.path] = it }
+                    renderEntries()
+                }
                 override fun onClickSelectBarMainAction() = confirmDeleteSelected()
             })
-            setOnMenuItemClickListener { item -> if (item.itemId == R.id.menu_repository_download_selected) downloadSelected(); true }
+            setOnMenuItemClickListener { item ->
+                if (item.itemId == R.id.menu_repository_download_selected) downloadSelected()
+                true
+            }
             visibility = View.GONE
         }
-        root.addView(selectionBar, LinearLayout.LayoutParams(-1, -2)); setContentView(root)
+        root.addView(selectionBar, LinearLayout.LayoutParams(-1, -2))
+        setContentView(root)
     }
     private fun showSettingsMenu(anchor: View) {
         PopupMenu(this, anchor).apply {
@@ -118,12 +172,14 @@ class BookSourceRepositoryActivity : AppCompatActivity() {
             val row = LinearLayout(this).apply {
                 orientation = LinearLayout.HORIZONTAL
                 gravity = android.view.Gravity.CENTER_VERTICAL
-                setPadding(0, dp(8), 0, dp(8))
+                setPadding(dp(16), dp(10), dp(16), dp(10))
+                setBackgroundResource(android.R.attr.selectableItemBackground)
             }
             row.addView(TextView(this).apply {
-                text = repo.name + "\n分支：${repo.branch}    目录：${repo.directory}"
+                text = repo.name + "\\n分支：${repo.branch}    目录：${repo.directory}"
                 textSize = 15f
-                setPadding(dp(4), dp(4), dp(4), dp(4))
+                setTextColor(primaryTextColor)
+                setPadding(0, dp(4), dp(8), dp(4))
                 setOnClickListener {
                     selectedRepository = repo
                     currentPath = ""
@@ -146,6 +202,9 @@ class BookSourceRepositoryActivity : AppCompatActivity() {
                 browseRepository()
             })
             content.addView(row)
+            content.addView(View(this).apply {
+                setBackgroundColor(0x22000000)
+            }, LinearLayout.LayoutParams(-1, dp(1)))
         }
     }
 
@@ -286,11 +345,40 @@ class BookSourceRepositoryActivity : AppCompatActivity() {
         currentEntries.forEach { entry ->
             if (entry.type == "dir") content.addView(button("📁  ${entry.name}") { currentPath = entry.path; selectedEntries.clear(); browseRepository() })
             else {
-                val row = LinearLayout(this).apply { orientation = LinearLayout.HORIZONTAL; gravity = android.view.Gravity.CENTER_VERTICAL; setPadding(dp(8), dp(5), dp(8), dp(5)); setBackgroundColor(if (selectedEntries.containsKey(entry.path)) 0x143F8CFF else 0x08000000) }
-                val check = CheckBox(this).apply { isChecked = selectedEntries.containsKey(entry.path); setOnCheckedChangeListener { _, checked -> if (checked) selectedEntries[entry.path] = entry else selectedEntries.remove(entry.path); selectionBar.visibility = if (selectedEntries.isEmpty()) View.GONE else View.VISIBLE; selectionBar.upCountView(selectedEntries.size, currentEntries.count { it.type == "file" }); row.setBackgroundColor(if (checked) 0x143F8CFF else 0x08000000) } }
-                row.addView(check)
-                row.addView(TextView(this).apply { text = (if (entry.name.endsWith(".js", true)) "JS  " else "JSON  ") + entry.name; textSize = 14f; setPadding(dp(6), dp(10), dp(6), dp(10)); setOnClickListener { check.isChecked = !check.isChecked }; setOnLongClickListener { selectedRepository?.let { downloadAndImport(it, entry) }; true } }, LinearLayout.LayoutParams(0, -2, 1f))
+                val row = LinearLayout(this).apply {
+                    orientation = LinearLayout.HORIZONTAL
+                    gravity = android.view.Gravity.CENTER_VERTICAL
+                    setPadding(dp(16), dp(8), dp(16), dp(8))
+                    setBackgroundResource(android.R.attr.selectableItemBackground)
+                }
+                val check = ThemeCheckBox(this).apply {
+                    text = entry.name
+                    textSize = 16f
+                    setTextColor(primaryTextColor)
+                    isChecked = selectedEntries.containsKey(entry.path)
+                    setOnCheckedChangeListener { _, checked ->
+                        if (checked) selectedEntries[entry.path] = entry
+                        else selectedEntries.remove(entry.path)
+                        selectionBar.visibility = if (selectedEntries.isEmpty()) View.GONE else View.VISIBLE
+                        selectionBar.upCountView(selectedEntries.size, currentEntries.count { it.type == "file" })
+                    }
+                    setOnLongClickListener {
+                        selectedRepository?.let { downloadAndImport(it, entry) }
+                        true
+                    }
+                }
+                row.addView(check, LinearLayout.LayoutParams(0, -2, 1f))
+                row.addView(TextView(this).apply {
+                    text = if (entry.name.endsWith(".js", true)) "JS" else "JSON"
+                    textSize = 12f
+                    setTextColor(secondaryTextColor)
+                    setPadding(dp(8), dp(4), dp(8), dp(4))
+                })
+                row.setOnClickListener { check.isChecked = !check.isChecked }
                 content.addView(row)
+                content.addView(View(this).apply {
+                    setBackgroundColor(0x22000000)
+                }, LinearLayout.LayoutParams(-1, dp(1)))
             }
         }
         selectionBar.visibility = if (selectedEntries.isEmpty()) View.GONE else View.VISIBLE
