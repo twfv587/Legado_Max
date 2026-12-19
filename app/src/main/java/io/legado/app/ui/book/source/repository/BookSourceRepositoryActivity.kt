@@ -5,18 +5,22 @@ import android.os.Bundle
 import android.text.InputType
 import android.view.View
 import android.widget.Button
+import android.widget.CheckBox
 import android.widget.EditText
+import android.widget.ImageButton
 import android.widget.LinearLayout
 import android.widget.ScrollView
 import android.widget.TextView
 import androidx.appcompat.app.AppCompatActivity
 import androidx.lifecycle.lifecycleScope
+import androidx.appcompat.widget.PopupMenu
 import io.legado.app.data.appDb
 import io.legado.app.data.entities.BookSource
 import io.legado.app.help.http.okHttpClient
 import io.legado.app.help.source.SourceHelp
 import io.legado.app.ui.association.readBookSourceImport
 import io.legado.app.utils.GSON
+import io.legado.app.ui.widget.SelectActionBar
 import kotlinx.coroutines.Dispatchers
 import kotlinx.coroutines.launch
 import kotlinx.coroutines.suspendCancellableCoroutine
@@ -46,7 +50,8 @@ class BookSourceRepositoryActivity : AppCompatActivity() {
     private data class RemoteEntry(
         val name: String,
         val path: String,
-        val type: String
+        val type: String,
+        val sha: String = ""
     )
 
     private val preferences by lazy {
@@ -58,6 +63,9 @@ class BookSourceRepositoryActivity : AppCompatActivity() {
     private lateinit var status: TextView
     private lateinit var repositoryLabel: TextView
     private lateinit var content: LinearLayout
+    private lateinit var selectionBar: SelectActionBar
+    private val selectedEntries = linkedMapOf<String, RemoteEntry>()
+    private var currentEntries: List<RemoteEntry> = emptyList()
 
     override fun onCreate(savedInstanceState: Bundle?) {
         super.onCreate(savedInstanceState)
@@ -67,42 +75,39 @@ class BookSourceRepositoryActivity : AppCompatActivity() {
     }
 
     private fun buildScreen() {
-        val root = LinearLayout(this).apply {
-            orientation = LinearLayout.VERTICAL
-            setPadding(dp(16), dp(12), dp(16), dp(16))
-        }
-        val title = TextView(this).apply {
-            text = "书源仓库"
-            textSize = 22f
-            setPadding(0, 0, 0, dp(12))
-        }
-        root.addView(title)
-        repositoryLabel = TextView(this).apply {
-            textSize = 14f
-            setPadding(0, 0, 0, dp(8))
-        }
-        root.addView(repositoryLabel)
-        val actions = LinearLayout(this).apply { orientation = LinearLayout.HORIZONTAL }
-        actions.addView(button("添加仓库") { showRepositoryEditor(null) }, weightedParams())
-        actions.addView(button("选择仓库") { chooseRepository() }, weightedParams())
-        actions.addView(button("刷新") { browseRepository() }, weightedParams())
-        root.addView(actions)
-        status = TextView(this).apply {
-            text = "公开仓库无需 Token；私有仓库请在仓库设置中填写 Token。"
-            textSize = 13f
-            setPadding(0, dp(10), 0, dp(8))
-        }
-        root.addView(status)
-        val scroll = ScrollView(this)
-        content = LinearLayout(this).apply {
-            orientation = LinearLayout.VERTICAL
-        }
-        scroll.addView(content)
+        val root = LinearLayout(this).apply { orientation = LinearLayout.VERTICAL; setPadding(dp(16), dp(8), dp(16), 0) }
+        val toolbar = LinearLayout(this).apply { orientation = LinearLayout.HORIZONTAL; gravity = android.view.Gravity.CENTER_VERTICAL }
+        toolbar.addView(TextView(this).apply { text = "书源仓库"; textSize = 21f; setTypeface(typeface, android.graphics.Typeface.BOLD) }, LinearLayout.LayoutParams(0, dp(52), 1f))
+        toolbar.addView(ImageButton(this).apply { setImageResource(android.R.drawable.ic_menu_manage); contentDescription = "仓库设置"; setOnClickListener { showSettingsMenu(it) } }, LinearLayout.LayoutParams(dp(48), dp(48)))
+        root.addView(toolbar)
+        repositoryLabel = TextView(this).apply { textSize = 14f; setPadding(dp(14), dp(12), dp(14), dp(12)); setBackgroundColor(0x11000000) }
+        root.addView(repositoryLabel, LinearLayout.LayoutParams(-1, -2).apply { bottomMargin = dp(8) })
+        status = TextView(this).apply { text = "选择仓库后即可浏览、导入或管理远程书源。"; textSize = 12f; setPadding(dp(4), dp(4), dp(4), dp(8)) }; root.addView(status)
+        val scroll = ScrollView(this); content = LinearLayout(this).apply { orientation = LinearLayout.VERTICAL }; scroll.addView(content)
         root.addView(scroll, LinearLayout.LayoutParams(-1, 0, 1f))
-        root.addView(button("上传本地书源") { chooseLocalSourceToUpload() })
-        setContentView(root)
+        selectionBar = SelectActionBar(this).apply {
+            setMainActionText("删除"); inflateMenu(R.menu.book_source_repository_sel)
+            setCallBack(object : SelectActionBar.CallBack {
+                override fun selectAll(selectAll: Boolean) { if (selectAll) currentEntries.filter { it.type == "file" }.forEach { selectedEntries[it.path] = it } else selectedEntries.clear(); renderEntries() }
+                override fun revertSelection() { val old = selectedEntries.keys.toSet(); selectedEntries.clear(); currentEntries.filter { it.type == "file" && it.path !in old }.forEach { selectedEntries[it.path] = it }; renderEntries() }
+                override fun onClickSelectBarMainAction() = confirmDeleteSelected()
+            })
+            setOnMenuItemClickListener { item -> if (item.itemId == R.id.menu_repository_download_selected) downloadSelected(); true }
+            visibility = View.GONE
+        }
+        root.addView(selectionBar, LinearLayout.LayoutParams(-1, -2)); setContentView(root)
     }
-
+    private fun showSettingsMenu(anchor: View) {
+        PopupMenu(this, anchor).apply {
+            menu.add("添加仓库").setOnMenuItemClickListener { showRepositoryEditor(null); true }
+            menu.add("选择仓库").setOnMenuItemClickListener { chooseRepository(); true }
+            menu.add("编辑当前仓库").setOnMenuItemClickListener { selectedRepository?.let { showRepositoryEditor(it) } ?: showRepositoryEditor(null); true }
+            menu.add("刷新").setOnMenuItemClickListener { browseRepository(); true }
+            menu.add("返回上一级").setOnMenuItemClickListener { if (currentPath.isNotEmpty()) { currentPath = currentPath.substringBeforeLast('/', ""); selectedEntries.clear(); browseRepository() }; true }
+            menu.add("上传本地书源").setOnMenuItemClickListener { chooseLocalSourceToUpload(); true }
+            show()
+        }
+    }
     private fun renderRepositories() {
         repositoryLabel.text = selectedRepository?.let {
             "当前仓库：${it.name}  ·  ${it.branch}  ·  / ${it.directory}"
@@ -235,55 +240,54 @@ class BookSourceRepositoryActivity : AppCompatActivity() {
     }
 
     private fun browseRepository() {
-        val repo = selectedRepository ?: run {
-            status.text = "请先添加或选择一个仓库。"
-            return
-        }
+        val repo = selectedRepository ?: run { status.text = "请先添加或选择一个仓库。"; return }
         status.text = "正在读取仓库目录……"
         lifecycleScope.launch {
             runCatching { withContext(Dispatchers.IO) { listDirectory(repo, currentPath) } }
-                .onSuccess { entries ->
-                    content.removeAllViews()
-                    if (currentPath.isNotEmpty()) {
-                        content.addView(button("← 返回上一级") {
-                            currentPath = currentPath.substringBeforeLast('/', "")
-                            browseRepository()
-                        })
-                    }
-                    entries.forEach { entry ->
-                        content.addView(button(
-                            (if (entry.type == "dir") "📁 " else "📄 ") + entry.name
-                        ) {
-                            if (entry.type == "dir") {
-                                currentPath = entry.path
-                                browseRepository()
-                            } else {
-                                downloadAndImport(repo, entry)
-                            }
-                        })
-                    }
-                    status.text = if (entries.isEmpty()) "当前目录没有文件。" else "找到 ${entries.size} 个项目。点击文件可下载并导入 JSON/JS 书源。"
-                }
+                .onSuccess { currentEntries = it; selectedEntries.clear(); renderEntries(); status.text = if (it.isEmpty()) "当前目录没有书源文件。" else "共 ${it.size} 个项目。点击文件勾选，长按文件可直接导入。" }
                 .onFailure { status.text = "读取失败：${it.message ?: "网络错误"}" }
         }
     }
-
-    private fun listDirectory(repo: Repository, path: String): List<RemoteEntry> {
-        val url = apiUrl(repo, "contents/" + listOf(repo.directory, path).filter { it.isNotBlank() }.joinToString("/"))
-        val body = githubRequest(repo, url).getOrThrow()
-        val array = JSONArray(body)
-        return (0 until array.length()).mapNotNull { index ->
-            val item = array.optJSONObject(index) ?: return@mapNotNull null
-            val type = item.optString("type")
-            val name = item.optString("name")
-            if (type != "dir" && !(name.endsWith(".json", true) || name.endsWith(".js", true))) {
-                null
-            } else {
-                RemoteEntry(name, item.optString("path").removePrefix(repo.directory.trimEnd('/') + "/"), type)
+    private fun renderEntries() {
+        content.removeAllViews()
+        if (currentPath.isNotEmpty()) content.addView(button("← 返回上一级") { currentPath = currentPath.substringBeforeLast('/', ""); selectedEntries.clear(); browseRepository() })
+        currentEntries.forEach { entry ->
+            if (entry.type == "dir") content.addView(button("📁  ${entry.name}") { currentPath = entry.path; selectedEntries.clear(); browseRepository() })
+            else {
+                val row = LinearLayout(this).apply { orientation = LinearLayout.HORIZONTAL; gravity = android.view.Gravity.CENTER_VERTICAL; setPadding(dp(8), dp(5), dp(8), dp(5)); setBackgroundColor(if (selectedEntries.containsKey(entry.path)) 0x143F8CFF else 0x08000000) }
+                val check = CheckBox(this).apply { isChecked = selectedEntries.containsKey(entry.path); setOnCheckedChangeListener { _, checked -> if (checked) selectedEntries[entry.path] = entry else selectedEntries.remove(entry.path); selectionBar.visibility = if (selectedEntries.isEmpty()) View.GONE else View.VISIBLE; selectionBar.upCountView(selectedEntries.size, currentEntries.count { it.type == "file" }); row.setBackgroundColor(if (checked) 0x143F8CFF else 0x08000000) } }
+                row.addView(check)
+                row.addView(TextView(this).apply { text = (if (entry.name.endsWith(".js", true)) "JS  " else "JSON  ") + entry.name; textSize = 14f; setPadding(dp(6), dp(10), dp(6), dp(10)); setOnClickListener { check.isChecked = !check.isChecked }; setOnLongClickListener { selectedRepository?.let { downloadAndImport(it, entry) }; true } }, LinearLayout.LayoutParams(0, -2, 1f))
+                content.addView(row)
             }
-        }.sortedWith(compareBy<RemoteEntry> { if (it.type == "dir") 0 else 1 }.thenBy { it.name.lowercase() })
+        }
+        selectionBar.visibility = if (selectedEntries.isEmpty()) View.GONE else View.VISIBLE
+        selectionBar.upCountView(selectedEntries.size, currentEntries.count { it.type == "file" })
     }
-
+    private fun downloadSelected() {
+        val repo = selectedRepository ?: return; val entries = selectedEntries.values.toList(); if (entries.isEmpty()) return
+        status.text = "正在批量下载并导入 ${entries.size} 个文件……"
+        lifecycleScope.launch { var importedCount = 0; var failed = 0; entries.forEach { entry -> runCatching {
+            val raw = withContext(Dispatchers.IO) { val url = apiUrl(repo, "contents/" + listOf(repo.directory, entry.path).filter { it.isNotBlank() }.joinToString("/")); githubRequest(repo, url, accept = "application/vnd.github.raw+json").getOrThrow() }
+            val imported = mutableListOf<BookSource>(); withContext(Dispatchers.IO) { readBookSourceImport(StringReader(raw), false, { imported.add(it) }, { }); if (imported.isNotEmpty()) SourceHelp.insertBookSource(*imported.toTypedArray()) }; imported.size
+        }.onSuccess { importedCount += it }.onFailure { failed++ } }; status.text = "批量导入完成：导入书源 $importedCount 条，失败文件 $failed 个。"; selectedEntries.clear(); renderEntries() }
+    }
+    private fun confirmDeleteSelected() {
+        val repo = selectedRepository ?: return; val entries = selectedEntries.values.toList(); if (entries.isEmpty()) return
+        AlertDialog.Builder(this).setTitle("删除远程书源").setMessage("确定从 GitHub 仓库删除选中的 ${entries.size} 个文件？此操作不可撤销。").setNegativeButton("取消", null).setPositiveButton("删除") { _, _ -> deleteSelected(repo, entries) }.show()
+    }
+    private fun deleteSelected(repo: Repository, entries: List<RemoteEntry>) {
+        val token = TokenVault.get(this, tokenKey(repo)).orEmpty()
+        if (token.isBlank()) { status.text = "删除失败：当前仓库没有配置 Token。请在右上角设置中填写有 Contents: Read and write 权限的 Token。"; return }
+        status.text = "正在删除远程文件……"
+        lifecycleScope.launch { var deleted = 0; val failures = mutableListOf<String>(); for (entry in entries) { runCatching { withContext(Dispatchers.IO) {
+            val url = apiUrl(repo, "contents/" + listOf(repo.directory, entry.path).filter { it.isNotBlank() }.joinToString("/"))
+            val payload = JSONObject().put("message", "Delete book source: ${entry.name}").put("sha", entry.sha).put("branch", repo.branch)
+            val request = Request.Builder().url(url).header("Authorization", "Bearer $token").header("Accept", "application/vnd.github+json").header("X-GitHub-Api-Version", "2022-11-28").delete(payload.toString().toRequestBody("application/json; charset=utf-8".toMediaType())).build()
+            okHttpClient.newCall(request).execute().use { response -> val body = response.body?.string().orEmpty(); if (!response.isSuccessful) { val reason = when (response.code) { 401 -> "Token 无效或已过期"; 403 -> "Token 没有 Contents: Read and write 删除权限"; 404 -> "文件不存在，或 Token 无权访问该仓库"; else -> "GitHub HTTP ${response.code}: ${body.take(140)}" }; throw IllegalStateException(reason) } }
+        } }.onSuccess { deleted++ }.onFailure { failures.add("${entry.name}: ${it.message}") } }
+        selectedEntries.clear(); browseRepository(); status.text = if (failures.isEmpty()) "删除完成：成功删除 $deleted 个文件。" else if (failures.any { it.contains("没有 Contents") || it.contains("无权访问") }) "删除失败：Token 没有仓库删除权限。请检查 Repository access 和 Contents: Read and write。已删除 $deleted 个文件。" else "部分删除完成：成功 $deleted 个，失败 ${failures.size} 个。首个错误：${failures.first()}" }
+    }
     private fun downloadAndImport(repo: Repository, entry: RemoteEntry) {
         status.text = "正在下载 ${entry.name}……"
         lifecycleScope.launch {
