@@ -5,6 +5,7 @@ import android.os.Bundle
 import android.text.InputType
 import android.view.View
 import android.widget.EditText
+import android.widget.ImageButton
 import android.widget.LinearLayout
 import android.widget.ScrollView
 import android.widget.TextView
@@ -64,6 +65,7 @@ class BookSourceRepositoryActivity : AppCompatActivity() {
     private var selectedRepository: Repository? = null
     private var currentPath = ""
     private lateinit var titleBar: TitleBar
+    private lateinit var settingsButton: ImageButton
     private lateinit var status: TextView
     private lateinit var repositoryLabel: TextView
     private lateinit var content: LinearLayout
@@ -80,19 +82,18 @@ class BookSourceRepositoryActivity : AppCompatActivity() {
     }
 
     override fun onCreateOptionsMenu(menu: android.view.Menu): Boolean {
+        settingsButton = ImageButton(this).apply {
+            setImageResource(R.drawable.ic_more_vert)
+            contentDescription = "设置"
+            background = selectableItemBackground()
+            setPadding(dp(12), dp(12), dp(12), dp(12))
+            setOnClickListener { showSettingsMenu(this) }
+        }
         menu.add("设置").apply {
-            setIcon(R.drawable.ic_more_vert)
             setShowAsAction(android.view.MenuItem.SHOW_AS_ACTION_ALWAYS)
+            actionView = settingsButton
         }
         return true
-    }
-
-    override fun onOptionsItemSelected(item: android.view.MenuItem): Boolean {
-        if (item.title == "设置") {
-            showSettingsMenu(titleBar)
-            return true
-        }
-        return super.onOptionsItemSelected(item)
     }
 
     /**
