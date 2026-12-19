@@ -27,6 +27,7 @@ import io.legado.app.ui.about.AboutActivity
 import io.legado.app.ui.book.bookmark.AllBookmarkActivity
 import io.legado.app.ui.book.readRecord.ReadRecordActivity
 import io.legado.app.ui.book.source.manage.BookSourceActivity
+import io.legado.app.ui.book.source.repository.BookSourceRepositoryActivity
 import io.legado.app.ui.book.storage.StorageManageActivity
 import io.legado.app.ui.book.toc.rule.TxtTocRuleActivity
 import io.legado.app.ui.config.ConfigActivity
@@ -330,6 +331,7 @@ class MyFragment() : BaseFragment(R.layout.fragment_my_config), MainFragmentInte
     private fun openRow(key: String) {
         when (key) {
             "bookSourceManage" -> startActivity<BookSourceActivity>()
+            "bookSourceRepository" -> startActivity<BookSourceRepositoryActivity>()
             "rssSourceManage" -> startActivity<RssSourceActivity>()
             "replaceManage" -> startActivity<ReplaceRuleActivity>()
             "dictRuleManage" -> startActivity<DictRuleActivity>()
