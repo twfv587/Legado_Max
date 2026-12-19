@@ -638,6 +638,12 @@ class WebViewActivity : VMBaseActivity<ActivityWebViewBinding, WebViewModel>() {
                             html.indexOf('cf_chl_') >= 0 ||
                             html.indexOf('/cdn-cgi/challenge-platform/') >= 0 ||
                             html.indexOf('cf-browser-verification') >= 0;
+                        // Remember KEY JavaScript challenges before their script-triggered
+                        // reload, so the post-challenge page can complete verification.
+                        var keyCookieChallenge =
+                            /document\s*\.\s*cookie\s*=\s*["'][^"']*\bkey\s*=/i.test(html) &&
+                            /(?:document\s*\.\s*location|window\s*\.\s*location|location)\s*\.\s*reload\s*\(/i.test(html) &&
+                            /\bleastfactor\s*\(/i.test(html);
                         var humanPhrase = html.indexOf('verify you are human') >= 0 ||
                             html.indexOf('checking your browser') >= 0 ||
                             html.indexOf('complete the security check') >= 0;
@@ -645,7 +651,7 @@ class WebViewActivity : VMBaseActivity<ActivityWebViewBinding, WebViewModel>() {
                             html.indexOf('turnstile') >= 0 ||
                             html.indexOf('hcaptcha') >= 0 ||
                             html.indexOf('recaptcha') >= 0;
-                        return cloudflare || (humanPhrase && challengeWidget);
+                        return cloudflare || keyCookieChallenge || (humanPhrase && challengeWidget);
                     })();
                 """.trimIndent()
                 view.evaluateJavascript(challengeCheckJs) {
