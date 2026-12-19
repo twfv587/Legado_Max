@@ -7,6 +7,7 @@ import android.view.Menu
 import android.view.MenuItem
 import android.view.View
 import android.view.inputmethod.EditorInfo
+import android.widget.ImageView
 import android.widget.LinearLayout
 import android.widget.TextView
 import androidx.compose.runtime.getValue
@@ -217,6 +218,14 @@ class MyFragment() : BaseFragment(R.layout.fragment_my_config), MainFragmentInte
 
             override fun onQueryTextChange(newText: String): Boolean = false
         })
+
+        // SearchView 默认仅在有输入内容时显示提交箭头；网址栏需要始终显示「打开」箭头。
+        urlInput.post {
+            urlInput.findViewById<ImageView>(androidx.appcompat.R.id.search_go_btn)?.apply {
+                visibility = View.VISIBLE
+                setOnClickListener { openEnteredUrl() }
+            }
+        }
 
         container.addView(
             label,
