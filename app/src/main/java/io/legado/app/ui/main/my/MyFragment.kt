@@ -143,12 +143,11 @@ class MyFragment() : BaseFragment(R.layout.fragment_my_config), MainFragmentInte
         toolbar.setNavigationOnClickListener(null)
 
         val density = resources.displayMetrics.density
+        // 「我的」标签独立放在输入框外；网址栏占满标签与帮助按钮之间的剩余宽度。
         val container = LinearLayout(requireContext()).apply {
             orientation = LinearLayout.HORIZONTAL
             gravity = Gravity.CENTER_VERTICAL
-            background = requireContext().getDrawable(R.drawable.bg_searchview)
-            val horizontalPadding = (8 * density).toInt()
-            setPadding(horizontalPadding, 0, (4 * density).toInt(), 0)
+            setPadding(0, 0, 0, 0)
         }
 
         val label = TextView(requireContext()).apply {
@@ -157,7 +156,7 @@ class MyFragment() : BaseFragment(R.layout.fragment_my_config), MainFragmentInte
             setTextColor(primaryTextColor)
             gravity = Gravity.CENTER
             setPadding(
-                (8 * density).toInt(),
+                (4 * density).toInt(),
                 0,
                 (8 * density).toInt(),
                 0
@@ -172,7 +171,7 @@ class MyFragment() : BaseFragment(R.layout.fragment_my_config), MainFragmentInte
             queryHint = "输入网址或粘贴链接"
             setSearchHintIconTint(primaryTextColor)
             setContentTint(primaryTextColor)
-            background = null
+            background = requireContext().getDrawable(R.drawable.bg_searchview)
             imeOptions = EditorInfo.IME_ACTION_GO
             isFocusable = true
             isFocusableInTouchMode = true
@@ -244,6 +243,7 @@ class MyFragment() : BaseFragment(R.layout.fragment_my_config), MainFragmentInte
             Gravity.CENTER
         ).apply {
             marginStart = (8 * density).toInt()
+            // Keep the always-visible help action's 48dp touch area clear.
             marginEnd = (48 * density).toInt()
         }
         toolbar.addView(container, layoutParams)
