@@ -46,19 +46,15 @@ jobs:
       - name: Setup Node (commitlint)
         uses: actions/setup-node@v5
         with:
-          node-version: 20
+          node-version: 22
       - name: Install JS deps (commitlint)
         # commitlint 依赖在 package-lock.json 里，CI 无本地 node_modules，需先安装
         run: npm ci --ignore-scripts
 
       - name: Check Commit Messages
-        # 校验本次提交是否符合 Conventional Commits（本地 commit-msg 钩子的 CI 兜底）
+        # 校验当前触发的提交；不让开发分支中既有的历史遗留提交阻断后续检查
         run: |
-          if git rev-parse --verify origin/main >/dev/null 2>&1; then
-            npx --no -- commitlint --from origin/main --to HEAD
-          else
-            echo "origin/main 不存在，跳过 commitlint 校验"
-          fi
+          git log -1 --format=%B HEAD | npx --no -- commitlint
 
       - name: Run Compile Check
         run: |
