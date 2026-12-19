@@ -220,7 +220,19 @@ class WebViewModel(application: Application) : BaseViewModel(application) {
         } else {
             webView.evaluateJavascript("document.documentElement.outerHTML") {
                 execute {
-                    html = StringEscapeUtils.unescapeJson(it).trim('"')
+                    val pageUrl = webView.url ?: baseUrl
+                    val pageHtml = StringEscapeUtils.unescapeJson(it).trim('"')
+                    if (
+                        VerificationDetector.isChallenge(
+                            url = pageUrl,
+                            statusCode = 200,
+                            contentType = "text/html",
+                            body = pageHtml
+                        )
+                    ) {
+                        throw NoStackTraceException("当前页面仍是网站验证页，请完成验证后再确认")
+                    }
+                    html = pageHtml
                 }.onSuccess {
                     SourceVerificationHelp.setResult(
                         sourceOrigin,
