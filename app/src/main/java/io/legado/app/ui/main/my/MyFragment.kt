@@ -141,7 +141,6 @@ class MyFragment() : BaseFragment(R.layout.fragment_my_config), MainFragmentInte
         toolbar.navigationIcon = null
         toolbar.setNavigationOnClickListener(null)
         toolbar.contentInsetStartWithNavigation = 0
-        toolbar.contentInsetStart = 0
 
         val density = resources.displayMetrics.density
         val container = LinearLayout(requireContext()).apply {
