@@ -2,11 +2,13 @@ package io.legado.app.ui.main.my
 
 import android.net.Uri
 import android.os.Bundle
+import android.content.Context
 import android.view.Gravity
 import android.view.Menu
 import android.view.MenuItem
 import android.view.View
 import android.view.inputmethod.EditorInfo
+import android.view.inputmethod.InputMethodManager
 import android.widget.ImageView
 import android.widget.LinearLayout
 import android.widget.TextView
@@ -248,6 +250,21 @@ class MyFragment() : BaseFragment(R.layout.fragment_my_config), MainFragmentInte
             marginEnd = 0
         }
         toolbar.addView(container, layoutParams)
+
+        // SearchView 内部的 EditText 默认可获得焦点；如果它成为页面初始焦点，
+        // Android 会在进入「我的」页面时自动弹出输入法。将初始焦点留给页面容器，
+        // 但保留输入框自身的可聚焦能力，用户点击时仍可正常输入。
+        binding.root.isFocusableInTouchMode = true
+        binding.root.post {
+            binding.root.requestFocus()
+            urlInput.clearFocus()
+            urlInput.findViewById<android.widget.EditText>(
+                androidx.appcompat.R.id.search_src_text
+            )?.clearFocus()
+            val imm = requireContext()
+                .getSystemService(Context.INPUT_METHOD_SERVICE) as InputMethodManager
+            imm.hideSoftInputFromWindow(urlInput.windowToken, 0)
+        }
     }
 
     /** 把外部可变来源（偏好、服务状态）对齐进 Compose 状态 */
