@@ -19,6 +19,7 @@ import io.legado.app.R
 import io.legado.app.data.appDb
 import io.legado.app.data.entities.BookSource
 import io.legado.app.help.http.okHttpClient
+import io.legado.app.utils.windowSize
 import io.legado.app.help.source.SourceHelp
 import io.legado.app.ui.association.readBookSourceImport
 import io.legado.app.utils.GSON
@@ -74,6 +75,7 @@ class BookSourceRepositoryActivity : AppCompatActivity() {
         super.onCreate(savedInstanceState)
         loadRepositories()
         buildScreen()
+        applyCustomBackground()
         renderRepositories()
     }
 
@@ -93,6 +95,28 @@ class BookSourceRepositoryActivity : AppCompatActivity() {
         return super.onOptionsItemSelected(item)
     }
 
+    /**
+     * Load the same user-configured wallpaper used by BaseActivity screens.
+     * The programmatic repository screen keeps a transparent root so the decor
+     * background can show through its content.
+     */
+    private fun applyCustomBackground() {
+        val fallback = window.decorView.background
+        val size = windowManager.windowSize
+        lifecycleScope.launch(Dispatchers.Default) {
+            val drawable = runCatching {
+                io.legado.app.help.config.ThemeConfig.getBgImage(this@BookSourceRepositoryActivity, size)
+            }.getOrNull()
+            withContext(Dispatchers.Main) {
+                if (!isFinishing && !isDestroyed && drawable != null) {
+                    window.decorView.background = drawable
+                } else if (!isFinishing && !isDestroyed) {
+                    window.decorView.background = fallback
+                }
+            }
+        }
+    }
+
     private fun selectableItemBackground(): android.graphics.drawable.Drawable? {
         val value = android.util.TypedValue()
         theme.resolveAttribute(android.R.attr.selectableItemBackground, value, true)
@@ -104,10 +128,8 @@ class BookSourceRepositoryActivity : AppCompatActivity() {
     private fun buildScreen() {
         val root = LinearLayout(this).apply {
             orientation = LinearLayout.VERTICAL
-            val background = android.util.TypedValue()
-            if (theme.resolveAttribute(android.R.attr.colorBackground, background, true)) {
-                setBackgroundColor(background.data)
-            }
+            // Keep the root transparent so the configured app wallpaper on decorView
+            // remains visible, matching BookSourceActivity / BaseActivity.
         }
         titleBar = TitleBar(this).apply {
             title = "书源仓库"
