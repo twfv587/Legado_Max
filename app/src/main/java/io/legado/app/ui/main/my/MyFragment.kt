@@ -242,9 +242,10 @@ class MyFragment() : BaseFragment(R.layout.fragment_my_config), MainFragmentInte
             (44 * density).toInt(),
             Gravity.CENTER
         ).apply {
-            marginStart = (8 * density).toInt()
-            // Keep the always-visible help action's 48dp touch area clear.
-            marginEnd = (48 * density).toInt()
+            marginStart = (4 * density).toInt()
+            // Toolbar already measures the always-visible help action separately.
+            // Do not reserve another 48dp here; that creates the visible right-side gap.
+            marginEnd = 0
         }
         toolbar.addView(container, layoutParams)
     }
