@@ -216,9 +216,9 @@ class WebViewActivity : VMBaseActivity<ActivityWebViewBinding, WebViewModel>() {
             } ?: toastOnUi("url null")
             R.id.menu_ok -> {
                 if (viewModel.sourceVerificationEnable) {
-                    viewModel.saveVerificationResult(currentWebView) {
+                    viewModel.saveVerificationResult(currentWebView, success = {
                         finish()
-                    }
+                    })
                 } else {
                     finish()
                 }
@@ -477,9 +477,9 @@ class WebViewActivity : VMBaseActivity<ActivityWebViewBinding, WebViewModel>() {
     private fun close() {
         if (!isCloudflareChallenge) {
             if (viewModel.sourceVerificationEnable) {
-                viewModel.saveVerificationResult(currentWebView) {
+                viewModel.saveVerificationResult(currentWebView, success = {
                     finish()
-                }
+                })
             }
             else {
                 finish()
@@ -688,9 +688,9 @@ class WebViewActivity : VMBaseActivity<ActivityWebViewBinding, WebViewModel>() {
                         isCloudflareChallenge = false
                         if (hasSeenVerificationChallenge && viewModel.sourceVerificationEnable) {
                             hasSeenVerificationChallenge = false
-                            viewModel.saveVerificationResult(currentWebView) {
+                            viewModel.saveVerificationResult(currentWebView, success = {
                                 finish()
-                            }
+                            })
                         }
                     }
                 }
