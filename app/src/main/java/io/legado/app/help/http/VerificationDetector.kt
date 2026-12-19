@@ -22,6 +22,18 @@ object VerificationDetector {
         "cf-browser-verification"
     )
 
+    // KEY-cookie JavaScript interstitials set a KEY cookie and reload the page.
+    // HTTP clients cannot execute this script, so it must be handed to a WebView.
+    private val keyCookieAssignment = Regex(
+        """document\s*\.\s*cookie\s*=\s*["'][^"']*\bKEY\s*=""",
+        RegexOption.IGNORE_CASE
+    )
+    private val keyChallengeReload = Regex(
+        """(?:document\s*\.\s*location|window\s*\.\s*location|location)\s*\.\s*reload\s*\(""",
+        RegexOption.IGNORE_CASE
+    )
+    private val keyChallengeCalculator = Regex("""\bleastFactor\s*\(""", RegexOption.IGNORE_CASE)
+
     private val humanVerificationPhrases = listOf(
         "verify you are human",
         "checking your browser",
@@ -71,6 +83,15 @@ object VerificationDetector {
         }
 
         if (cloudflareMarkers.any(html::contains)) {
+            return true
+        }
+
+        // Require the complete signature; a normal KEY cookie reference alone
+        // must not trigger the verification browser.
+        if (keyCookieAssignment.containsMatchIn(body) &&
+            keyChallengeReload.containsMatchIn(body) &&
+            keyChallengeCalculator.containsMatchIn(body)
+        ) {
             return true
         }
 
