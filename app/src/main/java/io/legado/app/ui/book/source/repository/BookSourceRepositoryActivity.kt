@@ -14,6 +14,9 @@ import androidx.lifecycle.lifecycleScope
 import androidx.appcompat.widget.PopupMenu
 import io.legado.app.lib.theme.primaryColor
 import io.legado.app.lib.theme.primaryTextColor
+import io.legado.app.lib.theme.backgroundColor
+import io.legado.app.utils.ColorUtils
+import io.legado.app.utils.applyBackgroundTint
 import io.legado.app.ui.widget.TitleBar
 import io.legado.app.lib.theme.view.ThemeCheckBox
 import io.legado.app.R
@@ -74,6 +77,10 @@ class BookSourceRepositoryActivity : AppCompatActivity() {
     private var currentEntries: List<RemoteEntry> = emptyList()
 
     override fun onCreate(savedInstanceState: Bundle?) {
+        // Match BaseActivity.initTheme(): establish the configured theme colors before
+        // creating views, so both the solid fallback background and text colors resolve
+        // from the user's selected theme even when no wallpaper is configured.
+        initRepositoryTheme()
         super.onCreate(savedInstanceState)
         loadRepositories()
         buildScreen()
@@ -94,6 +101,12 @@ class BookSourceRepositoryActivity : AppCompatActivity() {
             actionView = settingsButton
         }
         return true
+    }
+
+    private fun initRepositoryTheme() {
+        val lightTheme = ColorUtils.isColorLight(primaryColor)
+        setTheme(if (lightTheme) R.style.AppTheme_Light else R.style.AppTheme_Dark)
+        window.decorView.applyBackgroundTint(backgroundColor)
     }
 
     /**
