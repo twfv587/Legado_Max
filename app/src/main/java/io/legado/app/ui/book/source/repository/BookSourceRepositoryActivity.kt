@@ -181,7 +181,7 @@ class BookSourceRepositoryActivity : AppCompatActivity() {
                 background = selectableItemBackground()
             }
             row.addView(TextView(this).apply {
-                text = repo.name + "\\n分支：${repo.branch}    目录：${repo.directory}"
+                text = repo.name + "\n分支：${repo.branch}    目录：${repo.directory}"
                 textSize = 15f
                 setTextColor(primaryTextColor)
                 setPadding(0, dp(4), dp(8), dp(4))
@@ -354,7 +354,7 @@ class BookSourceRepositoryActivity : AppCompatActivity() {
                     orientation = LinearLayout.HORIZONTAL
                     gravity = android.view.Gravity.CENTER_VERTICAL
                     setPadding(dp(16), dp(8), dp(16), dp(8))
-                    setBackgroundResource(android.R.attr.selectableItemBackground)
+                    background = selectableItemBackground()
                 }
                 val check = ThemeCheckBox(this).apply {
                     text = entry.name
@@ -376,13 +376,13 @@ class BookSourceRepositoryActivity : AppCompatActivity() {
                 row.addView(TextView(this).apply {
                     text = if (entry.name.endsWith(".js", true)) "JS" else "JSON"
                     textSize = 12f
-                    setTextColor(secondaryTextColor)
+                    setTextColor(getColor(R.color.secondaryText))
                     setPadding(dp(8), dp(4), dp(8), dp(4))
                 })
                 row.setOnClickListener { check.isChecked = !check.isChecked }
                 content.addView(row)
                 content.addView(View(this).apply {
-                    setBackgroundColor(0x22000000)
+                    setBackgroundColor(getColor(R.color.secondaryText) and 0x22FFFFFF)
                 }, LinearLayout.LayoutParams(-1, dp(1)))
             }
         }
