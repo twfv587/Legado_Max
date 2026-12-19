@@ -430,6 +430,9 @@ class WebViewActivity : VMBaseActivity<ActivityWebViewBinding, WebViewModel>() {
         }
     }
 
+    private var isCompletingVerification = false
+    private var finishAfterVerification = false
+
     override fun finish() {
         val sourceOrigin = viewModel.sourceOrigin.ifBlank {
             intent.getStringExtra("sourceOrigin").orEmpty()
@@ -438,6 +441,31 @@ class WebViewActivity : VMBaseActivity<ActivityWebViewBinding, WebViewModel>() {
             ?: intent.getStringExtra("verificationTaskKey")
         val verificationEnabled = viewModel.sourceVerificationEnable ||
             intent.getBooleanExtra("sourceVerificationEnable", false)
+
+        // 将顶栏「✔」、系统返回键和其他 finish() 入口统一到验证完成流程。
+        // 先保存 WebView Cookie，再重新发起最初的请求；成功后才真正关闭浏览器。
+        if (
+            verificationEnabled &&
+            !viewModel.verificationResultSaved &&
+            sourceOrigin.isNotEmpty() &&
+            ::currentWebView.isInitialized
+        ) {
+            if (isCompletingVerification) return
+            isCompletingVerification = true
+            viewModel.saveVerificationResult(
+                currentWebView,
+                success = {
+                    finishAfterVerification = true
+                    finish()
+                },
+                failure = { error ->
+                    isCompletingVerification = false
+                    toastOnUi(error.localizedMessage ?: "验证后重新请求失败，请完成验证后重试")
+                }
+            )
+            return
+        }
+
         if (
             verificationEnabled &&
             !viewModel.verificationResultSaved &&
