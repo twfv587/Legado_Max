@@ -46,12 +46,18 @@ class CronetInterceptor(private val cookieJar: CookieJar) : Interceptor {
             }
 
             var newReq = builder.build()
+            val enableCookieJar = newReq.header(cookieJarHeader) != null
 
-            if (newReq.header(cookieJarHeader) != null) {
-                newReq = CookieManager.loadRequest(newReq)
+            if (enableCookieJar) {
+                builder.removeHeader(cookieJarHeader)
+                newReq = CookieManager.loadRequest(builder.build())
             }
 
-            return proceedWithCronet(newReq, chain.call(), chain.readTimeoutMillis())!!
+            val response = proceedWithCronet(newReq, chain.call(), chain.readTimeoutMillis())!!
+            if (enableCookieJar) {
+                CookieManager.saveResponse(response)
+            }
+            return response
         } catch (e: Exception) {
             cronetException = e
             //不能抛出错误,抛出错误会导致应用崩溃

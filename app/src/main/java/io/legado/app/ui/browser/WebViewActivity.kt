@@ -94,6 +94,7 @@ class WebViewActivity : VMBaseActivity<ActivityWebViewBinding, WebViewModel>() {
     private var customWebViewCallback: WebChromeClient.CustomViewCallback? = null
     private var webPic: String? = null
     private var isCloudflareChallenge = false
+    private var hasSeenVerificationChallenge = false
     private var isFullScreen = false
     private var isfullscreen = false
     private var wasScreenOff = false
@@ -430,7 +431,20 @@ class WebViewActivity : VMBaseActivity<ActivityWebViewBinding, WebViewModel>() {
     }
 
     override fun finish() {
-        SourceVerificationHelp.checkResult(viewModel.sourceOrigin)
+        val sourceOrigin = viewModel.sourceOrigin.ifBlank {
+            intent.getStringExtra("sourceOrigin").orEmpty()
+        }
+        val taskKey = viewModel.verificationTaskKey
+            ?: intent.getStringExtra("verificationTaskKey")
+        val verificationEnabled = viewModel.sourceVerificationEnable ||
+            intent.getBooleanExtra("sourceVerificationEnable", false)
+        if (
+            verificationEnabled &&
+            !viewModel.verificationResultSaved &&
+            sourceOrigin.isNotEmpty()
+        ) {
+            SourceVerificationHelp.checkResult(sourceOrigin, taskKey)
+        }
         super.finish()
     }
 
@@ -598,8 +612,7 @@ class WebViewActivity : VMBaseActivity<ActivityWebViewBinding, WebViewModel>() {
                 needClearHistory = false
                 currentWebView.clearHistory() //清除历史
             }
-            // 每次进入新页面都复位，否则上次挑战标记残留会导致 window.close() 永久失效
-            isCloudflareChallenge = false
+            // 验证会话跨越挑战页跳转；由后续页面加载完成后的检测结果决定是否已通过。
             super.onPageStarted(view, url, favicon)
             currentWebView.evaluateJavascript(basicJs, null)
         }
@@ -607,6 +620,7 @@ class WebViewActivity : VMBaseActivity<ActivityWebViewBinding, WebViewModel>() {
         override fun onPageFinished(view: WebView?, url: String?) {
             super.onPageFinished(view, url)
             val cookieManager = CookieManager.getInstance()
+            cookieManager.flush()
             url?.let {
                 CookieStore.setCookie(it, cookieManager.getCookie(it))
             }
@@ -616,12 +630,35 @@ class WebViewActivity : VMBaseActivity<ActivityWebViewBinding, WebViewModel>() {
                 } else {
                     binding.titleBar.title = intent.getStringExtra("title")
                 }
-                view.evaluateJavascript("!!window._cf_chl_opt") {
+                val challengeCheckJs = """
+                    (function() {
+                        var html = (document.documentElement && document.documentElement.innerHTML || '').toLowerCase();
+                        var cloudflare = !!window._cf_chl_opt ||
+                            html.indexOf('cf-chl-') >= 0 ||
+                            html.indexOf('cf_chl_') >= 0 ||
+                            html.indexOf('/cdn-cgi/challenge-platform/') >= 0 ||
+                            html.indexOf('cf-browser-verification') >= 0;
+                        var humanPhrase = html.indexOf('verify you are human') >= 0 ||
+                            html.indexOf('checking your browser') >= 0 ||
+                            html.indexOf('complete the security check') >= 0;
+                        var challengeWidget = html.indexOf('captcha') >= 0 ||
+                            html.indexOf('turnstile') >= 0 ||
+                            html.indexOf('hcaptcha') >= 0 ||
+                            html.indexOf('recaptcha') >= 0;
+                        return cloudflare || (humanPhrase && challengeWidget);
+                    })();
+                """.trimIndent()
+                view.evaluateJavascript(challengeCheckJs) {
                     if (it == "true") {
                         isCloudflareChallenge = true
-                    } else if (isCloudflareChallenge && viewModel.sourceVerificationEnable) {
-                        viewModel.saveVerificationResult(currentWebView) {
-                            finish()
+                        hasSeenVerificationChallenge = true
+                    } else {
+                        isCloudflareChallenge = false
+                        if (hasSeenVerificationChallenge && viewModel.sourceVerificationEnable) {
+                            hasSeenVerificationChallenge = false
+                            viewModel.saveVerificationResult(currentWebView) {
+                                finish()
+                            }
                         }
                     }
                 }

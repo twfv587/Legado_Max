@@ -11,6 +11,9 @@ import io.legado.app.constant.AppConst.imagePathKey
 import io.legado.app.constant.SourceType
 import io.legado.app.data.appDb
 import io.legado.app.exception.NoStackTraceException
+import io.legado.app.help.http.CookieManager
+import io.legado.app.help.http.CookieStore
+import io.legado.app.help.http.VerificationDetector
 import io.legado.app.help.http.newCallResponseBody
 import io.legado.app.help.http.okHttpClient
 import io.legado.app.help.source.SourceHelp
@@ -40,10 +43,16 @@ class WebViewModel(application: Application) : BaseViewModel(application) {
     var localHtml: Boolean = false
     val headerMap: HashMap<String, String> = hashMapOf()
     var sourceVerificationEnable: Boolean = false
+    var verificationResultSaved: Boolean = false
     var refetchAfterSuccess: Boolean = true
     var sourceName: String = ""
     var sourceOrigin: String = ""
     var sourceType = SourceType.book
+    var verificationTaskKey: String? = null
+    private var requestProxy: String? = null
+    private var requestDnsIp: String? = null
+    private var requestReadTimeout: Long? = null
+    private var requestCallTimeout: Long? = null
 
     /**
      * 初始化数据
@@ -62,8 +71,13 @@ class WebViewModel(application: Application) : BaseViewModel(application) {
             sourceName = intent.getStringExtra("sourceName") ?: ""
             sourceOrigin = intent.getStringExtra("sourceOrigin") ?: ""
             sourceType = intent.getIntExtra("sourceType", SourceType.book)
+            verificationTaskKey = intent.getStringExtra("verificationTaskKey")
             sourceVerificationEnable = intent.getBooleanExtra("sourceVerificationEnable", false)
             refetchAfterSuccess = intent.getBooleanExtra("refetchAfterSuccess", true)
+            requestProxy = intent.getStringExtra("requestProxy")
+            requestDnsIp = intent.getStringExtra("requestDnsIp")
+            requestReadTimeout = intent.getLongExtra("requestReadTimeout", -1L).takeIf { it > 0L }
+            requestCallTimeout = intent.getLongExtra("requestCallTimeout", -1L).takeIf { it > 0L }
             html = intent.getStringExtra("html")?.let{
                 localHtml = true
                 val headIndex = it.indexOf("<head", ignoreCase = true)
@@ -80,7 +94,14 @@ class WebViewModel(application: Application) : BaseViewModel(application) {
                 }
             }
             source = SourceHelp.getSource(sourceOrigin, sourceType)
-            val analyzeUrl = AnalyzeUrl(url, source = source, coroutineContext = coroutineContext)
+            @Suppress("DEPRECATION")
+            val requestHeaders = intent.getSerializableExtra("requestHeaders") as? HashMap<String, String>
+            val analyzeUrl = AnalyzeUrl(
+                url,
+                source = source,
+                coroutineContext = coroutineContext,
+                headerMapF = requestHeaders
+            )
             baseUrl = analyzeUrl.url
             headerMap.putAll(analyzeUrl.headerMap)
             if (analyzeUrl.isPost()) {
@@ -153,14 +174,46 @@ class WebViewModel(application: Application) : BaseViewModel(application) {
                 val url = intent!!.getStringExtra("url")!!
                 val source = appDb.bookSourceDao.getBookSource(sourceOrigin)
                 if (html == null) {
-                    html = AnalyzeUrl(
+                    // WebView 已将当前站点 Cookie 写回 CookieStore。让最新 Cookie
+                    // 覆盖初始请求头中的旧值，再用原请求头恢复一次请求。
+                    CookieStore.getCookie(url).takeIf { it.isNotBlank() }?.let { storedCookie ->
+                        CookieManager.mergeCookies(headerMap["Cookie"], storedCookie)?.let {
+                            headerMap["Cookie"] = it
+                        }
+                    }
+                    val refetched = AnalyzeUrl(
                         url,
                         headerMapF = headerMap,
                         source = source,
-                        coroutineContext = coroutineContext
-                    ).getStrResponseAwait(useWebView = false).body
+                        readTimeout = requestReadTimeout,
+                        callTimeout = requestCallTimeout,
+                        coroutineContext = coroutineContext,
+                        allowAutoVerification = false,
+                        proxyF = requestProxy,
+                        dnsIpF = requestDnsIp
+                    ).getStrResponseAwait(useWebView = false)
+                    if (!refetched.isSuccessful()) {
+                        throw NoStackTraceException("验证后原请求失败：HTTP ${refetched.code()}")
+                    }
+                    if (
+                        VerificationDetector.isChallenge(
+                            url = refetched.url,
+                            statusCode = refetched.code(),
+                            contentType = refetched.raw.body.contentType()?.toString(),
+                            body = refetched.body.orEmpty()
+                        )
+                    ) {
+                        throw NoStackTraceException("验证后仍返回网站验证页面，请继续完成验证后重试")
+                    }
+                    html = refetched.body
                 }
-                SourceVerificationHelp.setResult(sourceOrigin, html ?: "", baseUrl)
+                SourceVerificationHelp.setResult(
+                    sourceOrigin,
+                    html ?: "",
+                    baseUrl,
+                    verificationTaskKey
+                )
+                verificationResultSaved = true
             }.onSuccess {
                 success.invoke()
             }
@@ -169,7 +222,13 @@ class WebViewModel(application: Application) : BaseViewModel(application) {
                 execute {
                     html = StringEscapeUtils.unescapeJson(it).trim('"')
                 }.onSuccess {
-                    SourceVerificationHelp.setResult(sourceOrigin, html ?: "",  webView.url ?: "")
+                    SourceVerificationHelp.setResult(
+                        sourceOrigin,
+                        html ?: "",
+                        webView.url ?: "",
+                        verificationTaskKey
+                    )
+                    verificationResultSaved = true
                     success.invoke()
                 }
             }

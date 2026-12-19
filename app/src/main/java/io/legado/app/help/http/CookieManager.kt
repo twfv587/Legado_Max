@@ -144,10 +144,12 @@ object CookieManager {
         val baseUrl = NetworkUtils.getBaseUrl(url) ?: return
         val cookies = CookieStore.getCookie(url).splitNotBlank(";")
         val cookieManager = CookieManager.getInstance()
-        cookieManager.removeSessionCookies(null)
+        // Do not clear the WebView's global session cookies: other sites and browser tabs
+        // may own independent sessions in the same Android CookieManager.
         cookies.forEach {
             cookieManager.setCookie(baseUrl, it)
         }
+        cookieManager.flush()
     }
 
     fun List<Cookie>.getString() = buildString {

@@ -6,6 +6,7 @@ on:
       - video-player-ui-only
       - video-player-ui-selective
       - video-player-ui-selective-waterfall
+      - browser-auto-verification-dev
   workflow_dispatch:
 
 permissions:
