@@ -173,7 +173,7 @@ class BookSourceRepositoryActivity : AppCompatActivity() {
                 } else {
                     InputType.TYPE_CLASS_TEXT
                 }
-                singleLine = true
+                isSingleLine = true
                 box.addView(this)
             }
         }
