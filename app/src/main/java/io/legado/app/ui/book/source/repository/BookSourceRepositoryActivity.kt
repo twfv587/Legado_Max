@@ -19,6 +19,8 @@ import io.legado.app.ui.association.readBookSourceImport
 import io.legado.app.utils.GSON
 import kotlinx.coroutines.Dispatchers
 import kotlinx.coroutines.launch
+import kotlinx.coroutines.suspendCancellableCoroutine
+import kotlin.coroutines.resume
 import kotlinx.coroutines.withContext
 import okhttp3.MediaType.Companion.toMediaType
 import okhttp3.Request
@@ -343,18 +345,36 @@ class BookSourceRepositoryActivity : AppCompatActivity() {
         if (sources.isEmpty()) return
         status.text = "正在上传 ${sources.size} 条书源……"
         lifecycleScope.launch {
+            var uploaded = 0
+            var skipped = 0
             runCatching {
-                withContext(Dispatchers.IO) {
-                    sources.forEach { source ->
-                        val filename = safeFilename(source.bookSourceName) + ".json"
-                        val path = listOf(repo.directory, "Uploaded", filename).joinToString("/")
-                        val fileUrl = apiUrl(repo, "contents/$path")
-                        val existing = githubRequest(repo, fileUrl).getOrNull()?.let {
-                            runCatching { JSONObject(it).optString("sha").takeIf { it.isNotBlank() } }.getOrNull()
+                for (source in sources) {
+                    val filename = safeFilename(source.bookSourceName) + ".json"
+                    val path = listOf(repo.directory, "Uploaded", filename).joinToString("/")
+                    val fileUrl = apiUrl(repo, "contents/$path")
+                    val existingResult = withContext(Dispatchers.IO) {
+                        githubRequest(repo, fileUrl)
+                    }
+                    val existing = existingResult.getOrNull()?.let { body ->
+                        JSONObject(body).optString("sha").takeIf { it.isNotBlank() }
+                    }
+                    if (existingResult.isFailure) {
+                        val error = existingResult.exceptionOrNull()
+                        if (error?.message?.contains("HTTP 404") != true) {
+                            throw error ?: IllegalStateException("无法检查远程文件")
                         }
+                    }
+                    if (!existing.isNullOrBlank() && !confirmOverwrite(filename)) {
+                        skipped++
+                        continue
+                    }
+                    withContext(Dispatchers.IO) {
                         val payload = JSONObject().apply {
                             put("message", "Upload book source: ${source.bookSourceName}")
-                            put("content", android.util.Base64.encodeToString(GSON.toJson(source).toByteArray(Charsets.UTF_8), android.util.Base64.NO_WRAP))
+                            put("content", android.util.Base64.encodeToString(
+                                GSON.toJson(source).toByteArray(Charsets.UTF_8),
+                                android.util.Base64.NO_WRAP
+                            ))
                             put("branch", repo.branch)
                             if (!existing.isNullOrBlank()) put("sha", existing)
                         }
@@ -365,15 +385,39 @@ class BookSourceRepositoryActivity : AppCompatActivity() {
                             .build()
                         okHttpClient.newCall(request).execute().use { response ->
                             if (!response.isSuccessful) {
-                                throw IllegalStateException("上传 ${filename} 失败：HTTP ${response.code}")
+                                val message = response.body?.string().orEmpty()
+                                throw IllegalStateException("上传 ${filename} 失败：HTTP ${response.code} ${message.take(160)}")
                             }
                         }
                     }
+                    uploaded++
                 }
-            }.onSuccess { status.text = "上传完成：${sources.size} 条书源，保存到 /Uploaded。" }
-                .onFailure { status.text = "上传失败：${it.message ?: "网络错误"}" }
+            }.onSuccess {
+                status.text = "上传完成：成功 ${uploaded} 条，跳过 ${skipped} 条；文件位于 /Uploaded。"
+            }.onFailure {
+                status.text = "上传失败：${it.message ?: "网络错误"}（已成功 ${uploaded} 条，跳过 ${skipped} 条）"
+            }
         }
     }
+
+    private suspend fun confirmOverwrite(filename: String): Boolean =
+        suspendCancellableCoroutine { continuation ->
+            val dialog = AlertDialog.Builder(this)
+                .setTitle("远程文件已存在")
+                .setMessage("${filename} 已存在。是否覆盖更新？")
+                .setNegativeButton("跳过") { _, _ ->
+                    if (continuation.isActive) continuation.resume(false)
+                }
+                .setPositiveButton("覆盖更新") { _, _ ->
+                    if (continuation.isActive) continuation.resume(true)
+                }
+                .setOnCancelListener {
+                    if (continuation.isActive) continuation.resume(false)
+                }
+                .create()
+            continuation.invokeOnCancellation { dialog.dismiss() }
+            dialog.show()
+        }
 
     private fun githubRequest(repo: Repository, url: String, accept: String = "application/vnd.github+json"): Result<String> {
         return runCatching {
