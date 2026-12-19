@@ -431,7 +431,6 @@ class WebViewActivity : VMBaseActivity<ActivityWebViewBinding, WebViewModel>() {
     }
 
     private var isCompletingVerification = false
-    private var finishAfterVerification = false
 
     override fun finish() {
         val sourceOrigin = viewModel.sourceOrigin.ifBlank {
@@ -455,7 +454,6 @@ class WebViewActivity : VMBaseActivity<ActivityWebViewBinding, WebViewModel>() {
             viewModel.saveVerificationResult(
                 currentWebView,
                 success = {
-                    finishAfterVerification = true
                     finish()
                 },
                 failure = { error ->
