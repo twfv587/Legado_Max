@@ -165,7 +165,11 @@ class WebViewModel(application: Application) : BaseViewModel(application) {
      * @param WebView 用于获取页面 HTML 内容
      * @param success 保存成功回调
      */
-    fun saveVerificationResult(webView: WebView, success: () -> Unit) {
+    fun saveVerificationResult(
+        webView: WebView,
+        success: () -> Unit,
+        failure: (Throwable) -> Unit = {}
+    ) {
         if (!sourceVerificationEnable) {
             return success.invoke()
         }
@@ -216,6 +220,8 @@ class WebViewModel(application: Application) : BaseViewModel(application) {
                 verificationResultSaved = true
             }.onSuccess {
                 success.invoke()
+            }.onError { error ->
+                failure(error)
             }
         } else {
             webView.evaluateJavascript("document.documentElement.outerHTML") {
@@ -242,6 +248,8 @@ class WebViewModel(application: Application) : BaseViewModel(application) {
                     )
                     verificationResultSaved = true
                     success.invoke()
+                }.onError { error ->
+                    failure(error)
                 }
             }
         }
