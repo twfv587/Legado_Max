@@ -219,8 +219,8 @@ class WebViewModel(application: Application) : BaseViewModel(application) {
             }
         } else {
             webView.evaluateJavascript("document.documentElement.outerHTML") {
+                val pageUrl = webView.url ?: baseUrl
                 execute {
-                    val pageUrl = webView.url ?: baseUrl
                     val pageHtml = StringEscapeUtils.unescapeJson(it).trim('"')
                     if (
                         VerificationDetector.isChallenge(
@@ -237,7 +237,7 @@ class WebViewModel(application: Application) : BaseViewModel(application) {
                     SourceVerificationHelp.setResult(
                         sourceOrigin,
                         html ?: "",
-                        webView.url ?: "",
+                        pageUrl,
                         verificationTaskKey
                     )
                     verificationResultSaved = true
