@@ -62,6 +62,7 @@ class BookSourceRepositoryActivity : AppCompatActivity() {
     private val repositories = mutableListOf<Repository>()
     private var selectedRepository: Repository? = null
     private var currentPath = ""
+    private lateinit var titleBar: TitleBar
     private lateinit var status: TextView
     private lateinit var repositoryLabel: TextView
     private lateinit var content: LinearLayout
@@ -76,6 +77,22 @@ class BookSourceRepositoryActivity : AppCompatActivity() {
         renderRepositories()
     }
 
+    override fun onCreateOptionsMenu(menu: android.view.Menu): Boolean {
+        menu.add("设置").apply {
+            setIcon(R.drawable.ic_more_vert)
+            setShowAsAction(android.view.MenuItem.SHOW_AS_ACTION_ALWAYS)
+        }
+        return true
+    }
+
+    override fun onOptionsItemSelected(item: android.view.MenuItem): Boolean {
+        if (item.title == "设置") {
+            showSettingsMenu(titleBar)
+            return true
+        }
+        return super.onOptionsItemSelected(item)
+    }
+
     private fun selectableItemBackground(): android.graphics.drawable.Drawable? {
         val value = android.util.TypedValue()
         theme.resolveAttribute(android.R.attr.selectableItemBackground, value, true)
@@ -87,18 +104,14 @@ class BookSourceRepositoryActivity : AppCompatActivity() {
     private fun buildScreen() {
         val root = LinearLayout(this).apply {
             orientation = LinearLayout.VERTICAL
+            val background = android.util.TypedValue()
+            if (theme.resolveAttribute(android.R.attr.colorBackground, background, true)) {
+                setBackgroundColor(background.data)
+            }
         }
-        val titleBar = TitleBar(this).apply {
+        titleBar = TitleBar(this).apply {
             title = "书源仓库"
             setNavigationOnClickListener { finish() }
-            toolbar.menu.add("设置").apply {
-                setIcon(R.drawable.ic_more_vert)
-                setShowAsAction(android.view.MenuItem.SHOW_AS_ACTION_ALWAYS)
-            }
-            toolbar.setOnMenuItemClickListener {
-                showSettingsMenu(this)
-                true
-            }
         }
         root.addView(titleBar, LinearLayout.LayoutParams(-1, -2))
 
