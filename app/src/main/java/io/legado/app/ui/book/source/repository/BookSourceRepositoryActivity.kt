@@ -46,8 +46,7 @@ class BookSourceRepositoryActivity : AppCompatActivity() {
     private data class RemoteEntry(
         val name: String,
         val path: String,
-        val type: String,
-        val downloadUrl: String?
+        val type: String
     )
 
     private val preferences by lazy {
@@ -280,7 +279,7 @@ class BookSourceRepositoryActivity : AppCompatActivity() {
             if (type != "dir" && !(name.endsWith(".json", true) || name.endsWith(".js", true))) {
                 null
             } else {
-                RemoteEntry(name, item.optString("path").removePrefix(repo.directory.trimEnd('/') + "/"), type, item.optString("download_url").takeIf { it.isNotBlank() })
+                RemoteEntry(name, item.optString("path").removePrefix(repo.directory.trimEnd('/') + "/"), type)
             }
         }.sortedWith(compareBy<RemoteEntry> { if (it.type == "dir") 0 else 1 }.thenBy { it.name.lowercase() })
     }
@@ -290,7 +289,12 @@ class BookSourceRepositoryActivity : AppCompatActivity() {
         lifecycleScope.launch {
             runCatching {
                 val raw = withContext(Dispatchers.IO) {
-                    val url = entry.downloadUrl ?: apiUrl(repo, "contents/" + listOf(repo.directory, entry.path).filter { it.isNotBlank() }.joinToString("/"))
+                    // Always download through api.github.com. Do not forward a private-repository
+                    // Authorization header to the API-provided download_url host.
+                    val url = apiUrl(
+                        repo,
+                        "contents/" + listOf(repo.directory, entry.path).filter { it.isNotBlank() }.joinToString("/")
+                    )
                     githubRequest(repo, url, accept = "application/vnd.github.raw+json").getOrThrow()
                 }
                 val imported = mutableListOf<BookSource>()
