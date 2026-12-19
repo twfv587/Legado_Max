@@ -8,9 +8,9 @@ import android.view.Menu
 import android.view.MenuItem
 import android.view.View
 import android.view.inputmethod.EditorInfo
-import android.widget.Button
 import android.widget.EditText
 import android.widget.LinearLayout
+import android.widget.TextView
 import androidx.compose.runtime.getValue
 import androidx.compose.runtime.mutableIntStateOf
 import androidx.compose.runtime.mutableStateOf
@@ -40,6 +40,7 @@ import io.legado.app.ui.replace.ReplaceRuleActivity
 import io.legado.app.ui.rss.source.manage.RssSourceActivity
 import io.legado.app.ui.theme.LegadoTheme
 import io.legado.app.lib.theme.primaryColor
+import io.legado.app.lib.theme.primaryTextColor
 import io.legado.app.ui.urlRecord.UrlRecordActivity
 import io.legado.app.utils.getPrefString
 import io.legado.app.utils.observeEvent
@@ -133,57 +134,60 @@ class MyFragment() : BaseFragment(R.layout.fragment_my_config), MainFragmentInte
     }
 
     /**
-     * 在「我的」顶栏中间放置网址输入框，使用应用内置 WebView 打开。
-     * 左侧导航按钮和右侧菜单仍由 Toolbar 自己布局。
+     * 在「我的」顶栏放置与搜索栏同款的网址输入框，使用应用内置 WebView 打开。
+     * 「我的」作为输入栏前缀；打开按钮复用 SearchView 自带的提交箭头。
      */
     private fun setupUrlBar() {
         val toolbar = binding.titleBar.toolbar
         binding.titleBar.title = ""
+        toolbar.navigationIcon = null
+        toolbar.setNavigationOnClickListener(null)
+        toolbar.contentInsetStartWithNavigation = 0
+        toolbar.contentInsetStart = 0
 
+        val density = resources.displayMetrics.density
         val container = LinearLayout(requireContext()).apply {
             orientation = LinearLayout.HORIZONTAL
             gravity = Gravity.CENTER_VERTICAL
-            val horizontalPadding = (6 * resources.displayMetrics.density).toInt()
-            setPadding(horizontalPadding, 0, horizontalPadding, 0)
+            background = requireContext().getDrawable(R.drawable.bg_searchview)
+            val horizontalPadding = (8 * density).toInt()
+            setPadding(horizontalPadding, 0, (4 * density).toInt(), 0)
         }
 
-        val density = resources.displayMetrics.density
-        val urlInput = EditText(requireContext()).apply {
-            hint = "输入网址或粘贴链接"
-            setSingleLine(true)
-            textSize = 14f
-            inputType = InputType.TYPE_CLASS_TEXT or
-                InputType.TYPE_TEXT_VARIATION_URI
-            imeOptions = EditorInfo.IME_ACTION_GO
-            setSelectAllOnFocus(false)
-            setBackgroundResource(R.drawable.bg_searchview)
-            val horizontalPadding = (12 * density).toInt()
-            setPadding(horizontalPadding, 0, horizontalPadding, 0)
-            minHeight = (40 * density).toInt()
-        }
-
-        val openButton = Button(requireContext()).apply {
-            text = "打开"
-            isAllCaps = false
-            textSize = 14f
-            minWidth = 0
-            minimumWidth = 0
-            backgroundTintList = android.content.res.ColorStateList.valueOf(
-                requireContext().primaryColor
-            )
-            setTextColor(android.graphics.Color.WHITE)
+        val label = TextView(requireContext()).apply {
+            text = "我的"
+            textSize = 16f
+            setTextColor(primaryTextColor)
+            gravity = Gravity.CENTER
             setPadding(
-                (12 * density).toInt(),
+                (8 * density).toInt(),
                 0,
-                (12 * density).toInt(),
+                (8 * density).toInt(),
                 0
             )
+            isSingleLine = true
+        }
+
+        val urlInput = io.legado.app.ui.widget.SearchView(requireContext()).apply {
+            setIconifiedByDefault(false)
+            isIconified = false
+            isSubmitButtonEnabled = true
+            queryHint = "输入网址或粘贴链接"
+            setSearchHintIconTint(primaryTextColor)
+            setContentTint(primaryTextColor)
+            background = null
+            imeOptions = EditorInfo.IME_ACTION_GO
+            isFocusable = true
+            isFocusableInTouchMode = true
+            maxWidth = Int.MAX_VALUE
         }
 
         fun openEnteredUrl() {
-            val input = urlInput.text.toString().trim()
+            val input = urlInput.query?.toString()?.trim().orEmpty()
             if (input.isEmpty()) {
-                urlInput.error = "请输入网址"
+                urlInput.findViewById<android.widget.EditText>(
+                    androidx.appcompat.R.id.search_src_text
+                )?.error = "请输入网址"
                 urlInput.requestFocus()
                 return
             }
@@ -197,45 +201,45 @@ class MyFragment() : BaseFragment(R.layout.fragment_my_config), MainFragmentInte
                 uri.host.isNullOrBlank() ||
                 normalized.any { it.isWhitespace() }
             ) {
-                urlInput.error = "网址格式不正确"
+                urlInput.findViewById<android.widget.EditText>(
+                    androidx.appcompat.R.id.search_src_text
+                )?.error = "网址格式不正确"
                 urlInput.requestFocus()
                 return
             }
-            urlInput.error = null
             urlInput.clearFocus()
             requireContext().openInInnerBrowser(uri)
         }
 
-        openButton.setOnClickListener { openEnteredUrl() }
-        urlInput.setOnEditorActionListener { _, actionId, _ ->
-            if (actionId == EditorInfo.IME_ACTION_GO) {
+        urlInput.setOnQueryTextListener(object :
+            androidx.appcompat.widget.SearchView.OnQueryTextListener {
+            override fun onQueryTextSubmit(query: String): Boolean {
                 openEnteredUrl()
-                true
-            } else {
-                false
+                return true
             }
-        }
+
+            override fun onQueryTextChange(newText: String): Boolean = false
+        })
 
         container.addView(
-            urlInput,
-            LinearLayout.LayoutParams(0, LinearLayout.LayoutParams.WRAP_CONTENT, 1f)
-        )
-        container.addView(
-            openButton,
+            label,
             LinearLayout.LayoutParams(
                 LinearLayout.LayoutParams.WRAP_CONTENT,
-                LinearLayout.LayoutParams.WRAP_CONTENT
+                LinearLayout.LayoutParams.MATCH_PARENT
             )
         )
+        container.addView(
+            urlInput,
+            LinearLayout.LayoutParams(0, (44 * density).toInt(), 1f)
+        )
 
-        val margin = (48 * resources.displayMetrics.density).toInt()
         val layoutParams = androidx.appcompat.widget.Toolbar.LayoutParams(
             androidx.appcompat.widget.Toolbar.LayoutParams.MATCH_PARENT,
-            androidx.appcompat.widget.Toolbar.LayoutParams.WRAP_CONTENT,
+            (44 * density).toInt(),
             Gravity.CENTER
         ).apply {
-            marginStart = margin
-            marginEnd = margin
+            marginStart = (8 * density).toInt()
+            marginEnd = (48 * density).toInt()
         }
         toolbar.addView(container, layoutParams)
     }
