@@ -14,6 +14,7 @@ import android.widget.TextView
 import androidx.appcompat.app.AppCompatActivity
 import androidx.lifecycle.lifecycleScope
 import androidx.appcompat.widget.PopupMenu
+import io.legado.app.R
 import io.legado.app.data.appDb
 import io.legado.app.data.entities.BookSource
 import io.legado.app.help.http.okHttpClient
@@ -237,6 +238,37 @@ class BookSourceRepositoryActivity : AppCompatActivity() {
                 saveRepositories()
                 renderRepositories()
             }.show()
+    }
+
+    /** Read the selected repository directory and keep paths relative to repo.directory. */
+    private fun listDirectory(repo: Repository, path: String): List<RemoteEntry> {
+        val remotePath = listOf(repo.directory.trim('/'), path.trim('/'))
+            .filter { it.isNotBlank() }
+            .joinToString("/")
+        val endpoint = if (remotePath.isBlank()) "contents" else "contents/$remotePath"
+        val raw = githubRequest(repo, apiUrl(repo, endpoint)).getOrThrow()
+        val array = JSONArray(raw)
+        return buildList {
+            for (index in 0 until array.length()) {
+                val item = array.optJSONObject(index) ?: continue
+                val name = item.optString("name")
+                val type = item.optString("type")
+                if (name.isBlank()) continue
+                if (type == "dir") {
+                    val fullPath = item.optString("path")
+                    val prefix = repo.directory.trim('/').let { if (it.isBlank()) "" else "$it/" }
+                    val relativePath = fullPath.removePrefix(prefix)
+                    add(RemoteEntry(name, relativePath, "dir", item.optString("sha")))
+                } else if (type == "file" &&
+                    (name.endsWith(".json", ignoreCase = true) || name.endsWith(".js", ignoreCase = true))
+                ) {
+                    val fullPath = item.optString("path")
+                    val prefix = repo.directory.trim('/').let { if (it.isBlank()) "" else "$it/" }
+                    val relativePath = fullPath.removePrefix(prefix)
+                    add(RemoteEntry(name, relativePath, "file", item.optString("sha")))
+                }
+            }
+        }
     }
 
     private fun browseRepository() {
