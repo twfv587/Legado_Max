@@ -79,6 +79,37 @@ class VerificationDetectorTest {
     }
 
     @Test
+    fun keyJavaScriptCookieChallengeIsDetectedOnHttp200Html() {
+        val keyChallenge = """<!doctype html><html><head><script>
+            function leastFactor(n) { return n; }
+            function go() {
+                document.cookie="KEY=123*456:789:123456:1;path=/;";
+                document.location.reload(true);
+            }
+        </script></head><body onload="go()">Loading...</body></html>"""
+        assertTrue(
+            VerificationDetector.isChallenge(
+                url = "https://example.com/recommended",
+                statusCode = 200,
+                contentType = "text/html; charset=UTF-8",
+                body = keyChallenge
+            )
+        )
+    }
+
+    @Test
+    fun ordinaryKeyCookieReferenceWithoutChallengeReloadIsNotDetected() {
+        assertFalse(
+            VerificationDetector.isChallenge(
+                url = "https://example.com/account",
+                statusCode = 200,
+                contentType = "text/html",
+                body = """<html><body><script>document.cookie="KEY=enabled";</script></body></html>"""
+            )
+        )
+    }
+
+    @Test
     fun `human verification needs both phrase and challenge widget`() {
         assertTrue(
             VerificationDetector.isChallenge(
