@@ -50,7 +50,7 @@ object VerificationDetector {
         if (mediaPath.containsMatchIn(url.substringBefore('?').substringBefore('#'))) {
             return false
         }
-        if (statusCode !in setOf(200, 403, 429, 503)) {
+        if (statusCode !in setOf(200, 401, 403, 429, 503)) {
             return false
         }
         if (body.isBlank() || body.length > 2 * 1024 * 1024) {
