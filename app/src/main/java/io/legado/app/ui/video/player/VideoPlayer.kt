@@ -1183,12 +1183,9 @@ class VideoPlayer : StandardGSYVideoPlayer {
             it.height = ViewGroup.LayoutParams.WRAP_CONTENT
             bottom.layoutParams = it
         }
-        bottom?.setPadding(
-            bottom.paddingLeft,
-            bottom.paddingTop,
-            bottom.paddingRight,
-            dp(12),
-        )
+        bottom?.let {
+            it.setPadding(it.paddingLeft, it.paddingTop, it.paddingRight, dp(12))
+        }
         (fullscreen?.layoutParams as? ConstraintLayout.LayoutParams)?.let {
             it.endToEnd = ConstraintLayout.LayoutParams.PARENT_ID
             it.startToEnd = ConstraintLayout.LayoutParams.UNSET
