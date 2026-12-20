@@ -1223,54 +1223,15 @@ class VideoPlayer : StandardGSYVideoPlayer {
     }
 
     /** 全屏模式恢复原有的多行控制栏；全屏按钮留在控制栏右侧。 */
+    /** 三种播放模式统一使用同一条底栏。 */
     private fun applyFullscreenBottomBarLayout() {
-        val bottom = findViewById<ConstraintLayout>(R.id.layout_bottom)
-        val start = findViewById<ImageView>(R.id.start)
-        val fullscreen = findViewById<ImageView>(R.id.fullscreen)
-        val playbackSpeed = findViewById<View>(R.id.playback_speed)
-        val density = resources.displayMetrics.density
-        fun dp(value: Int) = (value * density + 0.5f).toInt()
-
-        (bottom?.layoutParams as? RelativeLayout.LayoutParams)?.let {
-            it.height = ViewGroup.LayoutParams.WRAP_CONTENT
-            bottom.layoutParams = it
-        }
-        bottom?.let {
-            it.setPadding(it.paddingLeft, it.paddingTop, it.paddingRight, dp(12))
-        }
-        (fullscreen?.layoutParams as? ConstraintLayout.LayoutParams)?.let {
-            it.endToEnd = ConstraintLayout.LayoutParams.PARENT_ID
-            it.startToEnd = ConstraintLayout.LayoutParams.UNSET
-            it.topToTop = ConstraintLayout.LayoutParams.PARENT_ID
-            it.bottomToBottom = ConstraintLayout.LayoutParams.UNSET
-            it.topToBottom = ConstraintLayout.LayoutParams.UNSET
-            it.width = dp(44)
-            it.height = dp(44)
-            it.marginEnd = dp(8)
-            it.topMargin = dp(8)
-            fullscreen.layoutParams = it
-        }
-        (playbackSpeed?.layoutParams as? ConstraintLayout.LayoutParams)?.let {
-            it.endToStart = R.id.fullscreen
-            it.marginEnd = dp(12)
-            playbackSpeed.layoutParams = it
-        }
-        (start?.layoutParams as? ConstraintLayout.LayoutParams)?.let {
-            it.width = dp(40)
-            it.height = dp(40)
-            it.startToStart = ConstraintLayout.LayoutParams.PARENT_ID
-            it.topToBottom = R.id.progress
-            it.topToTop = ConstraintLayout.LayoutParams.UNSET
-            it.bottomToBottom = ConstraintLayout.LayoutParams.UNSET
-            it.marginStart = dp(12)
-            start.layoutParams = it
-        }
+        applyNormalProgressTimeLayout()
     }
 
     /** 供 Activity 在横竖屏配置变化后刷新全屏控件位置。 */
     fun updateFullscreenOrientationLayout() {
         if (!mIfCurrentIsFullscreen) return
-        applyFullscreenOrientationLayout()
+        applyNormalProgressTimeLayout()
         applyFullscreenVideoBounds()
     }
 
@@ -1287,39 +1248,43 @@ class VideoPlayer : StandardGSYVideoPlayer {
     fun setFullscreenDisplayMode(fullscreen: Boolean) {
         mIfCurrentIsFullscreen = fullscreen
         findViewById<View>(R.id.layout_top)?.visibility = VISIBLE
-        findViewById<View>(R.id.video_title)?.visibility = if (fullscreen) VISIBLE else GONE
-        findViewById<View>(R.id.video_subtitle)?.visibility = if (fullscreen) VISIBLE else GONE
-        findViewById<View>(R.id.back)?.visibility = if (fullscreen) VISIBLE else GONE
-        findViewById<View>(R.id.status_container)?.visibility = if (fullscreen) VISIBLE else GONE
-        findViewById<View>(R.id.top_divider)?.visibility = if (fullscreen) VISIBLE else GONE
-        findViewById<View>(R.id.prev)?.visibility = if (fullscreen && !VideoPlay.episodes.isNullOrEmpty()) VISIBLE else GONE
-        findViewById<View>(R.id.next)?.visibility = if (!VideoPlay.episodes.isNullOrEmpty()) VISIBLE else GONE
-        findViewById<View>(R.id.episode_list)?.visibility = if (!VideoPlay.episodes.isNullOrEmpty()) VISIBLE else GONE
-        findViewById<View>(R.id.float_window)?.visibility = VISIBLE
-        findViewById<View>(R.id.playback_speed)?.visibility = if (fullscreen) VISIBLE else GONE
-        findViewById<View>(R.id.toggle_danmaku)?.visibility = if (fullscreen) VISIBLE else GONE
-        findViewById<View>(R.id.quick_jump_container)?.visibility = if (fullscreen) VISIBLE else GONE
-        findViewById<View>(R.id.fullscreen)?.visibility = VISIBLE
-        mBottomProgressBar = if (fullscreen && !VideoPlay.fullBottomProgressBar) null else findViewById(R.id.bottom_progressbar)
-        if (fullscreen) {
-            applyFullscreenBottomBarLayout()
-            initQuickJumpButtons()
-            initFullscreenExtras()
-            applyFullscreenOrientationLayout()
-        } else {
-            stopStatusTimer()
-            applyNormalProgressTimeLayout()
-        }
-        findViewById<View>(R.id.iv_settings)?.apply {
-            visibility = VISIBLE
-            isClickable = true
-            isFocusable = true
+        findViewById<View>(R.id.video_title)?.visibility = GONE
+        findViewById<View>(R.id.video_subtitle)?.visibility = GONE
+        findViewById<View>(R.id.back)?.visibility = GONE
+        findViewById<View>(R.id.status_container)?.visibility = GONE
+        findViewById<View>(R.id.top_divider)?.visibility = GONE
+
+        // 目前三个播放模式统一只显示：播放/暂停、进度、时间、全屏。
+        listOf(
+            R.id.prev,
+            R.id.next,
+            R.id.episode_list,
+            R.id.float_window,
+            R.id.playback_speed,
+            R.id.toggle_danmaku,
+            R.id.quick_jump_container,
+            R.id.iv_settings,
+            R.id.tv_clock,
+            R.id.battery_indicator,
+        ).forEach { id ->
+            findViewById<View>(id)?.visibility = GONE
         }
         findViewById<View>(R.id.fullscreen)?.apply {
             visibility = VISIBLE
             isClickable = true
             isFocusable = true
         }
+
+        mBottomProgressBar =
+            if (fullscreen && !VideoPlay.fullBottomProgressBar) null
+            else findViewById(R.id.bottom_progressbar)
+
+        if (fullscreen) {
+            initFullscreenExtras()
+        } else {
+            stopStatusTimer()
+        }
+        applyNormalProgressTimeLayout()
         applyVideoTransform()
         applyFullscreenVideoBounds()
     }
