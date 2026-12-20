@@ -18,7 +18,9 @@ import io.legado.app.exception.NoStackTraceException
 import io.legado.app.help.config.AppConfig
 import io.legado.app.help.http.BackstageWebView
 import io.legado.app.help.http.CookieManager.cookieJarHeader
+import io.legado.app.help.http.CookieManager.mergeCookies
 import io.legado.app.help.http.CookieStore
+import io.legado.app.help.http.VerificationDetector
 import io.legado.app.help.http.SSLHelper
 import io.legado.app.help.http.StrResponse
 import io.legado.app.help.source.SourceHelp
@@ -491,22 +493,71 @@ interface JsExtensions : JsEncodeUtils {
     }
 
     fun get(urlStr: String, headers: Map<String, String>, timeout: Int?): Connection.Response {
-        val requestHeaders = if (getSource()?.enabledCookieJar == true) {
+        val source = getSource()
+        val requestHeaders = if (source?.enabledCookieJar == true) {
             headers.toMutableMap().apply { put(cookieJarHeader, "1") }
-        } else headers
-        val rateLimiter = ConcurrentRateLimiter(getSource())
-        val response = rateLimiter.withLimitBlocking {
-            rhinoContextOrNull?.ensureActive()
-            Jsoup.connect(urlStr)
-                .sslSocketFactory(SSLHelper.unsafeSSLSocketFactory)
-                .timeout(timeout ?: 30000)
-                .ignoreContentType(true)
-                .followRedirects(false)
-                .headers(requestHeaders)
-                .method(Connection.Method.GET)
-                .execute()
+        } else {
+            headers
         }
-        return response
+        val rateLimiter = ConcurrentRateLimiter(source)
+        fun executeGet(headersToUse: Map<String, String>): Connection.Response {
+            return rateLimiter.withLimitBlocking {
+                rhinoContextOrNull?.ensureActive()
+                Jsoup.connect(urlStr)
+                    .sslSocketFactory(SSLHelper.unsafeSSLSocketFactory)
+                    .timeout(timeout ?: 30000)
+                    .ignoreContentType(true)
+                    .followRedirects(false)
+                    .headers(headersToUse)
+                    .method(Connection.Method.GET)
+                    .execute()
+            }
+        }
+
+        val response = executeGet(requestHeaders)
+        if (
+            source == null ||
+            !VerificationDetector.isChallenge(
+                url = response.url().toString(),
+                statusCode = response.statusCode(),
+                contentType = response.contentType(),
+                body = response.body()
+            )
+        ) {
+            return response
+        }
+
+        rhinoContextOrNull?.ensureActive()
+        val verificationHeaders = requestHeaders.filterKeys {
+            !it.equals(cookieJarHeader, ignoreCase = true)
+        }
+        SourceVerificationHelp.getVerificationResult(
+            source = source,
+            url = urlStr,
+            title = source.getTag(),
+            useBrowser = true,
+            refetchAfterSuccess = false,
+            requestHeaders = verificationHeaders
+        )
+
+        val retryHeaders = LinkedHashMap(verificationHeaders)
+        CookieStore.getCookie(urlStr).takeIf { it.isNotBlank() }?.let { storedCookie ->
+            mergeCookies(retryHeaders["Cookie"], storedCookie)?.let {
+                retryHeaders["Cookie"] = it
+            }
+        }
+        val retried = executeGet(retryHeaders)
+        if (
+            VerificationDetector.isChallenge(
+                url = retried.url().toString(),
+                statusCode = retried.statusCode(),
+                contentType = retried.contentType(),
+                body = retried.body()
+            )
+        ) {
+            throw NoStackTraceException("验证后仍返回网站验证页面，请继续完成验证后重试")
+        }
+        return retried
     }
 
     /**
