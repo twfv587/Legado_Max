@@ -382,6 +382,9 @@ class BackstageWebView(
 
     private inner class SnifferWebClient : WebViewClient() {
 
+        private var checkingVerification = false
+        private var verificationAttempted = false
+
         override fun shouldOverrideUrlLoading(
             view: WebView,
             request: WebResourceRequest
@@ -432,6 +435,83 @@ class BackstageWebView(
 
         override fun onPageFinished(webView: WebView, url: String) {
             setCookie(url)
+            if (!allowAutoVerification || checkingVerification) {
+                runSnifferJavaScript(webView)
+                return
+            }
+            val source = tag?.let { appDb.bookSourceDao.getBookSource(it) }
+            if (source == null) {
+                runSnifferJavaScript(webView)
+                return
+            }
+            checkingVerification = true
+            webView.evaluateJavascript("document.documentElement.outerHTML") { encodedHtml ->
+                checkingVerification = false
+                val pageUrl = webView.url ?: url
+                val pageHtml = StringEscapeUtils.unescapeJson(encodedHtml).trim('"')
+                if (
+                    !VerificationDetector.isChallenge(
+                        url = pageUrl,
+                        statusCode = 200,
+                        contentType = "text/html",
+                        body = pageHtml
+                    )
+                ) {
+                    runSnifferJavaScript(webView)
+                    return@evaluateJavascript
+                }
+                if (verificationAttempted) {
+                    callback?.onError(
+                        NoStackTraceException("验证后仍返回网站验证页面，请检查 Cookie 或验证状态")
+                    )
+                    destroy()
+                    return@evaluateJavascript
+                }
+                verificationAttempted = true
+                Coroutine.async(executeContext = IO) {
+                    val webCookieManager = CookieManager.getInstance()
+                    webCookieManager.flush()
+                    CookieStore.setCookie(pageUrl, webCookieManager.getCookie(pageUrl))
+                    SourceVerificationHelp.getVerificationResult(
+                        source = source,
+                        url = this@BackstageWebView.url ?: pageUrl,
+                        title = source.getTag(),
+                        useBrowser = true,
+                        refetchAfterSuccess = false,
+                        requestHeaders = headerMap?.filterKeys {
+                            !it.equals(
+                                io.legado.app.help.http.CookieManager.cookieJarHeader,
+                                ignoreCase = true
+                            )
+                        }
+                    )
+                    val retryUrl = this@BackstageWebView.url ?: pageUrl
+                    val retryHeaders = HashMap(headerMap ?: emptyMap())
+                    CookieStore.getCookie(retryUrl).takeIf { it.isNotBlank() }?.let { storedCookie ->
+                        io.legado.app.help.http.CookieManager.mergeCookies(
+                            retryHeaders["Cookie"],
+                            storedCookie
+                        )?.let { retryHeaders["Cookie"] = it }
+                    }
+                    retryHeaders.keys.removeAll {
+                        it.equals(
+                            io.legado.app.help.http.CookieManager.cookieJarHeader,
+                            ignoreCase = true
+                        )
+                    }
+                    runOnUI {
+                        if (pooledWebView != null) {
+                            webView.loadUrl(retryUrl, retryHeaders)
+                        }
+                    }
+                }.onError { error ->
+                    callback?.onError(error)
+                    destroy()
+                }
+            }
+        }
+
+        private fun runSnifferJavaScript(webView: WebView) {
             if (!javaScript.isNullOrEmpty()) {
                 val runnable = LoadJsRunnable(webView, javaScript)
                 mHandler.postDelayed(runnable, 100L + delayTime)
