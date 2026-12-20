@@ -666,7 +666,7 @@ class AnalyzeUrl(
                     method = method.name,
                     statusCode = strResponse.code()
                 )
-                val verificationResult = SourceVerificationHelp.getVerificationResult(
+                SourceVerificationHelp.getVerificationResult(
                     source = source,
                     url = url,
                     title = source.getTag(),
