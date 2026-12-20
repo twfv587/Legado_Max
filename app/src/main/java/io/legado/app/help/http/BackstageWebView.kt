@@ -381,6 +381,35 @@ class BackstageWebView(
 
         override fun onPageFinished(webView: WebView, url: String) {
             setCookie(url)
+            val source = tag?.let { appDb.bookSourceDao.getBookSource(it) }
+            if (source == null) {
+                runSnifferJavaScript(webView)
+                return
+            }
+            webView.evaluateJavascript("document.documentElement.outerHTML") { encodedHtml ->
+                val html = StringEscapeUtils.unescapeJson(encodedHtml).trim('"')
+                if (VerificationDetector.isChallenge(url, 200, "text/html", html)) {
+                    runOnUI {
+                        InnerBrowserHelp.open(
+                            context = appCtx,
+                            url = url,
+                            title = source.getTag(),
+                            sourceKey = source.getKey(),
+                            sourceName = source.getTag(),
+                            sourceType = source.getSourceType()
+                        )
+                        callback?.onError(
+                            NoStackTraceException("检测到网站验证页面，已打开内置浏览器；完成验证后请手动重试")
+                        )
+                        destroy()
+                    }
+                } else {
+                    runSnifferJavaScript(webView)
+                }
+            }
+        }
+
+        private fun runSnifferJavaScript(webView: WebView) {
             if (!javaScript.isNullOrEmpty()) {
                 val runnable = LoadJsRunnable(webView, javaScript)
                 mHandler.postDelayed(runnable, 100L + delayTime)
