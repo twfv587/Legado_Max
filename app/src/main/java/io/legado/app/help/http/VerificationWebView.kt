@@ -79,6 +79,7 @@ object VerificationWebView {
                 var pageGeneration = 0
                 var pollScheduled = false
                 var pollInFlight = false
+                lateinit var poll: Runnable
 
                 fun schedulePoll(delayMs: Long, reason: String) {
                     if (finished || pollScheduled || pollInFlight) return
@@ -99,7 +100,7 @@ object VerificationWebView {
                     }
                 }
 
-                val poll = object : Runnable {
+                poll = object : Runnable {
                     override fun run() {
                         pollScheduled = false
                         if (finished) return
