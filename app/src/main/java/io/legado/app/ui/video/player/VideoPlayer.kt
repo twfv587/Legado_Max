@@ -710,6 +710,11 @@ class VideoPlayer : StandardGSYVideoPlayer {
             initResetScreenButton()
             // 全屏专属控件：旋转屏幕、时间电量
             initFullscreenExtras()
+            if (mIfCurrentIsFullscreen) {
+                applyFullscreenBottomBarLayout()
+            } else {
+                applyNormalProgressTimeLayout()
+            }
             applyVideoTransform()
         }
         // 切换选集
