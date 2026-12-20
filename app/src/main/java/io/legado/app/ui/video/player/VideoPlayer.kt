@@ -1581,9 +1581,6 @@ class VideoPlayer : StandardGSYVideoPlayer {
                 else R.drawable.ic_play_24dp
             )
         }
-        if (!mIfCurrentIsFullscreen) {
-            findViewById<TextView>(R.id.fullscreen)?.text = "全屏"
-        }
     }
 
     override fun onError(what: Int, extra: Int) {
