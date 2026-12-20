@@ -1089,13 +1089,16 @@ class VideoPlayer : StandardGSYVideoPlayer {
 
     /** 普通模式底栏：播放按钮 → 进度条 → 当前/总时长 → 全屏。 */
     private fun applyNormalProgressTimeLayout() {
-        val bottom = findViewById<ConstraintLayout>(R.id.layout_bottom) ?: return
-        val start = findViewById<ImageView>(R.id.start) ?: return
+        // 普通模式使用 LinearLayout，控件顺序和宽度直接由 XML 管理。
+        // 不再把 LinearLayout 强转为 ConstraintLayout，否则函数会提前 return，
+        // 导致进度条和播放按钮的布局调整完全不执行。
+        val bottom = findViewById<LinearLayout>(R.id.layout_bottom) ?: return
+        val start = findViewById<View>(R.id.start) ?: return
+        val progress = findViewById<SeekBar>(R.id.progress) ?: return
         val current = findViewById<TextView>(R.id.current) ?: return
         val separator = findViewById<TextView>(R.id.sprit) ?: return
         val total = findViewById<TextView>(R.id.total) ?: return
-        val progress = findViewById<SeekBar>(R.id.progress) ?: return
-        val fullscreen = findViewById<ImageView>(R.id.fullscreen) ?: return
+        val fullscreen = findViewById<View>(R.id.fullscreen) ?: return
         val density = resources.displayMetrics.density
         fun dp(value: Int) = (value * density + 0.5f).toInt()
 
@@ -1105,69 +1108,26 @@ class VideoPlayer : StandardGSYVideoPlayer {
         }
         bottom.setPadding(bottom.paddingLeft, bottom.paddingTop, bottom.paddingRight, 0)
 
-        val startParams = start.layoutParams as? ConstraintLayout.LayoutParams ?: return
-        val currentParams = current.layoutParams as? ConstraintLayout.LayoutParams ?: return
-        val separatorParams = separator.layoutParams as? ConstraintLayout.LayoutParams ?: return
-        val totalParams = total.layoutParams as? ConstraintLayout.LayoutParams ?: return
-        val progressParams = progress.layoutParams as? ConstraintLayout.LayoutParams ?: return
-        val fullscreenParams = fullscreen.layoutParams as? ConstraintLayout.LayoutParams ?: return
-
-        startParams.startToStart = ConstraintLayout.LayoutParams.PARENT_ID
-        startParams.topToTop = ConstraintLayout.LayoutParams.PARENT_ID
-        startParams.bottomToBottom = ConstraintLayout.LayoutParams.PARENT_ID
-        startParams.topToBottom = ConstraintLayout.LayoutParams.UNSET
-        startParams.marginStart = dp(10)
-        startParams.width = dp(24)
-        startParams.height = dp(24)
-
-        fullscreenParams.endToEnd = ConstraintLayout.LayoutParams.PARENT_ID
-        fullscreenParams.startToEnd = ConstraintLayout.LayoutParams.UNSET
-        fullscreenParams.topToTop = ConstraintLayout.LayoutParams.PARENT_ID
-        fullscreenParams.bottomToBottom = ConstraintLayout.LayoutParams.PARENT_ID
-        fullscreenParams.topToBottom = ConstraintLayout.LayoutParams.UNSET
-        fullscreenParams.width = dp(32)
-        fullscreenParams.height = dp(32)
-        fullscreenParams.marginEnd = dp(6)
-        fullscreenParams.bottomMargin = 0
-
-        progressParams.startToEnd = R.id.start
-        progressParams.endToStart = R.id.current
-        progressParams.topToTop = ConstraintLayout.LayoutParams.PARENT_ID
-        progressParams.bottomToBottom = ConstraintLayout.LayoutParams.PARENT_ID
-        progressParams.topToBottom = ConstraintLayout.LayoutParams.UNSET
-        progressParams.startToStart = ConstraintLayout.LayoutParams.UNSET
-        progressParams.endToEnd = ConstraintLayout.LayoutParams.UNSET
-        progressParams.marginStart = dp(8)
-        progressParams.marginEnd = dp(6)
-
-        currentParams.startToEnd = R.id.progress
-        currentParams.endToStart = R.id.sprit
-        currentParams.topToTop = ConstraintLayout.LayoutParams.PARENT_ID
-        currentParams.bottomToBottom = ConstraintLayout.LayoutParams.PARENT_ID
-        currentParams.topToBottom = ConstraintLayout.LayoutParams.UNSET
-        currentParams.baselineToBaseline = ConstraintLayout.LayoutParams.UNSET
-        currentParams.marginStart = dp(2)
-        currentParams.marginEnd = 0
-
-        separatorParams.startToEnd = R.id.current
-        separatorParams.endToStart = R.id.total
-        separatorParams.topToTop = ConstraintLayout.LayoutParams.PARENT_ID
-        separatorParams.bottomToBottom = ConstraintLayout.LayoutParams.PARENT_ID
-        separatorParams.baselineToBaseline = ConstraintLayout.LayoutParams.UNSET
-
-        totalParams.startToEnd = R.id.sprit
-        totalParams.endToStart = R.id.fullscreen
-        totalParams.topToTop = ConstraintLayout.LayoutParams.PARENT_ID
-        totalParams.bottomToBottom = ConstraintLayout.LayoutParams.PARENT_ID
-        totalParams.baselineToBaseline = ConstraintLayout.LayoutParams.UNSET
-        totalParams.marginEnd = dp(4)
-
-        start.layoutParams = startParams
-        progress.layoutParams = progressParams
-        current.layoutParams = currentParams
-        separator.layoutParams = separatorParams
-        total.layoutParams = totalParams
-        fullscreen.layoutParams = fullscreenParams
+        start.layoutParams = (start.layoutParams as LinearLayout.LayoutParams).apply {
+            width = dp(32)
+            height = dp(32)
+            gravity = android.view.Gravity.CENTER_VERTICAL
+        }
+        progress.layoutParams = (progress.layoutParams as LinearLayout.LayoutParams).apply {
+            width = 0
+            height = ViewGroup.LayoutParams.WRAP_CONTENT
+            weight = 1f
+            gravity = android.view.Gravity.CENTER_VERTICAL
+        }
+        current.textSize = 11f
+        separator.textSize = 11f
+        total.textSize = 11f
+        fullscreen.layoutParams = (fullscreen.layoutParams as LinearLayout.LayoutParams).apply {
+            width = dp(36)
+            height = dp(36)
+            gravity = android.view.Gravity.CENTER_VERTICAL
+            marginEnd = dp(4)
+        }
     }
 
     /** 全屏模式恢复原有的多行控制栏；全屏按钮留在控制栏右侧。 */
