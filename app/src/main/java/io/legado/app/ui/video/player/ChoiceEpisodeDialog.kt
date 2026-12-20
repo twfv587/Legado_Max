@@ -14,6 +14,11 @@ import android.widget.ListView
 import android.widget.ListAdapter
 import android.widget.LinearLayout
 import android.widget.HorizontalScrollView
+import android.widget.ImageView
+import android.graphics.Color
+import android.graphics.Typeface
+import android.graphics.drawable.GradientDrawable
+import com.bumptech.glide
 import io.legado.app.R
 import io.legado.app.data.entities.BookChapter
 import io.legado.app.data.entities.SearchBook
@@ -141,8 +146,43 @@ class ChoiceEpisodeDialog(private val mContext: Context) :
                 overScrollMode = View.OVER_SCROLL_NEVER
             }
             val cards = LinearLayout(mContext).apply { orientation = LinearLayout.HORIZONTAL }
-            data.forEachIndexed { position, _ ->
-                val card = videoAdapter.getView(position, null, cards)
+            data.forEachIndexed { position, item ->
+                val selected = position == initialSelection
+                val card = LinearLayout(mContext).apply {
+                    orientation = LinearLayout.VERTICAL
+                    background = GradientDrawable().apply {
+                        setColor(0xFF151A22.toInt())
+                        cornerRadius = dp(12).toFloat()
+                        setStroke(dp(if (selected) 3 else 1), if (selected) Color.rgb(76, 230, 110) else 0x665A6472)
+                    }
+                    setPadding(dp(3), dp(3), dp(3), dp(3))
+                    isClickable = true
+                    isFocusable = true
+                }
+                val cover = ImageView(mContext).apply {
+                    scaleType = ImageView.ScaleType.CENTER_CROP
+                    contentDescription = item.name
+                }
+                item.coverUrl?.takeIf { it.isNotBlank() }?.let { url ->
+                    Glide.with(mContext).load(url).centerCrop().into(cover)
+                }
+                card.addView(cover, LinearLayout.LayoutParams(
+                    ViewGroup.LayoutParams.MATCH_PARENT, 0, 1f
+                ))
+                val label = TextView(mContext).apply {
+                    text = item.name
+                    setTextColor(Color.WHITE)
+                    textSize = 13f
+                    maxLines = 1
+                    ellipsize = android.text.TextUtils.TruncateAt.END
+                    gravity = Gravity.CENTER_VERTICAL
+                    setTypeface(null, if (selected) Typeface.BOLD else Typeface.NORMAL)
+                    setPadding(dp(8), 0, dp(6), 0)
+                    if (selected) setCompoundDrawablesWithIntrinsicBounds(0, 0, R.drawable.ic_play_24dp, 0)
+                }
+                card.addView(label, LinearLayout.LayoutParams(
+                    ViewGroup.LayoutParams.MATCH_PARENT, dp(34)
+                ))
                 cards.addView(card, LinearLayout.LayoutParams(dp(184), dp(132)).apply {
                     marginEnd = dp(10)
                 })
