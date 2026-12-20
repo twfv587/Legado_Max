@@ -90,7 +90,7 @@ class VideoPlayer : StandardGSYVideoPlayer {
 
     /** 当前常规播放倍速，供详情区显示。 */
     fun currentSpeedLabel(): String = if (playSpeed == 1.0f) "1.0X" else "${playSpeed}X"
-    private var btnNext: TextView? = null
+    private var btnNext: ImageView? = null
     private var btnPrev: ImageView? = null
     private var btnSettings: ImageView? = null
     private var tipView: TextView? = null
@@ -1195,14 +1195,13 @@ class VideoPlayer : StandardGSYVideoPlayer {
         episode.text = "目录"
         episode.textSize = 11f
         playlist.textSize = 11f
-        (fullscreen as? TextView)?.textSize = 11f
     }
 
     /** 全屏模式恢复原有的多行控制栏；全屏按钮留在控制栏右侧。 */
     private fun applyFullscreenBottomBarLayout() {
         val bottom = findViewById<ConstraintLayout>(R.id.layout_bottom)
         val start = findViewById<ImageView>(R.id.start)
-        val fullscreen = findViewById<TextView>(R.id.fullscreen)
+        val fullscreen = findViewById<ImageView>(R.id.fullscreen)
         val playbackSpeed = findViewById<View>(R.id.playback_speed)
         val density = resources.displayMetrics.density
         fun dp(value: Int) = (value * density + 0.5f).toInt()
@@ -1214,7 +1213,6 @@ class VideoPlayer : StandardGSYVideoPlayer {
         bottom?.let {
             it.setPadding(it.paddingLeft, it.paddingTop, it.paddingRight, dp(12))
         }
-        fullscreen?.text = ""
         (fullscreen?.layoutParams as? ConstraintLayout.LayoutParams)?.let {
             it.endToEnd = ConstraintLayout.LayoutParams.PARENT_ID
             it.startToEnd = ConstraintLayout.LayoutParams.UNSET
@@ -1277,7 +1275,6 @@ class VideoPlayer : StandardGSYVideoPlayer {
         findViewById<View>(R.id.toggle_danmaku)?.visibility = if (fullscreen) VISIBLE else GONE
         findViewById<View>(R.id.quick_jump_container)?.visibility = if (fullscreen) VISIBLE else GONE
         findViewById<View>(R.id.fullscreen)?.visibility = VISIBLE
-        findViewById<TextView>(R.id.fullscreen)?.text = if (fullscreen) "" else "全屏"
         mBottomProgressBar = if (fullscreen && !VideoPlay.fullBottomProgressBar) null else findViewById(R.id.bottom_progressbar)
         if (fullscreen) {
             applyFullscreenBottomBarLayout()
