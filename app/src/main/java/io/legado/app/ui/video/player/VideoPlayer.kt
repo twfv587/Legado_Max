@@ -85,7 +85,7 @@ class VideoPlayer : StandardGSYVideoPlayer {
     }
 
     private var episodeList: TextView? = null
-    private var playbackSpeed: TextView? = null
+    private var playbackSpeed: ImageView? = null
     private var playSpeed: Float = 1.0f
 
     /** 当前常规播放倍速，供详情区显示。 */
@@ -732,6 +732,18 @@ class VideoPlayer : StandardGSYVideoPlayer {
             visibility = VISIBLE
             setOnClickListener {
                 (CommonUtil.scanForActivity(context) as? VideoPlayerActivity)?.showVideoPlaylistDialog()
+            }
+        }
+
+        // 右侧倍速/列表图标跟随 GSY 内置锁屏按钮的显隐状态，
+        // 避免播放器自动收起控制层后，自定义图标仍悬浮在画面上。
+        findViewById<View>(R.id.lock_screen)?.let { lockView ->
+            val syncRailVisibility = {
+                findViewById<View>(R.id.right_control_column)?.visibility = lockView.visibility
+            }
+            syncRailVisibility()
+            lockView.viewTreeObserver.addOnGlobalLayoutListener {
+                syncRailVisibility()
             }
         }
         btnPrev?.setOnClickListener {
@@ -1493,10 +1505,7 @@ class VideoPlayer : StandardGSYVideoPlayer {
                     setSpeed(playSpeed, true)
                     onSpeedChanged?.invoke()
                     if (playSpeed != 1.0f) {
-                        playbackSpeed?.text = "${playSpeed}X"
                         showOverlayTip("${playSpeed}倍播放中", 2000)
-                    } else {
-                        playbackSpeed?.text = "倍速"
                     }
                 }
 
