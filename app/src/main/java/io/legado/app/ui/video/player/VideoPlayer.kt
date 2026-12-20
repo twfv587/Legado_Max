@@ -90,7 +90,7 @@ class VideoPlayer : StandardGSYVideoPlayer {
 
     /** 当前常规播放倍速，供详情区显示。 */
     fun currentSpeedLabel(): String = if (playSpeed == 1.0f) "1.0X" else "${playSpeed}X"
-    private var btnNext: ImageView? = null
+    private var btnNext: TextView? = null
     private var btnPrev: ImageView? = null
     private var btnSettings: ImageView? = null
     private var tipView: TextView? = null
@@ -721,10 +721,18 @@ class VideoPlayer : StandardGSYVideoPlayer {
         episodeList = findViewById(R.id.episode_list)
         btnNext = findViewById(R.id.next)
         btnPrev = findViewById(R.id.prev)
-        if (VideoPlay.episodes.isNullOrEmpty()) {
-            episodeList?.visibility = GONE
-            btnNext?.visibility = GONE
-            btnPrev?.visibility = GONE
+        val hasEpisodes = !VideoPlay.episodes.isNullOrEmpty()
+        episodeList?.apply {
+            text = "目录"
+            visibility = if (hasEpisodes) VISIBLE else GONE
+        }
+        btnNext?.visibility = if (hasEpisodes) VISIBLE else GONE
+        btnPrev?.visibility = if (hasEpisodes) GONE else GONE
+        findViewById<View>(R.id.float_window)?.apply {
+            visibility = VISIBLE
+            setOnClickListener {
+                (CommonUtil.scanForActivity(context) as? VideoPlayerActivity)?.showVideoPlaylistDialog()
+            }
         }
         btnPrev?.setOnClickListener {
             VideoPlay.upDurIndex(-1, this)
@@ -1087,102 +1095,114 @@ class VideoPlayer : StandardGSYVideoPlayer {
         }
     }
 
-    /** 普通模式底栏：播放按钮 → 进度条 → 当前/总时长 → 全屏。 */
+    /** 普通竖屏底栏：第一行进度与时间，第二行五个等宽操作按钮。 */
     private fun applyNormalProgressTimeLayout() {
-        // VideoPlayer 始终加载 video_layout_controller_full.xml，
-        // 因此普通模式的 layout_bottom 也是 ConstraintLayout。
         val bottom = findViewById<ConstraintLayout>(R.id.layout_bottom) ?: return
         val start = findViewById<View>(R.id.start) ?: return
+        val next = findViewById<View>(R.id.next) ?: return
         val progress = findViewById<SeekBar>(R.id.progress) ?: return
         val current = findViewById<TextView>(R.id.current) ?: return
         val separator = findViewById<TextView>(R.id.sprit) ?: return
         val total = findViewById<TextView>(R.id.total) ?: return
         val fullscreen = findViewById<View>(R.id.fullscreen) ?: return
+        val episode = findViewById<TextView>(R.id.episode_list) ?: return
+        val playlist = findViewById<TextView>(R.id.float_window) ?: return
         val density = resources.displayMetrics.density
         fun dp(value: Int) = (value * density + 0.5f).toInt()
 
         (bottom.layoutParams as? RelativeLayout.LayoutParams)?.let {
-            it.height = dp(52)
+            it.height = dp(104)
             bottom.layoutParams = it
         }
-        bottom.setPadding(bottom.paddingLeft, bottom.paddingTop, bottom.paddingRight, 0)
+        bottom.setPadding(bottom.paddingLeft, bottom.paddingTop, bottom.paddingRight, dp(4))
 
-        (start.layoutParams as? ConstraintLayout.LayoutParams)?.let {
-            it.width = dp(40)
-            it.height = dp(40)
-            it.startToStart = ConstraintLayout.LayoutParams.PARENT_ID
-            it.endToStart = R.id.progress
-            it.topToTop = ConstraintLayout.LayoutParams.PARENT_ID
-            it.bottomToBottom = ConstraintLayout.LayoutParams.PARENT_ID
-            it.topToBottom = ConstraintLayout.LayoutParams.UNSET
-            it.marginStart = dp(8)
-            it.topMargin = 0
-            it.bottomMargin = 0
-            start.layoutParams = it
-        }
+        // 第一行：进度条 + 当前/总时长。
         (progress.layoutParams as? ConstraintLayout.LayoutParams)?.let {
             it.width = 0
             it.height = ViewGroup.LayoutParams.WRAP_CONTENT
-            it.startToEnd = R.id.start
+            it.startToStart = ConstraintLayout.LayoutParams.PARENT_ID
             it.endToStart = R.id.current
             it.topToTop = ConstraintLayout.LayoutParams.PARENT_ID
-            it.bottomToBottom = ConstraintLayout.LayoutParams.PARENT_ID
+            it.bottomToBottom = ConstraintLayout.LayoutParams.UNSET
             it.topToBottom = ConstraintLayout.LayoutParams.UNSET
-            it.marginStart = dp(6)
+            it.horizontalBias = 0f
+            it.marginStart = dp(14)
             it.marginEnd = dp(6)
+            it.topMargin = dp(12)
             progress.layoutParams = it
         }
         (current.layoutParams as? ConstraintLayout.LayoutParams)?.let {
             it.startToEnd = R.id.progress
             it.endToStart = R.id.sprit
             it.topToTop = ConstraintLayout.LayoutParams.PARENT_ID
-            it.bottomToBottom = ConstraintLayout.LayoutParams.PARENT_ID
+            it.bottomToBottom = ConstraintLayout.LayoutParams.UNSET
             it.topToBottom = ConstraintLayout.LayoutParams.UNSET
+            it.topMargin = dp(13)
             it.marginStart = 0
-            it.topMargin = 0
             current.layoutParams = it
         }
         (separator.layoutParams as? ConstraintLayout.LayoutParams)?.let {
             it.startToEnd = R.id.current
             it.endToStart = R.id.total
             it.topToTop = ConstraintLayout.LayoutParams.PARENT_ID
-            it.bottomToBottom = ConstraintLayout.LayoutParams.PARENT_ID
+            it.bottomToBottom = ConstraintLayout.LayoutParams.UNSET
             it.topToBottom = ConstraintLayout.LayoutParams.UNSET
+            it.topMargin = dp(13)
             separator.layoutParams = it
         }
         (total.layoutParams as? ConstraintLayout.LayoutParams)?.let {
             it.startToEnd = R.id.sprit
-            it.endToStart = R.id.fullscreen
-            it.topToTop = ConstraintLayout.LayoutParams.PARENT_ID
-            it.bottomToBottom = ConstraintLayout.LayoutParams.PARENT_ID
-            it.topToBottom = ConstraintLayout.LayoutParams.UNSET
-            it.marginStart = 0
-            it.marginEnd = dp(4)
-            total.layoutParams = it
-        }
-        (fullscreen.layoutParams as? ConstraintLayout.LayoutParams)?.let {
-            it.width = dp(36)
-            it.height = dp(36)
-            it.startToEnd = R.id.total
             it.endToEnd = ConstraintLayout.LayoutParams.PARENT_ID
             it.topToTop = ConstraintLayout.LayoutParams.PARENT_ID
-            it.bottomToBottom = ConstraintLayout.LayoutParams.PARENT_ID
+            it.bottomToBottom = ConstraintLayout.LayoutParams.UNSET
             it.topToBottom = ConstraintLayout.LayoutParams.UNSET
-            it.marginEnd = dp(4)
-            it.topMargin = 0
-            it.bottomMargin = 0
-            fullscreen.layoutParams = it
+            it.topMargin = dp(13)
+            it.marginStart = 0
+            it.marginEnd = dp(12)
+            total.layoutParams = it
+        }
+
+        // 第二行：播放、下一集、目录、列表、横屏全屏。五个控件组成等宽链。
+        val controls = listOf(start, next, episode, playlist, fullscreen)
+        val ids = listOf(R.id.start, R.id.next, R.id.episode_list, R.id.float_window, R.id.fullscreen)
+        controls.forEachIndexed { index, view ->
+            (view.layoutParams as? ConstraintLayout.LayoutParams)?.let {
+                it.width = 0
+                it.height = dp(54)
+                it.startToStart = if (index == 0) ConstraintLayout.LayoutParams.PARENT_ID else ConstraintLayout.LayoutParams.UNSET
+                it.endToEnd = if (index == controls.lastIndex) ConstraintLayout.LayoutParams.PARENT_ID else ConstraintLayout.LayoutParams.UNSET
+                it.startToEnd = if (index > 0) ids[index - 1] else ConstraintLayout.LayoutParams.UNSET
+                it.endToStart = if (index < controls.lastIndex) ids[index + 1] else ConstraintLayout.LayoutParams.UNSET
+                it.topToBottom = R.id.progress
+                it.topToTop = ConstraintLayout.LayoutParams.UNSET
+                it.bottomToBottom = ConstraintLayout.LayoutParams.PARENT_ID
+                it.horizontalChainStyle = ConstraintLayout.LayoutParams.CHAIN_SPREAD
+                it.marginStart = dp(2)
+                it.marginEnd = dp(2)
+                it.topMargin = dp(2)
+                it.bottomMargin = 0
+                view.layoutParams = it
+            }
+        }
+        (start as? ImageView)?.apply {
+            setImageResource(if (mCurrentState == CURRENT_STATE_PLAYING) R.drawable.ic_pause_24dp else R.drawable.ic_play_24dp)
+            scaleType = ImageView.ScaleType.CENTER
+            setPadding(dp(10), dp(10), dp(10), dp(10))
         }
         current.textSize = 11f
         separator.textSize = 11f
         total.textSize = 11f
+        episode.text = "目录"
+        episode.textSize = 11f
+        playlist.textSize = 11f
+        (fullscreen as? TextView)?.textSize = 11f
     }
 
     /** 全屏模式恢复原有的多行控制栏；全屏按钮留在控制栏右侧。 */
     private fun applyFullscreenBottomBarLayout() {
         val bottom = findViewById<ConstraintLayout>(R.id.layout_bottom)
         val start = findViewById<ImageView>(R.id.start)
-        val fullscreen = findViewById<ImageView>(R.id.fullscreen)
+        val fullscreen = findViewById<View>(R.id.fullscreen)
         val playbackSpeed = findViewById<View>(R.id.playback_speed)
         val density = resources.displayMetrics.density
         fun dp(value: Int) = (value * density + 0.5f).toInt()
@@ -1248,8 +1268,8 @@ class VideoPlayer : StandardGSYVideoPlayer {
         findViewById<View>(R.id.top_divider)?.visibility = if (fullscreen) VISIBLE else GONE
         findViewById<View>(R.id.prev)?.visibility = if (fullscreen && !VideoPlay.episodes.isNullOrEmpty()) VISIBLE else GONE
         findViewById<View>(R.id.next)?.visibility = if (fullscreen && !VideoPlay.episodes.isNullOrEmpty()) VISIBLE else GONE
-        findViewById<View>(R.id.episode_list)?.visibility = if (fullscreen && !VideoPlay.episodes.isNullOrEmpty()) VISIBLE else GONE
-        findViewById<View>(R.id.float_window)?.visibility = if (fullscreen) VISIBLE else GONE
+        findViewById<View>(R.id.episode_list)?.visibility = if (!VideoPlay.episodes.isNullOrEmpty()) VISIBLE else GONE
+        findViewById<View>(R.id.float_window)?.visibility = VISIBLE
         findViewById<View>(R.id.playback_speed)?.visibility = if (fullscreen) VISIBLE else GONE
         findViewById<View>(R.id.toggle_danmaku)?.visibility = if (fullscreen) VISIBLE else GONE
         findViewById<View>(R.id.quick_jump_container)?.visibility = if (fullscreen) VISIBLE else GONE
@@ -1300,9 +1320,6 @@ class VideoPlayer : StandardGSYVideoPlayer {
         if (!mIfCurrentIsFullscreen) return
         updateFullscreenMetadata()
         applyFullscreenOrientationLayout()
-        findViewById<View>(R.id.float_window)?.setOnClickListener {
-            (CommonUtil.scanForActivity(context) as? VideoPlayerActivity)?.showVideoPlaylistDialog()
-        }
         tvClock = findViewById(R.id.tv_clock)
         batteryView = findViewById(R.id.battery_indicator)
         startStatusTimer()
@@ -1556,8 +1573,12 @@ class VideoPlayer : StandardGSYVideoPlayer {
                     }
                 }
             }
-        } else {
-            super.updateStartImage()
+        } else if (mStartButton is ImageView) {
+            val imageView = mStartButton as ImageView
+            imageView.setImageResource(
+                if (mCurrentState == CURRENT_STATE_PLAYING) R.drawable.ic_pause_24dp
+                else R.drawable.ic_play_24dp
+            )
         }
     }
 
