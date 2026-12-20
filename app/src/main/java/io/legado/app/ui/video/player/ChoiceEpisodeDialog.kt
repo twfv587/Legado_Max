@@ -151,7 +151,7 @@ class ChoiceEpisodeDialog(private val mContext: Context) :
                     this@ChoiceEpisodeDialog.onItemClickListener?.onItemClick(position)
                 }
             }
-            scroll.addView(cards, HorizontalScrollView.LayoutParams(
+            scroll.addView(cards, ViewGroup.LayoutParams(
                 ViewGroup.LayoutParams.WRAP_CONTENT, ViewGroup.LayoutParams.MATCH_PARENT
             ))
             root.addView(scroll, LinearLayout.LayoutParams(
