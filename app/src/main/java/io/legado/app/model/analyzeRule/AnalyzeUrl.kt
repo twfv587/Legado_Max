@@ -15,8 +15,10 @@ import com.script.rhino.RhinoScriptEngine
 import com.script.rhino.runScriptWithContext
 import io.legado.app.constant.AppConst.UA_NAME
 import io.legado.app.constant.AppPattern
+import io.legado.app.constant.SourceType
 import io.legado.app.data.entities.BaseSource
 import io.legado.app.data.entities.Book
+import io.legado.app.data.entities.BookSource
 import io.legado.app.data.entities.BookChapter
 import io.legado.app.exception.NoStackTraceException
 import io.legado.app.help.CacheManager
@@ -647,7 +649,7 @@ class AnalyzeUrl(
                     title = source.getTag(),
                     sourceKey = source.getKey(),
                     sourceName = source.getTag(),
-                    sourceType = source.bookSourceType
+                    sourceType = (source as? BookSource)?.bookSourceType ?: SourceType.book
                 )
                 throw NoStackTraceException(
                     "检测到网站验证页面，已打开内置浏览器；完成验证后请手动重试"
