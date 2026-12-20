@@ -125,6 +125,7 @@ fun ModernExploreContent(
     onEditSource: () -> Unit = {},
     /** 三点菜单「搜索书籍」：与旧版长按书源菜单的「搜索」同一动作 */
     onSearchSource: () -> Unit = {},
+    onViewCurrentAddress: () -> Unit = {},
 ) {
     var showSourcePicker by remember { mutableStateOf(false) }
     var showBookSheet by remember { mutableStateOf(false) }
@@ -233,6 +234,7 @@ fun ModernExploreContent(
             onLogin = onLogin,
             onEditSource = onEditSource,
             onSearchSource = onSearchSource,
+            onViewCurrentAddress = onViewCurrentAddress,
             modifier = Modifier.fillMaxWidth(),
         )
         // 大分组条：仅当书源声明了整行分组项时显示
@@ -381,6 +383,7 @@ private fun ModernExploreHeader(
     onLogin: () -> Unit,
     onEditSource: () -> Unit,
     onSearchSource: () -> Unit,
+    onViewCurrentAddress: () -> Unit,
     modifier: Modifier = Modifier,
 ) {
     val currentSource = sources.firstOrNull { it.bookSourceUrl == selectedSourceUrl }
@@ -444,6 +447,13 @@ private fun ModernExploreHeader(
                     tint = topBarColors.contentColor,
                 )
             }
+        }
+        IconButton(onClick = onViewCurrentAddress) {
+            Icon(
+                painter = painterResource(R.drawable.ic_web_outline),
+                contentDescription = "查看当前地址",
+                tint = topBarColors.contentColor,
+            )
         }
         Box {
             IconButton(onClick = { showMoreMenu = true }) {
