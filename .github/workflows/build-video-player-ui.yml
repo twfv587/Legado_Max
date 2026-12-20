@@ -10,6 +10,10 @@ on:
       - player-ui-dev
   workflow_dispatch:
 
+concurrency:
+  group: video-player-ui-${{ github.ref }}
+  cancel-in-progress: true
+
 permissions:
   contents: read
 
