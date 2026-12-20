@@ -32,12 +32,12 @@
     <androidx.constraintlayout.widget.ConstraintLayout
         android:id="@+id/layout_bottom"
         android:layout_width="match_parent"
-        android:layout_height="wrap_content"
+        android:layout_height="52dp"
         android:layout_alignParentBottom="true"
         android:background="#66000000"
         android:gravity="center_vertical"
         android:orientation="horizontal"
-        android:paddingBottom="12dp"
+        android:paddingBottom="0dp"
         android:visibility="invisible"
         tools:visibility="visible">
 
@@ -52,6 +52,7 @@
             android:textColor="#ffffff"
             android:textSize="18sp"
             android:textStyle="bold"
+            android:visibility="gone"
             app:layout_constraintTop_toTopOf="parent"
             app:layout_constraintStart_toStartOf="parent"
             app:layout_constraintEnd_toEndOf="parent"
@@ -68,6 +69,7 @@
             android:maxLines="1"
             android:textColor="#cccccc"
             android:textSize="14sp"
+            android:visibility="gone"
             app:layout_constraintTop_toBottomOf="@+id/video_title"
             app:layout_constraintStart_toStartOf="parent"
             app:layout_constraintEnd_toEndOf="parent"
@@ -77,12 +79,13 @@
             android:id="@+id/current"
             android:layout_width="wrap_content"
             android:layout_height="wrap_content"
-            android:layout_marginStart="12dp"
-            android:layout_marginTop="10dp"
             android:text="00:00"
             android:textColor="#ffffff"
-            app:layout_constraintStart_toStartOf="parent"
-            app:layout_constraintTop_toBottomOf="@+id/video_subtitle"
+            android:textSize="11sp"
+            app:layout_constraintStart_toEndOf="@+id/progress"
+            app:layout_constraintEnd_toStartOf="@+id/sprit"
+            app:layout_constraintTop_toTopOf="parent"
+            app:layout_constraintBottom_toBottomOf="parent"
             tools:ignore="HardcodedText" />
 
         <TextView
@@ -92,7 +95,9 @@
             android:text="/"
             android:textColor="#ffffff"
             app:layout_constraintStart_toEndOf="@+id/current"
-            app:layout_constraintBaseline_toBaselineOf="@+id/current"
+            app:layout_constraintEnd_toStartOf="@+id/total"
+            app:layout_constraintTop_toTopOf="parent"
+            app:layout_constraintBottom_toBottomOf="parent"
             tools:ignore="HardcodedText" />
 
         <TextView
@@ -102,8 +107,11 @@
             android:text="00:00"
             android:textColor="#ffffff"
             android:textSize="11sp"
+            android:layout_marginEnd="4dp"
             app:layout_constraintStart_toEndOf="@+id/sprit"
-            app:layout_constraintBaseline_toBaselineOf="@+id/current"
+            app:layout_constraintEnd_toStartOf="@+id/fullscreen"
+            app:layout_constraintTop_toTopOf="parent"
+            app:layout_constraintBottom_toBottomOf="parent"
             tools:ignore="HardcodedText" />
 
         <SeekBar
@@ -118,21 +126,21 @@
             android:paddingBottom="8dp"
             android:progressDrawable="@drawable/video_seek_progress"
             android:thumb="@drawable/video_seek_thumb"
-            app:layout_constraintEnd_toEndOf="parent"
-            app:layout_constraintStart_toStartOf="parent"
-            app:layout_constraintTop_toBottomOf="@+id/current" />
+            app:layout_constraintStart_toEndOf="@+id/start"
+            app:layout_constraintEnd_toStartOf="@+id/current"
+            app:layout_constraintTop_toTopOf="parent"
+            app:layout_constraintBottom_toBottomOf="parent" />
 
         <ImageView
             android:id="@+id/start"
-            android:layout_width="24dp"
-            android:layout_height="24dp"
-            android:layout_centerHorizontal="true"
-            android:layout_centerVertical="true"
-            android:layout_gravity="center_vertical"
-            android:layout_marginStart="12dp"
+            android:layout_width="32dp"
+            android:layout_height="32dp"
+            android:layout_marginStart="8dp"
             android:src="@drawable/ic_play_24dp"
             app:layout_constraintStart_toStartOf="parent"
-            app:layout_constraintTop_toBottomOf="@+id/progress" />
+            app:layout_constraintEnd_toStartOf="@+id/progress"
+            app:layout_constraintTop_toTopOf="parent"
+            app:layout_constraintBottom_toBottomOf="parent" />
 
         <ImageView
             android:id="@+id/prev"
@@ -273,14 +281,16 @@
             app:layout_constraintTop_toBottomOf="@+id/progress" />
         <ImageView
             android:id="@+id/fullscreen"
-            android:layout_width="32dp"
-            android:layout_height="32dp"
+            android:layout_width="36dp"
+            android:layout_height="36dp"
+            android:layout_marginEnd="4dp"
             android:contentDescription="@string/video_rotate_screen"
             android:clickable="true"
             android:focusable="true"
             android:padding="6dp"
             android:scaleType="centerInside"
             android:src="@drawable/video_enlarge"
+            app:layout_constraintStart_toEndOf="@+id/total"
             app:layout_constraintEnd_toEndOf="parent"
             app:layout_constraintTop_toTopOf="parent"
             app:layout_constraintBottom_toBottomOf="parent"
