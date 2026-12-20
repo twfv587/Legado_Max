@@ -32,11 +32,11 @@ jobs:
       - name: Build AppMax Release APK
         run: |
           chmod +x gradlew
-          ./gradlew assembleAppMaxRelease --parallel --no-daemon
+          ./gradlew assembleAppSRelease -PuniversalOnly --parallel --no-daemon
 
       - name: Upload APK artifact
         uses: actions/upload-artifact@v4
         with:
-          name: video-player-ui-appMax-release
-          path: app/build/outputs/apk/appMax/release/*.apk
+          name: video-player-ui-releaseS-universal
+          path: app/build/outputs/apk/appS/release/*.apk
           retention-days: 7
