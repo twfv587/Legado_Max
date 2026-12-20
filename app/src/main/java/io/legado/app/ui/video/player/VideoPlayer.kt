@@ -1095,7 +1095,7 @@ class VideoPlayer : StandardGSYVideoPlayer {
         val separator = findViewById<TextView>(R.id.sprit) ?: return
         val total = findViewById<TextView>(R.id.total) ?: return
         val progress = findViewById<SeekBar>(R.id.progress) ?: return
-        val fullscreen = findViewById<View>(R.id.fullscreen) ?: return
+        val fullscreen = findViewById<ImageView>(R.id.fullscreen) ?: return
         val density = resources.displayMetrics.density
         fun dp(value: Int) = (value * density + 0.5f).toInt()
 
@@ -1103,27 +1103,32 @@ class VideoPlayer : StandardGSYVideoPlayer {
             it.height = dp(52)
             bottom.layoutParams = it
         }
-        (fullscreen.layoutParams as? RelativeLayout.LayoutParams)?.let {
-            it.removeRule(RelativeLayout.ABOVE)
-            it.addRule(RelativeLayout.ALIGN_PARENT_BOTTOM)
-            it.width = dp(44)
-            it.height = dp(44)
-            it.bottomMargin = dp(4)
-            it.marginEnd = dp(4)
-            fullscreen.layoutParams = it
-        }
+        bottom.setPadding(bottom.paddingLeft, bottom.paddingTop, bottom.paddingRight, 0)
 
         val startParams = start.layoutParams as? ConstraintLayout.LayoutParams ?: return
         val currentParams = current.layoutParams as? ConstraintLayout.LayoutParams ?: return
         val separatorParams = separator.layoutParams as? ConstraintLayout.LayoutParams ?: return
         val totalParams = total.layoutParams as? ConstraintLayout.LayoutParams ?: return
         val progressParams = progress.layoutParams as? ConstraintLayout.LayoutParams ?: return
+        val fullscreenParams = fullscreen.layoutParams as? ConstraintLayout.LayoutParams ?: return
 
         startParams.startToStart = ConstraintLayout.LayoutParams.PARENT_ID
         startParams.topToTop = ConstraintLayout.LayoutParams.PARENT_ID
         startParams.bottomToBottom = ConstraintLayout.LayoutParams.PARENT_ID
         startParams.topToBottom = ConstraintLayout.LayoutParams.UNSET
         startParams.marginStart = dp(10)
+        startParams.width = dp(24)
+        startParams.height = dp(24)
+
+        fullscreenParams.endToEnd = ConstraintLayout.LayoutParams.PARENT_ID
+        fullscreenParams.startToEnd = ConstraintLayout.LayoutParams.UNSET
+        fullscreenParams.topToTop = ConstraintLayout.LayoutParams.PARENT_ID
+        fullscreenParams.bottomToBottom = ConstraintLayout.LayoutParams.PARENT_ID
+        fullscreenParams.topToBottom = ConstraintLayout.LayoutParams.UNSET
+        fullscreenParams.width = dp(32)
+        fullscreenParams.height = dp(32)
+        fullscreenParams.marginEnd = dp(6)
+        fullscreenParams.bottomMargin = 0
 
         progressParams.startToEnd = R.id.start
         progressParams.endToStart = R.id.current
@@ -1133,7 +1138,7 @@ class VideoPlayer : StandardGSYVideoPlayer {
         progressParams.startToStart = ConstraintLayout.LayoutParams.UNSET
         progressParams.endToEnd = ConstraintLayout.LayoutParams.UNSET
         progressParams.marginStart = dp(8)
-        progressParams.marginEnd = dp(8)
+        progressParams.marginEnd = dp(6)
 
         currentParams.startToEnd = R.id.progress
         currentParams.endToStart = R.id.sprit
@@ -1141,7 +1146,8 @@ class VideoPlayer : StandardGSYVideoPlayer {
         currentParams.bottomToBottom = ConstraintLayout.LayoutParams.PARENT_ID
         currentParams.topToBottom = ConstraintLayout.LayoutParams.UNSET
         currentParams.baselineToBaseline = ConstraintLayout.LayoutParams.UNSET
-        currentParams.marginStart = dp(4)
+        currentParams.marginStart = dp(2)
+        currentParams.marginEnd = 0
 
         separatorParams.startToEnd = R.id.current
         separatorParams.endToStart = R.id.total
@@ -1150,24 +1156,26 @@ class VideoPlayer : StandardGSYVideoPlayer {
         separatorParams.baselineToBaseline = ConstraintLayout.LayoutParams.UNSET
 
         totalParams.startToEnd = R.id.sprit
-        totalParams.endToEnd = ConstraintLayout.LayoutParams.PARENT_ID
+        totalParams.endToStart = R.id.fullscreen
         totalParams.topToTop = ConstraintLayout.LayoutParams.PARENT_ID
         totalParams.bottomToBottom = ConstraintLayout.LayoutParams.PARENT_ID
         totalParams.baselineToBaseline = ConstraintLayout.LayoutParams.UNSET
-        totalParams.marginEnd = dp(56)
+        totalParams.marginEnd = dp(4)
 
         start.layoutParams = startParams
         progress.layoutParams = progressParams
         current.layoutParams = currentParams
         separator.layoutParams = separatorParams
         total.layoutParams = totalParams
+        fullscreen.layoutParams = fullscreenParams
     }
 
-    /** 全屏模式恢复原有的多行控制栏与全屏按钮位置。 */
+    /** 全屏模式恢复原有的多行控制栏；全屏按钮留在控制栏右侧。 */
     private fun applyFullscreenBottomBarLayout() {
         val bottom = findViewById<ConstraintLayout>(R.id.layout_bottom)
         val start = findViewById<ImageView>(R.id.start)
-        val fullscreen = findViewById<View>(R.id.fullscreen)
+        val fullscreen = findViewById<ImageView>(R.id.fullscreen)
+        val playbackSpeed = findViewById<View>(R.id.playback_speed)
         val density = resources.displayMetrics.density
         fun dp(value: Int) = (value * density + 0.5f).toInt()
 
@@ -1175,14 +1183,28 @@ class VideoPlayer : StandardGSYVideoPlayer {
             it.height = ViewGroup.LayoutParams.WRAP_CONTENT
             bottom.layoutParams = it
         }
-        (fullscreen?.layoutParams as? RelativeLayout.LayoutParams)?.let {
-            it.removeRule(RelativeLayout.ALIGN_PARENT_BOTTOM)
-            it.addRule(RelativeLayout.ABOVE, R.id.layout_bottom)
+        bottom?.setPadding(
+            bottom.paddingLeft,
+            bottom.paddingTop,
+            bottom.paddingRight,
+            dp(12),
+        )
+        (fullscreen?.layoutParams as? ConstraintLayout.LayoutParams)?.let {
+            it.endToEnd = ConstraintLayout.LayoutParams.PARENT_ID
+            it.startToEnd = ConstraintLayout.LayoutParams.UNSET
+            it.topToTop = ConstraintLayout.LayoutParams.PARENT_ID
+            it.bottomToBottom = ConstraintLayout.LayoutParams.UNSET
+            it.topToBottom = ConstraintLayout.LayoutParams.UNSET
             it.width = dp(44)
             it.height = dp(44)
-            it.bottomMargin = dp(4)
-            it.marginEnd = dp(10)
+            it.marginEnd = dp(8)
+            it.topMargin = dp(8)
             fullscreen.layoutParams = it
+        }
+        (playbackSpeed?.layoutParams as? ConstraintLayout.LayoutParams)?.let {
+            it.endToStart = R.id.fullscreen
+            it.marginEnd = dp(12)
+            playbackSpeed.layoutParams = it
         }
         (start?.layoutParams as? ConstraintLayout.LayoutParams)?.let {
             it.startToStart = ConstraintLayout.LayoutParams.PARENT_ID
