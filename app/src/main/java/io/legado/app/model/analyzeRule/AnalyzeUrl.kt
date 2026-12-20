@@ -671,7 +671,9 @@ class AnalyzeUrl(
                     url = url,
                     title = source.getTag(),
                     useBrowser = true,
-                    refetchAfterSuccess = true,
+                    // The waiting request below must re-run its own complete request path
+                    // after the browser has synchronized cookies. Do not substitute browser DOM HTML.
+                    refetchAfterSuccess = false,
                     requestHeaders = headerMap.filterKeys {
                         !it.equals(CookieManager.cookieJarHeader, ignoreCase = true)
                     },
@@ -680,54 +682,44 @@ class AnalyzeUrl(
                     requestReadTimeout = readTimeout,
                     requestCallTimeout = callTimeout
                 )
-                if (verificationResult.second.isBlank()) {
-                    // A concurrent request on this origin completed the shared browser
-                    // task. Retry this request itself; never reuse another URL's HTML.
-                    val retryHeaders = LinkedHashMap(headerMap)
-                    CookieStore.getCookie(url).takeIf { it.isNotBlank() }?.let { storedCookie ->
-                        mergeCookies(retryHeaders["Cookie"], storedCookie)?.let {
-                            retryHeaders["Cookie"] = it
-                        }
+                // Whether this request created the browser or waited for another request's
+                // verification, replay this exact GET with the now-synchronized cookies.
+                // This preserves the original request pipeline instead of returning challenge
+                // browser DOM as if it were the original HTTP response.
+                val retryHeaders = LinkedHashMap(headerMap)
+                CookieStore.getCookie(url).takeIf { it.isNotBlank() }?.let { storedCookie ->
+                    mergeCookies(retryHeaders["Cookie"], storedCookie)?.let {
+                        retryHeaders["Cookie"] = it
                     }
-                    val retried = AnalyzeUrl(
-                        url,
-                        source = source,
-                        readTimeout = readTimeout,
-                        callTimeout = callTimeout,
-                        coroutineContext = coroutineContext,
-                        headerMapF = retryHeaders,
-                        allowAutoVerification = false,
-                        proxyF = proxy,
-                        dnsIpF = dnsIp
-                    ).getStrResponseAwait(useWebView = false)
-                    if (!retried.isSuccessful()) {
-                        throw NoStackTraceException("验证后原请求失败：HTTP ${retried.code()}")
-                    }
-                    if (
-                        VerificationDetector.isChallenge(
-                            url = retried.url,
-                            statusCode = retried.code(),
-                            contentType = retried.raw.body.contentType()?.toString(),
-                            body = retried.body.orEmpty()
-                        )
-                    ) {
-                        throw NoStackTraceException("验证后仍返回网站验证页面，请继续完成验证后重试")
-                    }
-                    strResponse = if (bodyJs != null) {
-                        StrResponse(retried.raw, evalJS(bodyJs!!, retried.body).toString())
-                    } else {
-                        retried
-                    }
-                } else {
-                    val verifiedBody = if (bodyJs != null) {
-                        evalJS(bodyJs!!, verificationResult.second).toString()
-                    } else {
-                        verificationResult.second
-                    }
-                    strResponse = StrResponse(
-                        verificationResult.first.ifBlank { strResponse.url },
-                        verifiedBody
+                }
+                val retried = AnalyzeUrl(
+                    url,
+                    source = source,
+                    readTimeout = readTimeout,
+                    callTimeout = callTimeout,
+                    coroutineContext = coroutineContext,
+                    headerMapF = retryHeaders,
+                    allowAutoVerification = false,
+                    proxyF = proxy,
+                    dnsIpF = dnsIp
+                ).getStrResponseAwait(useWebView = false)
+                if (!retried.isSuccessful()) {
+                    throw NoStackTraceException("验证后原请求失败：HTTP ${retried.code()}")
+                }
+                if (
+                    VerificationDetector.isChallenge(
+                        url = retried.url,
+                        statusCode = retried.code(),
+                        contentType = retried.raw.body.contentType()?.toString(),
+                        body = retried.body.orEmpty()
                     )
+                ) {
+                    throw NoStackTraceException("验证后仍返回网站验证页面，请继续完成验证后重试")
+                }
+                strResponse = if (bodyJs != null) {
+                    StrResponse(retried.raw, evalJS(bodyJs!!, retried.body).toString())
+                } else {
+                    retried
                 }
             }
 
