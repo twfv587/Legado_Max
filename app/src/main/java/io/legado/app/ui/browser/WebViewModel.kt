@@ -168,7 +168,7 @@ class WebViewModel(application: Application) : BaseViewModel(application) {
     fun saveVerificationResult(
         webView: WebView,
         success: () -> Unit,
-        failure: (Throwable) -> Unit = {}
+        failure: (Throwable) -> Unit
     ) {
         if (!sourceVerificationEnable) {
             return success.invoke()
