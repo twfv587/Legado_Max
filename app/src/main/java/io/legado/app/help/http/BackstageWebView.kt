@@ -19,6 +19,7 @@ import io.legado.app.data.appDb
 import io.legado.app.data.entities.BaseSource
 import io.legado.app.exception.NoStackTraceException
 import io.legado.app.help.CacheManager
+import io.legado.app.help.InnerBrowserHelp
 import io.legado.app.help.WebCacheManager
 import io.legado.app.help.config.AppConfig
 import io.legado.app.help.coroutine.Coroutine
@@ -253,6 +254,32 @@ class BackstageWebView(
                         .replace(quoteRegex, "")
                     try {
                         val response = buildStrResponse(content)
+                        val source = tag?.let { appDb.bookSourceDao.getBookSource(it) }
+                        if (
+                            source != null &&
+                            VerificationDetector.isChallenge(
+                                url = response.url,
+                                statusCode = response.code(),
+                                contentType = response.raw.body.contentType()?.toString(),
+                                body = content
+                            )
+                        ) {
+                            runOnUI {
+                                InnerBrowserHelp.open(
+                                    context = appCtx,
+                                    url = response.url,
+                                    title = source.getTag(),
+                                    sourceKey = source.getKey(),
+                                    sourceName = source.getTag(),
+                                    sourceType = source.getSourceType()
+                                )
+                                callback?.onError(
+                                    NoStackTraceException("检测到网站验证页面，已打开内置浏览器；完成验证后请手动重试")
+                                )
+                                destroy()
+                            }
+                            return@async
+                        }
                         callback?.onResult(response)
                     } catch (e: Exception) {
                         callback?.onError(e)
