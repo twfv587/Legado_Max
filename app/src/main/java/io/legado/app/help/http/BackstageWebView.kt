@@ -281,56 +281,55 @@ class BackstageWebView(
                                 // After the visible browser completes verification, re-issue
                                 // the intercepted GET through the original HTTP request path.
                                 // Returning the browser DOM alone does not retry the original request.
-                                refetchAfterSuccess = true,
+                                // Re-run the original WebView request below after cookies
+                                // have been saved; the browser DOM is not a substitute for its result.
+                                refetchAfterSuccess = false,
                                 requestHeaders = headerMap?.filterKeys {
                                     !it.equals(io.legado.app.help.http.CookieManager.cookieJarHeader, ignoreCase = true)
                                 }
                             )
-                            if (verified.second.isBlank()) {
-                                // The shared task verified this origin for another URL.
-                                // Reload this request with the newly synchronized cookies.
-                                val retryUrl = this@BackstageWebView.url ?: response.url
-                                val retryHeaders = HashMap(
-                                    headerMap?.filterKeys {
-                                        !it.equals(
-                                            io.legado.app.help.http.CookieManager.cookieJarHeader,
-                                            ignoreCase = true
-                                        )
-                                    } ?: emptyMap()
-                                )
-                                CookieStore.getCookie(retryUrl).takeIf { it.isNotBlank() }?.let { storedCookie ->
-                                    io.legado.app.help.http.CookieManager.mergeCookies(
-                                        retryHeaders["Cookie"],
-                                        storedCookie
-                                    )?.let { retryHeaders["Cookie"] = it }
-                                }
-                                val retried = BackstageWebView(
-                                    url = retryUrl,
-                                    tag = tag,
-                                    headerMap = retryHeaders,
-                                    sourceRegex = sourceRegex,
-                                    overrideUrlRegex = overrideUrlRegex,
-                                    javaScript = javaScript,
-                                    delayTime = delayTime,
-                                    timeout = timeout,
-                                    result = result,
-                                    isRule = isRule,
-                                    allowAutoVerification = false
-                                ).getStrResponse()
-                                if (
-                                    VerificationDetector.isChallenge(
-                                        url = retried.url,
-                                        statusCode = retried.code(),
-                                        contentType = "text/html",
-                                        body = retried.body.orEmpty()
+                            // Re-run this exact WebView request for both the task owner and
+                            // requests sharing its verification. This reapplies the original
+                            // JavaScript, source regex, redirect handling and request headers.
+                            val retryUrl = this@BackstageWebView.url ?: response.url
+                            val retryHeaders = HashMap(
+                                headerMap?.filterKeys {
+                                    !it.equals(
+                                        io.legado.app.help.http.CookieManager.cookieJarHeader,
+                                        ignoreCase = true
                                     )
-                                ) {
-                                    throw NoStackTraceException("验证后仍返回网站验证页面，请继续完成验证后重试")
-                                }
-                                retried
-                            } else {
-                                StrResponse(verified.first.ifBlank { response.url }, verified.second)
+                                } ?: emptyMap()
+                            )
+                            CookieStore.getCookie(retryUrl).takeIf { it.isNotBlank() }?.let { storedCookie ->
+                                io.legado.app.help.http.CookieManager.mergeCookies(
+                                    retryHeaders["Cookie"],
+                                    storedCookie
+                                )?.let { retryHeaders["Cookie"] = it }
                             }
+                            val retried = BackstageWebView(
+                                url = retryUrl,
+                                tag = tag,
+                                headerMap = retryHeaders,
+                                sourceRegex = sourceRegex,
+                                overrideUrlRegex = overrideUrlRegex,
+                                javaScript = javaScript,
+                                delayTime = delayTime,
+                                timeout = timeout,
+                                result = result,
+                                isRule = isRule,
+                                allowAutoVerification = false
+                            ).getStrResponse()
+                            if (
+                                VerificationDetector.isChallenge(
+                                    url = retried.url,
+                                    statusCode = retried.code(),
+                                    contentType = "text/html",
+                                    body = retried.body.orEmpty()
+                                )
+                            ) {
+                                throw NoStackTraceException("验证后仍返回网站验证页面，请继续完成验证后重试")
+                            }
+                            retried
                         } else {
                             response
                         }
