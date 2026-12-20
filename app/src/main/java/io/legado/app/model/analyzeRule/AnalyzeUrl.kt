@@ -20,6 +20,7 @@ import io.legado.app.data.entities.Book
 import io.legado.app.data.entities.BookChapter
 import io.legado.app.exception.NoStackTraceException
 import io.legado.app.help.CacheManager
+import io.legado.app.help.InnerBrowserHelp
 import io.legado.app.data.repository.debug.FlowLogRecorder
 import io.legado.app.help.ConcurrentRateLimiter
 import io.legado.app.help.JsExtensions
@@ -32,6 +33,7 @@ import io.legado.app.help.http.CookieManager.mergeCookies
 import io.legado.app.help.http.CookieStore
 import io.legado.app.help.http.RequestMethod
 import io.legado.app.help.http.StrResponse
+import io.legado.app.help.http.VerificationDetector
 import io.legado.app.help.http.addHeaders
 import io.legado.app.help.http.get
 import io.legado.app.help.http.getProxyClient
@@ -57,6 +59,7 @@ import io.legado.app.utils.parseIpsFromString
 import io.legado.app.utils.stackTraceStr
 import kotlinx.coroutines.runBlocking
 import okhttp3.MediaType.Companion.toMediaType
+import splitties.init.appCtx
 import okhttp3.OkHttpClient
 import okhttp3.RequestBody.Companion.toRequestBody
 import okhttp3.Response
@@ -630,6 +633,27 @@ class AnalyzeUrl(
                     } else it
                 }
             }
+            if (!isTest && source != null &&
+                VerificationDetector.isChallenge(
+                    url = strResponse.url,
+                    statusCode = strResponse.code(),
+                    contentType = strResponse.raw.body.contentType()?.toString(),
+                    body = strResponse.body.orEmpty()
+                )
+            ) {
+                InnerBrowserHelp.open(
+                    context = appCtx,
+                    url = strResponse.url,
+                    title = source.getTag(),
+                    sourceKey = source.getKey(),
+                    sourceName = source.getTag(),
+                    sourceType = source.getSourceType()
+                )
+                throw NoStackTraceException(
+                    "检测到网站验证页面，已打开内置浏览器；完成验证后请手动重试"
+                )
+            }
+
             val connectionTime = System.currentTimeMillis() - startTime
             strResponse.putCallTime(connectionTime.toInt())
             
