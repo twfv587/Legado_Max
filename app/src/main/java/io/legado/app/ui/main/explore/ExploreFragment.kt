@@ -31,6 +31,7 @@ import io.legado.app.data.appDb
 import io.legado.app.data.entities.BookSourcePart
 import io.legado.app.databinding.FragmentExploreBinding
 import io.legado.app.help.config.AppConfig
+import io.legado.app.help.InnerBrowserHelp
 import io.legado.app.lib.dialogs.alert
 import io.legado.app.lib.theme.primaryTextColor
 import io.legado.app.ui.book.explore.ExploreShowActivity
@@ -333,6 +334,16 @@ class ExploreFragment() :
                         onLogin = ::loginModernExploreSource,
                         onEditSource = { currentModernSourceUrl()?.let(::editSource) },
                         onSearchSource = { currentModernSource()?.let(::searchBook) },
+                        onViewCurrentAddress = {
+                            val source = currentModernSource()
+                            val url = modernController.currentExploreUrl ?: source?.bookSourceUrl
+                            if (source != null && !url.isNullOrBlank()) {
+                                InnerBrowserHelp.open(
+                                    requireContext(), url, source.bookSourceName,
+                                    source.bookSourceUrl, source.bookSourceName
+                                )
+                            }
+                        },
                     )
                 } else {
                     ExploreSourceList(
@@ -560,6 +571,7 @@ class ExploreFragment() :
         super.onCompatOptionsItemSelected(item)
         when (item.itemId) {
             R.id.menu_more -> showExploreMoreMenu(binding.titleBar)
+            R.id.menu_view_current_address -> openCurrentExploreAddress()
             R.id.menu_select_column -> modernExploreActions.onColumnPick(
                 modernController.effectiveColumnCount(),
             ) { modernController.selectColumnCount(it) }
@@ -633,6 +645,20 @@ class ExploreFragment() :
             ExploreSourceMenuAction.Refresh -> Unit
             ExploreSourceMenuAction.Delete -> source?.let(::deleteSource)
         }
+    }
+
+    private fun openCurrentExploreAddress() {
+        val sourceUrl = expandedSourceUrl
+            ?: sourceItems.firstOrNull()?.bookSourceUrl
+            ?: return
+        val source = sourceItems.firstOrNull { it.bookSourceUrl == sourceUrl } ?: return
+        InnerBrowserHelp.open(
+            requireContext(),
+            source.bookSourceUrl,
+            source.bookSourceName,
+            source.bookSourceUrl,
+            source.bookSourceName
+        )
     }
 
     override fun openExplore(sourceUrl: String, title: String, exploreUrl: String?) {
