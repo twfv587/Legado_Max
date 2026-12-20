@@ -3,6 +3,11 @@ package io.legado.app.help.http
 import android.annotation.SuppressLint
 import android.os.Handler
 import android.os.Looper
+import android.os.SystemClock
+import android.net.Uri
+import android.webkit.WebChromeClient
+import android.webkit.WebResourceError
+import android.webkit.WebResourceRequest
 import android.webkit.WebView
 import android.webkit.WebViewClient
 import io.legado.app.constant.AppConst.UA_NAME
@@ -15,6 +20,7 @@ import splitties.init.appCtx
 import kotlinx.coroutines.TimeoutCancellationException
 import kotlinx.coroutines.suspendCancellableCoroutine
 import kotlinx.coroutines.withTimeout
+import java.util.concurrent.atomic.AtomicInteger
 import kotlin.coroutines.resume
 
 /**
@@ -27,13 +33,22 @@ object VerificationWebView {
 
     private const val VERIFY_TIMEOUT_MS = 25_000L
     private const val POLL_INTERVAL_MS = 500L
+    private val nextVerifyId = AtomicInteger(0)
 
     private fun log(message: String) {
         AppLog.put("[后台验证] $message")
     }
 
-    private fun host(url: String): String =
-        url.substringAfter("://", url).substringBefore('/').substringBefore('?').take(120)
+    private fun log(id: Int, startedAt: Long, message: String) {
+        val elapsed = SystemClock.elapsedRealtime() - startedAt
+        AppLog.put("[后台验证#$id] +${elapsed}ms $message")
+    }
+
+    // 只记录 host 和 path，避免把 query、fragment 中的 token 或签名写入日志。
+    private fun safeUrl(url: String): String = runCatching {
+        val uri = Uri.parse(url)
+        "${uri.host ?: "(unknown)"}${uri.encodedPath.orEmpty().take(120)}"
+    }.getOrDefault("(invalid-url)")
 
     private fun cookieNames(cookie: String?): String =
         cookie.orEmpty().split(';').mapNotNull {
@@ -42,9 +57,11 @@ object VerificationWebView {
 
     @SuppressLint("SetJavaScriptEnabled")
     suspend fun solve(url: String, headers: Map<String, String>? = null): Boolean {
-        log("开始；站点=${host(url)}")
+        val verifyId = nextVerifyId.incrementAndGet()
+        val verifyStartedAt = SystemClock.elapsedRealtime()
+        log(verifyId, verifyStartedAt, "开始；目标=${safeUrl(url)}")
         if (!url.startsWith("http://", true) && !url.startsWith("https://", true)) {
-            log("终止：URL 不是 HTTP/HTTPS")
+            log(verifyId, verifyStartedAt, "终止：URL 不是 HTTP/HTTPS")
             return false
         }
 
@@ -55,11 +72,15 @@ object VerificationWebView {
                 var pooled = null as io.legado.app.help.webView.PooledWebView?
                 var finished = false
                 var pollCount = 0
+                var pageStartedCount = 0
+                var pageFinishedCount = 0
+                var lastPageStartedAt = 0L
+                var lastProgress = -1
 
                 fun finish(success: Boolean) {
                     if (finished) return
                     finished = true
-                    log("流程结束：${if (success) "页面已脱离挑战判定" else "验证未成功"}")
+                    log(verifyId, verifyStartedAt, "流程结束：${if (success) "页面已脱离挑战判定" else "验证未成功"}；开始=$pageStartedCount，完成=$pageFinishedCount，检测轮询=$pollCount")
                     handler.removeCallbacksAndMessages(null)
                     pooled?.let { runCatching { WebViewPool.release(it) } }
                     pooled = null
@@ -90,17 +111,17 @@ object VerificationWebView {
                                 body = html
                             )
                             if (pollCount == 1 || pollCount % 10 == 0) {
-                                log("页面检测：站点=${host(currentUrl)}，轮询=$pollCount，HTML长度=${html.length}，仍是挑战页=$stillChallenge")
+                                log(verifyId, verifyStartedAt, "页面检测：地址=${safeUrl(currentUrl)}，轮询=$pollCount，HTML长度=${html.length}，仍是挑战页=$stillChallenge")
                             }
                             if (html.isNotBlank() && !stillChallenge) {
                                 val cookie = android.webkit.CookieManager.getInstance().getCookie(currentUrl)
-                                log("页面通过检测；WebView Cookie 名称=${cookieNames(cookie)}")
+                                log(verifyId, verifyStartedAt, "页面通过检测；WebView Cookie 名称=${cookieNames(cookie)}")
                                 if (!cookie.isNullOrBlank()) {
                                     CookieStore.saveWebViewCookie(currentUrl, cookie)
                                 }
                                 android.webkit.CookieManager.getInstance().flush()
                                 val appCookie = CookieStore.getCookie(currentUrl)
-                                log("Cookie 已回写；App Cookie 名称=${cookieNames(appCookie)}；KEY存在=${CookieStore.getKey(currentUrl, "KEY").isNotBlank()}")
+                                log(verifyId, verifyStartedAt, "Cookie 已回写；App Cookie 名称=${cookieNames(appCookie)}；KEY存在=${CookieStore.getKey(currentUrl, "KEY").isNotBlank()}")
                                 finish(true)
                             } else {
                                 handler.postDelayed(this, POLL_INTERVAL_MS)
@@ -118,7 +139,7 @@ object VerificationWebView {
                     try {
                         val pooledWebView = WebViewPool.acquire(appCtx, Scope.GLOBAL)
                         pooled = pooledWebView
-                        log("已取得隐藏 WebView")
+                        log(verifyId, verifyStartedAt, "已取得隐藏 WebView")
                         val webView = pooledWebView.realWebView
                         webView.onResume()
                         webView.settings.apply {
@@ -127,23 +148,86 @@ object VerificationWebView {
                             blockNetworkImage = false
                             userAgentString = headers?.get(UA_NAME) ?: AppConfig.userAgent
                         }
+                        webView.webChromeClient = object : WebChromeClient() {
+                            override fun onProgressChanged(view: WebView, newProgress: Int) {
+                                if (newProgress == 0 || newProgress == 100 ||
+                                    (lastProgress >= 0 && newProgress < lastProgress)
+                                ) {
+                                    log(verifyId, verifyStartedAt, "加载进度=$newProgress；地址=${safeUrl(view.url.orEmpty())}")
+                                }
+                                lastProgress = newProgress
+                            }
+                        }
                         webView.webViewClient = object : WebViewClient() {
+                            override fun shouldOverrideUrlLoading(view: WebView, request: WebResourceRequest): Boolean {
+                                log(
+                                    verifyId,
+                                    verifyStartedAt,
+                                    "导航请求：mainFrame=${request.isForMainFrame}，method=${request.method}，地址=${safeUrl(request.url.toString())}"
+                                )
+                                return false
+                            }
+
+                            @Suppress("DEPRECATION")
+                            override fun shouldOverrideUrlLoading(view: WebView, pageUrl: String): Boolean {
+                                log(verifyId, verifyStartedAt, "旧版导航回调：地址=${safeUrl(pageUrl)}")
+                                return false
+                            }
+
                             override fun onPageStarted(view: WebView, pageUrl: String, favicon: android.graphics.Bitmap?) {
-                                log("开始加载页面：${host(pageUrl)}")
+                                pageStartedCount++
+                                lastPageStartedAt = SystemClock.elapsedRealtime()
+                                log(
+                                    verifyId,
+                                    verifyStartedAt,
+                                    "页面开始#$pageStartedCount：地址=${safeUrl(pageUrl)}"
+                                )
                             }
 
                             override fun onPageFinished(view: WebView, pageUrl: String) {
-                                log("页面加载回调：${host(pageUrl)}")
+                                pageFinishedCount++
+                                val pageElapsed = if (lastPageStartedAt > 0L) {
+                                    SystemClock.elapsedRealtime() - lastPageStartedAt
+                                } else -1L
+                                log(
+                                    verifyId,
+                                    verifyStartedAt,
+                                    "页面完成#$pageFinishedCount：耗时=${pageElapsed}ms，地址=${safeUrl(pageUrl)}"
+                                )
                                 if (!finished) {
                                     handler.removeCallbacks(poll)
                                     handler.postDelayed(poll, 250L)
                                 }
                             }
+
+                            override fun onReceivedError(
+                                view: WebView,
+                                request: WebResourceRequest,
+                                error: WebResourceError
+                            ) {
+                                log(
+                                    verifyId,
+                                    verifyStartedAt,
+                                    "网络错误：mainFrame=${request.isForMainFrame}，code=${error.errorCode}，description=${error.description}，地址=${safeUrl(request.url.toString())}"
+                                )
+                            }
+
+                            override fun onReceivedHttpError(
+                                view: WebView,
+                                request: WebResourceRequest,
+                                errorResponse: android.webkit.WebResourceResponse
+                            ) {
+                                log(
+                                    verifyId,
+                                    verifyStartedAt,
+                                    "HTTP错误：mainFrame=${request.isForMainFrame}，status=${errorResponse.statusCode}，reason=${errorResponse.reasonPhrase}，地址=${safeUrl(request.url.toString())}"
+                                )
+                            }
                         }
                         // 先把 App Cookie 写入 WebView，等待异步写入完成后再导航。
                         CookieManager.applyToWebView(url) {
                             if (!finished) {
-                                log("App Cookie 已同步到 WebView，开始导航")
+                                log(verifyId, verifyStartedAt, "App Cookie 已同步到 WebView，开始首次导航：${safeUrl(url)}")
 
                                 if (headers.isNullOrEmpty()) {
                                     webView.loadUrl(url)
@@ -153,14 +237,14 @@ object VerificationWebView {
                             }
                         }
                     } catch (e: Throwable) {
-                        log("初始化或加载异常：${e.javaClass.simpleName}: ${e.message}")
+                        log(verifyId, verifyStartedAt, "初始化或加载异常：${e.javaClass.simpleName}: ${e.message}")
                         finish(false)
                     }
                 }
             }
             }
         } catch (e: TimeoutCancellationException) {
-            log("超时：超过 ${VERIFY_TIMEOUT_MS / 1000} 秒仍未完成验证")
+            log(verifyId, verifyStartedAt, "超时：超过 ${VERIFY_TIMEOUT_MS / 1000} 秒仍未完成验证")
             false
         }
     }
