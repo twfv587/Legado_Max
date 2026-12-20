@@ -3,6 +3,7 @@ package io.legado.app.ui.browser
 import android.app.Application
 import android.content.Intent
 import android.util.Base64
+import android.webkit.CookieManager as AndroidCookieManager
 import android.webkit.URLUtil
 import android.webkit.WebView
 import io.legado.app.base.BaseViewModel
@@ -226,7 +227,7 @@ class WebViewModel(application: Application) : BaseViewModel(application) {
         } else {
             // Capture the final verification cookies at the moment the user confirms.
             // onPageFinished may have run before a challenge script writes/replaces cookies.
-            val webCookieManager = CookieManager.getInstance()
+            val webCookieManager = AndroidCookieManager.getInstance()
             webCookieManager.flush()
             val originalUrl = intent?.getStringExtra("url").orEmpty()
             webView.url?.takeIf { it.isNotBlank() }?.let { currentUrl ->
