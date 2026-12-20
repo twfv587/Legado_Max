@@ -19,7 +19,6 @@ import io.legado.app.data.appDb
 import io.legado.app.data.entities.BaseSource
 import io.legado.app.exception.NoStackTraceException
 import io.legado.app.help.CacheManager
-import io.legado.app.help.InnerBrowserHelp
 import io.legado.app.help.WebCacheManager
 import io.legado.app.help.config.AppConfig
 import io.legado.app.help.coroutine.Coroutine
@@ -363,16 +362,8 @@ class BackstageWebView(
                 val html = StringEscapeUtils.unescapeJson(encodedHtml).trim('"')
                 if (VerificationDetector.isChallenge(url, 200, "text/html", html)) {
                     runOnUI {
-                        InnerBrowserHelp.open(
-                            context = appCtx,
-                            url = url,
-                            title = source.getTag(),
-                            sourceKey = source.getKey(),
-                            sourceName = source.getTag(),
-                            sourceType = source.bookSourceType
-                        )
                         callback?.onError(
-                            NoStackTraceException("检测到网站验证页面，已打开内置浏览器；完成验证后请手动重试")
+                            NoStackTraceException("检测到网站验证页面；已跳过自动打开浏览器，请查看[后台验证]日志")
                         )
                         destroy()
                     }
