@@ -133,9 +133,15 @@
 
         <ImageView
             android:id="@+id/start"
-            android:layout_width="32dp"
-            android:layout_height="32dp"
-            android:layout_marginStart="8dp"
+            android:layout_width="40dp"
+            android:layout_height="40dp"
+            android:layout_marginStart="4dp"
+            android:background="@drawable/video_control_button_ripple"
+            android:clickable="true"
+            android:contentDescription="@string/video_play"
+            android:focusable="true"
+            android:padding="8dp"
+            android:scaleType="centerInside"
             android:src="@drawable/ic_play_24dp"
             app:layout_constraintStart_toStartOf="parent"
             app:layout_constraintEnd_toStartOf="@+id/progress"
