@@ -15,7 +15,7 @@ object InnerBrowserHelp {
         title: String,
         sourceKey: String = "",
         sourceName: String = "",
-        sourceType: Int = SourceType.book
+        sourceType: Int = SourceType.book,
     ) {
         val target = url.trim()
         if (!target.startsWith("http://", true) && !target.startsWith("https://", true)) return
