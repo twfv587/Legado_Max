@@ -63,7 +63,7 @@ class BackstageWebView(
     private val cacheFirst: Boolean = false,
     private val timeout: Long? = null,
     private val result: String? = null,
-    private val isRule: Boolean = false
+    private val isRule: Boolean = false,
 ) {
 
     private val mHandler = Handler(Looper.getMainLooper())
@@ -103,9 +103,7 @@ class BackstageWebView(
         }
     }
 
-    private fun getEncoding(): String {
-        return encode ?: "utf-8"
-    }
+    private fun getEncoding(): String = encode ?: "utf-8"
 
     @Throws(AndroidRuntimeException::class)
     private fun load() {
@@ -271,7 +269,7 @@ class BackstageWebView(
                                     title = source.getTag(),
                                     sourceKey = source.getKey(),
                                     sourceName = source.getTag(),
-                                    sourceType = source.getSourceType()
+                                    sourceType = source.bookSourceType
                                 )
                                 callback?.onError(
                                     NoStackTraceException("检测到网站验证页面，已打开内置浏览器；完成验证后请手动重试")
@@ -396,7 +394,7 @@ class BackstageWebView(
                             title = source.getTag(),
                             sourceKey = source.getKey(),
                             sourceName = source.getTag(),
-                            sourceType = source.getSourceType()
+                            sourceType = source.bookSourceType
                         )
                         callback?.onError(
                             NoStackTraceException("检测到网站验证页面，已打开内置浏览器；完成验证后请手动重试")
