@@ -201,7 +201,11 @@ class ChoiceEpisodeDialog(private val mContext: Context) :
             window?.setBackgroundDrawableResource(android.R.color.transparent)
             window?.setDimAmount(0.35f)
             window?.setLayout(ViewGroup.LayoutParams.MATCH_PARENT, dp(176))
-            window?.setGravity(Gravity.BOTTOM)
+            // 将卡片弹窗抬到底部播放控制栏上方，避免遮挡进度条和全屏按钮。
+            window?.attributes = window?.attributes?.apply {
+                gravity = Gravity.BOTTOM
+                y = dp(58)
+            }
         } else {
             val view: View = inflater.inflate(R.layout.switch_episode_video_dialog, null)
             view.findViewById<TextView>(R.id.listCount).text = "$title（${data.size}）"
