@@ -1101,125 +1101,74 @@ class VideoPlayer : StandardGSYVideoPlayer {
      * 顺序固定为：播放/暂停、进度条、当前/总时长、全屏。
      * 竖版全屏的控件由全屏模式单独管理，不在这里显示。
      */
+    /** 播放进度独立占据底部一行；倍速和列表由根布局右侧悬浮列承载。 */
     private fun applyNormalProgressTimeLayout() {
         val bottom = findViewById<ConstraintLayout>(R.id.layout_bottom) ?: return
         val density = resources.displayMetrics.density
         fun dp(value: Int) = (value * density + 0.5f).toInt()
         val parent = ConstraintLayout.LayoutParams.PARENT_ID
         val unset = ConstraintLayout.LayoutParams.UNSET
-
         (bottom.layoutParams as? RelativeLayout.LayoutParams)?.let {
-            // 上方为单行播放进度，下方为倍速/列表入口。
-            it.height = dp(104)
+            it.height = dp(58)
             bottom.layoutParams = it
         }
-        bottom.setPadding(bottom.paddingLeft, bottom.paddingTop, bottom.paddingRight, 0)
-
+        bottom.setPadding(bottom.paddingLeft, 0, bottom.paddingRight, 0)
         val start = findViewById<ImageView>(R.id.start)
         val progress = findViewById<SeekBar>(R.id.progress)
         val current = findViewById<TextView>(R.id.current)
         val separator = findViewById<TextView>(R.id.sprit)
         val total = findViewById<TextView>(R.id.total)
         val fullscreen = findViewById<ImageView>(R.id.fullscreen)
-
         (start?.layoutParams as? ConstraintLayout.LayoutParams)?.let {
-            it.width = dp(40)
-            it.height = dp(40)
-            it.startToStart = parent
-            it.endToStart = R.id.progress
-            it.startToEnd = unset
-            it.endToEnd = unset
-            it.topToTop = parent
-            it.bottomToBottom = unset
-            it.topToBottom = unset
-            it.bottomToTop = unset
-            it.marginStart = dp(4)
-            start.layoutParams = it
+            it.width = dp(48); it.height = dp(48)
+            it.startToStart = parent; it.endToStart = R.id.progress
+            it.startToEnd = unset; it.endToEnd = unset
+            it.topToTop = parent; it.bottomToBottom = parent
+            it.topToBottom = unset; it.bottomToTop = unset
+            it.marginStart = dp(12); start.layoutParams = it
         }
         (progress?.layoutParams as? ConstraintLayout.LayoutParams)?.let {
-            it.width = 0
-            it.height = ViewGroup.LayoutParams.WRAP_CONTENT
-            it.startToEnd = R.id.start
-            it.endToStart = R.id.current
-            it.startToStart = unset
-            it.endToEnd = unset
-            it.topToTop = parent
-            it.bottomToBottom = unset
-            it.topToBottom = unset
-            it.bottomToTop = unset
-            it.horizontalBias = 0.5f
-            progress.layoutParams = it
+            it.width = 0; it.height = ViewGroup.LayoutParams.WRAP_CONTENT
+            it.startToEnd = R.id.start; it.endToStart = R.id.current
+            it.startToStart = unset; it.endToEnd = unset
+            it.topToTop = parent; it.bottomToBottom = parent
+            it.topToBottom = unset; it.bottomToTop = unset
+            it.marginStart = dp(12); it.marginEnd = dp(12); progress.layoutParams = it
         }
         (current?.layoutParams as? ConstraintLayout.LayoutParams)?.let {
-            it.startToEnd = R.id.progress
-            it.endToStart = R.id.sprit
-            it.startToStart = unset
-            it.endToEnd = unset
-            it.topToTop = parent
-            it.bottomToBottom = unset
-            it.topToBottom = unset
-            it.bottomToTop = unset
-            current.layoutParams = it
+            it.startToEnd = R.id.progress; it.endToStart = R.id.sprit
+            it.startToStart = unset; it.endToEnd = unset
+            it.topToTop = parent; it.bottomToBottom = parent
+            it.topToBottom = unset; it.bottomToTop = unset; current.layoutParams = it
         }
         (separator?.layoutParams as? ConstraintLayout.LayoutParams)?.let {
-            it.startToEnd = R.id.current
-            it.endToStart = R.id.total
-            it.startToStart = unset
-            it.endToEnd = unset
-            it.topToTop = parent
-            it.bottomToBottom = unset
-            it.topToBottom = unset
-            it.bottomToTop = unset
-            separator.layoutParams = it
+            it.startToEnd = R.id.current; it.endToStart = R.id.total
+            it.startToStart = unset; it.endToEnd = unset
+            it.topToTop = parent; it.bottomToBottom = parent
+            it.topToBottom = unset; it.bottomToTop = unset; separator.layoutParams = it
         }
         (total?.layoutParams as? ConstraintLayout.LayoutParams)?.let {
-            it.startToEnd = R.id.sprit
-            it.endToStart = R.id.fullscreen
-            it.startToStart = unset
-            it.endToEnd = unset
-            it.topToTop = parent
-            it.bottomToBottom = unset
-            it.topToBottom = unset
-            it.bottomToTop = unset
-            total.layoutParams = it
+            it.startToEnd = R.id.sprit; it.endToStart = R.id.fullscreen
+            it.startToStart = unset; it.endToEnd = unset
+            it.topToTop = parent; it.bottomToBottom = parent
+            it.topToBottom = unset; it.bottomToTop = unset; total.layoutParams = it
         }
         (fullscreen?.layoutParams as? ConstraintLayout.LayoutParams)?.let {
-            it.width = dp(44)
-            it.height = dp(44)
-            it.startToEnd = R.id.total
-            it.endToEnd = parent
-            it.startToStart = unset
-            it.endToStart = unset
-            it.topToTop = parent
-            it.bottomToBottom = unset
-            it.topToBottom = unset
-            it.bottomToTop = unset
-            it.marginEnd = dp(4)
-            fullscreen.layoutParams = it
+            it.width = dp(52); it.height = dp(52)
+            it.startToEnd = R.id.total; it.endToEnd = parent
+            it.startToStart = unset; it.endToStart = unset
+            it.topToTop = parent; it.bottomToBottom = parent
+            it.topToBottom = unset; it.bottomToTop = unset
+            it.marginEnd = dp(12); fullscreen.layoutParams = it
         }
-
-        // 普通模式只保留单行播放控制，不显示竖版全屏/横屏全屏专属按钮。
-        listOf(
-            R.id.prev,
-            R.id.next,
-            R.id.episode_list,
-            R.id.toggle_danmaku,
-            R.id.quick_jump_container,
-        ).forEach { id ->
-            findViewById<View>(id)?.visibility = GONE
-        }
-
-        (start)?.setImageResource(
-            if (mCurrentState == CURRENT_STATE_PLAYING) R.drawable.ic_pause_24dp
-            else R.drawable.ic_play_24dp
-        )
+        listOf(R.id.prev, R.id.next, R.id.episode_list, R.id.toggle_danmaku,
+            R.id.quick_jump_container).forEach { id -> findViewById<View>(id)?.visibility = GONE }
+        start?.setImageResource(if (mCurrentState == CURRENT_STATE_PLAYING)
+            R.drawable.ic_pause_24dp else R.drawable.ic_play_24dp)
         start?.scaleType = ImageView.ScaleType.CENTER
         start?.setPadding(dp(10), dp(10), dp(10), dp(10))
-        current?.textSize = 11f
-        separator?.textSize = 11f
-        total?.textSize = 11f
+        current?.textSize = 16f; separator?.textSize = 16f; total?.textSize = 16f
         fullscreen?.visibility = VISIBLE
-        // 倍速和列表始终位于进度栏下方；普通/竖屏/横屏共用入口。
         findViewById<View>(R.id.playback_speed)?.visibility = VISIBLE
         findViewById<View>(R.id.float_window)?.visibility = VISIBLE
         findViewById<View>(R.id.iv_settings)?.visibility = VISIBLE
