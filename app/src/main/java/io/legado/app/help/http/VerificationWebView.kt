@@ -42,7 +42,7 @@ object VerificationWebView {
 
     @SuppressLint("SetJavaScriptEnabled")
     suspend fun solve(url: String, headers: Map<String, String>? = null): Boolean {
-        log("开始；站点=\${host(url)}")
+        log("开始；站点=${host(url)}")
         if (!url.startsWith("http://", true) && !url.startsWith("https://", true)) {
             log("终止：URL 不是 HTTP/HTTPS")
             return false
@@ -90,17 +90,17 @@ object VerificationWebView {
                                 body = html
                             )
                             if (pollCount == 1 || pollCount % 10 == 0) {
-                                log("页面检测：站点=\${host(currentUrl)}，轮询=$pollCount，HTML长度=\${html.length}，仍是挑战页=$stillChallenge")
+                                log("页面检测：站点=${host(currentUrl)}，轮询=$pollCount，HTML长度=${html.length}，仍是挑战页=$stillChallenge")
                             }
                             if (html.isNotBlank() && !stillChallenge) {
                                 val cookie = android.webkit.CookieManager.getInstance().getCookie(currentUrl)
-                                log("页面通过检测；WebView Cookie 名称=\${cookieNames(cookie)}")
+                                log("页面通过检测；WebView Cookie 名称=${cookieNames(cookie)}")
                                 if (!cookie.isNullOrBlank()) {
                                     CookieStore.saveWebViewCookie(currentUrl, cookie)
                                 }
                                 android.webkit.CookieManager.getInstance().flush()
                                 val appCookie = CookieStore.getCookie(currentUrl)
-                                log("Cookie 已回写；App Cookie 名称=\${cookieNames(appCookie)}；KEY存在=\${CookieStore.getKey(currentUrl, "KEY").isNotBlank()}")
+                                log("Cookie 已回写；App Cookie 名称=${cookieNames(appCookie)}；KEY存在=${CookieStore.getKey(currentUrl, "KEY").isNotBlank()}")
                                 finish(true)
                             } else {
                                 handler.postDelayed(this, POLL_INTERVAL_MS)
@@ -160,7 +160,7 @@ object VerificationWebView {
             }
             }
         } catch (e: TimeoutCancellationException) {
-            log("超时：超过 \${VERIFY_TIMEOUT_MS / 1000} 秒仍未完成验证")
+            log("超时：超过 ${VERIFY_TIMEOUT_MS / 1000} 秒仍未完成验证")
             false
         }
     }
