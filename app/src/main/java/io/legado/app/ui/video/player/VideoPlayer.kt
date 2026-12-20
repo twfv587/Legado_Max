@@ -1170,10 +1170,17 @@ class VideoPlayer : StandardGSYVideoPlayer {
         start?.setPadding(dp(10), dp(10), dp(10), dp(10))
         current?.textSize = 16f; separator?.textSize = 16f; total?.textSize = 16f
         fullscreen?.visibility = VISIBLE
-        val showLandscapeRail = mIfCurrentIsFullscreen &&
-            resources.configuration.orientation == Configuration.ORIENTATION_LANDSCAPE
+        // 倍速与列表入口属于全屏控制组：横屏、竖屏全屏均显示；
+        // 普通播放模式不显示，避免影响原有普通底栏。
+        val showFullscreenRail = mIfCurrentIsFullscreen
+        findViewById<View>(R.id.playback_speed)?.visibility =
+            if (showFullscreenRail) VISIBLE else GONE
+        findViewById<View>(R.id.float_window)?.visibility =
+            if (showFullscreenRail) VISIBLE else GONE
         findViewById<View>(R.id.right_control_column)?.visibility =
-            if (showLandscapeRail) VISIBLE else GONE
+            if (showFullscreenRail) VISIBLE else GONE
+        findViewById<View>(R.id.lock_screen)?.visibility =
+            if (showFullscreenRail) VISIBLE else GONE
         findViewById<View>(R.id.iv_settings)?.visibility = VISIBLE
     }
 
