@@ -166,6 +166,10 @@ class ChoiceEpisodeDialog(private val mContext: Context) :
             val view: View = inflater.inflate(R.layout.switch_episode_video_dialog, null)
             view.findViewById<TextView>(R.id.listCount).text = "$title（${data.size}）"
             listView = view.findViewById(R.id.switch_dialog_list)
+            // 底部弹窗高度小于全屏，列表使用剩余空间，避免标题挤出窗口。
+            listView!!.layoutParams = LinearLayout.LayoutParams(
+                ViewGroup.LayoutParams.MATCH_PARENT, 0, 1f
+            )
             setContentView(view)
             listView!!.adapter = videoAdapter
             if (initialSelection in data.indices) {
