@@ -252,32 +252,7 @@ class BackstageWebView(
                         .replace(quoteRegex, "")
                     try {
                         val response = buildStrResponse(content)
-                        val source = tag?.let { appDb.bookSourceDao.getBookSource(it) }
-                        if (
-                            source != null &&
-                            VerificationDetector.isChallenge(
-                                url = response.url,
-                                statusCode = response.code(),
-                                contentType = response.raw.body.contentType()?.toString(),
-                                body = content
-                            )
-                        ) {
-                            runOnUI {
-                                InnerBrowserHelp.open(
-                                    context = appCtx,
-                                    url = response.url,
-                                    title = source.getTag(),
-                                    sourceKey = source.getKey(),
-                                    sourceName = source.getTag(),
-                                    sourceType = source.bookSourceType
-                                )
-                                callback?.onError(
-                                    NoStackTraceException("检测到网站验证页面，已打开内置浏览器；完成验证后请手动重试")
-                                )
-                                destroy()
-                            }
-                            return@async
-                        }
+                        // 将验证页响应交给 AnalyzeUrl 统一处理，避免在嗅探 WebView 中提前打断自动验证流程。
                         callback?.onResult(response)
                     } catch (e: Exception) {
                         callback?.onError(e)

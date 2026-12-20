@@ -36,6 +36,7 @@ import io.legado.app.help.http.CookieStore
 import io.legado.app.help.http.RequestMethod
 import io.legado.app.help.http.StrResponse
 import io.legado.app.help.http.VerificationDetector
+import io.legado.app.help.http.VerificationWebView
 import io.legado.app.help.http.addHeaders
 import io.legado.app.help.http.get
 import io.legado.app.help.http.getProxyClient
@@ -550,7 +551,8 @@ class AnalyzeUrl(
         jsStr: String? = null,
         sourceRegex: String? = null,
         useWebView: Boolean = true,
-        isTest: Boolean = false
+        isTest: Boolean = false,
+        verificationAttempted: Boolean = false
     ): StrResponse {
         setCookie()
         val startTime = System.currentTimeMillis()
@@ -643,6 +645,21 @@ class AnalyzeUrl(
                     body = strResponse.body.orEmpty()
                 )
             ) {
+                // 仅对明确识别出的验证页尝试一次后台 WebView；仅重放 GET，避免重复提交 POST。
+                if (!verificationAttempted && method == RequestMethod.GET) {
+                    val verified = runCatching {
+                        VerificationWebView.solve(strResponse.url, headerMap)
+                    }.getOrDefault(false)
+                    if (verified) {
+                        return executeStrRequest(
+                            jsStr = jsStr,
+                            sourceRegex = sourceRegex,
+                            useWebView = useWebView,
+                            isTest = isTest,
+                            verificationAttempted = true
+                        )
+                    }
+                }
                 InnerBrowserHelp.open(
                     context = appCtx,
                     url = strResponse.url,
@@ -652,7 +669,7 @@ class AnalyzeUrl(
                     sourceType = (source as? BookSource)?.bookSourceType ?: SourceType.book
                 )
                 throw NoStackTraceException(
-                    "检测到网站验证页面，已打开内置浏览器；完成验证后请手动重试"
+                    "检测到网站验证页面，后台验证未完成；已打开内置浏览器，请完成验证后重试"
                 )
             }
 
