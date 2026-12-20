@@ -507,9 +507,24 @@ class VideoPlayerActivity :
             toastOnUi("当前没有可切换的列表作品")
             return
         }
-        val bottomBar = playerView.findViewById<View>(R.id.layout_bottom)
-        val previousVisibility = bottomBar?.visibility ?: View.VISIBLE
-        bottomBar?.visibility = View.GONE
+        // 只隐藏播放进度这一行，保留底部的倍速/列表入口行。
+        // 这样弹窗显示时仍可再次点击列表入口，且关闭后按原状态恢复。
+        val progressControlIds = listOf(
+            R.id.start,
+            R.id.progress,
+            R.id.current,
+            R.id.sprit,
+            R.id.total,
+            R.id.fullscreen,
+        )
+        val previousVisibility = progressControlIds.mapNotNull { id ->
+            playerView.findViewById<View>(id)?.let { view -> view to view.visibility }
+        }
+        val restoreProgressControls = {
+            previousVisibility.forEach { (view, visibility) ->
+                view.visibility = visibility
+            }
+        }
         val dialog = io.legado.app.ui.video.player.ChoiceEpisodeDialog(this)
         val isLandscape = resources.configuration.orientation == Configuration.ORIENTATION_LANDSCAPE
         dialog.initVideoList(
@@ -520,7 +535,7 @@ class VideoPlayerActivity :
                 }
 
                 override fun finishDialog() {
-                    bottomBar?.visibility = previousVisibility
+                    restoreProgressControls()
                 }
             },
             currentPlaylistIndex,
@@ -528,8 +543,9 @@ class VideoPlayerActivity :
             horizontal = isLandscape,
         )
         dialog.setOnDismissListener {
-            bottomBar?.visibility = previousVisibility
+            restoreProgressControls()
         }
+        previousVisibility.forEach { (view, _) -> view.visibility = View.GONE }
         dialog.show()
     }
 
