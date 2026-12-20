@@ -1277,6 +1277,7 @@ class VideoPlayer : StandardGSYVideoPlayer {
         findViewById<View>(R.id.toggle_danmaku)?.visibility = if (fullscreen) VISIBLE else GONE
         findViewById<View>(R.id.quick_jump_container)?.visibility = if (fullscreen) VISIBLE else GONE
         findViewById<View>(R.id.fullscreen)?.visibility = VISIBLE
+        findViewById<TextView>(R.id.fullscreen)?.text = if (fullscreen) "" else "全屏"
         mBottomProgressBar = if (fullscreen && !VideoPlay.fullBottomProgressBar) null else findViewById(R.id.bottom_progressbar)
         if (fullscreen) {
             applyFullscreenBottomBarLayout()
