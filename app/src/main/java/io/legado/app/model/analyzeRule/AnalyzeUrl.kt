@@ -32,7 +32,6 @@ import io.legado.app.help.http.CookieManager.mergeCookies
 import io.legado.app.help.http.CookieStore
 import io.legado.app.help.http.RequestMethod
 import io.legado.app.help.http.StrResponse
-import io.legado.app.help.http.VerificationDetector
 import io.legado.app.help.http.addHeaders
 import io.legado.app.help.http.get
 import io.legado.app.help.http.getProxyClient
@@ -41,7 +40,6 @@ import io.legado.app.help.http.newCallStrResponse
 import io.legado.app.help.http.postForm
 import io.legado.app.help.http.postJson
 import io.legado.app.help.http.postMultipart
-import io.legado.app.help.source.SourceVerificationHelp
 import io.legado.app.help.source.getShareScope
 import io.legado.app.model.Debug
 import io.legado.app.utils.EncoderUtils
@@ -99,10 +97,7 @@ class AnalyzeUrl(
     private var coroutineContext: CoroutineContext = EmptyCoroutineContext,
     headerMapF: Map<String, String>? = null,
     hasLoginHeader: Boolean = true,
-    private val infoMap: MutableMap<String, String>? = null,
-    private val allowAutoVerification: Boolean = true,
-    private val proxyF: String? = null,
-    private val dnsIpF: String? = null
+    private val infoMap: MutableMap<String, String>? = null
 ) : JsExtensions {
     constructor(mUrl: String) : this(mUrl, null)
 
@@ -128,7 +123,6 @@ class AnalyzeUrl(
     private var dnsIp: String? = null
     private val enabledCookieJar = source?.enabledCookieJar == true
     private val domain: String
-    private val requestDomain: String
     private var webViewDelayTime: Long = 0
     private val concurrentRateLimiter = ConcurrentRateLimiter(source)
 
@@ -157,10 +151,7 @@ class AnalyzeUrl(
             }
         }
         initUrl()
-        proxyF?.let { proxy = it }
-        dnsIpF?.let { dnsIp = it }
         domain = NetworkUtils.getSubDomain(source?.getKey() ?: url)
-        requestDomain = NetworkUtils.getSubDomain(url)
     }
 
     /**
@@ -569,10 +560,9 @@ class AnalyzeUrl(
             cookies = headerMap["Cookie"]
         )
         
-        var strResponse: StrResponse
-        val usedWebView = this.useWebView && useWebView
+        val strResponse: StrResponse
         try {
-            if (usedWebView) {
+            if (this.useWebView && useWebView) {
                 strResponse = when (method) {
                     RequestMethod.POST -> {
                         val res = getClient().newCallStrResponse(retry) {
@@ -591,8 +581,7 @@ class AnalyzeUrl(
                             javaScript = webJs ?: jsStr,
                             sourceRegex = sourceRegex,
                             headerMap = headerMap,
-                            delayTime = webViewDelayTime,
-                            allowAutoVerification = false
+                            delayTime = webViewDelayTime
                         ).getStrResponse()
                     }
 
@@ -602,13 +591,7 @@ class AnalyzeUrl(
                         javaScript = webJs ?: jsStr,
                         sourceRegex = sourceRegex,
                         headerMap = headerMap,
-                        delayTime = webViewDelayTime,
-                        timeout = if (allowAutoVerification && method == RequestMethod.GET) {
-                            180_000L
-                        } else {
-                            null
-                        },
-                        allowAutoVerification = allowAutoVerification && method == RequestMethod.GET
+                        delayTime = webViewDelayTime
                     ).getStrResponse()
                 }
             } else {
@@ -647,42 +630,6 @@ class AnalyzeUrl(
                     } else it
                 }
             }
-            if (
-                allowAutoVerification &&
-                !usedWebView &&
-                method == RequestMethod.GET &&
-                source != null &&
-                VerificationDetector.isChallenge(
-                    url = strResponse.url,
-                    statusCode = strResponse.code(),
-                    contentType = strResponse.raw.body.contentType()?.toString(),
-                    body = strResponse.body.orEmpty()
-                )
-            ) {
-                FlowLogRecorder.logNetwork(
-                    source = source,
-                    message = "检测到网站验证页，打开内置浏览器完成验证",
-                    url = strResponse.url,
-                    method = method.name,
-                    statusCode = strResponse.code()
-                )
-                SourceVerificationHelp.getVerificationResult(
-                    source = source,
-                    url = url,
-                    title = source.getTag(),
-                    useBrowser = true,
-                    refetchAfterSuccess = false,
-                    requestHeaders = headerMap.filterKeys {
-                        !it.equals(CookieManager.cookieJarHeader, ignoreCase = true)
-                    },
-                    requestProxy = proxy,
-                    requestDnsIp = dnsIp,
-                    requestReadTimeout = readTimeout,
-                    requestCallTimeout = callTimeout
-                )
-                throw NoStackTraceException("网站验证已完成，请重新执行当前操作")
-            }
-
             val connectionTime = System.currentTimeMillis() - startTime
             strResponse.putCallTime(connectionTime.toInt())
             
@@ -742,9 +689,9 @@ class AnalyzeUrl(
      * 访问网站,返回Response
      */
     suspend fun getResponseAwait(): Response {
-        val response = concurrentRateLimiter.withLimit {
+        concurrentRateLimiter.withLimit {
             setCookie()
-            getClient().newCallResponse(retry) {
+            val response = getClient().newCallResponse(retry) {
                 addHeaders(headerMap)
                 when (method) {
                     RequestMethod.POST -> {
@@ -764,53 +711,8 @@ class AnalyzeUrl(
                     else -> get(urlNoQuery, encodedQuery)
                 }
             }
+            return response
         }
-
-        // Only inspect HTML responses for verification challenges.
-        // Media and binary responses are returned untouched without reading their bodies.
-        if (
-            allowAutoVerification &&
-            method == RequestMethod.GET &&
-            source != null &&
-            response.body.contentType()?.let { it.type == "text" && it.subtype == "html" } == true
-        ) {
-            val challengeBody = response.peekBody(64L * 1024L).string()
-            if (
-                VerificationDetector.isChallenge(
-                    url = response.request.url.toString(),
-                    statusCode = response.code,
-                    contentType = response.body.contentType()?.toString(),
-                    body = challengeBody
-                )
-            ) {
-                val requestUrl = response.request.url.toString()
-                val statusCode = response.code
-                response.close()
-                FlowLogRecorder.logNetwork(
-                    source = source,
-                    message = "检测到网站验证页，打开内置浏览器完成验证",
-                    url = requestUrl,
-                    method = method.name,
-                    statusCode = statusCode
-                )
-                SourceVerificationHelp.getVerificationResult(
-                    source = source,
-                    url = requestUrl,
-                    title = source.getTag(),
-                    useBrowser = true,
-                    refetchAfterSuccess = false,
-                    requestHeaders = headerMap.filterKeys {
-                        !it.equals(CookieManager.cookieJarHeader, ignoreCase = true)
-                    },
-                    requestProxy = proxy,
-                    requestDnsIp = dnsIp,
-                    requestReadTimeout = readTimeout,
-                    requestCallTimeout = callTimeout
-                )
-                throw NoStackTraceException("网站验证已完成，请重新执行当前操作")
-            }
-        }
-        return response
     }
 
     /**
@@ -960,12 +862,7 @@ class AnalyzeUrl(
                 }
             }
             */
-            val sourceCookie = CookieStore.getCookie(domain)
-            if (requestDomain == domain) {
-                sourceCookie
-            } else {
-                mergeCookies(sourceCookie, CookieStore.getCookie(requestDomain)).orEmpty()
-            }
+            CookieStore.getCookie(domain)
         }
         if (cookie.isNotEmpty()) {
             mergeCookies(cookie, headerMap["Cookie"])?.let {

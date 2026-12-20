@@ -30,7 +30,6 @@ import io.legado.app.help.webView.WebJsExtensions.Companion.nameCache
 import io.legado.app.help.webView.WebJsExtensions.Companion.nameJava
 import io.legado.app.help.webView.WebJsExtensions.Companion.nameSource
 import io.legado.app.help.webView.WebViewPool
-import io.legado.app.help.source.SourceVerificationHelp
 import io.legado.app.model.Debug
 import io.legado.app.utils.get
 import io.legado.app.utils.runOnUI
@@ -63,17 +62,14 @@ class BackstageWebView(
     private val cacheFirst: Boolean = false,
     private val timeout: Long? = null,
     private val result: String? = null,
-    private val isRule: Boolean = false,
-    private val allowAutoVerification: Boolean = true
+    private val isRule: Boolean = false
 ) {
 
     private val mHandler = Handler(Looper.getMainLooper())
     private var callback: Callback? = null
     private var pooledWebView: PooledWebView? = null
 
-    suspend fun getStrResponse(): StrResponse = withTimeout(
-        timeout ?: if (allowAutoVerification) 180_000L else 60_000L
-    ) {
+    suspend fun getStrResponse(): StrResponse = withTimeout(timeout ?: 60000L) {
         suspendCancellableCoroutine { block ->
             block.invokeOnCancellation {
                 runOnUI {
@@ -88,9 +84,8 @@ class BackstageWebView(
                 }
 
                 override fun onError(error: Throwable) {
-                    if (!block.isCompleted) {
+                    if (!block.isCompleted)
                         block.resumeWithException(error)
-                    }
                 }
             }
             if (javaScript == null && delayTime == 0L) {
@@ -190,7 +185,7 @@ class BackstageWebView(
         tag?.let {
             Coroutine.async(executeContext = IO) {
                 val cookie = CookieManager.getInstance().getCookie(url)
-                cookie?.takeIf { it.isNotBlank() }?.let { value -> CookieStore.setCookie(it, value) }
+                CookieStore.setCookie(it, cookie)
             }
         }
     }
@@ -258,37 +253,6 @@ class BackstageWebView(
                         .replace(quoteRegex, "")
                     try {
                         val response = buildStrResponse(content)
-                        val source = tag?.let { appDb.bookSourceDao.getBookSource(it) }
-                        if (
-                            allowAutoVerification &&
-                            source != null &&
-                            VerificationDetector.isChallenge(
-                                url = response.url,
-                                statusCode = response.code(),
-                                contentType = "text/html",
-                                body = content
-                            )
-                        ) {
-                            val webCookieManager = CookieManager.getInstance()
-                            webCookieManager.flush()
-                            webCookieManager.getCookie(response.url)?.takeIf { it.isNotBlank() }?.let {
-                                CookieStore.setCookie(response.url, it)
-                            }
-                            SourceVerificationHelp.getVerificationResult(
-                                source = source,
-                                url = this@BackstageWebView.url ?: response.url,
-                                title = source.getTag(),
-                                useBrowser = true,
-                                refetchAfterSuccess = false,
-                                requestHeaders = headerMap?.filterKeys {
-                                    !it.equals(
-                                        io.legado.app.help.http.CookieManager.cookieJarHeader,
-                                        ignoreCase = true
-                                    )
-                                }
-                            )
-                            throw NoStackTraceException("网站验证已完成，请重新执行当前操作")
-                        }
                         callback?.onResult(response)
                     } catch (e: Exception) {
                         callback?.onError(e)
@@ -340,9 +304,6 @@ class BackstageWebView(
 
     private inner class SnifferWebClient : WebViewClient() {
 
-        private var checkingVerification = false
-        private var verificationAttempted = false
-
         override fun shouldOverrideUrlLoading(
             view: WebView,
             request: WebResourceRequest
@@ -393,76 +354,6 @@ class BackstageWebView(
 
         override fun onPageFinished(webView: WebView, url: String) {
             setCookie(url)
-            if (checkingVerification) {
-                return
-            }
-            if (!allowAutoVerification) {
-                runSnifferJavaScript(webView)
-                return
-            }
-            val source = tag?.let { appDb.bookSourceDao.getBookSource(it) }
-            if (source == null) {
-                runSnifferJavaScript(webView)
-                return
-            }
-            checkingVerification = true
-            webView.evaluateJavascript("document.documentElement.outerHTML") { encodedHtml ->
-                val pageUrl = webView.url ?: url
-                val pageHtml = StringEscapeUtils.unescapeJson(encodedHtml).trim('"')
-                if (
-                    !VerificationDetector.isChallenge(
-                        url = pageUrl,
-                        statusCode = 200,
-                        contentType = "text/html",
-                        body = pageHtml
-                    )
-                ) {
-                    checkingVerification = false
-                    runSnifferJavaScript(webView)
-                    return@evaluateJavascript
-                }
-                if (verificationAttempted) {
-                    checkingVerification = false
-                    callback?.onError(
-                        NoStackTraceException("验证后仍返回网站验证页面，请检查 Cookie 或验证状态")
-                    )
-                    destroy()
-                    return@evaluateJavascript
-                }
-                verificationAttempted = true
-                Coroutine.async(executeContext = IO) {
-                    val webCookieManager = CookieManager.getInstance()
-                    webCookieManager.flush()
-                    webCookieManager.getCookie(pageUrl)?.takeIf { it.isNotBlank() }?.let { CookieStore.setCookie(pageUrl, it) }
-                    SourceVerificationHelp.getVerificationResult(
-                        source = source,
-                        url = this@BackstageWebView.url ?: pageUrl,
-                        title = source.getTag(),
-                        useBrowser = true,
-                        refetchAfterSuccess = false,
-                        requestHeaders = headerMap?.filterKeys {
-                            !it.equals(
-                                io.legado.app.help.http.CookieManager.cookieJarHeader,
-                                ignoreCase = true
-                            )
-                        }
-                    )
-                    runOnUI {
-                        checkingVerification = false
-                        callback?.onError(
-                            NoStackTraceException("网站验证已完成，请重新执行当前操作")
-                        )
-                        destroy()
-                    }
-                }.onError { error ->
-                    checkingVerification = false
-                    callback?.onError(error)
-                    destroy()
-                }
-            }
-        }
-
-        private fun runSnifferJavaScript(webView: WebView) {
             if (!javaScript.isNullOrEmpty()) {
                 val runnable = LoadJsRunnable(webView, javaScript)
                 mHandler.postDelayed(runnable, 100L + delayTime)

@@ -94,7 +94,6 @@ class WebViewActivity : VMBaseActivity<ActivityWebViewBinding, WebViewModel>() {
     private var customWebViewCallback: WebChromeClient.CustomViewCallback? = null
     private var webPic: String? = null
     private var isCloudflareChallenge = false
-    private var hasSeenVerificationChallenge = false
     private var isFullScreen = false
     private var isfullscreen = false
     private var wasScreenOff = false
@@ -214,7 +213,15 @@ class WebViewActivity : VMBaseActivity<ActivityWebViewBinding, WebViewModel>() {
             R.id.menu_view_cookie -> currentWebView.url?.let {
                 showDialogFragment(CookieViewerDialog(it))
             } ?: toastOnUi("url null")
-            R.id.menu_ok -> finish()
+            R.id.menu_ok -> {
+                if (viewModel.sourceVerificationEnable) {
+                    viewModel.saveVerificationResult(currentWebView) {
+                        finish()
+                    }
+                } else {
+                    finish()
+                }
+            }
 
             R.id.menu_full_screen -> toggleFullScreen()
             R.id.menu_show_web_log -> {
@@ -422,54 +429,21 @@ class WebViewActivity : VMBaseActivity<ActivityWebViewBinding, WebViewModel>() {
         }
     }
 
-    private var isCompletingVerification = false
-
     override fun finish() {
-        val sourceOrigin = viewModel.sourceOrigin.ifBlank {
-            intent.getStringExtra("sourceOrigin").orEmpty()
-        }
-        val taskKey = viewModel.verificationTaskKey
-            ?: intent.getStringExtra("verificationTaskKey")
-        val verificationEnabled = viewModel.sourceVerificationEnable ||
-            intent.getBooleanExtra("sourceVerificationEnable", false)
-
-        // 将顶栏「✔」、系统返回键和其他 finish() 入口统一到验证完成流程。
-        // 先保存 WebView Cookie，再重新发起最初的请求；成功后才真正关闭浏览器。
-        if (
-            verificationEnabled &&
-            !viewModel.verificationResultSaved &&
-            sourceOrigin.isNotEmpty() &&
-            ::currentWebView.isInitialized
-        ) {
-            if (isCompletingVerification) return
-            isCompletingVerification = true
-            viewModel.saveVerificationResult(
-                currentWebView,
-                success = {
-                    finish()
-                },
-                failure = { error ->
-                    isCompletingVerification = false
-                    toastOnUi(error.localizedMessage ?: "验证后重新请求失败，请完成验证后重试")
-                }
-            )
-            return
-        }
-
-        if (
-            verificationEnabled &&
-            !viewModel.verificationResultSaved &&
-            sourceOrigin.isNotEmpty()
-        ) {
-            SourceVerificationHelp.checkResult(sourceOrigin, taskKey)
-        }
+        SourceVerificationHelp.checkResult(viewModel.sourceOrigin)
         super.finish()
     }
 
     private fun close() {
         if (!isCloudflareChallenge) {
-            // All exits use finish(), which owns the single verification/save/close path.
-            finish()
+            if (viewModel.sourceVerificationEnable) {
+                viewModel.saveVerificationResult(currentWebView) {
+                    finish()
+                }
+            }
+            else {
+                finish()
+            }
         }
     }
 
@@ -624,7 +598,8 @@ class WebViewActivity : VMBaseActivity<ActivityWebViewBinding, WebViewModel>() {
                 needClearHistory = false
                 currentWebView.clearHistory() //清除历史
             }
-            // 验证会话跨越挑战页跳转；由后续页面加载完成后的检测结果决定是否已通过。
+            // 每次进入新页面都复位，否则上次挑战标记残留会导致 window.close() 永久失效
+            isCloudflareChallenge = false
             super.onPageStarted(view, url, favicon)
             currentWebView.evaluateJavascript(basicJs, null)
         }
@@ -632,11 +607,8 @@ class WebViewActivity : VMBaseActivity<ActivityWebViewBinding, WebViewModel>() {
         override fun onPageFinished(view: WebView?, url: String?) {
             super.onPageFinished(view, url)
             val cookieManager = CookieManager.getInstance()
-            cookieManager.flush()
-            url?.takeIf { it.isNotBlank() }?.let { pageUrl ->
-                cookieManager.getCookie(pageUrl)?.takeIf { it.isNotBlank() }?.let {
-                    CookieStore.setCookie(pageUrl, it)
-                }
+            url?.let {
+                CookieStore.setCookie(it, cookieManager.getCookie(it))
             }
             view?.title?.let { title ->
                 if (title != url && title != view.url && title.isNotBlank()) {
@@ -644,40 +616,11 @@ class WebViewActivity : VMBaseActivity<ActivityWebViewBinding, WebViewModel>() {
                 } else {
                     binding.titleBar.title = intent.getStringExtra("title")
                 }
-                val challengeCheckJs = """
-                    (function() {
-                        var html = (document.documentElement && document.documentElement.innerHTML || '').toLowerCase();
-                        var cloudflare = !!window._cf_chl_opt ||
-                            html.indexOf('cf-chl-') >= 0 ||
-                            html.indexOf('cf_chl_') >= 0 ||
-                            html.indexOf('/cdn-cgi/challenge-platform/') >= 0 ||
-                            html.indexOf('cf-browser-verification') >= 0;
-                        // Remember KEY JavaScript challenges before their script-triggered
-                        // reload, so the post-challenge page can complete verification.
-                        var keyCookieChallenge =
-                            /document\s*\.\s*cookie\s*=\s*["'][^"']*\bkey\s*=/i.test(html) &&
-                            /(?:document\s*\.\s*location|window\s*\.\s*location|location)\s*\.\s*reload\s*\(/i.test(html) &&
-                            /\bleastfactor\s*\(/i.test(html);
-                        var humanPhrase = html.indexOf('verify you are human') >= 0 ||
-                            html.indexOf('checking your browser') >= 0 ||
-                            html.indexOf('complete the security check') >= 0;
-                        var challengeWidget = html.indexOf('captcha') >= 0 ||
-                            html.indexOf('turnstile') >= 0 ||
-                            html.indexOf('hcaptcha') >= 0 ||
-                            html.indexOf('recaptcha') >= 0;
-                        return cloudflare || keyCookieChallenge || (humanPhrase && challengeWidget);
-                    })();
-                """.trimIndent()
-                view.evaluateJavascript(challengeCheckJs) {
+                view.evaluateJavascript("!!window._cf_chl_opt") {
                     if (it == "true") {
                         isCloudflareChallenge = true
-                        hasSeenVerificationChallenge = true
-                    } else {
-                        isCloudflareChallenge = false
-                        if (hasSeenVerificationChallenge && viewModel.sourceVerificationEnable) {
-                            // Route automatic challenge detection through the same guarded
-                            // completion path as the toolbar and system back button.
-                            hasSeenVerificationChallenge = false
+                    } else if (isCloudflareChallenge && viewModel.sourceVerificationEnable) {
+                        viewModel.saveVerificationResult(currentWebView) {
                             finish()
                         }
                     }

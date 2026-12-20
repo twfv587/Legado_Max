@@ -3,7 +3,6 @@ package io.legado.app.ui.browser
 import android.app.Application
 import android.content.Intent
 import android.util.Base64
-import android.webkit.CookieManager as AndroidCookieManager
 import android.webkit.URLUtil
 import android.webkit.WebView
 import io.legado.app.base.BaseViewModel
@@ -12,9 +11,6 @@ import io.legado.app.constant.AppConst.imagePathKey
 import io.legado.app.constant.SourceType
 import io.legado.app.data.appDb
 import io.legado.app.exception.NoStackTraceException
-import io.legado.app.help.http.CookieManager
-import io.legado.app.help.http.CookieStore
-import io.legado.app.help.http.VerificationDetector
 import io.legado.app.help.http.newCallResponseBody
 import io.legado.app.help.http.okHttpClient
 import io.legado.app.help.source.SourceHelp
@@ -44,16 +40,10 @@ class WebViewModel(application: Application) : BaseViewModel(application) {
     var localHtml: Boolean = false
     val headerMap: HashMap<String, String> = hashMapOf()
     var sourceVerificationEnable: Boolean = false
-    var verificationResultSaved: Boolean = false
     var refetchAfterSuccess: Boolean = true
     var sourceName: String = ""
     var sourceOrigin: String = ""
     var sourceType = SourceType.book
-    var verificationTaskKey: String? = null
-    private var requestProxy: String? = null
-    private var requestDnsIp: String? = null
-    private var requestReadTimeout: Long? = null
-    private var requestCallTimeout: Long? = null
 
     /**
      * 初始化数据
@@ -72,13 +62,8 @@ class WebViewModel(application: Application) : BaseViewModel(application) {
             sourceName = intent.getStringExtra("sourceName") ?: ""
             sourceOrigin = intent.getStringExtra("sourceOrigin") ?: ""
             sourceType = intent.getIntExtra("sourceType", SourceType.book)
-            verificationTaskKey = intent.getStringExtra("verificationTaskKey")
             sourceVerificationEnable = intent.getBooleanExtra("sourceVerificationEnable", false)
             refetchAfterSuccess = intent.getBooleanExtra("refetchAfterSuccess", true)
-            requestProxy = intent.getStringExtra("requestProxy")
-            requestDnsIp = intent.getStringExtra("requestDnsIp")
-            requestReadTimeout = intent.getLongExtra("requestReadTimeout", -1L).takeIf { it > 0L }
-            requestCallTimeout = intent.getLongExtra("requestCallTimeout", -1L).takeIf { it > 0L }
             html = intent.getStringExtra("html")?.let{
                 localHtml = true
                 val headIndex = it.indexOf("<head", ignoreCase = true)
@@ -95,14 +80,7 @@ class WebViewModel(application: Application) : BaseViewModel(application) {
                 }
             }
             source = SourceHelp.getSource(sourceOrigin, sourceType)
-            @Suppress("DEPRECATION")
-            val requestHeaders = intent.getSerializableExtra("requestHeaders") as? HashMap<String, String>
-            val analyzeUrl = AnalyzeUrl(
-                url,
-                source = source,
-                coroutineContext = coroutineContext,
-                headerMapF = requestHeaders
-            )
+            val analyzeUrl = AnalyzeUrl(url, source = source, coroutineContext = coroutineContext)
             baseUrl = analyzeUrl.url
             headerMap.putAll(analyzeUrl.headerMap)
             if (analyzeUrl.isPost()) {
@@ -166,116 +144,33 @@ class WebViewModel(application: Application) : BaseViewModel(application) {
      * @param WebView 用于获取页面 HTML 内容
      * @param success 保存成功回调
      */
-    fun saveVerificationResult(
-        webView: WebView,
-        success: () -> Unit,
-        failure: (Throwable) -> Unit
-    ) {
+    fun saveVerificationResult(webView: WebView, success: () -> Unit) {
         if (!sourceVerificationEnable) {
             return success.invoke()
         }
         if (refetchAfterSuccess) {
-            // 在 UI 线程读取 WebView 当前 URL，并在用户点击确认时立即刷新 Cookie。
-            // 不能只依赖 onPageFinished：挑战脚本可能在最后一次页面回调后才写入 Cookie。
-            val webCookieManager = AndroidCookieManager.getInstance()
-            webCookieManager.flush()
-            val originalUrl = intent?.getStringExtra("url").orEmpty()
-            webView.url?.takeIf { it.isNotBlank() }?.let { currentUrl ->
-                webCookieManager.getCookie(currentUrl)?.takeIf { it.isNotBlank() }?.let { CookieStore.setCookie(currentUrl, it) }
-            }
-            originalUrl.takeIf { it.isNotBlank() }?.let { requestUrl ->
-                webCookieManager.getCookie(requestUrl)?.takeIf { it.isNotBlank() }?.let { CookieStore.setCookie(requestUrl, it) }
-            }
             execute {
-                val url = originalUrl
-                if (url.isBlank()) {
-                    throw NoStackTraceException("原始请求地址为空，无法验证后重试")
-                }
+                val url = intent!!.getStringExtra("url")!!
                 val source = appDb.bookSourceDao.getBookSource(sourceOrigin)
                 if (html == null) {
-                    // 使用刚刚从 Android WebView CookieManager 同步的最新 Cookie，
-                    // 覆盖初始请求头中的旧值，再用原请求头恢复一次请求。
-                    CookieStore.getCookie(url).takeIf { it.isNotBlank() }?.let { storedCookie ->
-                        CookieManager.mergeCookies(headerMap["Cookie"], storedCookie)?.let {
-                            headerMap["Cookie"] = it
-                        }
-                    }
-                    val refetched = AnalyzeUrl(
+                    html = AnalyzeUrl(
                         url,
                         headerMapF = headerMap,
                         source = source,
-                        readTimeout = requestReadTimeout,
-                        callTimeout = requestCallTimeout,
-                        coroutineContext = coroutineContext,
-                        allowAutoVerification = false,
-                        proxyF = requestProxy,
-                        dnsIpF = requestDnsIp
-                    ).getStrResponseAwait(useWebView = false)
-                    if (!refetched.isSuccessful()) {
-                        throw NoStackTraceException("验证后原请求失败：HTTP ${refetched.code()}")
-                    }
-                    if (
-                        VerificationDetector.isChallenge(
-                            url = refetched.url,
-                            statusCode = refetched.code(),
-                            contentType = refetched.raw.body.contentType()?.toString(),
-                            body = refetched.body.orEmpty()
-                        )
-                    ) {
-                        throw NoStackTraceException("验证后仍返回网站验证页面，请继续完成验证后重试")
-                    }
-                    html = refetched.body
+                        coroutineContext = coroutineContext
+                    ).getStrResponseAwait(useWebView = false).body
                 }
-                SourceVerificationHelp.setResult(
-                    sourceOrigin,
-                    html ?: "",
-                    baseUrl,
-                    verificationTaskKey
-                )
-                verificationResultSaved = true
+                SourceVerificationHelp.setResult(sourceOrigin, html ?: "", baseUrl)
             }.onSuccess {
                 success.invoke()
-            }.onError { error ->
-                failure(error)
             }
         } else {
-            // Capture the final verification cookies at the moment the user confirms.
-            // onPageFinished may have run before a challenge script writes/replaces cookies.
-            val webCookieManager = AndroidCookieManager.getInstance()
-            webCookieManager.flush()
-            val originalUrl = intent?.getStringExtra("url").orEmpty()
-            webView.url?.takeIf { it.isNotBlank() }?.let { currentUrl ->
-                webCookieManager.getCookie(currentUrl)?.takeIf { it.isNotBlank() }?.let { CookieStore.setCookie(currentUrl, it) }
-            }
-            originalUrl.takeIf { it.isNotBlank() }?.let { requestUrl ->
-                webCookieManager.getCookie(requestUrl)?.takeIf { it.isNotBlank() }?.let { CookieStore.setCookie(requestUrl, it) }
-            }
             webView.evaluateJavascript("document.documentElement.outerHTML") {
-                val pageUrl = webView.url ?: baseUrl
                 execute {
-                    val pageHtml = StringEscapeUtils.unescapeJson(it).trim('"')
-                    if (
-                        VerificationDetector.isChallenge(
-                            url = pageUrl,
-                            statusCode = 200,
-                            contentType = "text/html",
-                            body = pageHtml
-                        )
-                    ) {
-                        throw NoStackTraceException("当前页面仍是网站验证页，请完成验证后再确认")
-                    }
-                    html = pageHtml
+                    html = StringEscapeUtils.unescapeJson(it).trim('"')
                 }.onSuccess {
-                    SourceVerificationHelp.setResult(
-                        sourceOrigin,
-                        html ?: "",
-                        pageUrl,
-                        verificationTaskKey
-                    )
-                    verificationResultSaved = true
+                    SourceVerificationHelp.setResult(sourceOrigin, html ?: "",  webView.url ?: "")
                     success.invoke()
-                }.onError { error ->
-                    failure(error)
                 }
             }
         }

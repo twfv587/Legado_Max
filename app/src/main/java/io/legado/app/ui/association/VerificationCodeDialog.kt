@@ -61,7 +61,6 @@ class VerificationCodeDialog() : BaseDialogFragment(R.layout.dialog_verification
     }
 
     private var sourceOrigin: String? = null
-    private var resultSubmitted = false
 
     override fun onFragmentCreated(view: View, savedInstanceState: Bundle?): Unit = binding.run {
         initMenu()
@@ -124,7 +123,6 @@ class VerificationCodeDialog() : BaseDialogFragment(R.layout.dialog_verification
             R.id.menu_ok -> {
                 val verificationCode = binding.verificationCode.text.toString()
                 SourceVerificationHelp.setResult(sourceOrigin!!, verificationCode)
-                resultSubmitted = true
                 dismiss()
             }
 
@@ -150,9 +148,7 @@ class VerificationCodeDialog() : BaseDialogFragment(R.layout.dialog_verification
     }
 
     override fun onDestroy() {
-        if (!resultSubmitted) {
-            SourceVerificationHelp.checkResult(sourceOrigin!!)
-        }
+        SourceVerificationHelp.checkResult(sourceOrigin!!)
         super.onDestroy()
         activity?.finish()
     }
