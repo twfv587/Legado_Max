@@ -1202,7 +1202,7 @@ class VideoPlayer : StandardGSYVideoPlayer {
     private fun applyFullscreenBottomBarLayout() {
         val bottom = findViewById<ConstraintLayout>(R.id.layout_bottom)
         val start = findViewById<ImageView>(R.id.start)
-        val fullscreen = findViewById<View>(R.id.fullscreen)
+        val fullscreen = findViewById<TextView>(R.id.fullscreen)
         val playbackSpeed = findViewById<View>(R.id.playback_speed)
         val density = resources.displayMetrics.density
         fun dp(value: Int) = (value * density + 0.5f).toInt()
@@ -1214,6 +1214,7 @@ class VideoPlayer : StandardGSYVideoPlayer {
         bottom?.let {
             it.setPadding(it.paddingLeft, it.paddingTop, it.paddingRight, dp(12))
         }
+        fullscreen?.text = ""
         (fullscreen?.layoutParams as? ConstraintLayout.LayoutParams)?.let {
             it.endToEnd = ConstraintLayout.LayoutParams.PARENT_ID
             it.startToEnd = ConstraintLayout.LayoutParams.UNSET
@@ -1232,6 +1233,8 @@ class VideoPlayer : StandardGSYVideoPlayer {
             playbackSpeed.layoutParams = it
         }
         (start?.layoutParams as? ConstraintLayout.LayoutParams)?.let {
+            it.width = dp(40)
+            it.height = dp(40)
             it.startToStart = ConstraintLayout.LayoutParams.PARENT_ID
             it.topToBottom = R.id.progress
             it.topToTop = ConstraintLayout.LayoutParams.UNSET
@@ -1267,7 +1270,7 @@ class VideoPlayer : StandardGSYVideoPlayer {
         findViewById<View>(R.id.status_container)?.visibility = if (fullscreen) VISIBLE else GONE
         findViewById<View>(R.id.top_divider)?.visibility = if (fullscreen) VISIBLE else GONE
         findViewById<View>(R.id.prev)?.visibility = if (fullscreen && !VideoPlay.episodes.isNullOrEmpty()) VISIBLE else GONE
-        findViewById<View>(R.id.next)?.visibility = if (fullscreen && !VideoPlay.episodes.isNullOrEmpty()) VISIBLE else GONE
+        findViewById<View>(R.id.next)?.visibility = if (!VideoPlay.episodes.isNullOrEmpty()) VISIBLE else GONE
         findViewById<View>(R.id.episode_list)?.visibility = if (!VideoPlay.episodes.isNullOrEmpty()) VISIBLE else GONE
         findViewById<View>(R.id.float_window)?.visibility = VISIBLE
         findViewById<View>(R.id.playback_speed)?.visibility = if (fullscreen) VISIBLE else GONE
@@ -1579,6 +1582,9 @@ class VideoPlayer : StandardGSYVideoPlayer {
                 if (mCurrentState == CURRENT_STATE_PLAYING) R.drawable.ic_pause_24dp
                 else R.drawable.ic_play_24dp
             )
+        }
+        if (!mIfCurrentIsFullscreen) {
+            findViewById<TextView>(R.id.fullscreen)?.text = "全屏"
         }
     }
 
