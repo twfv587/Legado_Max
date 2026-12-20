@@ -647,7 +647,7 @@ class AnalyzeUrl(
                     title = source.getTag(),
                     sourceKey = source.getKey(),
                     sourceName = source.getTag(),
-                    sourceType = source.getSourceType()
+                    sourceType = source.bookSourceType
                 )
                 throw NoStackTraceException(
                     "检测到网站验证页面，已打开内置浏览器；完成验证后请手动重试"
