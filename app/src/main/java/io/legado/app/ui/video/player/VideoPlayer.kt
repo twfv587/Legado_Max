@@ -727,7 +727,7 @@ class VideoPlayer : StandardGSYVideoPlayer {
             visibility = if (hasEpisodes) VISIBLE else GONE
         }
         btnNext?.visibility = if (hasEpisodes) VISIBLE else GONE
-        btnPrev?.visibility = if (hasEpisodes) GONE else GONE
+        btnPrev?.visibility = GONE
         findViewById<View>(R.id.float_window)?.apply {
             visibility = VISIBLE
             setOnClickListener {
