@@ -1126,7 +1126,7 @@ class VideoPlayer : StandardGSYVideoPlayer {
             it.startToEnd = unset; it.endToEnd = unset
             it.topToTop = parent; it.bottomToBottom = parent
             it.topToBottom = unset; it.bottomToTop = unset
-            it.marginStart = dp(12); start.layoutParams = it
+            it.marginStart = dp(if (mIfCurrentIsFullscreen) 12 else 8); start.layoutParams = it
         }
         (progress?.layoutParams as? ConstraintLayout.LayoutParams)?.let {
             it.width = 0; it.height = ViewGroup.LayoutParams.WRAP_CONTENT
@@ -1134,7 +1134,8 @@ class VideoPlayer : StandardGSYVideoPlayer {
             it.startToStart = unset; it.endToEnd = unset
             it.topToTop = parent; it.bottomToBottom = parent
             it.topToBottom = unset; it.bottomToTop = unset
-            it.marginStart = dp(12); it.marginEnd = dp(12); progress.layoutParams = it
+            it.marginStart = dp(if (mIfCurrentIsFullscreen) 12 else 4)
+            it.marginEnd = dp(12); progress.layoutParams = it
         }
         (current?.layoutParams as? ConstraintLayout.LayoutParams)?.let {
             it.startToEnd = R.id.progress; it.endToStart = R.id.sprit
