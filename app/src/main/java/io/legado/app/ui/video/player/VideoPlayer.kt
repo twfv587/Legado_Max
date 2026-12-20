@@ -1133,12 +1133,12 @@ class VideoPlayer : StandardGSYVideoPlayer {
         val total = findViewById<TextView>(R.id.total)
         val fullscreen = findViewById<ImageView>(R.id.fullscreen)
         (start?.layoutParams as? ConstraintLayout.LayoutParams)?.let {
-            it.width = dp(48); it.height = dp(48)
+            it.width = dp(40); it.height = dp(40)
             it.startToStart = parent; it.endToStart = R.id.progress
             it.startToEnd = unset; it.endToEnd = unset
             it.topToTop = parent; it.bottomToBottom = parent
             it.topToBottom = unset; it.bottomToTop = unset
-            it.marginStart = dp(if (mIfCurrentIsFullscreen) 12 else 8); start.layoutParams = it
+            it.marginStart = dp(if (mIfCurrentIsFullscreen) 8 else 4); start.layoutParams = it
         }
         (progress?.layoutParams as? ConstraintLayout.LayoutParams)?.let {
             it.width = 0; it.height = ViewGroup.LayoutParams.WRAP_CONTENT
@@ -1146,8 +1146,8 @@ class VideoPlayer : StandardGSYVideoPlayer {
             it.startToStart = unset; it.endToEnd = unset
             it.topToTop = parent; it.bottomToBottom = parent
             it.topToBottom = unset; it.bottomToTop = unset
-            it.marginStart = dp(if (mIfCurrentIsFullscreen) 12 else 4)
-            it.marginEnd = dp(12); progress.layoutParams = it
+            it.marginStart = dp(0)
+            it.marginEnd = dp(4); progress.layoutParams = it
         }
         (current?.layoutParams as? ConstraintLayout.LayoutParams)?.let {
             it.startToEnd = R.id.progress; it.endToStart = R.id.sprit
@@ -1168,12 +1168,12 @@ class VideoPlayer : StandardGSYVideoPlayer {
             it.topToBottom = unset; it.bottomToTop = unset; total.layoutParams = it
         }
         (fullscreen?.layoutParams as? ConstraintLayout.LayoutParams)?.let {
-            it.width = dp(52); it.height = dp(52)
+            it.width = dp(44); it.height = dp(44)
             it.startToEnd = R.id.total; it.endToEnd = parent
             it.startToStart = unset; it.endToStart = unset
             it.topToTop = parent; it.bottomToBottom = parent
             it.topToBottom = unset; it.bottomToTop = unset
-            it.marginEnd = dp(12); fullscreen.layoutParams = it
+            it.marginEnd = dp(4); fullscreen.layoutParams = it
         }
         listOf(R.id.prev, R.id.next, R.id.episode_list, R.id.toggle_danmaku,
             R.id.quick_jump_container).forEach { id -> findViewById<View>(id)?.visibility = GONE }
