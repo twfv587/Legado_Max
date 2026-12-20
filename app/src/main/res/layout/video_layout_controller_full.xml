@@ -254,7 +254,6 @@
             android:text="目录"
             android:textSize="11sp"
             android:textColor="#ffffff"
-            app:layout_constraintEnd_toStartOf="@+id/float_window"
             app:layout_constraintTop_toBottomOf="@+id/progress" />
 
         <ImageView
