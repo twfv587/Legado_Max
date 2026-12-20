@@ -245,10 +245,10 @@ class WebViewModel(application: Application) : BaseViewModel(application) {
             webCookieManager.flush()
             val originalUrl = intent?.getStringExtra("url").orEmpty()
             webView.url?.takeIf { it.isNotBlank() }?.let { currentUrl ->
-                CookieStore.setCookie(currentUrl, webCookieManager.getCookie(currentUrl))
+                webCookieManager.getCookie(currentUrl)?.takeIf { it.isNotBlank() }?.let { CookieStore.setCookie(currentUrl, it) }
             }
             originalUrl.takeIf { it.isNotBlank() }?.let { requestUrl ->
-                CookieStore.setCookie(requestUrl, webCookieManager.getCookie(requestUrl))
+                webCookieManager.getCookie(requestUrl)?.takeIf { it.isNotBlank() }?.let { CookieStore.setCookie(requestUrl, it) }
             }
             webView.evaluateJavascript("document.documentElement.outerHTML") {
                 val pageUrl = webView.url ?: baseUrl

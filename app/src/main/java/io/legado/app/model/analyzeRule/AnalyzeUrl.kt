@@ -671,8 +671,6 @@ class AnalyzeUrl(
                     url = url,
                     title = source.getTag(),
                     useBrowser = true,
-                    // The waiting request below must re-run its own complete request path
-                    // after the browser has synchronized cookies. Do not substitute browser DOM HTML.
                     refetchAfterSuccess = false,
                     requestHeaders = headerMap.filterKeys {
                         !it.equals(CookieManager.cookieJarHeader, ignoreCase = true)
@@ -682,45 +680,7 @@ class AnalyzeUrl(
                     requestReadTimeout = readTimeout,
                     requestCallTimeout = callTimeout
                 )
-                // Whether this request created the browser or waited for another request's
-                // verification, replay this exact GET with the now-synchronized cookies.
-                // This preserves the original request pipeline instead of returning challenge
-                // browser DOM as if it were the original HTTP response.
-                val retryHeaders = LinkedHashMap(headerMap)
-                CookieStore.getCookie(url).takeIf { it.isNotBlank() }?.let { storedCookie ->
-                    mergeCookies(retryHeaders["Cookie"], storedCookie)?.let {
-                        retryHeaders["Cookie"] = it
-                    }
-                }
-                val retried = AnalyzeUrl(
-                    url,
-                    source = source,
-                    readTimeout = readTimeout,
-                    callTimeout = callTimeout,
-                    coroutineContext = coroutineContext,
-                    headerMapF = retryHeaders,
-                    allowAutoVerification = false,
-                    proxyF = proxy,
-                    dnsIpF = dnsIp
-                ).getStrResponseAwait(useWebView = false)
-                if (!retried.isSuccessful()) {
-                    throw NoStackTraceException("验证后原请求失败：HTTP ${retried.code()}")
-                }
-                if (
-                    VerificationDetector.isChallenge(
-                        url = retried.url,
-                        statusCode = retried.code(),
-                        contentType = retried.raw.body.contentType()?.toString(),
-                        body = retried.body.orEmpty()
-                    )
-                ) {
-                    throw NoStackTraceException("验证后仍返回网站验证页面，请继续完成验证后重试")
-                }
-                strResponse = if (bodyJs != null) {
-                    StrResponse(retried.raw, evalJS(bodyJs!!, retried.body).toString())
-                } else {
-                    retried
-                }
+                throw NoStackTraceException("网站验证已完成，请重新执行当前操作")
             }
 
             val connectionTime = System.currentTimeMillis() - startTime
@@ -806,77 +766,51 @@ class AnalyzeUrl(
             }
         }
 
-        // Binary/stream GET callers bypass getStrResponseAwait, so they need the same
-        // verification hand-off. Only replay GET: POST bodies may have side effects.
-        if (!allowAutoVerification || method != RequestMethod.GET || source == null) {
-            return response
-        }
-        val responseBody = response.peekBody(2L * 1024L * 1024L).string()
+        // Only inspect HTML responses for verification challenges.
+        // Media and binary responses are returned untouched without reading their bodies.
         if (
-            !VerificationDetector.isChallenge(
-                url = response.request.url.toString(),
-                statusCode = response.code,
-                contentType = response.body.contentType()?.toString(),
-                body = responseBody
-            )
+            allowAutoVerification &&
+            method == RequestMethod.GET &&
+            source != null &&
+            response.body.contentType()?.let { it.type == "text" && it.subtype == "html" } == true
         ) {
-            return response
-        }
-
-        val requestUrl = response.request.url.toString()
-        response.close()
-        FlowLogRecorder.logNetwork(
-            source = source,
-            message = "检测到网站验证页，打开内置浏览器完成验证",
-            url = requestUrl,
-            method = method.name,
-            statusCode = response.code
-        )
-        val verificationHeaders = headerMap.filterKeys {
-            !it.equals(CookieManager.cookieJarHeader, ignoreCase = true)
-        }
-        SourceVerificationHelp.getVerificationResult(
-            source = source,
-            url = requestUrl,
-            title = source.getTag(),
-            useBrowser = true,
-            refetchAfterSuccess = false,
-            requestHeaders = verificationHeaders,
-            requestProxy = proxy,
-            requestDnsIp = dnsIp,
-            requestReadTimeout = readTimeout,
-            requestCallTimeout = callTimeout
-        )
-        val retryHeaders = LinkedHashMap(verificationHeaders)
-        CookieStore.getCookie(requestUrl).takeIf { it.isNotBlank() }?.let { storedCookie ->
-            mergeCookies(retryHeaders["Cookie"], storedCookie)?.let {
-                retryHeaders["Cookie"] = it
+            val challengeBody = response.peekBody(64L * 1024L).string()
+            if (
+                VerificationDetector.isChallenge(
+                    url = response.request.url.toString(),
+                    statusCode = response.code,
+                    contentType = response.body.contentType()?.toString(),
+                    body = challengeBody
+                )
+            ) {
+                val requestUrl = response.request.url.toString()
+                val statusCode = response.code
+                response.close()
+                FlowLogRecorder.logNetwork(
+                    source = source,
+                    message = "检测到网站验证页，打开内置浏览器完成验证",
+                    url = requestUrl,
+                    method = method.name,
+                    statusCode = statusCode
+                )
+                SourceVerificationHelp.getVerificationResult(
+                    source = source,
+                    url = requestUrl,
+                    title = source.getTag(),
+                    useBrowser = true,
+                    refetchAfterSuccess = false,
+                    requestHeaders = headerMap.filterKeys {
+                        !it.equals(CookieManager.cookieJarHeader, ignoreCase = true)
+                    },
+                    requestProxy = proxy,
+                    requestDnsIp = dnsIp,
+                    requestReadTimeout = readTimeout,
+                    requestCallTimeout = callTimeout
+                )
+                throw NoStackTraceException("网站验证已完成，请重新执行当前操作")
             }
         }
-        val retried = AnalyzeUrl(
-            requestUrl,
-            source = source,
-            readTimeout = readTimeout,
-            callTimeout = callTimeout,
-            coroutineContext = coroutineContext,
-            headerMapF = retryHeaders,
-            allowAutoVerification = false,
-            proxyF = proxy,
-            dnsIpF = dnsIp
-        ).getResponseAwait()
-        val retriedBody = retried.peekBody(2L * 1024L * 1024L).string()
-        if (
-            VerificationDetector.isChallenge(
-                url = retried.request.url.toString(),
-                statusCode = retried.code,
-                contentType = retried.body.contentType()?.toString(),
-                body = retriedBody
-            )
-        ) {
-            retried.close()
-            throw NoStackTraceException("验证后仍返回网站验证页面，请继续完成验证后重试")
-        }
-        return retried
+        return response
     }
 
     /**

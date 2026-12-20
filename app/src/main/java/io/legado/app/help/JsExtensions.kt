@@ -528,36 +528,18 @@ interface JsExtensions : JsEncodeUtils {
         }
 
         rhinoContextOrNull?.ensureActive()
-        val verificationHeaders = requestHeaders.filterKeys {
-            !it.equals(cookieJarHeader, ignoreCase = true)
-        }
         SourceVerificationHelp.getVerificationResult(
             source = source,
             url = urlStr,
             title = source.getTag(),
             useBrowser = true,
             refetchAfterSuccess = false,
-            requestHeaders = verificationHeaders
-        )
-
-        val retryHeaders = LinkedHashMap(verificationHeaders)
-        CookieStore.getCookie(urlStr).takeIf { it.isNotBlank() }?.let { storedCookie ->
-            mergeCookies(retryHeaders["Cookie"], storedCookie)?.let {
-                retryHeaders["Cookie"] = it
+            requestHeaders = requestHeaders.filterKeys {
+                !it.equals(cookieJarHeader, ignoreCase = true)
             }
-        }
-        val retried = executeGet(retryHeaders)
-        if (
-            VerificationDetector.isChallenge(
-                url = retried.url().toString(),
-                statusCode = retried.statusCode(),
-                contentType = retried.contentType(),
-                body = retried.body()
-            )
-        ) {
-            throw NoStackTraceException("验证后仍返回网站验证页面，请继续完成验证后重试")
-        }
-        return retried
+        )
+        throw NoStackTraceException("网站验证已完成，请重新执行当前操作")
+
     }
 
     /**

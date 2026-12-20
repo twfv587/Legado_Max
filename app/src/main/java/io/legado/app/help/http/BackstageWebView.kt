@@ -190,7 +190,7 @@ class BackstageWebView(
         tag?.let {
             Coroutine.async(executeContext = IO) {
                 val cookie = CookieManager.getInstance().getCookie(url)
-                CookieStore.setCookie(it, cookie)
+                cookie?.takeIf { it.isNotBlank() }?.let { value -> CookieStore.setCookie(it, value) }
             }
         }
     }
@@ -259,7 +259,7 @@ class BackstageWebView(
                     try {
                         val response = buildStrResponse(content)
                         val source = tag?.let { appDb.bookSourceDao.getBookSource(it) }
-                        val resultResponse = if (
+                        if (
                             allowAutoVerification &&
                             source != null &&
                             VerificationDetector.isChallenge(
@@ -269,69 +269,27 @@ class BackstageWebView(
                                 body = content
                             )
                         ) {
-                            // Persist the background WebView's current site session before
-                            // the visible verification browser is opened.
                             val webCookieManager = CookieManager.getInstance()
                             webCookieManager.flush()
-                            CookieStore.setCookie(response.url, webCookieManager.getCookie(response.url))
+                            webCookieManager.getCookie(response.url)?.takeIf { it.isNotBlank() }?.let {
+                                CookieStore.setCookie(response.url, it)
+                            }
                             SourceVerificationHelp.getVerificationResult(
                                 source = source,
                                 url = this@BackstageWebView.url ?: response.url,
                                 title = source.getTag(),
                                 useBrowser = true,
-                                // Re-run the original WebView request below after cookies
-                                // have been saved; the browser DOM is not a substitute for its result.
                                 refetchAfterSuccess = false,
                                 requestHeaders = headerMap?.filterKeys {
-                                    !it.equals(io.legado.app.help.http.CookieManager.cookieJarHeader, ignoreCase = true)
-                                }
-                            )
-                            // Re-run this exact WebView request for both the task owner and
-                            // requests sharing its verification. This reapplies the original
-                            // JavaScript, source regex, redirect handling and request headers.
-                            val retryUrl = this@BackstageWebView.url ?: response.url
-                            val retryHeaders = HashMap(
-                                headerMap?.filterKeys {
                                     !it.equals(
                                         io.legado.app.help.http.CookieManager.cookieJarHeader,
                                         ignoreCase = true
                                     )
-                                } ?: emptyMap()
+                                }
                             )
-                            CookieStore.getCookie(retryUrl).takeIf { it.isNotBlank() }?.let { storedCookie ->
-                                io.legado.app.help.http.CookieManager.mergeCookies(
-                                    retryHeaders["Cookie"],
-                                    storedCookie
-                                )?.let { retryHeaders["Cookie"] = it }
-                            }
-                            val retried = BackstageWebView(
-                                url = retryUrl,
-                                tag = tag,
-                                headerMap = retryHeaders,
-                                sourceRegex = sourceRegex,
-                                overrideUrlRegex = overrideUrlRegex,
-                                javaScript = javaScript,
-                                delayTime = delayTime,
-                                timeout = timeout,
-                                result = result,
-                                isRule = isRule,
-                                allowAutoVerification = false
-                            ).getStrResponse()
-                            if (
-                                VerificationDetector.isChallenge(
-                                    url = retried.url,
-                                    statusCode = retried.code(),
-                                    contentType = "text/html",
-                                    body = retried.body.orEmpty()
-                                )
-                            ) {
-                                throw NoStackTraceException("验证后仍返回网站验证页面，请继续完成验证后重试")
-                            }
-                            retried
-                        } else {
-                            response
+                            throw NoStackTraceException("网站验证已完成，请重新执行当前操作")
                         }
-                        callback?.onResult(resultResponse)
+                        callback?.onResult(response)
                     } catch (e: Exception) {
                         callback?.onError(e)
                     }
@@ -475,7 +433,7 @@ class BackstageWebView(
                 Coroutine.async(executeContext = IO) {
                     val webCookieManager = CookieManager.getInstance()
                     webCookieManager.flush()
-                    CookieStore.setCookie(pageUrl, webCookieManager.getCookie(pageUrl))
+                    webCookieManager.getCookie(pageUrl)?.takeIf { it.isNotBlank() }?.let { CookieStore.setCookie(pageUrl, it) }
                     SourceVerificationHelp.getVerificationResult(
                         source = source,
                         url = this@BackstageWebView.url ?: pageUrl,
@@ -489,25 +447,12 @@ class BackstageWebView(
                             )
                         }
                     )
-                    val retryUrl = this@BackstageWebView.url ?: pageUrl
-                    val retryHeaders = HashMap(headerMap ?: emptyMap())
-                    CookieStore.getCookie(retryUrl).takeIf { it.isNotBlank() }?.let { storedCookie ->
-                        io.legado.app.help.http.CookieManager.mergeCookies(
-                            retryHeaders["Cookie"],
-                            storedCookie
-                        )?.let { retryHeaders["Cookie"] = it }
-                    }
-                    retryHeaders.keys.removeAll {
-                        it.equals(
-                            io.legado.app.help.http.CookieManager.cookieJarHeader,
-                            ignoreCase = true
-                        )
-                    }
                     runOnUI {
                         checkingVerification = false
-                        if (pooledWebView != null) {
-                            webView.loadUrl(retryUrl, retryHeaders)
-                        }
+                        callback?.onError(
+                            NoStackTraceException("网站验证已完成，请重新执行当前操作")
+                        )
+                        destroy()
                     }
                 }.onError { error ->
                     checkingVerification = false
