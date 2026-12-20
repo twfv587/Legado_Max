@@ -1102,6 +1102,7 @@ class VideoPlayer : StandardGSYVideoPlayer {
      * 竖版全屏的控件由全屏模式单独管理，不在这里显示。
      */
     /** 播放进度独立占据底部一行；倍速和列表由根布局右侧悬浮列承载。 */
+    // 横屏右侧控件顺序由 XML 的 lock_screen 锚点与 right_control_column 统一管理。
     private fun applyNormalProgressTimeLayout() {
         val bottom = findViewById<ConstraintLayout>(R.id.layout_bottom) ?: return
         val density = resources.displayMetrics.density
