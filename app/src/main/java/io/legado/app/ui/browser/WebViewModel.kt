@@ -175,11 +175,25 @@ class WebViewModel(application: Application) : BaseViewModel(application) {
             return success.invoke()
         }
         if (refetchAfterSuccess) {
+            // 在 UI 线程读取 WebView 当前 URL，并在用户点击确认时立即刷新 Cookie。
+            // 不能只依赖 onPageFinished：挑战脚本可能在最后一次页面回调后才写入 Cookie。
+            val webCookieManager = AndroidCookieManager.getInstance()
+            webCookieManager.flush()
+            val originalUrl = intent?.getStringExtra("url").orEmpty()
+            webView.url?.takeIf { it.isNotBlank() }?.let { currentUrl ->
+                webCookieManager.getCookie(currentUrl)?.let { CookieStore.setCookie(currentUrl, it) }
+            }
+            originalUrl.takeIf { it.isNotBlank() }?.let { requestUrl ->
+                webCookieManager.getCookie(requestUrl)?.let { CookieStore.setCookie(requestUrl, it) }
+            }
             execute {
-                val url = intent!!.getStringExtra("url")!!
+                val url = originalUrl
+                if (url.isBlank()) {
+                    throw NoStackTraceException("原始请求地址为空，无法验证后重试")
+                }
                 val source = appDb.bookSourceDao.getBookSource(sourceOrigin)
                 if (html == null) {
-                    // WebView 已将当前站点 Cookie 写回 CookieStore。让最新 Cookie
+                    // 使用刚刚从 Android WebView CookieManager 同步的最新 Cookie，
                     // 覆盖初始请求头中的旧值，再用原请求头恢复一次请求。
                     CookieStore.getCookie(url).takeIf { it.isNotBlank() }?.let { storedCookie ->
                         CookieManager.mergeCookies(headerMap["Cookie"], storedCookie)?.let {
