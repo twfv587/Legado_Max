@@ -88,8 +88,9 @@ class BackstageWebView(
                 }
 
                 override fun onError(error: Throwable) {
-                    if (!block.isCompleted)
+                    if (!block.isCompleted) {
                         block.resumeWithException(error)
+                    }
                 }
             }
             if (javaScript == null && delayTime == 0L) {
