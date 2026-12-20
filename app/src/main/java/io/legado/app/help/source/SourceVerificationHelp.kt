@@ -23,7 +23,7 @@ import kotlin.time.Duration.Companion.minutes
 object SourceVerificationHelp {
 
     private val waitTime = 1.minutes.inWholeNanoseconds
-    private val maxWaitTime = 2.minutes.inWholeNanoseconds
+    private val maxWaitTime = 10.minutes.inWholeNanoseconds
 
     // One browser task per origin. Requests from different sources on the same
     // origin can share the verification result and the resulting site cookies.
