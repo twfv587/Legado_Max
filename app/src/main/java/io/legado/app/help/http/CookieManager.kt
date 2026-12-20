@@ -140,14 +140,34 @@ object CookieManager {
         }
     }
 
-    fun applyToWebView(url: String) {
-        val baseUrl = NetworkUtils.getBaseUrl(url) ?: return
+    /**
+     * 将 App 保存的 Cookie 写入 WebView。
+     *
+     * 不再调用 removeSessionCookies：该 API 会清除 WebView 全局会话 Cookie，
+     * 不仅影响当前域名，而且其异步完成时可能与随后写入的 Cookie 发生竞争。
+     * 逐个等待 setCookie 回调完成后再通知调用方加载页面，避免首次请求早于 Cookie 写入。
+     */
+    fun applyToWebView(url: String, onComplete: () -> Unit = {}) {
+        val baseUrl = NetworkUtils.getBaseUrl(url)
+        if (baseUrl == null) {
+            onComplete()
+            return
+        }
         val cookies = CookieStore.getCookie(url).splitNotBlank(";")
         val cookieManager = CookieManager.getInstance()
-        cookieManager.removeSessionCookies(null)
-        cookies.forEach {
-            cookieManager.setCookie(baseUrl, it)
+
+        fun setNext(index: Int) {
+            if (index >= cookies.size) {
+                cookieManager.flush()
+                onComplete()
+                return
+            }
+            cookieManager.setCookie(baseUrl, cookies[index]) {
+                setNext(index + 1)
+            }
         }
+
+        setNext(0)
     }
 
     fun List<Cookie>.getString() = buildString {
