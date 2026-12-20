@@ -633,8 +633,10 @@ class WebViewActivity : VMBaseActivity<ActivityWebViewBinding, WebViewModel>() {
             super.onPageFinished(view, url)
             val cookieManager = CookieManager.getInstance()
             cookieManager.flush()
-            url?.let {
-                CookieStore.setCookie(it, cookieManager.getCookie(it))
+            url?.takeIf { it.isNotBlank() }?.let { pageUrl ->
+                cookieManager.getCookie(pageUrl)?.takeIf { it.isNotBlank() }?.let {
+                    CookieStore.setCookie(pageUrl, it)
+                }
             }
             view?.title?.let { title ->
                 if (title != url && title != view.url && title.isNotBlank()) {
