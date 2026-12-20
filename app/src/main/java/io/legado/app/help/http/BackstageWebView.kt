@@ -273,14 +273,11 @@ class BackstageWebView(
                             val webCookieManager = CookieManager.getInstance()
                             webCookieManager.flush()
                             CookieStore.setCookie(response.url, webCookieManager.getCookie(response.url))
-                            val verified = SourceVerificationHelp.getVerificationResult(
+                            SourceVerificationHelp.getVerificationResult(
                                 source = source,
                                 url = this@BackstageWebView.url ?: response.url,
                                 title = source.getTag(),
                                 useBrowser = true,
-                                // After the visible browser completes verification, re-issue
-                                // the intercepted GET through the original HTTP request path.
-                                // Returning the browser DOM alone does not retry the original request.
                                 // Re-run the original WebView request below after cookies
                                 // have been saved; the browser DOM is not a substitute for its result.
                                 refetchAfterSuccess = false,
