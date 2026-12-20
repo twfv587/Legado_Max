@@ -37,7 +37,18 @@
         android:layout_alignParentEnd="true"
         android:gravity="center_vertical"
         android:orientation="horizontal"
-        android:visibility="invisible" />
+        android:visibility="invisible">
+
+        <ImageView
+            android:id="@+id/iv_settings"
+            android:layout_width="40dp"
+            android:layout_height="40dp"
+            android:contentDescription="@string/config_settings"
+            android:padding="8dp"
+            android:scaleType="centerInside"
+            android:src="@drawable/ic_settings"
+            app:tint="@android:color/white" />
+    </LinearLayout>
 
     <LinearLayout
         android:id="@+id/layout_bottom"
@@ -49,22 +60,21 @@
         android:orientation="horizontal"
         android:visibility="invisible">
 
-        <TextView
-            android:id="@+id/current"
-            android:layout_width="wrap_content"
-            android:layout_height="wrap_content"
-            android:layout_marginStart="10dp"
-            android:text="00:00"
-            android:textColor="#ffffff" />
+        <moe.codeest.enviews.ENPlayView
+            android:id="@+id/start"
+            android:layout_width="32dp"
+            android:layout_height="32dp"
+            android:layout_marginStart="8dp"
+            android:layout_gravity="center_vertical" />
 
         <SeekBar
             android:id="@+id/progress"
             android:layout_width="0dp"
             android:layout_height="wrap_content"
             android:layout_gravity="center_vertical"
-            android:layout_marginStart="4dp"
-            android:layout_marginEnd="4dp"
-            android:layout_weight="1.0"
+            android:layout_marginStart="8dp"
+            android:layout_marginEnd="8dp"
+            android:layout_weight="1"
             android:background="@null"
             android:max="100"
             android:maxHeight="4dp"
@@ -75,22 +85,30 @@
             android:thumb="@drawable/video_seek_thumb" />
 
         <TextView
+            android:id="@+id/current"
+            android:layout_width="wrap_content"
+            android:layout_height="wrap_content"
+            android:text="00:00"
+            android:textColor="#ffffff"
+            android:textSize="11sp" />
+
+        <TextView
+            android:id="@+id/sprit"
+            android:layout_width="wrap_content"
+            android:layout_height="wrap_content"
+            android:text="/"
+            android:textColor="#ffffff"
+            android:textSize="11sp" />
+
+
+
+        <TextView
             android:id="@+id/total"
             android:layout_width="wrap_content"
             android:layout_height="wrap_content"
             android:layout_marginEnd="6dp"
             android:text="00:00"
             android:textColor="#ffffff" />
-
-        <ImageView
-            android:id="@+id/iv_settings"
-            android:layout_width="40dp"
-            android:layout_height="40dp"
-            android:contentDescription="@string/config_settings"
-            android:padding="8dp"
-            android:scaleType="centerInside"
-            android:src="@drawable/ic_settings"
-            app:tint="@android:color/white" />
 
         <ImageView
             android:id="@+id/fullscreen"
@@ -154,14 +172,6 @@
         android:layout_centerHorizontal="true"
         android:layout_centerVertical="true"
         android:visibility="invisible" />
-
-    <moe.codeest.enviews.ENPlayView
-        android:id="@+id/start"
-        android:layout_width="60dp"
-        android:layout_height="60dp"
-        android:layout_centerHorizontal="true"
-        android:layout_centerVertical="true"
-        android:layout_gravity="center_vertical" />
 
     <RelativeLayout
         android:id="@+id/preview_layout"
