@@ -501,29 +501,11 @@ class VideoPlayerActivity :
         }
     }
 
-    /** 全屏播放器中的「列表」按钮：以选集列表样式展示当前搜索/发现列表。 */
+    /** 横屏以底部横向封面卡片展示列表，播放进度栏保持可见。 */
     fun showVideoPlaylistDialog() {
         if (videoPlaylist.isEmpty()) {
             toastOnUi("当前没有可切换的列表作品")
             return
-        }
-        // 只隐藏播放进度这一行，保留底部的倍速/列表入口行。
-        // 这样弹窗显示时仍可再次点击列表入口，且关闭后按原状态恢复。
-        val progressControlIds = listOf(
-            R.id.start,
-            R.id.progress,
-            R.id.current,
-            R.id.sprit,
-            R.id.total,
-            R.id.fullscreen,
-        )
-        val previousVisibility = progressControlIds.mapNotNull { id ->
-            playerView.findViewById<View>(id)?.let { view -> view to view.visibility }
-        }
-        val restoreProgressControls = {
-            previousVisibility.forEach { (view, visibility) ->
-                view.visibility = visibility
-            }
         }
         val dialog = io.legado.app.ui.video.player.ChoiceEpisodeDialog(this)
         val isLandscape = resources.configuration.orientation == Configuration.ORIENTATION_LANDSCAPE
@@ -534,18 +516,12 @@ class VideoPlayerActivity :
                     selectPlaylistItem(position)
                 }
 
-                override fun finishDialog() {
-                    restoreProgressControls()
-                }
+                override fun finishDialog() = Unit
             },
             currentPlaylistIndex,
             "列表选集",
             horizontal = isLandscape,
         )
-        dialog.setOnDismissListener {
-            restoreProgressControls()
-        }
-        previousVisibility.forEach { (view, _) -> view.visibility = View.GONE }
         dialog.show()
     }
 
