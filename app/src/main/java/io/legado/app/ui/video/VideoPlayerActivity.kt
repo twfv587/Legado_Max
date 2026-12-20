@@ -521,6 +521,18 @@ class VideoPlayerActivity :
             "列表选集",
             horizontal = true,
         )
+        // 列表打开期间收起整条底部控制栏，卡片弹窗贴近屏幕底边；
+        // 弹窗关闭（包括点选作品）后恢复原来的显隐状态。
+        val bottomBar = playerView.findViewById<View>(R.id.layout_bottom)
+        val bottomProgress = playerView.findViewById<View>(R.id.bottom_progressbar)
+        val oldBarVisibility = bottomBar?.visibility
+        val oldProgressVisibility = bottomProgress?.visibility
+        bottomBar?.visibility = View.GONE
+        bottomProgress?.visibility = View.GONE
+        dialog.setOnDismissListener {
+            oldBarVisibility?.let { visibility -> bottomBar?.visibility = visibility }
+            oldProgressVisibility?.let { visibility -> bottomProgress?.visibility = visibility }
+        }
         dialog.show()
     }
 
