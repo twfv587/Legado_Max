@@ -76,6 +76,16 @@ object VerificationWebView {
                 var pageFinishedCount = 0
                 var lastPageStartedAt = 0L
                 var lastProgress = -1
+                var pageGeneration = 0
+                var pollScheduled = false
+                var pollInFlight = false
+
+                fun schedulePoll(delayMs: Long, reason: String) {
+                    if (finished || pollScheduled || pollInFlight) return
+                    pollScheduled = true
+                    log(verifyId, verifyStartedAt, "安排页面检测：原因=$reason，延迟=${delayMs}ms")
+                    handler.postDelayed(poll, delayMs)
+                }
 
                 fun finish(success: Boolean) {
                     if (finished) return
@@ -91,16 +101,26 @@ object VerificationWebView {
 
                 val poll = object : Runnable {
                     override fun run() {
+                        pollScheduled = false
                         if (finished) return
+                        if (pollInFlight) return
+                        pollInFlight = true
+                        val generation = pageGeneration
                         val webView = pooled?.realWebView
                         if (webView == null) {
+                            pollInFlight = false
                             finish(false)
                             return
                         }
                         val currentUrl = webView.url ?: url
                         pollCount++
                         webView.evaluateJavascript("document.documentElement ? document.documentElement.outerHTML : ''") { encoded ->
+                            pollInFlight = false
                             if (finished) return@evaluateJavascript
+                            if (generation != pageGeneration) {
+                                schedulePoll(250L, "主页面导航后重新检测")
+                                return@evaluateJavascript
+                            }
                             val html = encoded?.let {
                                 StringEscapeUtils.unescapeJson(it).removeSurrounding("\"")
                             }.orEmpty()
@@ -124,7 +144,7 @@ object VerificationWebView {
                                 log(verifyId, verifyStartedAt, "Cookie 已回写；App Cookie 名称=${cookieNames(appCookie)}；KEY存在=${CookieStore.getKey(currentUrl, "KEY").isNotBlank()}")
                                 finish(true)
                             } else {
-                                handler.postDelayed(this, POLL_INTERVAL_MS)
+                                schedulePoll(POLL_INTERVAL_MS, "挑战状态尚未解除")
                             }
                         }
                     }
@@ -156,6 +176,9 @@ object VerificationWebView {
                                     log(verifyId, verifyStartedAt, "加载进度=$newProgress；地址=${safeUrl(view.url.orEmpty())}")
                                 }
                                 lastProgress = newProgress
+                                if (newProgress == 100) {
+                                    schedulePoll(250L, "加载进度100兜底")
+                                }
                             }
                         }
                         webView.webViewClient = object : WebViewClient() {
@@ -176,6 +199,9 @@ object VerificationWebView {
 
                             override fun onPageStarted(view: WebView, pageUrl: String, favicon: android.graphics.Bitmap?) {
                                 pageStartedCount++
+                                pageGeneration++
+                                handler.removeCallbacks(poll)
+                                pollScheduled = false
                                 lastPageStartedAt = SystemClock.elapsedRealtime()
                                 log(
                                     verifyId,
@@ -194,10 +220,7 @@ object VerificationWebView {
                                     verifyStartedAt,
                                     "页面完成#$pageFinishedCount：耗时=${pageElapsed}ms，地址=${safeUrl(pageUrl)}"
                                 )
-                                if (!finished) {
-                                    handler.removeCallbacks(poll)
-                                    handler.postDelayed(poll, 250L)
-                                }
+                                schedulePoll(250L, "onPageFinished")
                             }
 
                             override fun onReceivedError(
