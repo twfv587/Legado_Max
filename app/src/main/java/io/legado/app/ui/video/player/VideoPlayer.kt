@@ -1170,8 +1170,10 @@ class VideoPlayer : StandardGSYVideoPlayer {
         start?.setPadding(dp(10), dp(10), dp(10), dp(10))
         current?.textSize = 16f; separator?.textSize = 16f; total?.textSize = 16f
         fullscreen?.visibility = VISIBLE
-        findViewById<View>(R.id.playback_speed)?.visibility = VISIBLE
-        findViewById<View>(R.id.float_window)?.visibility = VISIBLE
+        val showLandscapeRail = mIfCurrentIsFullscreen &&
+            resources.configuration.orientation == Configuration.ORIENTATION_LANDSCAPE
+        findViewById<View>(R.id.right_control_column)?.visibility =
+            if (showLandscapeRail) VISIBLE else GONE
         findViewById<View>(R.id.iv_settings)?.visibility = VISIBLE
     }
 
