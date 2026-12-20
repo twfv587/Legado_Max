@@ -34,15 +34,32 @@ object CookieStore : CookieManagerInterface {
         }
     }
 
+    /**
+     * 保存 WebView 当前可见的 Cookie。
+     *
+     * WebView.getCookie() 在无 Cookie 时会返回 null；不能把这种结果当成
+     * “清空整个站点 Cookie”，否则可能覆盖此前由 HTTP 响应保存的验证 Cookie。
+     * 非空时按 Cookie 名称合并，允许 WebView 更新同名 Cookie，同时保留
+     * 同一注册域名下其他子域名已保存的 Cookie。
+     */
+    fun saveWebViewCookie(url: String, cookie: String?) {
+        if (url.isBlank() || cookie.isNullOrBlank()) return
+        try {
+            replaceCookie(url, cookie)
+        } catch (e: Exception) {
+            AppLog.put("保存WebView Cookie失败\n$e", e)
+        }
+    }
+
     fun setWebCookie(url: String, cookie: String) {
         try {
             val baseUrl = NetworkUtils.getBaseUrl(url) ?: return
             val cookies = cookie.splitNotBlank(";")
             val cookieManager = android.webkit.CookieManager.getInstance()
-            cookieManager.removeSessionCookies(null)
             cookies.forEach {
                 cookieManager.setCookie(baseUrl, it)
             }
+            cookieManager.flush()
         } catch (e: Exception) {
             AppLog.put("设置WebCookie失败\n$e", e)
         }

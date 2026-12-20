@@ -15,8 +15,10 @@ import com.script.rhino.RhinoScriptEngine
 import com.script.rhino.runScriptWithContext
 import io.legado.app.constant.AppConst.UA_NAME
 import io.legado.app.constant.AppPattern
+import io.legado.app.constant.SourceType
 import io.legado.app.data.entities.BaseSource
 import io.legado.app.data.entities.Book
+import io.legado.app.data.entities.BookSource
 import io.legado.app.data.entities.BookChapter
 import io.legado.app.exception.NoStackTraceException
 import io.legado.app.help.CacheManager
@@ -32,6 +34,8 @@ import io.legado.app.help.http.CookieManager.mergeCookies
 import io.legado.app.help.http.CookieStore
 import io.legado.app.help.http.RequestMethod
 import io.legado.app.help.http.StrResponse
+import io.legado.app.help.http.VerificationDetector
+import io.legado.app.help.http.VerificationWebView
 import io.legado.app.help.http.addHeaders
 import io.legado.app.help.http.get
 import io.legado.app.help.http.getProxyClient
@@ -57,6 +61,7 @@ import io.legado.app.utils.parseIpsFromString
 import io.legado.app.utils.stackTraceStr
 import kotlinx.coroutines.runBlocking
 import okhttp3.MediaType.Companion.toMediaType
+import splitties.init.appCtx
 import okhttp3.OkHttpClient
 import okhttp3.RequestBody.Companion.toRequestBody
 import okhttp3.Response
@@ -545,7 +550,8 @@ class AnalyzeUrl(
         jsStr: String? = null,
         sourceRegex: String? = null,
         useWebView: Boolean = true,
-        isTest: Boolean = false
+        isTest: Boolean = false,
+        verificationAttempted: Boolean = false
     ): StrResponse {
         setCookie()
         val startTime = System.currentTimeMillis()
@@ -630,6 +636,35 @@ class AnalyzeUrl(
                     } else it
                 }
             }
+            if (!isTest && source != null &&
+                VerificationDetector.isChallenge(
+                    url = strResponse.url,
+                    statusCode = strResponse.code(),
+                    contentType = strResponse.raw.body.contentType()?.toString(),
+                    body = strResponse.body.orEmpty()
+                )
+            ) {
+                // 仅对明确识别出的验证页尝试一次后台 WebView；仅重放 GET，避免重复提交 POST。
+                if (!verificationAttempted && method == RequestMethod.GET) {
+                    val verified = runCatching {
+                        VerificationWebView.solve(strResponse.url, headerMap)
+                    }.getOrDefault(false)
+                    if (verified) {
+                        return executeStrRequest(
+                            jsStr = jsStr,
+                            sourceRegex = sourceRegex,
+                            useWebView = useWebView,
+                            isTest = isTest,
+                            verificationAttempted = true
+                        )
+                    }
+                }
+                // 验证失败时不自动弹出浏览器，避免干扰后台验证测试。
+                throw NoStackTraceException(
+                    "检测到网站验证页面，后台验证未完成；已跳过自动打开浏览器，请查看[后台验证]日志"
+                )
+            }
+
             val connectionTime = System.currentTimeMillis() - startTime
             strResponse.putCallTime(connectionTime.toInt())
             

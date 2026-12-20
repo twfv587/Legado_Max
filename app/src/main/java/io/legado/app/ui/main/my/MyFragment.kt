@@ -2,15 +2,16 @@ package io.legado.app.ui.main.my
 
 import android.net.Uri
 import android.os.Bundle
-import android.text.InputType
+import android.content.Context
 import android.view.Gravity
 import android.view.Menu
 import android.view.MenuItem
 import android.view.View
 import android.view.inputmethod.EditorInfo
-import android.widget.Button
-import android.widget.EditText
+import android.view.inputmethod.InputMethodManager
+import android.widget.ImageView
 import android.widget.LinearLayout
+import android.widget.TextView
 import androidx.compose.runtime.getValue
 import androidx.compose.runtime.mutableIntStateOf
 import androidx.compose.runtime.mutableStateOf
@@ -28,6 +29,7 @@ import io.legado.app.ui.about.AboutActivity
 import io.legado.app.ui.book.bookmark.AllBookmarkActivity
 import io.legado.app.ui.book.readRecord.ReadRecordActivity
 import io.legado.app.ui.book.source.manage.BookSourceActivity
+import io.legado.app.ui.book.source.repository.BookSourceRepositoryActivity
 import io.legado.app.ui.book.storage.StorageManageActivity
 import io.legado.app.ui.book.toc.rule.TxtTocRuleActivity
 import io.legado.app.ui.config.ConfigActivity
@@ -39,7 +41,7 @@ import io.legado.app.ui.main.MainFragmentInterface
 import io.legado.app.ui.replace.ReplaceRuleActivity
 import io.legado.app.ui.rss.source.manage.RssSourceActivity
 import io.legado.app.ui.theme.LegadoTheme
-import io.legado.app.lib.theme.primaryColor
+import io.legado.app.lib.theme.primaryTextColor
 import io.legado.app.ui.urlRecord.UrlRecordActivity
 import io.legado.app.utils.getPrefString
 import io.legado.app.utils.observeEvent
@@ -133,57 +135,57 @@ class MyFragment() : BaseFragment(R.layout.fragment_my_config), MainFragmentInte
     }
 
     /**
-     * 在「我的」顶栏中间放置网址输入框，使用应用内置 WebView 打开。
-     * 左侧导航按钮和右侧菜单仍由 Toolbar 自己布局。
+     * 在「我的」顶栏放置与搜索栏同款的网址输入框，使用应用内置 WebView 打开。
+     * 「我的」作为输入栏前缀；打开按钮复用 SearchView 自带的提交箭头。
      */
     private fun setupUrlBar() {
         val toolbar = binding.titleBar.toolbar
         binding.titleBar.title = ""
+        toolbar.navigationIcon = null
+        toolbar.setNavigationOnClickListener(null)
 
+        val density = resources.displayMetrics.density
+        // 「我的」标签独立放在输入框外；网址栏占满标签与帮助按钮之间的剩余宽度。
         val container = LinearLayout(requireContext()).apply {
             orientation = LinearLayout.HORIZONTAL
             gravity = Gravity.CENTER_VERTICAL
-            val horizontalPadding = (6 * resources.displayMetrics.density).toInt()
-            setPadding(horizontalPadding, 0, horizontalPadding, 0)
+            setPadding(0, 0, 0, 0)
         }
 
-        val density = resources.displayMetrics.density
-        val urlInput = EditText(requireContext()).apply {
-            hint = "输入网址或粘贴链接"
-            setSingleLine(true)
-            textSize = 14f
-            inputType = InputType.TYPE_CLASS_TEXT or
-                InputType.TYPE_TEXT_VARIATION_URI
-            imeOptions = EditorInfo.IME_ACTION_GO
-            setSelectAllOnFocus(false)
-            setBackgroundResource(R.drawable.bg_searchview)
-            val horizontalPadding = (12 * density).toInt()
-            setPadding(horizontalPadding, 0, horizontalPadding, 0)
-            minHeight = (40 * density).toInt()
-        }
-
-        val openButton = Button(requireContext()).apply {
-            text = "打开"
-            isAllCaps = false
-            textSize = 14f
-            minWidth = 0
-            minimumWidth = 0
-            backgroundTintList = android.content.res.ColorStateList.valueOf(
-                requireContext().primaryColor
-            )
-            setTextColor(android.graphics.Color.WHITE)
+        val label = TextView(requireContext()).apply {
+            text = "我的"
+            textSize = 16f
+            setTextColor(primaryTextColor)
+            gravity = Gravity.CENTER
             setPadding(
-                (12 * density).toInt(),
+                (4 * density).toInt(),
                 0,
-                (12 * density).toInt(),
+                (8 * density).toInt(),
                 0
             )
+            isSingleLine = true
+        }
+
+        val urlInput = io.legado.app.ui.widget.SearchView(requireContext()).apply {
+            setIconifiedByDefault(false)
+            isIconified = false
+            isSubmitButtonEnabled = true
+            queryHint = "输入网址或粘贴链接"
+            setSearchHintIconTint(primaryTextColor)
+            setContentTint(primaryTextColor)
+            background = requireContext().getDrawable(R.drawable.bg_searchview)
+            imeOptions = EditorInfo.IME_ACTION_GO
+            isFocusable = true
+            isFocusableInTouchMode = true
+            maxWidth = Int.MAX_VALUE
         }
 
         fun openEnteredUrl() {
-            val input = urlInput.text.toString().trim()
+            val input = urlInput.query?.toString()?.trim().orEmpty()
             if (input.isEmpty()) {
-                urlInput.error = "请输入网址"
+                urlInput.findViewById<android.widget.EditText>(
+                    androidx.appcompat.R.id.search_src_text
+                )?.error = "请输入网址"
                 urlInput.requestFocus()
                 return
             }
@@ -197,47 +199,72 @@ class MyFragment() : BaseFragment(R.layout.fragment_my_config), MainFragmentInte
                 uri.host.isNullOrBlank() ||
                 normalized.any { it.isWhitespace() }
             ) {
-                urlInput.error = "网址格式不正确"
+                urlInput.findViewById<android.widget.EditText>(
+                    androidx.appcompat.R.id.search_src_text
+                )?.error = "网址格式不正确"
                 urlInput.requestFocus()
                 return
             }
-            urlInput.error = null
             urlInput.clearFocus()
             requireContext().openInInnerBrowser(uri)
         }
 
-        openButton.setOnClickListener { openEnteredUrl() }
-        urlInput.setOnEditorActionListener { _, actionId, _ ->
-            if (actionId == EditorInfo.IME_ACTION_GO) {
+        urlInput.setOnQueryTextListener(object :
+            androidx.appcompat.widget.SearchView.OnQueryTextListener {
+            override fun onQueryTextSubmit(query: String): Boolean {
                 openEnteredUrl()
-                true
-            } else {
-                false
+                return true
+            }
+
+            override fun onQueryTextChange(newText: String): Boolean = false
+        })
+
+        // SearchView 默认仅在有输入内容时显示提交箭头；网址栏需要始终显示「打开」箭头。
+        urlInput.post {
+            urlInput.findViewById<ImageView>(androidx.appcompat.R.id.search_go_btn)?.apply {
+                visibility = View.VISIBLE
+                setOnClickListener { openEnteredUrl() }
             }
         }
 
         container.addView(
-            urlInput,
-            LinearLayout.LayoutParams(0, LinearLayout.LayoutParams.WRAP_CONTENT, 1f)
-        )
-        container.addView(
-            openButton,
+            label,
             LinearLayout.LayoutParams(
                 LinearLayout.LayoutParams.WRAP_CONTENT,
-                LinearLayout.LayoutParams.WRAP_CONTENT
+                LinearLayout.LayoutParams.MATCH_PARENT
             )
         )
+        container.addView(
+            urlInput,
+            LinearLayout.LayoutParams(0, (44 * density).toInt(), 1f)
+        )
 
-        val margin = (48 * resources.displayMetrics.density).toInt()
         val layoutParams = androidx.appcompat.widget.Toolbar.LayoutParams(
             androidx.appcompat.widget.Toolbar.LayoutParams.MATCH_PARENT,
-            androidx.appcompat.widget.Toolbar.LayoutParams.WRAP_CONTENT,
+            (44 * density).toInt(),
             Gravity.CENTER
         ).apply {
-            marginStart = margin
-            marginEnd = margin
+            marginStart = (4 * density).toInt()
+            // Toolbar already measures the always-visible help action separately.
+            // Do not reserve another 48dp here; that creates the visible right-side gap.
+            marginEnd = 0
         }
         toolbar.addView(container, layoutParams)
+
+        // SearchView 内部的 EditText 默认可获得焦点；如果它成为页面初始焦点，
+        // Android 会在进入「我的」页面时自动弹出输入法。将初始焦点留给页面容器，
+        // 但保留输入框自身的可聚焦能力，用户点击时仍可正常输入。
+        binding.root.isFocusableInTouchMode = true
+        binding.root.post {
+            binding.root.requestFocus()
+            urlInput.clearFocus()
+            urlInput.findViewById<android.widget.EditText>(
+                androidx.appcompat.R.id.search_src_text
+            )?.clearFocus()
+            val imm = requireContext()
+                .getSystemService(Context.INPUT_METHOD_SERVICE) as InputMethodManager
+            imm.hideSoftInputFromWindow(urlInput.windowToken, 0)
+        }
     }
 
     /** 把外部可变来源（偏好、服务状态）对齐进 Compose 状态 */
@@ -321,6 +348,7 @@ class MyFragment() : BaseFragment(R.layout.fragment_my_config), MainFragmentInte
     private fun openRow(key: String) {
         when (key) {
             "bookSourceManage" -> startActivity<BookSourceActivity>()
+            "bookSourceRepository" -> startActivity<BookSourceRepositoryActivity>()
             "rssSourceManage" -> startActivity<RssSourceActivity>()
             "replaceManage" -> startActivity<ReplaceRuleActivity>()
             "dictRuleManage" -> startActivity<DictRuleActivity>()

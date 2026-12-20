@@ -40,6 +40,9 @@
         tools:ignore="AllowBackup,GoogleAppIndexingWarning,UnusedAttribute">
         <!-- 主入口 -->
         <activity
+            android:name=".ui.book.source.repository.BookSourceRepositoryActivity"
+            android:exported="false" />
+        <activity
             android:name=".ui.welcome.WelcomeActivity"
             android:exported="true">
             <intent-filter>

@@ -130,6 +130,7 @@ import io.legado.app.utils.getPrefBoolean
 import io.legado.app.utils.putPrefBoolean
 import io.legado.app.utils.visible
 import io.legado.app.help.InnerBrowserLinkResolver
+import io.legado.app.help.InnerBrowserHelp
 import io.noties.markwon.Markwon
 import io.noties.markwon.MarkwonConfiguration
 import io.noties.markwon.ext.tables.TablePlugin
@@ -456,6 +457,16 @@ class BookInfoActivity :
                         startActivity(Intent.createChooser(intent, it.name))
                     }
                 }
+            }
+
+            R.id.menu_view_current_address -> viewModel.getBook()?.let { currentBook ->
+                InnerBrowserHelp.open(
+                    this,
+                    currentBook.bookUrl,
+                    currentBook.name,
+                    currentBook.origin,
+                    viewModel.bookSource?.getTag().orEmpty()
+                )
             }
 
             R.id.menu_refresh -> {

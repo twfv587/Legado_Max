@@ -129,18 +129,21 @@ class WebViewActivity : VMBaseActivity<ActivityWebViewBinding, WebViewModel>() {
             val url = viewModel.baseUrl
             val headerMap = viewModel.headerMap
             initWebView(url, headerMap)
-            val html = viewModel.html
-            if (html.isNullOrEmpty()) {
-                currentWebView.loadUrl(url, headerMap)
-            } else {
-                if (viewModel.localHtml) {
-                    viewModel.source?.let {
-                        val webJsExtensions = WebJsExtensions(it, this, currentWebView)
-                        currentWebView.addJavascriptInterface(webJsExtensions, nameJava)
+            AppCookieManager.applyToWebView(url) {
+                if (isFinishing || isDestroyed) return@applyToWebView
+                val html = viewModel.html
+                if (html.isNullOrEmpty()) {
+                    currentWebView.loadUrl(url, headerMap)
+                } else {
+                    if (viewModel.localHtml) {
+                        viewModel.source?.let {
+                            val webJsExtensions = WebJsExtensions(it, this, currentWebView)
+                            currentWebView.addJavascriptInterface(webJsExtensions, nameJava)
+                        }
+                        currentWebView.addJavascriptInterface(WebCacheManager, nameCache)
                     }
-                    currentWebView.addJavascriptInterface(WebCacheManager, nameCache)
+                    currentWebView.loadDataWithBaseURL(url, html, "text/html", "utf-8", url)
                 }
-                currentWebView.loadDataWithBaseURL(url, html, "text/html", "utf-8", url)
             }
         }
         currentWebView.clearHistory()
@@ -377,7 +380,6 @@ class WebViewActivity : VMBaseActivity<ActivityWebViewBinding, WebViewModel>() {
                 userAgentString = it
             }
         }
-        AppCookieManager.applyToWebView(url)
         currentWebView.setOnLongClickListener {
             val hitTestResult = currentWebView.hitTestResult
             if (hitTestResult.type == WebView.HitTestResult.IMAGE_TYPE ||
@@ -608,7 +610,7 @@ class WebViewActivity : VMBaseActivity<ActivityWebViewBinding, WebViewModel>() {
             super.onPageFinished(view, url)
             val cookieManager = CookieManager.getInstance()
             url?.let {
-                CookieStore.setCookie(it, cookieManager.getCookie(it))
+                CookieStore.saveWebViewCookie(it, cookieManager.getCookie(it))
             }
             view?.title?.let { title ->
                 if (title != url && title != view.url && title.isNotBlank()) {

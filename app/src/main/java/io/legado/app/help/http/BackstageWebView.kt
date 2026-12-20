@@ -62,7 +62,7 @@ class BackstageWebView(
     private val cacheFirst: Boolean = false,
     private val timeout: Long? = null,
     private val result: String? = null,
-    private val isRule: Boolean = false
+    private val isRule: Boolean = false,
 ) {
 
     private val mHandler = Handler(Looper.getMainLooper())
@@ -102,9 +102,7 @@ class BackstageWebView(
         }
     }
 
-    private fun getEncoding(): String {
-        return encode ?: "utf-8"
-    }
+    private fun getEncoding(): String = encode ?: "utf-8"
 
     @Throws(AndroidRuntimeException::class)
     private fun load() {
@@ -253,6 +251,7 @@ class BackstageWebView(
                         .replace(quoteRegex, "")
                     try {
                         val response = buildStrResponse(content)
+                        // 将验证页响应交给 AnalyzeUrl 统一处理，避免在嗅探 WebView 中提前打断自动验证流程。
                         callback?.onResult(response)
                     } catch (e: Exception) {
                         callback?.onError(e)
@@ -354,6 +353,27 @@ class BackstageWebView(
 
         override fun onPageFinished(webView: WebView, url: String) {
             setCookie(url)
+            val source = tag?.let { appDb.bookSourceDao.getBookSource(it) }
+            if (source == null) {
+                runSnifferJavaScript(webView)
+                return
+            }
+            webView.evaluateJavascript("document.documentElement.outerHTML") { encodedHtml ->
+                val html = StringEscapeUtils.unescapeJson(encodedHtml).trim('"')
+                if (VerificationDetector.isChallenge(url, 200, "text/html", html)) {
+                    runOnUI {
+                        callback?.onError(
+                            NoStackTraceException("检测到网站验证页面；已跳过自动打开浏览器，请查看[后台验证]日志")
+                        )
+                        destroy()
+                    }
+                } else {
+                    runSnifferJavaScript(webView)
+                }
+            }
+        }
+
+        private fun runSnifferJavaScript(webView: WebView) {
             if (!javaScript.isNullOrEmpty()) {
                 val runnable = LoadJsRunnable(webView, javaScript)
                 mHandler.postDelayed(runnable, 100L + delayTime)

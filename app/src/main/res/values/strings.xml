@@ -2863,4 +2863,6 @@ Night: %5$s / %6$s / %7$s / %8$s</string>
     <string name="mcp_module_bookshelf">Bookshelf</string>
     <string name="mcp_module_settings">Settings and rules</string>
     <string name="mcp_module_developer">Developer</string>
+    <string name="book_source_repository">Source repositories</string>
+    <string name="book_source_repository_desc">Browse, download and upload book sources from GitHub repositories</string>
 </resources>

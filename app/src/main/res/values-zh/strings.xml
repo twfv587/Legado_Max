@@ -2847,4 +2847,6 @@
     <string name="mcp_module_bookshelf">书架</string>
     <string name="mcp_module_settings">设置与规则</string>
     <string name="mcp_module_developer">开发者</string>
+    <string name="book_source_repository">书源仓库</string>
+    <string name="book_source_repository_desc">添加 GitHub 仓库，浏览、下载和上传书源</string>
 </resources>

@@ -71,6 +71,12 @@
 
     <!-- 三点菜单：切换新版/旧版发现；新版模式下的跳页/加入书架/布局/屏蔽规则 -->
     <item
+        android:id="@+id/menu_view_current_address"
+        android:title="查看当前地址"
+        android:icon="@drawable/ic_web_outline"
+        app:showAsAction="always" />
+
+    <item
         android:id="@+id/menu_more"
         android:icon="@drawable/ic_more_vert"
         android:title="@string/more"
