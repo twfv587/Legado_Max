@@ -162,16 +162,15 @@
             app:layout_constraintTop_toBottomOf="@+id/progress"
             app:tint="@android:color/white" />
 
-        <TextView
+        <ImageView
             android:id="@+id/next"
             android:layout_width="0dp"
             android:layout_height="54dp"
-            android:gravity="center"
-            android:drawablePadding="3dp"
-            android:drawableTop="@drawable/ic_video_next_episode"
-            android:text="下一集"
-            android:textColor="#ffffff"
-            android:textSize="11sp"
+            android:contentDescription="下一集"
+            android:scaleType="centerInside"
+            android:padding="14dp"
+            android:src="@drawable/ic_video_next_episode"
+            app:tint="@android:color/white"
             app:layout_constraintStart_toEndOf="@+id/prev"
             app:layout_constraintTop_toBottomOf="@+id/progress" />
 
@@ -288,19 +287,17 @@
             android:textColor="#ffffff"
             app:layout_constraintEnd_toEndOf="parent"
             app:layout_constraintTop_toBottomOf="@+id/progress" />
-        <TextView
+        <ImageView
             android:id="@+id/fullscreen"
             android:layout_width="0dp"
             android:layout_height="54dp"
-            android:gravity="center"
-            android:drawablePadding="3dp"
-            android:drawableTop="@drawable/ic_video_fullscreen"
-            android:text="全屏"
-            android:textColor="#ffffff"
-            android:textSize="11sp"
+            android:padding="14dp"
+            android:scaleType="centerInside"
+            android:src="@drawable/ic_video_fullscreen"
             android:clickable="true"
             android:focusable="true"
             android:contentDescription="@string/video_rotate_screen"
+            app:tint="@android:color/white"
             app:layout_constraintStart_toEndOf="@+id/total"
             app:layout_constraintEnd_toEndOf="parent"
             app:layout_constraintTop_toTopOf="parent"
