@@ -507,7 +507,11 @@ class VideoPlayerActivity :
             toastOnUi("当前没有可切换的列表作品")
             return
         }
+        val bottomBar = playerView.findViewById<View>(R.id.layout_bottom)
+        val previousVisibility = bottomBar?.visibility ?: View.VISIBLE
+        bottomBar?.visibility = View.GONE
         val dialog = io.legado.app.ui.video.player.ChoiceEpisodeDialog(this)
+        val isLandscape = resources.configuration.orientation == Configuration.ORIENTATION_LANDSCAPE
         dialog.initVideoList(
             videoPlaylist,
             object : io.legado.app.ui.video.player.ChoiceEpisodeDialog.OnListItemClickListener {
@@ -515,11 +519,17 @@ class VideoPlayerActivity :
                     selectPlaylistItem(position)
                 }
 
-                override fun finishDialog() = Unit
+                override fun finishDialog() {
+                    bottomBar?.visibility = previousVisibility
+                }
             },
             currentPlaylistIndex,
             "列表选集",
+            horizontal = isLandscape,
         )
+        dialog.setOnDismissListener {
+            bottomBar?.visibility = previousVisibility
+        }
         dialog.show()
     }
 
