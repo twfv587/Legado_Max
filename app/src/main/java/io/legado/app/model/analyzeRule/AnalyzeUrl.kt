@@ -22,7 +22,6 @@ import io.legado.app.data.entities.BookSource
 import io.legado.app.data.entities.BookChapter
 import io.legado.app.exception.NoStackTraceException
 import io.legado.app.help.CacheManager
-import io.legado.app.help.InnerBrowserHelp
 import io.legado.app.data.repository.debug.FlowLogRecorder
 import io.legado.app.help.ConcurrentRateLimiter
 import io.legado.app.help.JsExtensions
@@ -660,16 +659,9 @@ class AnalyzeUrl(
                         )
                     }
                 }
-                InnerBrowserHelp.open(
-                    context = appCtx,
-                    url = strResponse.url,
-                    title = source.getTag(),
-                    sourceKey = source.getKey(),
-                    sourceName = source.getTag(),
-                    sourceType = (source as? BookSource)?.bookSourceType ?: SourceType.book
-                )
+                // 验证失败时不自动弹出浏览器，避免干扰后台验证测试。
                 throw NoStackTraceException(
-                    "检测到网站验证页面，后台验证未完成；已打开内置浏览器，请完成验证后重试"
+                    "检测到网站验证页面，后台验证未完成；已跳过自动打开浏览器，请查看[后台验证]日志"
                 )
             }
 
