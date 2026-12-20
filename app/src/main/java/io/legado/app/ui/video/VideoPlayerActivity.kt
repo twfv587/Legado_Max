@@ -508,7 +508,6 @@ class VideoPlayerActivity :
             return
         }
         val dialog = io.legado.app.ui.video.player.ChoiceEpisodeDialog(this)
-        val isLandscape = resources.configuration.orientation == Configuration.ORIENTATION_LANDSCAPE
         dialog.initVideoList(
             videoPlaylist,
             object : io.legado.app.ui.video.player.ChoiceEpisodeDialog.OnListItemClickListener {
@@ -520,7 +519,7 @@ class VideoPlayerActivity :
             },
             currentPlaylistIndex,
             "列表选集",
-            horizontal = isLandscape,
+            horizontal = true,
         )
         dialog.show()
     }
