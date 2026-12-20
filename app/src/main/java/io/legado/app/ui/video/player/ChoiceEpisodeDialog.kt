@@ -18,7 +18,7 @@ import android.widget.ImageView
 import android.graphics.Color
 import android.graphics.Typeface
 import android.graphics.drawable.GradientDrawable
-import com.bumptech.glide
+import com.bumptech.glide.Glide
 import io.legado.app.R
 import io.legado.app.data.entities.BookChapter
 import io.legado.app.data.entities.SearchBook
