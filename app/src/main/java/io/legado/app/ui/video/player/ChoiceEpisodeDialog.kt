@@ -104,7 +104,7 @@ class ChoiceEpisodeDialog(private val mContext: Context) :
         dialogWindow.setAttributes(lp)
     }
 
-    /** 带封面的视频作品列表。横屏采用底部横向卡片，竖屏采用底部纵向列表。 */
+    /** 带封面的视频作品列表：横竖屏统一采用贴近底边的横向卡片。 */
     fun initVideoList(
         data: List<SearchBook>,
         onItemClickListener: OnListItemClickListener,
@@ -201,11 +201,9 @@ class ChoiceEpisodeDialog(private val mContext: Context) :
             window?.setBackgroundDrawableResource(android.R.color.transparent)
             window?.setDimAmount(0.35f)
             window?.setLayout(ViewGroup.LayoutParams.MATCH_PARENT, dp(176))
-            // 将卡片弹窗抬到底部播放控制栏上方，避免遮挡进度条和全屏按钮。
-            window?.attributes = window?.attributes?.apply {
-                gravity = Gravity.BOTTOM
-                y = dp(58)
-            }
+            // 底部控制栏由 Activity 在弹窗显示期间收起，卡片列表直接贴近屏幕底边。
+            window?.setGravity(Gravity.BOTTOM)
+            window?.attributes = window?.attributes?.apply { y = 0 }
         } else {
             val view: View = inflater.inflate(R.layout.switch_episode_video_dialog, null)
             view.findViewById<TextView>(R.id.listCount).text = "$title（${data.size}）"
