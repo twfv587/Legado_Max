@@ -435,7 +435,10 @@ class BackstageWebView(
 
         override fun onPageFinished(webView: WebView, url: String) {
             setCookie(url)
-            if (!allowAutoVerification || checkingVerification) {
+            if (checkingVerification) {
+                return
+            }
+            if (!allowAutoVerification) {
                 runSnifferJavaScript(webView)
                 return
             }
@@ -446,7 +449,6 @@ class BackstageWebView(
             }
             checkingVerification = true
             webView.evaluateJavascript("document.documentElement.outerHTML") { encodedHtml ->
-                checkingVerification = false
                 val pageUrl = webView.url ?: url
                 val pageHtml = StringEscapeUtils.unescapeJson(encodedHtml).trim('"')
                 if (
@@ -457,10 +459,12 @@ class BackstageWebView(
                         body = pageHtml
                     )
                 ) {
+                    checkingVerification = false
                     runSnifferJavaScript(webView)
                     return@evaluateJavascript
                 }
                 if (verificationAttempted) {
+                    checkingVerification = false
                     callback?.onError(
                         NoStackTraceException("验证后仍返回网站验证页面，请检查 Cookie 或验证状态")
                     )
@@ -500,11 +504,13 @@ class BackstageWebView(
                         )
                     }
                     runOnUI {
+                        checkingVerification = false
                         if (pooledWebView != null) {
                             webView.loadUrl(retryUrl, retryHeaders)
                         }
                     }
                 }.onError { error ->
+                    checkingVerification = false
                     callback?.onError(error)
                     destroy()
                 }
