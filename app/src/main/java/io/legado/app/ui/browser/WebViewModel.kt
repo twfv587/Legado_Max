@@ -224,6 +224,17 @@ class WebViewModel(application: Application) : BaseViewModel(application) {
                 failure(error)
             }
         } else {
+            // Capture the final verification cookies at the moment the user confirms.
+            // onPageFinished may have run before a challenge script writes/replaces cookies.
+            val webCookieManager = CookieManager.getInstance()
+            webCookieManager.flush()
+            val originalUrl = intent?.getStringExtra("url").orEmpty()
+            webView.url?.takeIf { it.isNotBlank() }?.let { currentUrl ->
+                CookieStore.setCookie(currentUrl, webCookieManager.getCookie(currentUrl))
+            }
+            originalUrl.takeIf { it.isNotBlank() }?.let { requestUrl ->
+                CookieStore.setCookie(requestUrl, webCookieManager.getCookie(requestUrl))
+            }
             webView.evaluateJavascript("document.documentElement.outerHTML") {
                 val pageUrl = webView.url ?: baseUrl
                 execute {
