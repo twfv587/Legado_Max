@@ -47,7 +47,7 @@ object CookieStore : CookieManagerInterface {
         try {
             replaceCookie(url, cookie)
         } catch (e: Exception) {
-            AppLog.put("保存WebView Cookie失败\\n$e", e)
+            AppLog.put("保存WebView Cookie失败\n$e", e)
         }
     }
 
