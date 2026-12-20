@@ -1108,8 +1108,8 @@ class VideoPlayer : StandardGSYVideoPlayer {
         bottom.setPadding(bottom.paddingLeft, bottom.paddingTop, bottom.paddingRight, 0)
 
         (start.layoutParams as? ConstraintLayout.LayoutParams)?.let {
-            it.width = dp(32)
-            it.height = dp(32)
+            it.width = dp(40)
+            it.height = dp(40)
             it.startToStart = ConstraintLayout.LayoutParams.PARENT_ID
             it.endToStart = R.id.progress
             it.topToTop = ConstraintLayout.LayoutParams.PARENT_ID
