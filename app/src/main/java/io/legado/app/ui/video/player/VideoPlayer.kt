@@ -1096,105 +1096,130 @@ class VideoPlayer : StandardGSYVideoPlayer {
     }
 
     /** 普通竖屏底栏：第一行进度与时间，第二行五个等宽操作按钮。 */
+    /**
+     * 普通播放模式：恢复单行底栏。
+     * 顺序固定为：播放/暂停、进度条、当前/总时长、全屏。
+     * 竖版全屏的控件由全屏模式单独管理，不在这里显示。
+     */
     private fun applyNormalProgressTimeLayout() {
         val bottom = findViewById<ConstraintLayout>(R.id.layout_bottom) ?: return
-        val start = findViewById<View>(R.id.start) ?: return
-        val next = findViewById<View>(R.id.next) ?: return
-        val progress = findViewById<SeekBar>(R.id.progress) ?: return
-        val current = findViewById<TextView>(R.id.current) ?: return
-        val separator = findViewById<TextView>(R.id.sprit) ?: return
-        val total = findViewById<TextView>(R.id.total) ?: return
-        val fullscreen = findViewById<View>(R.id.fullscreen) ?: return
-        val episode = findViewById<TextView>(R.id.episode_list) ?: return
-        val playlist = findViewById<TextView>(R.id.float_window) ?: return
         val density = resources.displayMetrics.density
         fun dp(value: Int) = (value * density + 0.5f).toInt()
+        val parent = ConstraintLayout.LayoutParams.PARENT_ID
+        val unset = ConstraintLayout.LayoutParams.UNSET
 
         (bottom.layoutParams as? RelativeLayout.LayoutParams)?.let {
-            it.height = dp(104)
+            it.height = dp(52)
             bottom.layoutParams = it
         }
-        bottom.setPadding(bottom.paddingLeft, bottom.paddingTop, bottom.paddingRight, dp(4))
+        bottom.setPadding(bottom.paddingLeft, bottom.paddingTop, bottom.paddingRight, 0)
 
-        // 第一行：进度条 + 当前/总时长。
-        (progress.layoutParams as? ConstraintLayout.LayoutParams)?.let {
+        val start = findViewById<ImageView>(R.id.start)
+        val progress = findViewById<SeekBar>(R.id.progress)
+        val current = findViewById<TextView>(R.id.current)
+        val separator = findViewById<TextView>(R.id.sprit)
+        val total = findViewById<TextView>(R.id.total)
+        val fullscreen = findViewById<ImageView>(R.id.fullscreen)
+
+        (start?.layoutParams as? ConstraintLayout.LayoutParams)?.let {
+            it.width = dp(40)
+            it.height = dp(40)
+            it.startToStart = parent
+            it.endToStart = R.id.progress
+            it.startToEnd = unset
+            it.endToEnd = unset
+            it.topToTop = parent
+            it.bottomToBottom = parent
+            it.topToBottom = unset
+            it.bottomToTop = unset
+            it.marginStart = dp(4)
+            start.layoutParams = it
+        }
+        (progress?.layoutParams as? ConstraintLayout.LayoutParams)?.let {
             it.width = 0
             it.height = ViewGroup.LayoutParams.WRAP_CONTENT
-            it.startToStart = ConstraintLayout.LayoutParams.PARENT_ID
+            it.startToEnd = R.id.start
             it.endToStart = R.id.current
-            it.topToTop = ConstraintLayout.LayoutParams.PARENT_ID
-            it.bottomToBottom = ConstraintLayout.LayoutParams.UNSET
-            it.topToBottom = ConstraintLayout.LayoutParams.UNSET
-            it.horizontalBias = 0f
-            it.marginStart = dp(14)
-            it.marginEnd = dp(6)
-            it.topMargin = dp(12)
+            it.startToStart = unset
+            it.endToEnd = unset
+            it.topToTop = parent
+            it.bottomToBottom = parent
+            it.topToBottom = unset
+            it.bottomToTop = unset
+            it.horizontalBias = 0.5f
             progress.layoutParams = it
         }
-        (current.layoutParams as? ConstraintLayout.LayoutParams)?.let {
+        (current?.layoutParams as? ConstraintLayout.LayoutParams)?.let {
             it.startToEnd = R.id.progress
             it.endToStart = R.id.sprit
-            it.topToTop = ConstraintLayout.LayoutParams.PARENT_ID
-            it.bottomToBottom = ConstraintLayout.LayoutParams.UNSET
-            it.topToBottom = ConstraintLayout.LayoutParams.UNSET
-            it.topMargin = dp(13)
-            it.marginStart = 0
+            it.startToStart = unset
+            it.endToEnd = unset
+            it.topToTop = parent
+            it.bottomToBottom = parent
+            it.topToBottom = unset
+            it.bottomToTop = unset
             current.layoutParams = it
         }
-        (separator.layoutParams as? ConstraintLayout.LayoutParams)?.let {
+        (separator?.layoutParams as? ConstraintLayout.LayoutParams)?.let {
             it.startToEnd = R.id.current
             it.endToStart = R.id.total
-            it.topToTop = ConstraintLayout.LayoutParams.PARENT_ID
-            it.bottomToBottom = ConstraintLayout.LayoutParams.UNSET
-            it.topToBottom = ConstraintLayout.LayoutParams.UNSET
-            it.topMargin = dp(13)
+            it.startToStart = unset
+            it.endToEnd = unset
+            it.topToTop = parent
+            it.bottomToBottom = parent
+            it.topToBottom = unset
+            it.bottomToTop = unset
             separator.layoutParams = it
         }
-        (total.layoutParams as? ConstraintLayout.LayoutParams)?.let {
+        (total?.layoutParams as? ConstraintLayout.LayoutParams)?.let {
             it.startToEnd = R.id.sprit
-            it.endToEnd = ConstraintLayout.LayoutParams.PARENT_ID
-            it.topToTop = ConstraintLayout.LayoutParams.PARENT_ID
-            it.bottomToBottom = ConstraintLayout.LayoutParams.UNSET
-            it.topToBottom = ConstraintLayout.LayoutParams.UNSET
-            it.topMargin = dp(13)
-            it.marginStart = 0
-            it.marginEnd = dp(12)
+            it.endToStart = R.id.fullscreen
+            it.startToStart = unset
+            it.endToEnd = unset
+            it.topToTop = parent
+            it.bottomToBottom = parent
+            it.topToBottom = unset
+            it.bottomToTop = unset
             total.layoutParams = it
         }
+        (fullscreen?.layoutParams as? ConstraintLayout.LayoutParams)?.let {
+            it.width = dp(44)
+            it.height = dp(44)
+            it.startToEnd = R.id.total
+            it.endToEnd = parent
+            it.startToStart = unset
+            it.endToStart = unset
+            it.topToTop = parent
+            it.bottomToBottom = parent
+            it.topToBottom = unset
+            it.bottomToTop = unset
+            it.marginEnd = dp(4)
+            fullscreen.layoutParams = it
+        }
 
-        // 第二行：播放、下一集、目录、列表、横屏全屏。五个控件组成等宽链。
-        val controls = listOf(start, next, episode, playlist, fullscreen)
-        val ids = listOf(R.id.start, R.id.next, R.id.episode_list, R.id.float_window, R.id.fullscreen)
-        controls.forEachIndexed { index, view ->
-            (view.layoutParams as? ConstraintLayout.LayoutParams)?.let {
-                it.width = 0
-                it.height = dp(54)
-                it.startToStart = if (index == 0) ConstraintLayout.LayoutParams.PARENT_ID else ConstraintLayout.LayoutParams.UNSET
-                it.endToEnd = if (index == controls.lastIndex) ConstraintLayout.LayoutParams.PARENT_ID else ConstraintLayout.LayoutParams.UNSET
-                it.startToEnd = if (index > 0) ids[index - 1] else ConstraintLayout.LayoutParams.UNSET
-                it.endToStart = if (index < controls.lastIndex) ids[index + 1] else ConstraintLayout.LayoutParams.UNSET
-                it.topToBottom = R.id.progress
-                it.topToTop = ConstraintLayout.LayoutParams.UNSET
-                it.bottomToBottom = ConstraintLayout.LayoutParams.PARENT_ID
-                it.horizontalChainStyle = ConstraintLayout.LayoutParams.CHAIN_SPREAD
-                it.marginStart = dp(2)
-                it.marginEnd = dp(2)
-                it.topMargin = dp(2)
-                it.bottomMargin = 0
-                view.layoutParams = it
-            }
+        // 普通模式只保留单行播放控制，不显示竖版全屏/横屏全屏专属按钮。
+        listOf(
+            R.id.prev,
+            R.id.next,
+            R.id.episode_list,
+            R.id.float_window,
+            R.id.playback_speed,
+            R.id.toggle_danmaku,
+            R.id.quick_jump_container,
+        ).forEach { id ->
+            findViewById<View>(id)?.visibility = GONE
         }
-        (start as? ImageView)?.apply {
-            setImageResource(if (mCurrentState == CURRENT_STATE_PLAYING) R.drawable.ic_pause_24dp else R.drawable.ic_play_24dp)
-            scaleType = ImageView.ScaleType.CENTER
-            setPadding(dp(10), dp(10), dp(10), dp(10))
-        }
-        current.textSize = 11f
-        separator.textSize = 11f
-        total.textSize = 11f
-        episode.text = "目录"
-        episode.textSize = 11f
-        playlist.textSize = 11f
+
+        (start)?.setImageResource(
+            if (mCurrentState == CURRENT_STATE_PLAYING) R.drawable.ic_pause_24dp
+            else R.drawable.ic_play_24dp
+        )
+        start?.scaleType = ImageView.ScaleType.CENTER
+        start?.setPadding(dp(10), dp(10), dp(10), dp(10))
+        current?.textSize = 11f
+        separator?.textSize = 11f
+        total?.textSize = 11f
+        fullscreen?.visibility = VISIBLE
     }
 
     /** 全屏模式恢复原有的多行控制栏；全屏按钮留在控制栏右侧。 */
