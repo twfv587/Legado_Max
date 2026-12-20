@@ -6,7 +6,7 @@ package io.legado.app.help.http
 object VerificationDetector {
 
     private val mediaPath = Regex(
-        """\\.(m3u8|m3u|ts|m4s|mp4|m4v|webm|mp3|aac|jpg|jpeg|png|gif|webp)(?:$|/)""",
+        """\.(m3u8|m3u|ts|m4s|mp4|m4v|webm|mp3|aac|jpg|jpeg|png|gif|webp)(?:$|/)""",
         RegexOption.IGNORE_CASE
     )
     // 这些标记也可能出现在普通网页引用的 Cloudflare 资源中，必须与明确的验证页文案同时出现。
@@ -23,14 +23,14 @@ object VerificationDetector {
         "checking if the site connection is secure"
     )
     private val keyCookieAssignment = Regex(
-        """document\\s*\\.\\s*cookie\\s*=\\s*["'][^"']*\\bKEY\\s*=""",
+        """document\s*\.\s*cookie\s*=\s*["'][^"']*\bKEY\s*=""",
         RegexOption.IGNORE_CASE
     )
     private val keyChallengeReload = Regex(
-        """(?:document\\s*\\.\\s*location|window\\s*\\.\\s*location|location)\\s*\\.\\s*reload\\s*\\(""",
+        """(?:document\s*\.\s*location|window\s*\.\s*location|location)\s*\.\s*reload\s*\(""",
         RegexOption.IGNORE_CASE
     )
-    private val keyChallengeCalculator = Regex("""\\bleastFactor\\s*\\(""", RegexOption.IGNORE_CASE)
+    private val keyChallengeCalculator = Regex("""\bleastFactor\s*\(""", RegexOption.IGNORE_CASE)
     private val humanVerificationPhrases = listOf(
         "verify you are human", "checking your browser",
         "checking if the site connection is secure",
