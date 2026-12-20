@@ -1109,7 +1109,8 @@ class VideoPlayer : StandardGSYVideoPlayer {
         val unset = ConstraintLayout.LayoutParams.UNSET
 
         (bottom.layoutParams as? RelativeLayout.LayoutParams)?.let {
-            it.height = dp(52)
+            // 上方为单行播放进度，下方为倍速/列表入口。
+            it.height = dp(104)
             bottom.layoutParams = it
         }
         bottom.setPadding(bottom.paddingLeft, bottom.paddingTop, bottom.paddingRight, 0)
@@ -1129,7 +1130,7 @@ class VideoPlayer : StandardGSYVideoPlayer {
             it.startToEnd = unset
             it.endToEnd = unset
             it.topToTop = parent
-            it.bottomToBottom = parent
+            it.bottomToBottom = unset
             it.topToBottom = unset
             it.bottomToTop = unset
             it.marginStart = dp(4)
@@ -1143,7 +1144,7 @@ class VideoPlayer : StandardGSYVideoPlayer {
             it.startToStart = unset
             it.endToEnd = unset
             it.topToTop = parent
-            it.bottomToBottom = parent
+            it.bottomToBottom = unset
             it.topToBottom = unset
             it.bottomToTop = unset
             it.horizontalBias = 0.5f
@@ -1155,7 +1156,7 @@ class VideoPlayer : StandardGSYVideoPlayer {
             it.startToStart = unset
             it.endToEnd = unset
             it.topToTop = parent
-            it.bottomToBottom = parent
+            it.bottomToBottom = unset
             it.topToBottom = unset
             it.bottomToTop = unset
             current.layoutParams = it
@@ -1166,7 +1167,7 @@ class VideoPlayer : StandardGSYVideoPlayer {
             it.startToStart = unset
             it.endToEnd = unset
             it.topToTop = parent
-            it.bottomToBottom = parent
+            it.bottomToBottom = unset
             it.topToBottom = unset
             it.bottomToTop = unset
             separator.layoutParams = it
@@ -1177,7 +1178,7 @@ class VideoPlayer : StandardGSYVideoPlayer {
             it.startToStart = unset
             it.endToEnd = unset
             it.topToTop = parent
-            it.bottomToBottom = parent
+            it.bottomToBottom = unset
             it.topToBottom = unset
             it.bottomToTop = unset
             total.layoutParams = it
@@ -1190,7 +1191,7 @@ class VideoPlayer : StandardGSYVideoPlayer {
             it.startToStart = unset
             it.endToStart = unset
             it.topToTop = parent
-            it.bottomToBottom = parent
+            it.bottomToBottom = unset
             it.topToBottom = unset
             it.bottomToTop = unset
             it.marginEnd = dp(4)
@@ -1202,8 +1203,6 @@ class VideoPlayer : StandardGSYVideoPlayer {
             R.id.prev,
             R.id.next,
             R.id.episode_list,
-            R.id.float_window,
-            R.id.playback_speed,
             R.id.toggle_danmaku,
             R.id.quick_jump_container,
         ).forEach { id ->
@@ -1220,6 +1219,10 @@ class VideoPlayer : StandardGSYVideoPlayer {
         separator?.textSize = 11f
         total?.textSize = 11f
         fullscreen?.visibility = VISIBLE
+        // 倍速和列表始终位于进度栏下方；普通/竖屏/横屏共用入口。
+        findViewById<View>(R.id.playback_speed)?.visibility = VISIBLE
+        findViewById<View>(R.id.float_window)?.visibility = VISIBLE
+        findViewById<View>(R.id.iv_settings)?.visibility = VISIBLE
     }
 
     /** 全屏模式恢复原有的多行控制栏；全屏按钮留在控制栏右侧。 */
@@ -1259,11 +1262,8 @@ class VideoPlayer : StandardGSYVideoPlayer {
             R.id.prev,
             R.id.next,
             R.id.episode_list,
-            R.id.float_window,
-            R.id.playback_speed,
             R.id.toggle_danmaku,
             R.id.quick_jump_container,
-            R.id.iv_settings,
             R.id.tv_clock,
             R.id.battery_indicator,
         ).forEach { id ->
