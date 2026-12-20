@@ -1139,7 +1139,7 @@ class VideoPlayer : StandardGSYVideoPlayer {
             it.bottomToBottom = ConstraintLayout.LayoutParams.PARENT_ID
             it.topToBottom = ConstraintLayout.LayoutParams.UNSET
             it.marginStart = 0
-            it.marginTop = 0
+            it.topMargin = 0
             current.layoutParams = it
         }
         (separator.layoutParams as? ConstraintLayout.LayoutParams)?.let {
