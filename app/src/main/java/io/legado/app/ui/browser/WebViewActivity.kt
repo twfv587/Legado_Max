@@ -214,15 +214,7 @@ class WebViewActivity : VMBaseActivity<ActivityWebViewBinding, WebViewModel>() {
             R.id.menu_view_cookie -> currentWebView.url?.let {
                 showDialogFragment(CookieViewerDialog(it))
             } ?: toastOnUi("url null")
-            R.id.menu_ok -> {
-                if (viewModel.sourceVerificationEnable) {
-                    viewModel.saveVerificationResult(currentWebView, success = {
-                        finish()
-                    })
-                } else {
-                    finish()
-                }
-            }
+            R.id.menu_ok -> finish()
 
             R.id.menu_full_screen -> toggleFullScreen()
             R.id.menu_show_web_log -> {
@@ -476,14 +468,8 @@ class WebViewActivity : VMBaseActivity<ActivityWebViewBinding, WebViewModel>() {
 
     private fun close() {
         if (!isCloudflareChallenge) {
-            if (viewModel.sourceVerificationEnable) {
-                viewModel.saveVerificationResult(currentWebView, success = {
-                    finish()
-                })
-            }
-            else {
-                finish()
-            }
+            // All exits use finish(), which owns the single verification/save/close path.
+            finish()
         }
     }
 
@@ -687,10 +673,10 @@ class WebViewActivity : VMBaseActivity<ActivityWebViewBinding, WebViewModel>() {
                     } else {
                         isCloudflareChallenge = false
                         if (hasSeenVerificationChallenge && viewModel.sourceVerificationEnable) {
+                            // Route automatic challenge detection through the same guarded
+                            // completion path as the toolbar and system back button.
                             hasSeenVerificationChallenge = false
-                            viewModel.saveVerificationResult(currentWebView, success = {
-                                finish()
-                            })
+                            finish()
                         }
                     }
                 }
