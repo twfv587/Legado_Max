@@ -652,9 +652,13 @@ class ExploreFragment() :
             ?: sourceItems.firstOrNull()?.bookSourceUrl
             ?: return
         val source = sourceItems.firstOrNull { it.bookSourceUrl == sourceUrl } ?: return
+        val exploreUrl = appDb.bookSourceDao.getBookSource(sourceUrl)
+            ?.exploreUrl
+            ?.takeIf { it.startsWith("http://", true) || it.startsWith("https://", true) }
+            ?: source.bookSourceUrl
         InnerBrowserHelp.open(
             requireContext(),
-            source.bookSourceUrl,
+            exploreUrl,
             source.bookSourceName,
             source.bookSourceUrl,
             source.bookSourceName
