@@ -501,7 +501,7 @@ class VideoPlayerActivity :
         }
     }
 
-    /** 全屏播放器中的「列表」按钮：以选集列表样式展示当前搜索/发现列表。 */
+    /** 横屏以底部横向封面卡片展示列表，播放进度栏保持可见。 */
     fun showVideoPlaylistDialog() {
         if (videoPlaylist.isEmpty()) {
             toastOnUi("当前没有可切换的列表作品")
@@ -519,7 +519,20 @@ class VideoPlayerActivity :
             },
             currentPlaylistIndex,
             "列表选集",
+            horizontal = true,
         )
+        // 列表打开期间收起整条底部控制栏，卡片弹窗贴近屏幕底边；
+        // 弹窗关闭（包括点选作品）后恢复原来的显隐状态。
+        val bottomBar = playerView.findViewById<View>(R.id.layout_bottom)
+        val bottomProgress = playerView.findViewById<View>(R.id.bottom_progressbar)
+        val oldBarVisibility = bottomBar?.visibility
+        val oldProgressVisibility = bottomProgress?.visibility
+        bottomBar?.visibility = View.GONE
+        bottomProgress?.visibility = View.GONE
+        dialog.setOnDismissListener {
+            oldBarVisibility?.let { visibility -> bottomBar?.visibility = visibility }
+            oldProgressVisibility?.let { visibility -> bottomProgress?.visibility = visibility }
+        }
         dialog.show()
     }
 

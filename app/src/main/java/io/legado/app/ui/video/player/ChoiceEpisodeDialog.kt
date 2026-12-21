@@ -8,9 +8,17 @@ import android.os.Bundle
 import android.view.Gravity
 import android.view.LayoutInflater
 import android.view.View
+import android.view.ViewGroup
 import android.widget.AdapterView
 import android.widget.ListView
 import android.widget.ListAdapter
+import android.widget.LinearLayout
+import android.widget.HorizontalScrollView
+import android.widget.ImageView
+import android.graphics.Color
+import android.graphics.Typeface
+import android.graphics.drawable.GradientDrawable
+import com.bumptech.glide.Glide
 import io.legado.app.R
 import io.legado.app.data.entities.BookChapter
 import io.legado.app.data.entities.SearchBook
@@ -38,7 +46,7 @@ class ChoiceEpisodeDialog(private val mContext: Context) :
     }
 
     override fun onStop() {
-        onItemClickListener!!.finishDialog()
+        onItemClickListener?.finishDialog()
         super.onStop()
     }
 
@@ -96,36 +104,125 @@ class ChoiceEpisodeDialog(private val mContext: Context) :
         dialogWindow.setAttributes(lp)
     }
 
-    /** 带封面的视频作品列表，供搜索、发现和书架入口共用。 */
+    /** 带封面的视频作品列表：横竖屏统一采用贴近底边的横向卡片。 */
     fun initVideoList(
         data: List<SearchBook>,
         onItemClickListener: OnListItemClickListener,
         initialSelection: Int = -1,
         title: String = "列表选集",
+        horizontal: Boolean = false,
     ) {
         this.onItemClickListener = onItemClickListener
-        val view = LayoutInflater.from(mContext).inflate(R.layout.switch_episode_video_dialog, null)
-        view.findViewById<TextView>(R.id.listCount).text = "$title（${data.size}）"
-        listView = view.findViewById(R.id.switch_dialog_list)
-        setContentView(view)
-        listView!!.adapter = SwitchVideoAdapter(
+        val inflater = LayoutInflater.from(mContext)
+        val display = mContext.resources.displayMetrics
+        val density = display.density
+        fun dp(value: Int) = (value * density + 0.5f).toInt()
+        val videoAdapter = SwitchVideoAdapter(
             mContext,
             data,
-            titleProvider = { item -> (if (data.indexOf(item) == initialSelection) "▶ " else "") + item.name },
+            titleProvider = { item ->
+                (if (data.indexOf(item) == initialSelection) "▶ " else "") + item.name
+            },
             coverProvider = { item -> item.coverUrl },
             selectedIndex = initialSelection,
         )
-        if (initialSelection in data.indices) {
-            listView!!.setSelectionFromTop(initialSelection, 0)
+        if (horizontal) {
+            val root = LinearLayout(mContext).apply {
+                orientation = LinearLayout.VERTICAL
+                setPadding(dp(12), dp(8), dp(12), dp(8))
+                setBackgroundColor(0xE6121212.toInt())
+            }
+            val header = TextView(mContext).apply {
+                text = "$title（${data.size}）"
+                setTextColor(0xCCFFFFFF.toInt())
+                textSize = 14f
+                setPadding(dp(4), dp(2), dp(4), dp(8))
+            }
+            root.addView(header, LinearLayout.LayoutParams(
+                ViewGroup.LayoutParams.WRAP_CONTENT, ViewGroup.LayoutParams.WRAP_CONTENT
+            ))
+            val scroll = HorizontalScrollView(mContext).apply {
+                isHorizontalScrollBarEnabled = false
+                overScrollMode = View.OVER_SCROLL_NEVER
+            }
+            val cards = LinearLayout(mContext).apply { orientation = LinearLayout.HORIZONTAL }
+            data.forEachIndexed { position, item ->
+                val selected = position == initialSelection
+                val card = LinearLayout(mContext).apply {
+                    orientation = LinearLayout.VERTICAL
+                    background = GradientDrawable().apply {
+                        setColor(0xFF151A22.toInt())
+                        cornerRadius = dp(12).toFloat()
+                        setStroke(dp(if (selected) 3 else 1), if (selected) Color.rgb(76, 230, 110) else 0x665A6472)
+                    }
+                    setPadding(dp(3), dp(3), dp(3), dp(3))
+                    isClickable = true
+                    isFocusable = true
+                }
+                val cover = ImageView(mContext).apply {
+                    scaleType = ImageView.ScaleType.CENTER_CROP
+                    contentDescription = item.name
+                }
+                item.coverUrl?.takeIf { it.isNotBlank() }?.let { url ->
+                    Glide.with(mContext).load(url).centerCrop().into(cover)
+                }
+                card.addView(cover, LinearLayout.LayoutParams(
+                    ViewGroup.LayoutParams.MATCH_PARENT, 0, 1f
+                ))
+                val label = TextView(mContext).apply {
+                    text = item.name
+                    setTextColor(Color.WHITE)
+                    textSize = 13f
+                    maxLines = 1
+                    ellipsize = android.text.TextUtils.TruncateAt.END
+                    gravity = Gravity.CENTER_VERTICAL
+                    setTypeface(null, if (selected) Typeface.BOLD else Typeface.NORMAL)
+                    setPadding(dp(8), 0, dp(6), 0)
+                    if (selected) setCompoundDrawablesWithIntrinsicBounds(0, 0, R.drawable.ic_play_24dp, 0)
+                }
+                card.addView(label, LinearLayout.LayoutParams(
+                    ViewGroup.LayoutParams.MATCH_PARENT, dp(34)
+                ))
+                cards.addView(card, LinearLayout.LayoutParams(dp(184), dp(132)).apply {
+                    marginEnd = dp(10)
+                })
+                card.setOnClickListener {
+                    dismiss()
+                    this@ChoiceEpisodeDialog.onItemClickListener?.onItemClick(position)
+                }
+            }
+            scroll.addView(cards, ViewGroup.LayoutParams(
+                ViewGroup.LayoutParams.WRAP_CONTENT, ViewGroup.LayoutParams.MATCH_PARENT
+            ))
+            root.addView(scroll, LinearLayout.LayoutParams(
+                ViewGroup.LayoutParams.MATCH_PARENT, 0, 1f
+            ))
+            setContentView(root)
+            window?.setBackgroundDrawableResource(android.R.color.transparent)
+            window?.setDimAmount(0.35f)
+            window?.setLayout(ViewGroup.LayoutParams.MATCH_PARENT, dp(176))
+            // 底部控制栏由 Activity 在弹窗显示期间收起，卡片列表直接贴近屏幕底边。
+            window?.setGravity(Gravity.BOTTOM)
+            window?.attributes = window?.attributes?.apply { y = 0 }
+        } else {
+            val view: View = inflater.inflate(R.layout.switch_episode_video_dialog, null)
+            view.findViewById<TextView>(R.id.listCount).text = "$title（${data.size}）"
+            listView = view.findViewById(R.id.switch_dialog_list)
+            // 底部弹窗高度小于全屏，列表使用剩余空间，避免标题挤出窗口。
+            listView!!.layoutParams = LinearLayout.LayoutParams(
+                ViewGroup.LayoutParams.MATCH_PARENT, 0, 1f
+            )
+            setContentView(view)
+            listView!!.adapter = videoAdapter
+            if (initialSelection in data.indices) {
+                listView!!.setSelectionFromTop(initialSelection, 0)
+            }
+            listView!!.onItemClickListener = this@ChoiceEpisodeDialog.OnItemClickListener()
+            window?.setBackgroundDrawableResource(android.R.color.transparent)
+            window?.setDimAmount(0.35f)
+            window?.setLayout(ViewGroup.LayoutParams.MATCH_PARENT, (display.heightPixels * 0.58f).toInt())
+            window?.setGravity(Gravity.BOTTOM)
         }
-        listView!!.onItemClickListener = this@ChoiceEpisodeDialog.OnItemClickListener()
-        val dialogWindow = window
-        val lp = dialogWindow!!.attributes
-        val display = mContext.resources.displayMetrics
-        lp.width = (display.widthPixels * 0.62).toInt()
-        lp.height = display.heightPixels
-        lp.gravity = Gravity.END
-        dialogWindow.setAttributes(lp)
     }
 
     private inner class OnItemClickListener : AdapterView.OnItemClickListener {
