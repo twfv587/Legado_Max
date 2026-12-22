@@ -290,6 +290,8 @@ class BookInfoActivity :
     override val binding by viewBinding(ActivityBookInfoBinding::inflate)
     override val viewModel by viewModels<BookInfoViewModel>()
     private var composeBook by mutableStateOf<Book?>(null)
+    private var composeDetailLoading by mutableStateOf(true)
+    private var composeDetailError by mutableStateOf<String?>(null)
     private var composeChapters by mutableStateOf<List<BookChapter>>(emptyList())
     private var composeAuthorWorks by mutableStateOf<List<SearchBook>>(emptyList())
     private var composeAuthorWorksLoading by mutableStateOf(false)
@@ -365,7 +367,15 @@ class BookInfoActivity :
         initComposeDetailView()
         viewModel.bookData.observe(this) {
             composeBook = it
+            composeDetailLoading = false
+            composeDetailError = null
             showBook(it)
+        }
+        viewModel.detailLoadError.observe(this) { message ->
+            if (composeBook == null && !message.isNullOrBlank()) {
+                composeDetailLoading = false
+                composeDetailError = message
+            }
         }
         viewModel.chapterListData.observe(this) {
             composeChapters = it
@@ -406,11 +416,74 @@ class BookInfoActivity :
 
     private fun initComposeDetailView() {
         val detailView = ComposeView(this).apply {
+            contentDescription = "新版作品详情页"
+            setBackgroundColor(android.graphics.Color.TRANSPARENT)
             setViewCompositionStrategy(ViewCompositionStrategy.DisposeOnViewTreeLifecycleDestroyed)
             setContent {
                 LegadoTheme {
-                    composeBook?.let { currentBook ->
-                        DetailPagesScreen(
+                    when {
+                        composeBook != null -> DetailPagesScreen(
+                            book = composeBook!!,
+                            chapters = composeChapters,
+                            authorWorks = composeAuthorWorks,
+                            authorWorksLoading = composeAuthorWorksLoading,
+                            authorWorksError = composeAuthorWorksError,
+                            onRead = { binding.tvRead.performClick() },
+                            onOpenToc = { binding.tvTocView.performClick() },
+                            onShelf = { binding.tvShelf.performClick() },
+                            onRefresh = { refreshBook() },
+                            onLoadAuthorWorks = { viewModel.searchAuthorOtherWorks() },
+                            onOpenWork = { work ->
+                                jumpToBookInfo(this@BookInfoActivity) {
+                                    putExtra("bookUrl", work.bookUrl)
+                                    putExtra("name", work.name)
+                                    putExtra("author", work.author)
+                                    putExtra("origin", work.origin)
+                                }
+                            },
+                            onSearchAuthor = { SearchActivity.start(this@BookInfoActivity, it) },
+                        )
+                        composeDetailError != null -> DetailPageErrorState(
+                            message = composeDetailError.orEmpty(),
+                            onRetry = {
+                                composeDetailLoading = true
+                                composeDetailError = null
+                                viewModel.initData(intent)
+                            },
+                        )
+                        composeDetailLoading -> DetailPageLoadingState()
+                        else -> DetailPageErrorState(
+                            message = "没有获取到作品数据，请检查书源或作品地址。",
+                            onRetry = {
+                                composeDetailLoading = true
+                                composeDetailError = null
+                                viewModel.initData(intent)
+                            },
+                        )
+                    }
+                }
+            }
+        }
+        binding.refreshLayout?.removeView(binding.scrollView)
+        binding.refreshLayout?.addView(
+            detailView,
+            ViewGroup.LayoutParams(
+                ViewGroup.LayoutParams.MATCH_PARENT,
+                ViewGroup.LayoutParams.MATCH_PARENT,
+            ),
+        )
+    }
+
+    override fun onNewIntent(intent: Intent) {
+        super.onNewIntent(intent)
+        setIntent(intent)
+        composeBook = null
+        composeChapters = emptyList()
+        composeDetailLoading = true
+        composeDetailError = null
+        viewModel.initData(intent)
+    }
+
                             book = currentBook,
                             chapters = composeChapters,
                             authorWorks = composeAuthorWorks,
