@@ -12,7 +12,6 @@ import androidx.activity.viewModels
 import androidx.compose.runtime.getValue
 import androidx.compose.runtime.mutableStateOf
 import androidx.compose.runtime.setValue
-import androidx.lifecycle.ViewModel
 import androidx.viewbinding.ViewBinding
 import androidx.compose.ui.platform.ComposeView
 import androidx.compose.ui.platform.ViewCompositionStrategy
@@ -26,6 +25,7 @@ import io.legado.app.data.entities.SearchBook
 import io.legado.app.help.book.addType
 import io.legado.app.help.book.isAudio
 import io.legado.app.help.book.isImage
+import io.legado.app.help.book.isLocal
 import io.legado.app.help.book.isVideo
 import io.legado.app.help.book.isWebFile
 import io.legado.app.help.config.AppConfig
@@ -33,18 +33,17 @@ import io.legado.app.model.VideoPlay
 import io.legado.app.ui.book.audio.AudioPlayActivity
 import io.legado.app.ui.book.manga.ReadMangaActivity
 import io.legado.app.ui.book.read.ReadBookActivity
+import io.legado.app.ui.book.read.ReadBookActivity.Companion.RESULT_DELETED
 import io.legado.app.ui.book.toc.TocActivityResult
-import io.legado.app.ui.login.SourceLoginActivity
-import io.legado.app.ui.search.SearchActivity
 import io.legado.app.ui.theme.LegadoTheme
 import io.legado.app.ui.video.VideoPlayerActivity
 import io.legado.app.utils.startActivity
 import io.legado.app.utils.toastOnUi
 
 private class ComposeOnlyBinding(
-    override val root: FrameLayout,
+    private val container: FrameLayout,
 ) : ViewBinding {
-    override fun getRoot(): View = root
+    override fun getRoot(): View = container
 }
 
 /**
@@ -78,7 +77,7 @@ class NewBookDetailActivity : VMBaseActivity<ComposeOnlyBinding, BookInfoViewMod
         viewModel.upBook(intent)
         when (result.resultCode) {
             Activity.RESULT_OK -> viewModel.inBookshelf = true
-            ReadBookActivity.RESULT_DELETED -> {
+            RESULT_DELETED -> {
                 setResult(Activity.RESULT_OK)
                 finish()
             }
