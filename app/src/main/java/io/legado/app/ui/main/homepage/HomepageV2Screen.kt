@@ -503,7 +503,6 @@ internal fun HomepageV2Screen(
                             ) {
                                 Column(
                                     Modifier.weight(1f).clickable(enabled = !hidden) {
-                                        selectedCategory = null
                                         selectedSetUrl = null
                                         returnToSitesPage = true
                                         selectedSiteUrl = source.sourceUrl
@@ -551,7 +550,6 @@ internal fun HomepageV2Screen(
                             ) {
                                 Column(
                                     Modifier.weight(1f).clickable(enabled = !hidden) {
-                                        selectedCategory = null
                                         selectedSetUrl = null
                                         returnToSitesPage = true
                                         selectedSiteUrl = source.sourceUrl
