@@ -1,6 +1,7 @@
 package io.legado.app.ui.widgets.work
 
 import android.widget.ImageView
+import java.net.URI
 import androidx.compose.foundation.background
 import androidx.compose.foundation.combinedClickable
 import androidx.compose.foundation.layout.Arrangement
@@ -55,10 +56,18 @@ data class WorkCardData(
     val progress: Float? = null,
 )
 
+private fun resolveWorkCoverUrl(rawUrl: String?, pageUrl: String): String? {
+    val raw = rawUrl?.trim()?.takeIf(String::isNotBlank) ?: return null
+    return runCatching {
+        val candidate = if (raw.startsWith("//")) "https:$raw" else raw
+        URI(pageUrl).resolve(candidate).toString()
+    }.getOrElse { raw }
+}
+
 fun SearchBook.toWorkCardData(mediaKind: WorkMediaKind? = null): WorkCardData = WorkCardData(
     id = bookUrl.ifBlank { name + origin },
     title = name,
-    coverUrl = coverUrl,
+    coverUrl = resolveWorkCoverUrl(coverUrl, bookUrl),
     mediaKind = mediaKind ?: when {
         (type and BookType.video) != 0 -> WorkMediaKind.Video
         (type and BookType.audio) != 0 -> WorkMediaKind.Audio
@@ -99,8 +108,19 @@ fun WorkCover(
         val url = item.coverUrl?.takeIf(String::isNotBlank)
         if (url != null) {
             AndroidView(
-                factory = { context -> ImageView(context).apply { scaleType = ImageView.ScaleType.FIT_CENTER } },
-                update = { image -> Glide.with(image).load(url).fitCenter().into(image) },
+                factory = { context ->
+                    ImageView(context).apply {
+                        scaleType = ImageView.ScaleType.FIT_CENTER
+                        adjustViewBounds = true
+                        layoutParams = android.view.ViewGroup.LayoutParams(
+                            android.view.ViewGroup.LayoutParams.MATCH_PARENT,
+                            android.view.ViewGroup.LayoutParams.MATCH_PARENT,
+                        )
+                    }
+                },
+                update = { image ->
+                    Glide.with(image.context).load(url).fitCenter().into(image)
+                },
                 modifier = Modifier.fillMaxSize(),
             )
         } else {
@@ -138,12 +158,23 @@ fun WorkGridCard(
     onClick: () -> Unit,
     onLongClick: (() -> Unit)? = null,
 ) {
-    Column(modifier = modifier.clip(RoundedCornerShape(14.dp)).combinedClickable(onClick = onClick, onLongClick = onLongClick)) {
+    Column(
+        modifier = modifier.fillMaxWidth()
+            .clip(RoundedCornerShape(16.dp))
+            .background(MaterialTheme.colorScheme.surfaceContainerLow)
+            .combinedClickable(onClick = onClick, onLongClick = onLongClick)
+            .padding(7.dp),
+    ) {
         WorkCover(item, Modifier.fillMaxWidth(), aspectRatio)
-        Spacer(Modifier.height(7.dp))
-        Text(item.title, style = MaterialTheme.typography.bodyMedium, fontWeight = FontWeight.SemiBold, maxLines = 2, overflow = TextOverflow.Ellipsis)
+        Spacer(Modifier.height(9.dp))
+        Text(item.title, Modifier.fillMaxWidth().padding(horizontal = 2.dp),
+            style = MaterialTheme.typography.bodyMedium, fontWeight = FontWeight.SemiBold,
+            maxLines = 2, overflow = TextOverflow.Ellipsis)
         item.subtitle?.takeIf(String::isNotBlank)?.let {
-            Text(it, style = MaterialTheme.typography.labelSmall, color = MaterialTheme.colorScheme.onSurfaceVariant, maxLines = 1, overflow = TextOverflow.Ellipsis)
+            Text(it, Modifier.fillMaxWidth().padding(horizontal = 2.dp),
+                style = MaterialTheme.typography.labelSmall,
+                color = MaterialTheme.colorScheme.onSurfaceVariant,
+                maxLines = 1, overflow = TextOverflow.Ellipsis)
         }
     }
 }
