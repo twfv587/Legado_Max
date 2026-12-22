@@ -1,16 +1,9 @@
 package io.legado.app.ui.book.explore.compose
 
 import androidx.compose.foundation.background
+import androidx.compose.foundation.clickable
 import androidx.compose.foundation.horizontalScroll
-import androidx.compose.foundation.layout.Arrangement
-import androidx.compose.foundation.layout.Box
-import androidx.compose.foundation.layout.Column
-import androidx.compose.foundation.layout.PaddingValues
-import androidx.compose.foundation.layout.Row
-import androidx.compose.foundation.layout.Spacer
-import androidx.compose.foundation.layout.fillMaxSize
-import androidx.compose.foundation.layout.fillMaxWidth
-import androidx.compose.foundation.layout.padding
+import androidx.compose.foundation.layout.*
 import androidx.compose.foundation.lazy.LazyColumn
 import androidx.compose.foundation.lazy.itemsIndexed
 import androidx.compose.foundation.lazy.rememberLazyListState
@@ -20,6 +13,7 @@ import androidx.compose.foundation.lazy.grid.LazyVerticalGrid
 import androidx.compose.foundation.lazy.grid.itemsIndexed
 import androidx.compose.foundation.lazy.grid.rememberLazyGridState
 import androidx.compose.foundation.rememberScrollState
+import androidx.compose.foundation.shape.RoundedCornerShape
 import androidx.compose.material.icons.Icons
 import androidx.compose.material.icons.filled.FilterList
 import androidx.compose.material.icons.filled.GridView
@@ -28,27 +22,13 @@ import androidx.compose.material.icons.filled.Search
 import androidx.compose.material.icons.filled.Sort
 import androidx.compose.material.icons.filled.TextFields
 import androidx.compose.material.icons.filled.ViewList
-import androidx.compose.material3.AlertDialog
-import androidx.compose.material3.DropdownMenu
-import androidx.compose.material3.ExperimentalMaterial3Api
-import androidx.compose.material3.DropdownMenuItem
-import androidx.compose.material3.FilterChip
-import androidx.compose.material3.Icon
-import androidx.compose.material3.IconButton
-import androidx.compose.material3.MaterialTheme
-import androidx.compose.material3.Text
-import androidx.compose.material3.TextButton
-import androidx.compose.runtime.Composable
-import androidx.compose.runtime.LaunchedEffect
-import androidx.compose.runtime.getValue
-import androidx.compose.runtime.mutableIntStateOf
-import androidx.compose.runtime.mutableStateOf
-import androidx.compose.runtime.remember
-import androidx.compose.runtime.setValue
+import androidx.compose.material3.*
+import androidx.compose.runtime.*
 import androidx.compose.runtime.snapshotFlow
 import androidx.compose.ui.Alignment
 import androidx.compose.ui.Modifier
 import androidx.compose.ui.platform.LocalDensity
+import androidx.compose.ui.text.font.FontWeight
 import androidx.compose.ui.text.style.TextOverflow
 import androidx.compose.ui.unit.Dp
 import androidx.compose.ui.unit.dp
@@ -62,15 +42,12 @@ import io.legado.app.ui.widget.components.EmptyContent
 import io.legado.app.ui.widget.components.LoadMoreFooter
 import io.legado.app.ui.widget.components.navigationBarBottomInset
 import io.legado.app.ui.widgets.work.WorkCardData
-import io.legado.app.ui.widgets.work.WorkGridCard
-import io.legado.app.ui.widgets.work.WorkListCard
 import io.legado.app.ui.widgets.work.WorkMediaKind
-import io.legado.app.ui.widgets.work.WorkTextCard
 import io.legado.app.ui.widgets.work.gridAspectFor
 import io.legado.app.ui.widgets.work.toWorkCardData
 import kotlinx.coroutines.flow.distinctUntilChanged
 
-/** 全新作品列表内容区：只复用书源请求和分页状态，列表 UI 与旧实现完全分离。 */
+/** 全新作品列表 UI：只读取书源运行层返回的数据与分页状态，不使用旧列表 View/Adapter。 */
 @Composable
 fun WorkListContent(
     controller: ExploreShowController,
@@ -100,68 +77,88 @@ fun WorkListContent(
     Column(modifier.fillMaxSize().background(MaterialTheme.colorScheme.background)) {
         if (showToolbar) {
             Row(
-                Modifier.fillMaxWidth().padding(horizontal = 12.dp, vertical = 7.dp),
-                horizontalArrangement = Arrangement.spacedBy(7.dp),
+                Modifier.fillMaxWidth().padding(horizontal = 14.dp, vertical = 9.dp),
                 verticalAlignment = Alignment.CenterVertically,
+                horizontalArrangement = Arrangement.spacedBy(8.dp),
             ) {
-                TextButton(onClick = { showFilterInfo = true }) {
-                    Icon(Icons.Default.FilterList, contentDescription = null)
-                    Text("筛选")
+                Surface(
+                    color = MaterialTheme.colorScheme.surfaceContainerHigh,
+                    shape = RoundedCornerShape(11.dp),
+                    modifier = Modifier.weight(1f).clickable { showFilterInfo = true },
+                ) {
+                    Row(
+                        Modifier.padding(horizontal = 12.dp, vertical = 10.dp),
+                        verticalAlignment = Alignment.CenterVertically,
+                        horizontalArrangement = Arrangement.spacedBy(8.dp),
+                    ) {
+                        Icon(Icons.Default.FilterList, null, tint = MaterialTheme.colorScheme.primary)
+                        Text("筛选", style = MaterialTheme.typography.labelLarge, fontWeight = FontWeight.Medium)
+                        Spacer(Modifier.weight(1f))
+                        Text("待接入", style = MaterialTheme.typography.labelSmall, color = MaterialTheme.colorScheme.onSurfaceVariant)
+                    }
                 }
                 Box {
-                    TextButton(onClick = { showSortMenu = true }) {
-                        Icon(Icons.Default.Sort, contentDescription = null)
-                        Text(when (sortMode) { 1 -> "标题"; 2 -> "作者"; 3 -> "标题倒序"; else -> "排序" })
+                    Surface(
+                        color = MaterialTheme.colorScheme.surfaceContainerHigh,
+                        shape = RoundedCornerShape(11.dp),
+                        modifier = Modifier.clickable { showSortMenu = true },
+                    ) {
+                        Row(
+                            Modifier.padding(horizontal = 11.dp, vertical = 10.dp),
+                            verticalAlignment = Alignment.CenterVertically,
+                            horizontalArrangement = Arrangement.spacedBy(5.dp),
+                        ) {
+                            Icon(Icons.Default.Sort, null, tint = MaterialTheme.colorScheme.primary)
+                            Text(when (sortMode) { 1 -> "标题"; 2 -> "作者"; 3 -> "倒序"; else -> "排序" }, style = MaterialTheme.typography.labelLarge)
+                        }
                     }
                     DropdownMenu(expanded = showSortMenu, onDismissRequest = { showSortMenu = false }) {
                         listOf("默认顺序", "标题 A-Z", "作者 A-Z", "标题 Z-A").forEachIndexed { index, label ->
-                            DropdownMenuItem(text = { Text(label) }, onClick = {
-                                sortMode = index
-                                showSortMenu = false
-                            })
+                            DropdownMenuItem(text = { Text(label) }, onClick = { sortMode = index; showSortMenu = false })
                         }
                     }
                 }
-                Spacer(Modifier.weight(1f))
-                TextButton(onClick = { controller.switchLayout() }) {
-                    val label = when (controller.layoutMode) {
-                        EXPLORE_LAYOUT_GRID -> "网格"
-                        EXPLORE_LAYOUT_TEXT -> "文字"
-                        else -> "图文"
+                Surface(color = MaterialTheme.colorScheme.surfaceContainerHigh, shape = RoundedCornerShape(11.dp)) {
+                    IconButton(onClick = { controller.switchLayout() }) {
+                        Icon(
+                            when (controller.layoutMode) {
+                                EXPLORE_LAYOUT_GRID -> Icons.Default.GridView
+                                EXPLORE_LAYOUT_TEXT -> Icons.Default.TextFields
+                                else -> Icons.Default.ViewList
+                            },
+                            contentDescription = "切换布局",
+                        )
                     }
-                    Icon(
-                        when (controller.layoutMode) {
-                            EXPLORE_LAYOUT_GRID -> Icons.Default.GridView
-                            EXPLORE_LAYOUT_TEXT -> Icons.Default.TextFields
-                            else -> Icons.Default.ViewList
-                        },
-                        contentDescription = null,
-                    )
-                    Text(label)
                 }
+            }
+            Row(
+                Modifier.fillMaxWidth().padding(start = 16.dp, end = 16.dp, bottom = 7.dp),
+                verticalAlignment = Alignment.CenterVertically,
+            ) {
+                Text("作品", style = MaterialTheme.typography.titleSmall, fontWeight = FontWeight.SemiBold)
+                Spacer(Modifier.weight(1f))
+                Text(
+                    if (controller.books.isEmpty()) "正在加载或暂无内容" else "已加载 ${controller.books.size} 项",
+                    style = MaterialTheme.typography.labelSmall,
+                    color = MaterialTheme.colorScheme.onSurfaceVariant,
+                )
                 if (controller.layoutMode == EXPLORE_LAYOUT_GRID) {
                     TextButton(onClick = {
                         controller.selectColumnCount(if (controller.columnGrid >= 5) 2 else controller.columnGrid + 1)
-                    }) { Text("${controller.columnGrid}列") }
+                    }) { Text("${controller.columnGrid} 列") }
                 }
             }
         }
 
         Box(Modifier.fillMaxSize()) {
             when (controller.layoutMode) {
-                EXPLORE_LAYOUT_GRID -> WorkGridContent(controller, sortedBooks, cards, onOpenBook, onBookLongClick, bottomInset)
-                EXPLORE_LAYOUT_TEXT -> WorkRowsContent(controller, sortedBooks, cards, onOpenBook, onBookLongClick, bottomInset, textOnly = true)
-                else -> WorkRowsContent(controller, sortedBooks, cards, onOpenBook, onBookLongClick, bottomInset, textOnly = false)
+                EXPLORE_LAYOUT_GRID -> NewWorkGridContent(controller, sortedBooks, cards, onOpenBook, onBookLongClick, bottomInset)
+                EXPLORE_LAYOUT_TEXT -> NewWorkRowsContent(controller, sortedBooks, cards, onOpenBook, onBookLongClick, bottomInset, true)
+                else -> NewWorkRowsContent(controller, sortedBooks, cards, onOpenBook, onBookLongClick, bottomInset, false)
             }
-            if (controller.books.isEmpty() && !controller.footer.isLoading && !controller.footer.isError) {
-                EmptyContent()
-            }
+            if (controller.books.isEmpty() && !controller.footer.isLoading && !controller.footer.isError) EmptyContent()
             if (showBlockProgress && controller.showBlockProgress && controller.blockedCount > 0) {
-                BlockProgressChip(
-                    blockedCount = controller.blockedCount,
-                    onClick = onShowBlockRuleClick,
-                    modifier = Modifier.align(Alignment.TopEnd).padding(8.dp),
-                )
+                BlockProgressChip(controller.blockedCount, onShowBlockRuleClick, Modifier.align(Alignment.TopEnd).padding(8.dp))
             }
         }
     }
@@ -169,15 +166,15 @@ fun WorkListContent(
     if (showFilterInfo) {
         AlertDialog(
             onDismissRequest = { showFilterInfo = false },
-            title = { Text("筛选功能") },
-            text = { Text("动态筛选控件将在后续接入新版书源能力接口后，根据书源声明自动生成。当前先保留入口，不做本地假筛选。") },
+            title = { Text("动态筛选") },
+            text = { Text("筛选控件需要新版书源能力声明接口提供选项、类型和依赖关系。目前保留独立入口，不对原版书源伪造筛选条件。") },
             confirmButton = { TextButton(onClick = { showFilterInfo = false }) { Text("知道了") } },
         )
     }
 }
 
 @Composable
-private fun WorkRowsContent(
+private fun NewWorkRowsContent(
     controller: ExploreShowController,
     books: List<SearchBook>,
     cards: List<WorkCardData>,
@@ -191,28 +188,22 @@ private fun WorkRowsContent(
     LazyColumn(
         state = state,
         modifier = Modifier.fillMaxSize(),
-        contentPadding = PaddingValues(start = 14.dp, end = 14.dp, top = 6.dp, bottom = bottomInset),
-        verticalArrangement = Arrangement.spacedBy(if (textOnly) 8.dp else 4.dp),
+        contentPadding = PaddingValues(start = 13.dp, end = 13.dp, top = 5.dp, bottom = bottomInset),
+        verticalArrangement = Arrangement.spacedBy(9.dp),
     ) {
         if (controller.topFooter.visible) {
-            item(key = "work_top_footer") {
+            item(key = "new_work_top_footer") {
                 LoadMoreFooter(controller.topFooter.isLoading, controller.topFooter.hasMore, controller.topFooter.message, controller.topFooter.isError)
             }
         }
-        itemsIndexed(books, key = { index, book -> "${book.origin}_${book.bookUrl}_$index" }) { index, book ->
-            if (textOnly) {
-                WorkTextCard(cards[index], Modifier.fillMaxWidth(), onClick = { onOpenBook(book) }, onLongClick = { onBookLongClick(book) })
-            } else {
-                WorkListCard(cards[index], Modifier.fillMaxWidth(), onClick = { onOpenBook(book) }, onLongClick = { onBookLongClick(book) })
-            }
+        itemsIndexed(books, key = { index, _ -> controller.bookKey(index) }) { index, book ->
+            if (textOnly) NewWorkTextCard(book, cards[index], Modifier.fillMaxWidth(), { onOpenBook(book) }, { onBookLongClick(book) })
+            else NewWorkRowCard(book, cards[index], Modifier.fillMaxWidth(), { onOpenBook(book) }, { onBookLongClick(book) })
         }
         if (!empty) {
-            item(key = "work_bottom_footer") {
+            item(key = "new_work_bottom_footer") {
                 LoadMoreFooter(
-                    controller.footer.isLoading,
-                    controller.footer.hasMore,
-                    controller.footer.message,
-                    controller.footer.isError,
+                    controller.footer.isLoading, controller.footer.hasMore, controller.footer.message, controller.footer.isError,
                     onClick = { controller.requestLoadNext(forceLoad = true) },
                 )
             }
@@ -222,18 +213,15 @@ private fun WorkRowsContent(
         snapshotFlow {
             val info = state.layoutInfo
             listOf(state.firstVisibleItemIndex, state.firstVisibleItemScrollOffset, info.visibleItemsInfo.lastOrNull()?.index ?: 0, info.totalItemsCount)
-        }.distinctUntilChanged().collect { value ->
-            controller.reportViewport(value[0], value[1], value[2], value[3])
-        }
+        }.distinctUntilChanged().collect { value -> controller.reportViewport(value[0], value[1], value[2], value[3]) }
     }
     WorkListScrollEffect(controller) { index, offset ->
-        val maxIndex = (state.layoutInfo.totalItemsCount - 1).coerceAtLeast(0)
-        state.scrollToItem(index.coerceIn(0, maxIndex), offset)
+        state.scrollToItem(index.coerceIn(0, (state.layoutInfo.totalItemsCount - 1).coerceAtLeast(0)), offset)
     }
 }
 
 @Composable
-private fun WorkGridContent(
+private fun NewWorkGridContent(
     controller: ExploreShowController,
     books: List<SearchBook>,
     cards: List<WorkCardData>,
@@ -248,25 +236,22 @@ private fun WorkGridContent(
         columns = GridCells.Fixed(controller.columnGrid.coerceIn(1, 8)),
         state = state,
         modifier = Modifier.fillMaxSize(),
-        contentPadding = PaddingValues(start = 10.dp, top = 10.dp, end = 10.dp, bottom = bottomInset),
+        contentPadding = PaddingValues(start = 10.dp, top = 6.dp, end = 10.dp, bottom = bottomInset),
         horizontalArrangement = Arrangement.spacedBy(10.dp),
-        verticalArrangement = Arrangement.spacedBy(14.dp),
+        verticalArrangement = Arrangement.spacedBy(13.dp),
     ) {
         if (controller.topFooter.visible) {
-            item(key = "grid_top_footer", span = { GridItemSpan(maxLineSpan) }) {
+            item(key = "new_work_grid_top_footer", span = { GridItemSpan(maxLineSpan) }) {
                 LoadMoreFooter(controller.topFooter.isLoading, controller.topFooter.hasMore, controller.topFooter.message, controller.topFooter.isError)
             }
         }
-        itemsIndexed(books, key = { index, book -> "${book.origin}_${book.bookUrl}_$index" }) { index, book ->
-            WorkGridCard(cards[index], aspectRatio = aspect, onClick = { onOpenBook(book) }, onLongClick = { onBookLongClick(book) })
+        itemsIndexed(books, key = { index, _ -> controller.bookKey(index) }) { index, book ->
+            NewWorkGridCard(book, cards[index], onClick = { onOpenBook(book) }, onLongClick = { onBookLongClick(book) })
         }
         if (!empty) {
-            item(key = "grid_bottom_footer", span = { GridItemSpan(maxLineSpan) }) {
+            item(key = "new_work_grid_bottom_footer", span = { GridItemSpan(maxLineSpan) }) {
                 LoadMoreFooter(
-                    controller.footer.isLoading,
-                    controller.footer.hasMore,
-                    controller.footer.message,
-                    controller.footer.isError,
+                    controller.footer.isLoading, controller.footer.hasMore, controller.footer.message, controller.footer.isError,
                     onClick = { controller.requestLoadNext(forceLoad = true) },
                 )
             }
@@ -276,13 +261,10 @@ private fun WorkGridContent(
         snapshotFlow {
             val info = state.layoutInfo
             listOf(state.firstVisibleItemIndex, state.firstVisibleItemScrollOffset, info.visibleItemsInfo.lastOrNull()?.index ?: 0, info.totalItemsCount)
-        }.distinctUntilChanged().collect { value ->
-            controller.reportViewport(value[0], value[1], value[2], value[3])
-        }
+        }.distinctUntilChanged().collect { value -> controller.reportViewport(value[0], value[1], value[2], value[3]) }
     }
     WorkListScrollEffect(controller) { index, offset ->
-        val maxIndex = (state.layoutInfo.totalItemsCount - 1).coerceAtLeast(0)
-        state.scrollToItem(index.coerceIn(0, maxIndex), offset)
+        state.scrollToItem(index.coerceIn(0, (state.layoutInfo.totalItemsCount - 1).coerceAtLeast(0)), offset)
     }
 }
 
@@ -319,7 +301,7 @@ fun WorkListScreen(controller: ExploreShowController, actions: ExploreShowAction
             actions = {
                 IconButton(onClick = actions.onSearchClick) { Icon(Icons.Default.Search, contentDescription = "搜索") }
                 TextButton(onClick = { actions.onPagePick(controller.currentPage) { controller.skipPageTo(it) } }) {
-                    Text("第${controller.currentPage}页")
+                    Text("${controller.currentPage} 页")
                 }
                 IconButton(onClick = { controller.refreshCurrent() }) { Icon(Icons.Default.Refresh, contentDescription = "刷新") }
                 Box {
@@ -342,7 +324,7 @@ fun WorkListScreen(controller: ExploreShowController, actions: ExploreShowAction
         Column(Modifier.fillMaxSize().padding(padding)) {
             if (controller.kinds.isNotEmpty()) {
                 Row(
-                    Modifier.fillMaxWidth().horizontalScroll(rememberScrollState()).padding(horizontal = 10.dp, vertical = 8.dp),
+                    Modifier.fillMaxWidth().horizontalScroll(rememberScrollState()).padding(horizontal = 12.dp, vertical = 9.dp),
                     horizontalArrangement = Arrangement.spacedBy(8.dp),
                 ) {
                     controller.kinds.forEachIndexed { index, kind ->
