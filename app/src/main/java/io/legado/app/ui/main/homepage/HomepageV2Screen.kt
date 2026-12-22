@@ -758,7 +758,7 @@ internal fun HomepageV2Screen(
                             ) {
                                 item(key = "all-content-categories") {
                                     FilterChip(
-                                        selected = false,
+                                        selected = !showCategoryPage,
                                         onClick = {
                                             selectedCategory = null
                                             showCategoryPage = false
@@ -768,7 +768,7 @@ internal fun HomepageV2Screen(
                                 }
                                 items(availableCategories, key = { it.key }) { category ->
                                     FilterChip(
-                                        selected = false,
+                                        selected = showCategoryPage && selectedCategory == category,
                                         onClick = {
                                             selectedCategory = category
                                             showCategoryPage = true
