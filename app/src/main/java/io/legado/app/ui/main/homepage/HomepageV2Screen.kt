@@ -429,11 +429,14 @@ internal fun HomepageV2Screen(
                                 ) { book ->
                                     val searchBook = remember(book) { book.toSearchBook() }
                                     val cardData = remember(book) {
-                                        book.toSearchBook().toWorkCardData().copy(
-                                            subtitle = book.durChapterTitle
-                                                ?.takeIf(String::isNotBlank)
-                                                ?.let { "继续：$it" },
-                                        )
+                                        book.toSearchBook().toWorkCardData().let { data ->
+                                            data.copy(
+                                                subtitle = book.durChapterTitle
+                                                    ?.takeIf(String::isNotBlank)
+                                                    ?.let { "继续：$it" }
+                                                    ?: data.subtitle,
+                                            )
+                                        }
                                     }
                                     NewWorkRowCard(
                                         book = searchBook,
