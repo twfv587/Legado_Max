@@ -43,7 +43,6 @@ import io.legado.app.ui.widget.components.LoadMoreFooter
 import io.legado.app.ui.widget.components.navigationBarBottomInset
 import io.legado.app.ui.widgets.work.WorkCardData
 import io.legado.app.ui.widgets.work.WorkMediaKind
-import io.legado.app.ui.widgets.work.gridAspectFor
 import io.legado.app.ui.widgets.work.toWorkCardData
 import kotlinx.coroutines.flow.distinctUntilChanged
 
@@ -231,7 +230,6 @@ private fun NewWorkGridContent(
 ) {
     val state = rememberLazyGridState()
     val empty = books.isEmpty() && !controller.footer.isLoading && !controller.footer.isError
-    val aspect = gridAspectFor(cards, WorkMediaKind.Other)
     LazyVerticalGrid(
         columns = GridCells.Fixed(controller.columnGrid.coerceIn(1, 8)),
         state = state,
