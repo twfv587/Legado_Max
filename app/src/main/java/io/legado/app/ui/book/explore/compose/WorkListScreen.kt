@@ -70,8 +70,6 @@ import io.legado.app.ui.widgets.work.gridAspectFor
 import io.legado.app.ui.widgets.work.toWorkCardData
 import kotlinx.coroutines.flow.distinctUntilChanged
 
-const val EXPLORE_LAYOUT_TEXT = 2
-
 /** 全新作品列表内容区：只复用书源请求和分页状态，列表 UI 与旧实现完全分离。 */
 @Composable
 fun WorkListContent(
@@ -144,7 +142,7 @@ fun WorkListContent(
                 if (controller.layoutMode == EXPLORE_LAYOUT_GRID) {
                     TextButton(onClick = {
                         controller.selectColumnCount(if (controller.columnGrid >= 5) 2 else controller.columnGrid + 1)
-                    }) { Text("\${controller.columnGrid}列") }
+                    }) { Text("${controller.columnGrid}列") }
                 }
             }
         }
@@ -198,7 +196,7 @@ private fun WorkRowsContent(
                 LoadMoreFooter(controller.topFooter.isLoading, controller.topFooter.hasMore, controller.topFooter.message, controller.topFooter.isError)
             }
         }
-        itemsIndexed(books, key = { index, book -> "\${book.origin}_\${book.bookUrl}_$index" }) { index, book ->
+        itemsIndexed(books, key = { index, book -> "${book.origin}_${book.bookUrl}_$index" }) { index, book ->
             if (textOnly) {
                 WorkTextCard(cards[index], Modifier.fillMaxWidth(), onClick = { onOpenBook(book) }, onLongClick = { onBookLongClick(book) })
             } else {
@@ -256,7 +254,7 @@ private fun WorkGridContent(
                 LoadMoreFooter(controller.topFooter.isLoading, controller.topFooter.hasMore, controller.topFooter.message, controller.topFooter.isError)
             }
         }
-        itemsIndexed(books, key = { index, book -> "\${book.origin}_\${book.bookUrl}_$index" }) { index, book ->
+        itemsIndexed(books, key = { index, book -> "${book.origin}_${book.bookUrl}_$index" }) { index, book ->
             WorkGridCard(cards[index], aspectRatio = aspect, onClick = { onOpenBook(book) }, onLongClick = { onBookLongClick(book) })
         }
         if (!empty) {
@@ -317,7 +315,7 @@ fun WorkListScreen(controller: ExploreShowController, actions: ExploreShowAction
             actions = {
                 IconButton(onClick = actions.onSearchClick) { Icon(Icons.Default.Search, contentDescription = "搜索") }
                 TextButton(onClick = { actions.onPagePick(controller.currentPage) { controller.skipPageTo(it) } }) {
-                    Text("第\${controller.currentPage}页")
+                    Text("第${controller.currentPage}页")
                 }
                 IconButton(onClick = { controller.refreshCurrent() }) { Icon(Icons.Default.Refresh, contentDescription = "刷新") }
                 Box {
