@@ -473,12 +473,24 @@ class HomepageViewModel(application: Application) : BaseViewModel(application) {
             }
         }
 
-        // 跟踪所有启用了发现功能的书源（用于浏览书源模块列表）
-        // 注意：此处仅填充缓存，不自动同步模块。模块仅在用户主动添加后才出现。
-        // 使用 BookSourceExploreLite DTO 替代全量 BookSource，避免大量书源时 OOM
+        // 自动同步所有启用且具备发现规则的书源。
+        // 轻量 DTO 只用于筛选；逐个读取完整书源执行原有规则，避免一次性加载全部解析规则造成 OOM。
+        // 传统 JSON 书源使用 homepageModules，纯 JS 书源使用 exploreKinds()/exploreUrl。
         viewModelScope.launch {
             appDb.bookSourceDao.flowExploreSourcesLite().collect { sources ->
                 _bookSourcesCache.value = sources.associateBy { it.bookSourceUrl }
+                for (sourceLite in sources) {
+                    val source = appDb.bookSourceDao.getBookSource(sourceLite.bookSourceUrl)
+                        ?: continue
+                    try {
+                        syncModulesFromSource(source)
+                    } catch (e: CancellationException) {
+                        throw e
+                    } catch (_: Exception) {
+                        // 单个书源规则异常不应阻断其他书源的首页同步；保留其已有模块供下次重试。
+                    }
+                }
+                notifyConfigChanged()
             }
         }
 
