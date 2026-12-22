@@ -12,6 +12,7 @@ import androidx.compose.foundation.layout.Row
 import androidx.compose.foundation.layout.fillMaxSize
 import androidx.compose.foundation.layout.fillMaxWidth
 import androidx.compose.foundation.layout.height
+import androidx.compose.foundation.layout.heightIn
 import androidx.compose.foundation.layout.statusBarsPadding
 import androidx.compose.foundation.layout.padding
 import androidx.compose.foundation.layout.width
@@ -434,7 +435,7 @@ internal fun HomepageV2Screen(
             onDismissRequest = { showSourceCategoryPicker = false },
             title = { Text("为书源设置内容分类") },
             text = {
-                LazyColumn {
+                LazyColumn(modifier = Modifier.heightIn(max = 420.dp)) {
                     items(uiState.manageState.browseSources, key = { it.sourceUrl }) { source ->
                         Row(
                             Modifier.fillMaxWidth().clickable {
@@ -460,7 +461,7 @@ internal fun HomepageV2Screen(
             onDismissRequest = { editingCategorySourceUrl = null },
             title = { Text("设置分类：$sourceName") },
             text = {
-                LazyColumn {
+                LazyColumn(modifier = Modifier.heightIn(max = 420.dp)) {
                     items(HomepageContentCategory.entries, key = { it.key }) { category ->
                         Row(
                             Modifier.fillMaxWidth().clickable {
