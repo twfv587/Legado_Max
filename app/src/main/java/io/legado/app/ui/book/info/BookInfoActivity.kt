@@ -289,6 +289,12 @@ class BookInfoActivity :
 
     override val binding by viewBinding(ActivityBookInfoBinding::inflate)
     override val viewModel by viewModels<BookInfoViewModel>()
+    private var composeBook by mutableStateOf<Book?>(null)
+    private var composeChapters by mutableStateOf<List<BookChapter>>(emptyList())
+    private var composeAuthorWorks by mutableStateOf<List<SearchBook>>(emptyList())
+    private var composeAuthorWorksLoading by mutableStateOf(false)
+    private var composeAuthorWorksError by mutableStateOf<String?>(null)
+
     private var initIntroView = false
     private val introTextView by lazy {
         initIntroView = true
@@ -356,10 +362,39 @@ class BookInfoActivity :
         binding.tvToc.text = getString(R.string.toc_s, getString(R.string.loading))
         relatedWaterfallMode = getPrefBoolean("book_info_related_waterfall_mode")
         initAuthorOtherWorksView()
-        viewModel.bookData.observe(this) { showBook(it) }
-        viewModel.chapterListData.observe(this) { upLoading(false, it) }
-        viewModel.authorOtherWorksData.observe(this) {
-            showAuthorOtherWorks(it)
+        initComposeDetailView()
+        viewModel.bookData.observe(this) {
+            composeBook = it
+            showBook(it)
+        }
+        viewModel.chapterListData.observe(this) {
+            composeChapters = it
+            upLoading(false, it)
+        }
+        viewModel.authorOtherWorksData.observe(this) { state ->
+            showAuthorOtherWorks(state)
+            when (state) {
+                is BookInfoViewModel.AuthorOtherWorksState.Success -> {
+                    composeAuthorWorks = state.books
+                    composeAuthorWorksLoading = false
+                    composeAuthorWorksError = null
+                }
+                is BookInfoViewModel.AuthorOtherWorksState.Loading -> {
+                    composeAuthorWorksLoading = true
+                    composeAuthorWorksError = null
+                }
+                is BookInfoViewModel.AuthorOtherWorksState.Error -> {
+                    composeAuthorWorksLoading = false
+                    composeAuthorWorksError = state.message
+                    composeAuthorWorks = emptyList()
+                }
+                BookInfoViewModel.AuthorOtherWorksState.Empty,
+                BookInfoViewModel.AuthorOtherWorksState.Idle -> {
+                    composeAuthorWorksLoading = false
+                    composeAuthorWorksError = null
+                    composeAuthorWorks = emptyList()
+                }
+            }
         }
         viewModel.recommendedVideosData.observe(this) {
             showRecommendedVideos(it)
@@ -367,6 +402,47 @@ class BookInfoActivity :
         viewModel.waitDialogData.observe(this) { upWaitDialogStatus(it) }
         viewModel.initData(intent)
         initViewEvent()
+    }
+
+    private fun initComposeDetailView() {
+        val detailView = ComposeView(this).apply {
+            setViewCompositionStrategy(ViewCompositionStrategy.DisposeOnViewTreeLifecycleDestroyed)
+            setContent {
+                LegadoTheme {
+                    composeBook?.let { currentBook ->
+                        DetailPagesScreen(
+                            book = currentBook,
+                            chapters = composeChapters,
+                            authorWorks = composeAuthorWorks,
+                            authorWorksLoading = composeAuthorWorksLoading,
+                            authorWorksError = composeAuthorWorksError,
+                            onRead = { binding.tvRead.performClick() },
+                            onOpenToc = { binding.tvTocView.performClick() },
+                            onShelf = { binding.tvShelf.performClick() },
+                            onRefresh = { refreshBook() },
+                            onLoadAuthorWorks = { viewModel.searchAuthorOtherWorks() },
+                            onOpenWork = { work ->
+                                jumpToBookInfo(this@BookInfoActivity) {
+                                    putExtra("bookUrl", work.bookUrl)
+                                    putExtra("name", work.name)
+                                    putExtra("author", work.author)
+                                    putExtra("origin", work.origin)
+                                }
+                            },
+                            onSearchAuthor = { SearchActivity.start(this@BookInfoActivity, it) },
+                        )
+                    }
+                }
+            }
+        }
+        binding.refreshLayout?.removeView(binding.scrollView)
+        binding.refreshLayout?.addView(
+            detailView,
+            ViewGroup.LayoutParams(
+                ViewGroup.LayoutParams.MATCH_PARENT,
+                ViewGroup.LayoutParams.MATCH_PARENT,
+            ),
+        )
     }
 
     override fun onNewIntent(intent: Intent) {
