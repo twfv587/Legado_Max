@@ -524,6 +524,7 @@ internal fun HomepageV2Screen(
                                                 showBookSheet = true
                                             },
                                             mediaFilter = mediaFilter,
+                                            visibilityKey = "${category.key}:${module.globalId}",
                                             viewportHeightPx = viewportHeightPx,
                                             onModuleHeaderClick = { title, sourceUrlValue, exploreUrl ->
                                                 viewModel.onModuleHeaderClick(sourceUrlValue, exploreUrl, title)
@@ -655,13 +656,14 @@ private fun HomepageV2ModuleSection(
     viewModel: HomepageViewModel,
     rankingTabSelections: MutableMap<String, Int>,
     mediaFilter: HomepageMediaFilter,
+    visibilityKey: String,
     viewportHeightPx: Float,
     onBookClick: (SearchBook) -> Unit,
     onBookLongClick: (SearchBook) -> Unit,
     onModuleHeaderClick: (String?, String, String?) -> Unit,
 ) {
-    DisposableEffect(module.globalId) {
-        onDispose { viewModel.setModuleVisible(module.globalId, false) }
+    DisposableEffect(visibilityKey) {
+        onDispose { viewModel.setModuleVisible(module.globalId, visibilityKey, false) }
     }
     Column(
         modifier = Modifier
@@ -670,7 +672,7 @@ private fun HomepageV2ModuleSection(
             .onGloballyPositioned { coordinates ->
                 val bounds = coordinates.boundsInRoot()
                 val isVisible = bounds.bottom > 0f && bounds.top < viewportHeightPx
-                viewModel.setModuleVisible(module.globalId, isVisible)
+                viewModel.setModuleVisible(module.globalId, visibilityKey, isVisible)
             },
         verticalArrangement = Arrangement.spacedBy(8.dp),
     ) {
