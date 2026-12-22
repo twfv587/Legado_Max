@@ -32,10 +32,10 @@ import io.legado.app.ui.widgets.work.WorkMediaKind
 import io.legado.app.ui.widgets.work.defaultWorkCoverAspect
 
 private fun SearchBook.workMediaLabel(): String = when {
-    type and io.legado.app.constant.BookType.video != 0 -> "视频"
-    type and io.legado.app.constant.BookType.audio != 0 -> "音频"
-    type and io.legado.app.constant.BookType.image != 0 -> "图集"
-    type and io.legado.app.constant.BookType.text != 0 -> "小说"
+    (type and io.legado.app.constant.BookType.video) != 0 -> "视频"
+    (type and io.legado.app.constant.BookType.audio) != 0 -> "音频"
+    (type and io.legado.app.constant.BookType.image) != 0 -> "图集"
+    (type and io.legado.app.constant.BookType.text) != 0 -> "小说"
     else -> "作品"
 }
 
