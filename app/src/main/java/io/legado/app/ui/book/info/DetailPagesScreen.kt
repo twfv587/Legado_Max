@@ -37,6 +37,8 @@ import androidx.compose.material.icons.filled.Favorite
 import androidx.compose.material.icons.filled.FavoriteBorder
 import androidx.compose.material.icons.filled.Image
 import androidx.compose.material.icons.filled.MenuBook
+import androidx.compose.material.icons.filled.Download
+import androidx.compose.material.icons.filled.MoreHoriz
 import androidx.compose.material.icons.filled.PlayArrow
 import androidx.compose.material.icons.filled.Refresh
 import androidx.compose.material.icons.filled.VideoLibrary
@@ -90,6 +92,8 @@ internal fun DetailPagesScreen(
     onRead: () -> Unit,
     onOpenToc: () -> Unit,
     onShelf: () -> Unit,
+    onDownload: () -> Unit,
+    onMore: () -> Unit,
     onRefresh: () -> Unit,
     onLoadAuthorWorks: () -> Unit,
     onOpenWork: (SearchBook) -> Unit,
@@ -238,6 +242,22 @@ internal fun DetailPagesScreen(
                     ) {
                         Icon(Icons.Default.Bookmark, contentDescription = "书架管理")
                     }
+                    FilledTonalButton(
+                        onClick = onDownload,
+                        modifier = Modifier.size(50.dp),
+                        shape = RoundedCornerShape(16.dp),
+                        contentPadding = PaddingValues(0.dp),
+                    ) {
+                        Icon(Icons.Default.Download, contentDescription = "下载")
+                    }
+                    FilledTonalButton(
+                        onClick = onMore,
+                        modifier = Modifier.size(50.dp),
+                        shape = RoundedCornerShape(16.dp),
+                        contentPadding = PaddingValues(0.dp),
+                    ) {
+                        Icon(Icons.Default.MoreHoriz, contentDescription = "更多")
+                    }
                 }
             }
         }
@@ -260,17 +280,6 @@ internal fun DetailPagesScreen(
             }
         }
 
-        if (book.author.isNotBlank()) {
-            item {
-                DetailSection("作者") {
-                    EntityChip(book.author) {
-                        profileName = firstAuthor(book.author)
-                        profileType = DetailProfileType.Author
-                        onLoadAuthorWorks()
-                    }
-                }
-            }
-        }
         if (actors.isNotEmpty()) {
             item {
                 DetailSection("演员") {
@@ -452,9 +461,9 @@ private fun ProfileDetailPage(
             Card(shape = RoundedCornerShape(22.dp), colors = CardDefaults.cardColors(containerColor = MaterialTheme.colorScheme.surfaceContainerLow)) {
                 Row(Modifier.fillMaxWidth().padding(18.dp), horizontalArrangement = Arrangement.spacedBy(16.dp), verticalAlignment = Alignment.CenterVertically) {
                     val profileCover = if (!isActor) works.firstNotNullOfOrNull { it.coverUrl?.takeIf(String::isNotBlank) } else null
-                    Box(Modifier.size(84.dp).clip(CircleShape).background(MaterialTheme.colorScheme.primaryContainer), contentAlignment = Alignment.Center) {
+                    Box(Modifier.width(132.dp).aspectRatio(16f / 9f).clip(RoundedCornerShape(12.dp)).background(MaterialTheme.colorScheme.surfaceContainerHigh), contentAlignment = Alignment.Center) {
                         if (profileCover != null) {
-                            ProfileCoverImage(profileCover, Modifier.fillMaxSize(), CircleShape)
+                            ProfileCoverImage(profileCover, Modifier.fillMaxSize(), RoundedCornerShape(12.dp))
                         } else {
                             Text(name.take(1).ifBlank { "?" }, style = MaterialTheme.typography.headlineMedium, color = MaterialTheme.colorScheme.onPrimaryContainer, fontWeight = FontWeight.Bold)
                         }
@@ -541,8 +550,8 @@ private fun TagChip(name: String) {
 private fun ProfileCoverImage(url: String, modifier: Modifier, shape: androidx.compose.ui.graphics.Shape) {
     val context = LocalContext.current
     AndroidView(
-        factory = { ctx -> ImageView(ctx).apply { scaleType = ImageView.ScaleType.CENTER_CROP } },
-        update = { image -> Glide.with(context).load(url).centerCrop().into(image) },
+        factory = { ctx -> ImageView(ctx).apply { scaleType = ImageView.ScaleType.FIT_CENTER } },
+        update = { image -> Glide.with(context).load(url).fitCenter().into(image) },
         modifier = modifier.clip(shape),
     )
 }
@@ -550,7 +559,7 @@ private fun ProfileCoverImage(url: String, modifier: Modifier, shape: androidx.c
 @Composable
 private fun WorkRow(work: SearchBook, onClick: (SearchBook) -> Unit) {
     Row(Modifier.fillMaxWidth().clip(RoundedCornerShape(12.dp)).clickable { onClick(work) }.padding(vertical = 9.dp), verticalAlignment = Alignment.CenterVertically) {
-        Box(Modifier.size(width = 56.dp, height = 74.dp).clip(RoundedCornerShape(9.dp)).background(MaterialTheme.colorScheme.surfaceContainerHigh), contentAlignment = Alignment.Center) {
+        Box(Modifier.size(width = 112.dp, height = 63.dp).clip(RoundedCornerShape(9.dp)).background(MaterialTheme.colorScheme.surfaceContainerHigh), contentAlignment = Alignment.Center) {
             val cover = work.coverUrl?.takeIf(String::isNotBlank)
             if (cover != null) {
                 ProfileCoverImage(cover, Modifier.fillMaxSize(), RoundedCornerShape(9.dp))
