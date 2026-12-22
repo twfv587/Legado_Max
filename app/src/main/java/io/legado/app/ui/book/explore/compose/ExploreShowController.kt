@@ -14,10 +14,12 @@ import kotlinx.coroutines.delay
 import kotlinx.coroutines.launch
 import splitties.init.appCtx
 
-/** 列表布局模式：列表 → 网格 → 瀑布流 三轮换 */
+/** 列表布局模式：图文 → 网格 → 文字 三轮换 */
 const val EXPLORE_LAYOUT_LIST = 0
 const val EXPLORE_LAYOUT_GRID = 1
-const val EXPLORE_LAYOUT_WATERFALL = 2
+const val EXPLORE_LAYOUT_TEXT = 2
+@Deprecated("Use EXPLORE_LAYOUT_TEXT")
+const val EXPLORE_LAYOUT_WATERFALL = EXPLORE_LAYOUT_TEXT
 
 /**
  * 页面初始化参数（从 Activity intent 与按书源持久化的配置读取）。
@@ -47,6 +49,7 @@ class ExploreShowActions(
     val onColumnPick: (current: Int, onPicked: (Int) -> Unit) -> Unit,
     val onAddAllToShelfClick: () -> Unit,
     val onShowBlockRuleClick: () -> Unit,
+    val onSearchClick: () -> Unit = {},
     val onShowBookInfo: (SearchBook) -> Unit,
     /** 单击列表作品：视频直接播放，非视频打开信息页。 */
     val onOpenBook: (SearchBook) -> Unit = onShowBookInfo,
@@ -387,7 +390,7 @@ class ExploreShowController(
      */
     fun requestLoadNext(forceLoad: Boolean = false) {
         val now = SystemClock.elapsedRealtime()
-        if (layoutMode != EXPLORE_LAYOUT_LIST &&
+        if (layoutMode == EXPLORE_LAYOUT_GRID &&
             effectiveColumnCount() > 3 &&
             now - lastLoadTime < LOAD_COOLDOWN_MS
         ) {

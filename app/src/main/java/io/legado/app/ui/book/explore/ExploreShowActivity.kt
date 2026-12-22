@@ -9,15 +9,16 @@ import kotlinx.coroutines.delay
 import kotlinx.coroutines.launch
 import io.legado.app.R
 import io.legado.app.base.BaseComposeActivity
-import io.legado.app.constant.BookType
 import io.legado.app.constant.PreferKey
 import io.legado.app.data.entities.SearchBook
+import io.legado.app.data.appDb
 import io.legado.app.ui.book.explore.compose.ExploreShowActions
 import io.legado.app.ui.book.explore.compose.ExploreShowController
 import io.legado.app.ui.book.explore.compose.ExploreShowInitArgs
-import io.legado.app.ui.book.explore.compose.ExploreShowScreen
+import io.legado.app.ui.book.explore.compose.WorkListScreen
 import io.legado.app.ui.book.group.GroupSelectDialog
-import io.legado.app.ui.book.info.BookInfoActivity
+import io.legado.app.ui.book.info.NewBookDetailActivity
+import io.legado.app.ui.book.search.SearchActivity
 import io.legado.app.model.VideoPlay
 import io.legado.app.ui.blockrule.BlockRuleConfigDialog
 import io.legado.app.ui.widget.number.NumberPickerDialog
@@ -83,10 +84,10 @@ class ExploreShowActivity : BaseComposeActivity(), GroupSelectDialog.CallBack {
         exploreName = intent.getStringExtra("exploreName") ?: getString(R.string.discovery),
         exploreUrl = intent.getStringExtra("exploreUrl") ?: "",
         // 布局与列数按书源记忆，与主界面新版发现共用同一组 key（新旧版切换互相同步）
-        layoutMode = getPrefInt("${PreferKey.exploreGridMode}_$sourceUrl", 0),
-        columnGrid = getPrefInt("${PreferKey.exploreShowColumn}_$sourceUrl", 2),
-        columnWaterfall = getPrefInt("${PreferKey.exploreShowColumnWaterfall}_$sourceUrl", 2),
-        showCategoryTab = getPrefBoolean("${PreferKey.exploreShowCategoryTab}_$sourceUrl", false),
+        layoutMode = getPrefInt("workListLayout_$sourceUrl", 1),
+        columnGrid = getPrefInt("workListColumns_$sourceUrl", 2),
+        columnWaterfall = getPrefInt("workListColumns_$sourceUrl", 2),
+        showCategoryTab = true,
         preloadMode = getPrefInt("${PreferKey.exploreShowPreload}_$sourceUrl", 0),
         showBlockProgress = getPrefBoolean(PreferKey.blockRuleShowProgress, false)
     )
@@ -114,21 +115,18 @@ class ExploreShowActivity : BaseComposeActivity(), GroupSelectDialog.CallBack {
         },
         onShowBlockRuleClick = { showBlockRuleConfig() },
         onShowBookInfo = { book -> showBookInfo(book) },
-        onOpenBook = { book ->
-            if ((book.type and BookType.video) != 0) {
-                VideoPlay.openSearchBook(this, book, controller.books)
-            } else {
-                showBookInfo(book)
-            }
+        onOpenBook = { book -> showBookInfo(book) },
+        onSearchClick = {
+            appDb.bookSourceDao.getBookSource(sourceUrl)?.let { SearchActivity.start(this, it) }
         },
         addToShelf = { viewModel.addToShelf(it) },
-        persistLayoutMode = { putPrefInt("${PreferKey.exploreGridMode}_$sourceUrl", it) },
-        persistColumnGrid = { putPrefInt("${PreferKey.exploreShowColumn}_$sourceUrl", it) },
+        persistLayoutMode = { putPrefInt("workListLayout_$sourceUrl", it) },
+        persistColumnGrid = { putPrefInt("workListColumns_$sourceUrl", it) },
         persistColumnWaterfall = {
-            putPrefInt("${PreferKey.exploreShowColumnWaterfall}_$sourceUrl", it)
+            putPrefInt("workListColumns_$sourceUrl", it)
         },
         persistShowCategoryTab = {
-            putPrefBoolean("${PreferKey.exploreShowCategoryTab}_$sourceUrl", it)
+            Unit
         },
         persistPreloadMode = { putPrefInt("${PreferKey.exploreShowPreload}_$sourceUrl", it) },
         persistShowBlockProgress = { putPrefBoolean(PreferKey.blockRuleShowProgress, it) }
@@ -136,7 +134,7 @@ class ExploreShowActivity : BaseComposeActivity(), GroupSelectDialog.CallBack {
 
     private fun showBookInfo(book: SearchBook) {
         val playlistId = VideoPlay.registerVideoPlaylist(controller.books, book.bookUrl, book.origin)
-        startActivity<BookInfoActivity> {
+        startActivity<NewBookDetailActivity> {
             putExtra("name", book.name)
             putExtra("author", book.author)
             putExtra("bookUrl", book.bookUrl)
@@ -173,6 +171,6 @@ class ExploreShowActivity : BaseComposeActivity(), GroupSelectDialog.CallBack {
 
     @Composable
     override fun ComposeContent() {
-        ExploreShowScreen(controller = controller, actions = actions)
+        WorkListScreen(controller = controller, actions = actions, sourceName = intent.getStringExtra("exploreName") ?: "作品列表")
     }
 }

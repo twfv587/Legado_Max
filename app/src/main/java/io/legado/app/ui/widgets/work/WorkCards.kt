@@ -2,7 +2,7 @@ package io.legado.app.ui.widgets.work
 
 import android.widget.ImageView
 import androidx.compose.foundation.background
-import androidx.compose.foundation.clickable
+import androidx.compose.foundation.combinedClickable
 import androidx.compose.foundation.layout.Arrangement
 import androidx.compose.foundation.layout.Box
 import androidx.compose.foundation.layout.Column
@@ -38,6 +38,7 @@ import androidx.compose.ui.unit.dp
 import androidx.compose.ui.viewinterop.AndroidView
 import com.bumptech.glide.Glide
 import io.legado.app.data.entities.SearchBook
+import io.legado.app.constant.BookType
 
 /** Media-aware display metadata shared by discovery, home, search, profiles and detail pages. */
 enum class WorkMediaKind { Video, Audio, Manga, Novel, Article, Other }
@@ -54,11 +55,17 @@ data class WorkCardData(
     val progress: Float? = null,
 )
 
-fun SearchBook.toWorkCardData(mediaKind: WorkMediaKind = WorkMediaKind.Other): WorkCardData = WorkCardData(
+fun SearchBook.toWorkCardData(mediaKind: WorkMediaKind? = null): WorkCardData = WorkCardData(
     id = bookUrl.ifBlank { name + origin },
     title = name,
     coverUrl = coverUrl,
-    mediaKind = mediaKind,
+    mediaKind = mediaKind ?: when {
+        (type and BookType.video) != 0 -> WorkMediaKind.Video
+        (type and BookType.audio) != 0 -> WorkMediaKind.Audio
+        (type and BookType.image) != 0 -> WorkMediaKind.Manga
+        (type and BookType.text) != 0 -> WorkMediaKind.Novel
+        else -> WorkMediaKind.Other
+    },
     subtitle = author.takeIf(String::isNotBlank),
     summary = latestChapterTitle?.takeIf(String::isNotBlank) ?: intro?.takeIf(String::isNotBlank),
 )
@@ -70,7 +77,7 @@ fun defaultWorkCoverAspect(kind: WorkMediaKind): Float = when (kind) {
 }
 
 fun gridAspectFor(items: List<WorkCardData>, fallback: WorkMediaKind): Float {
-    val values = items.mapNotNull { it.coverAspect?.takeIf { ratio -> ratio in 0.5f..1.9f } }.sorted()
+    val values = items.map { it.coverAspect?.takeIf { ratio -> ratio in 0.5f..1.9f } ?: defaultWorkCoverAspect(it.mediaKind) }.sorted()
     return if (values.isEmpty()) defaultWorkCoverAspect(fallback) else values[values.size / 2]
 }
 
@@ -129,8 +136,9 @@ fun WorkGridCard(
     aspectRatio: Float = item.coverAspect?.takeIf { it in 0.5f..1.9f }
         ?: defaultWorkCoverAspect(item.mediaKind),
     onClick: () -> Unit,
+    onLongClick: (() -> Unit)? = null,
 ) {
-    Column(modifier = modifier.clip(RoundedCornerShape(14.dp)).clickable(onClick = onClick)) {
+    Column(modifier = modifier.clip(RoundedCornerShape(14.dp)).combinedClickable(onClick = onClick, onLongClick = onLongClick)) {
         WorkCover(item, Modifier.fillMaxWidth(), aspectRatio)
         Spacer(Modifier.height(7.dp))
         Text(item.title, style = MaterialTheme.typography.bodyMedium, fontWeight = FontWeight.SemiBold, maxLines = 2, overflow = TextOverflow.Ellipsis)
@@ -145,9 +153,10 @@ fun WorkListCard(
     item: WorkCardData,
     modifier: Modifier = Modifier,
     onClick: () -> Unit,
+    onLongClick: (() -> Unit)? = null,
 ) {
     Row(
-        modifier.fillMaxWidth().clip(RoundedCornerShape(14.dp)).clickable(onClick = onClick)
+        modifier.fillMaxWidth().clip(RoundedCornerShape(14.dp)).combinedClickable(onClick = onClick, onLongClick = onLongClick)
             .padding(vertical = 8.dp),
         verticalAlignment = Alignment.CenterVertically,
         horizontalArrangement = Arrangement.spacedBy(12.dp),
@@ -155,7 +164,7 @@ fun WorkListCard(
         WorkCover(
             item,
             Modifier.width(112.dp),
-            item.coverAspect?.takeIf { it in 0.5f..1.9f } ?: 16f / 9f,
+            item.coverAspect?.takeIf { it in 0.5f..1.9f } ?: defaultWorkCoverAspect(item.mediaKind),
         )
         Column(Modifier.weight(1f), verticalArrangement = Arrangement.spacedBy(4.dp)) {
             Text(item.title, style = MaterialTheme.typography.bodyLarge, fontWeight = FontWeight.SemiBold, maxLines = 2, overflow = TextOverflow.Ellipsis)
@@ -174,9 +183,10 @@ fun WorkTextCard(
     item: WorkCardData,
     modifier: Modifier = Modifier,
     onClick: () -> Unit,
+    onLongClick: (() -> Unit)? = null,
 ) {
     Card(
-        modifier = modifier.fillMaxWidth().clickable(onClick = onClick),
+        modifier = modifier.fillMaxWidth().combinedClickable(onClick = onClick, onLongClick = onLongClick),
         shape = RoundedCornerShape(14.dp),
         colors = CardDefaults.cardColors(containerColor = MaterialTheme.colorScheme.surfaceContainerLow),
     ) {

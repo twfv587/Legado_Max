@@ -43,10 +43,10 @@ import io.legado.app.data.entities.rule.FlexChildStyle
 import io.legado.app.domain.model.BookShelfState
 import io.legado.app.ui.book.explore.compose.EXPLORE_LAYOUT_GRID
 import io.legado.app.ui.book.explore.compose.EXPLORE_LAYOUT_LIST
-import io.legado.app.ui.book.explore.compose.EXPLORE_LAYOUT_WATERFALL
+import io.legado.app.ui.book.explore.compose.EXPLORE_LAYOUT_TEXT
 import io.legado.app.ui.book.explore.compose.ExploreShowActions
 import io.legado.app.ui.book.explore.compose.ExploreShowController
-import io.legado.app.ui.book.explore.compose.ExploreShowListContent
+import io.legado.app.ui.book.explore.compose.WorkListContent
 import io.legado.app.ui.theme.AppDimens
 import io.legado.app.ui.theme.pageTopBarBackground
 import io.legado.app.ui.theme.pageTopBarColors
@@ -268,7 +268,7 @@ fun ModernExploreContent(
                 .fillMaxWidth()
                 .weight(1f),
         ) {
-            ExploreShowListContent(
+            WorkListContent(
                 controller = controller,
                 onOpenBook = actions.onOpenBook,
                 onBookLongClick = { book ->
@@ -276,7 +276,9 @@ fun ModernExploreContent(
                     sheetShelfState = controller.getBookShelfState(book)
                     showBookSheet = true
                 },
+                onShowBlockRuleClick = actions.onShowBlockRuleClick,
                 bottomPaddingPx = bottomPaddingPx,
+                showBlockProgress = false,
             )
             if (showBlockProgress && controller.blockedCount > 0) {
                 BlockProgressChip(
@@ -515,7 +517,7 @@ private fun ModernExploreHeader(
                     text = {
                         val modeName = when (controller.layoutMode) {
                             EXPLORE_LAYOUT_GRID -> stringResource(R.string.switch_layout_grid)
-                            EXPLORE_LAYOUT_WATERFALL -> stringResource(R.string.switch_layout_waterfall)
+                            EXPLORE_LAYOUT_TEXT -> "文字"
                             else -> stringResource(R.string.switch_layout_list)
                         }
                         Text(text = stringResource(R.string.switch_layout_current, modeName))
@@ -526,7 +528,7 @@ private fun ModernExploreHeader(
                     },
                 )
                 // 列表布局没有列数概念，不显示选列入口
-                if (controller.layoutMode != EXPLORE_LAYOUT_LIST) {
+                if (controller.layoutMode == EXPLORE_LAYOUT_GRID) {
                     DropdownMenuItem(
                         text = { Text(text = stringResource(R.string.select_column_count)) },
                         onClick = {

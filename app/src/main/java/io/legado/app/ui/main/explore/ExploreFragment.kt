@@ -175,9 +175,9 @@ class ExploreFragment() :
                 exploreName = getString(R.string.discovery),
                 exploreUrl = "",
                 // 布局与列数按书源记忆，与旧版发现列表页共用同一组 key
-                layoutMode = getPrefInt("${PreferKey.exploreGridMode}_$modernExploreSourceUrl", 0),
-                columnGrid = getPrefInt("${PreferKey.exploreShowColumn}_$modernExploreSourceUrl", 2),
-                columnWaterfall = getPrefInt("${PreferKey.exploreShowColumnWaterfall}_$modernExploreSourceUrl", 2),
+                layoutMode = getPrefInt("workListLayout_$modernExploreSourceUrl", 1),
+                columnGrid = getPrefInt("workListColumns_$modernExploreSourceUrl", 2),
+                columnWaterfall = getPrefInt("workListColumns_$modernExploreSourceUrl", 2),
                 showCategoryTab = true,
                 preloadMode = 0,
                 showBlockProgress = modernShowBlockProgress,
@@ -237,10 +237,10 @@ class ExploreFragment() :
             addToShelf = { exploreShowViewModel.addToShelf(it) },
             onShowError = { message -> showDialogFragment(TextDialog("ERROR", message)) },
             onShowPhoto = { url, sourceUrl -> showDialogFragment(PhotoDialog(url, sourceUrl)) },
-            persistLayoutMode = { putPrefInt("${PreferKey.exploreGridMode}_$modernExploreSourceUrl", it) },
-            persistColumnGrid = { putPrefInt("${PreferKey.exploreShowColumn}_$modernExploreSourceUrl", it) },
+            persistLayoutMode = { putPrefInt("workListLayout_$modernExploreSourceUrl", it) },
+            persistColumnGrid = { putPrefInt("workListColumns_$modernExploreSourceUrl", it) },
             persistColumnWaterfall = {
-                putPrefInt("${PreferKey.exploreShowColumnWaterfall}_$modernExploreSourceUrl", it)
+                putPrefInt("workListColumns_$modernExploreSourceUrl", it)
             },
             persistShowCategoryTab = {},
             persistPreloadMode = {},
@@ -764,9 +764,9 @@ class ExploreFragment() :
         modernController.resetForNewSource()
         // 布局与列数按源记忆：切源后同步为新源的值
         modernController.applyPerSourceLayout(
-            layoutMode = getPrefInt("${PreferKey.exploreGridMode}_${source.bookSourceUrl}", 0),
-            columnGrid = getPrefInt("${PreferKey.exploreShowColumn}_${source.bookSourceUrl}", 2),
-            columnWaterfall = getPrefInt("${PreferKey.exploreShowColumnWaterfall}_${source.bookSourceUrl}", 2),
+            layoutMode = getPrefInt("workListLayout_${source.bookSourceUrl}", 1),
+            columnGrid = getPrefInt("workListColumns_${source.bookSourceUrl}", 2),
+            columnWaterfall = getPrefInt("workListColumns_${source.bookSourceUrl}", 2),
         )
         exploreShowViewModel.initData(source.bookSourceUrl, null)
     }
