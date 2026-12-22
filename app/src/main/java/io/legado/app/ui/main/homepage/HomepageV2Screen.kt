@@ -25,6 +25,8 @@ import androidx.compose.material.icons.filled.MoreVert
 import androidx.compose.material.icons.filled.Refresh
 import androidx.compose.material.icons.filled.Search
 import androidx.compose.material.icons.filled.Settings
+import androidx.compose.material3.AlertDialog
+import androidx.compose.material3.Checkbox
 import androidx.compose.material3.CircularProgressIndicator
 import androidx.compose.material3.FilterChip
 import androidx.compose.material3.DropdownMenu
@@ -101,6 +103,10 @@ internal fun HomepageV2Screen(
     var selectedShelfState by remember { mutableStateOf(BookShelfState.NOT_IN_SHELF) }
     var selectedSetUrl by remember { mutableStateOf<String?>(null) }
     var selectedSourceGroup by remember { mutableStateOf<String?>(null) }
+    var selectedCategory by remember { mutableStateOf<HomepageContentCategory?>(null) }
+    var showSourceCategoryPicker by remember { mutableStateOf(false) }
+    var editingCategorySourceUrl by remember { mutableStateOf<String?>(null) }
+    var editingSourceCategories by remember { mutableStateOf<Set<HomepageContentCategory>>(emptySet()) }
     val discoveryRevision by HomepageDiscoveryConfig.revision.collectAsStateWithLifecycle()
     val mediaFilter = remember(discoveryRevision) { HomepageDiscoveryConfig.mediaFilter }
     val rankingTabSelections = remember { mutableStateMapOf<String, Int>() }
@@ -157,6 +163,8 @@ internal fun HomepageV2Screen(
         layoutMode,
         selectedSetUrl,
         selectedSourceGroup,
+        selectedCategory,
+        discoveryRevision,
     ) {
         val sorted = uiState.modules.sortedBy {
             if (HomepageViewModel.isInfinite(it.type.key, null)) 1 else 0
@@ -170,18 +178,14 @@ internal fun HomepageV2Screen(
                 module.customSetId == selected?.sourceUrl
             }
         }
-        if (selectedSourceGroup == null) setFiltered
-        else {
+        val categoryFiltered = if (selectedCategory == null) setFiltered else {
             val sourceUrls = uiState.manageState.browseSources
-                .filter { it.sourceGroup?.takeIf(String::isNotBlank) == selectedSourceGroup }
+                .filter { selectedCategory in HomepageDiscoveryConfig.categoriesForSource(it.sourceUrl) }
                 .map { it.sourceUrl }
                 .toSet()
             setFiltered.filter { it.sourceUrl in sourceUrls }
         }
-    }
-    val sourceGroupNames = remember(uiState.manageState.browseSources) {
-        uiState.manageState.browseSources.mapNotNull { it.sourceGroup?.takeIf(String::isNotBlank) }
-            .distinct()
+        categoryFiltered.filterNot { HomepageDiscoveryConfig.isSourceHidden(it.sourceUrl) }
     }
 
     Scaffold(
@@ -224,6 +228,7 @@ internal fun HomepageV2Screen(
                                     viewModel.setLayoutMode(if (layoutMode == 0) 1 else 0)
                                     selectedSetUrl = null
                                     selectedSourceGroup = null
+                                    selectedCategory = null
                                     showMoreMenu = false
                                 },
                             )
@@ -357,50 +362,30 @@ internal fun HomepageV2Screen(
                                 style = MaterialTheme.typography.headlineSmall,
                                 fontWeight = FontWeight.SemiBold,
                             )
-                            TextButton(onClick = { showManageSheet = true }) { Text("管理") }
+                            Row(verticalAlignment = Alignment.CenterVertically) {
+                                TextButton(onClick = { showSourceCategoryPicker = true }) { Text("分类配置") }
+                                TextButton(onClick = { showManageSheet = true }) { Text("管理") }
+                            }
                         }
                     }
-                    if (sourceGroupNames.isNotEmpty()) {
-                        item(key = "homepage-source-groups") {
-                            LazyRow(
-                                horizontalArrangement = Arrangement.spacedBy(10.dp),
-                                contentPadding = PaddingValues(horizontal = 16.dp),
-                            ) {
-                                item(key = "all-source-groups") {
-                                    Surface(
-                                        onClick = { selectedSourceGroup = null },
-                                        color = if (selectedSourceGroup == null) MaterialTheme.colorScheme.secondaryContainer else MaterialTheme.colorScheme.surfaceContainerLow,
-                                        shape = RoundedCornerShape(12.dp),
-                                    ) {
-                                        Column(Modifier.padding(horizontal = 14.dp, vertical = 10.dp)) {
-                                            Text("全部", style = MaterialTheme.typography.titleSmall, fontWeight = FontWeight.SemiBold)
-                                            Text(
-                                                "${uiState.modules.size} 个模块",
-                                                style = MaterialTheme.typography.labelSmall,
-                                                color = MaterialTheme.colorScheme.onSurfaceVariant,
-                                            )
-                                        }
-                                    }
-                                }
-                                items(sourceGroupNames, key = { "source-group-$it" }) { groupName ->
-                                    val count = uiState.manageState.browseSources
-                                        .filter { it.sourceGroup?.takeIf(String::isNotBlank) == groupName }
-                                        .sumOf { it.moduleCount }
-                                    Surface(
-                                        onClick = { selectedSourceGroup = if (selectedSourceGroup == groupName) null else groupName },
-                                        color = if (selectedSourceGroup == groupName) MaterialTheme.colorScheme.secondaryContainer else MaterialTheme.colorScheme.surfaceContainerLow,
-                                        shape = RoundedCornerShape(12.dp),
-                                    ) {
-                                        Column(Modifier.padding(horizontal = 14.dp, vertical = 10.dp)) {
-                                            Text(groupName, style = MaterialTheme.typography.titleSmall, fontWeight = FontWeight.SemiBold, maxLines = 1)
-                                            Text(
-                                                "$count 个模块",
-                                                style = MaterialTheme.typography.labelSmall,
-                                                color = MaterialTheme.colorScheme.onSurfaceVariant,
-                                            )
-                                        }
-                                    }
-                                }
+                    item(key = "homepage-content-categories") {
+                        LazyRow(
+                            horizontalArrangement = Arrangement.spacedBy(8.dp),
+                            contentPadding = PaddingValues(horizontal = 16.dp),
+                        ) {
+                            item(key = "all-content-categories") {
+                                FilterChip(
+                                    selected = selectedCategory == null,
+                                    onClick = { selectedCategory = null },
+                                    label = { Text("全部分类") },
+                                )
+                            }
+                            items(HomepageContentCategory.entries, key = { it.key }) { category ->
+                                FilterChip(
+                                    selected = selectedCategory == category,
+                                    onClick = { selectedCategory = if (selectedCategory == category) null else category },
+                                    label = { Text(category.title) },
+                                )
                             }
                         }
                     }
@@ -442,6 +427,73 @@ internal fun HomepageV2Screen(
                 }
             }
         }
+    }
+
+    if (showSourceCategoryPicker) {
+        AlertDialog(
+            onDismissRequest = { showSourceCategoryPicker = false },
+            title = { Text("为书源设置内容分类") },
+            text = {
+                LazyColumn {
+                    items(uiState.manageState.browseSources, key = { it.sourceUrl }) { source ->
+                        Row(
+                            Modifier.fillMaxWidth().clickable {
+                                editingCategorySourceUrl = source.sourceUrl
+                                editingSourceCategories = HomepageDiscoveryConfig.categoriesForSource(source.sourceUrl)
+                                showSourceCategoryPicker = false
+                            }.padding(vertical = 10.dp),
+                            verticalAlignment = Alignment.CenterVertically,
+                        ) {
+                            Text(source.sourceName, modifier = Modifier.weight(1f), maxLines = 1, overflow = TextOverflow.Ellipsis)
+                            Text("设置 ›", color = MaterialTheme.colorScheme.primary, style = MaterialTheme.typography.labelMedium)
+                        }
+                    }
+                }
+            },
+            confirmButton = { TextButton(onClick = { showSourceCategoryPicker = false }) { Text("关闭") } },
+        )
+    }
+
+    editingCategorySourceUrl?.let { sourceUrl ->
+        val sourceName = uiState.manageState.browseSources.firstOrNull { it.sourceUrl == sourceUrl }?.sourceName ?: sourceUrl
+        AlertDialog(
+            onDismissRequest = { editingCategorySourceUrl = null },
+            title = { Text("设置分类：$sourceName") },
+            text = {
+                LazyColumn {
+                    items(HomepageContentCategory.entries, key = { it.key }) { category ->
+                        Row(
+                            Modifier.fillMaxWidth().clickable {
+                                editingSourceCategories = if (category in editingSourceCategories) {
+                                    editingSourceCategories - category
+                                } else {
+                                    editingSourceCategories + category
+                                }
+                            }.padding(vertical = 4.dp),
+                            verticalAlignment = Alignment.CenterVertically,
+                        ) {
+                            Checkbox(
+                                checked = category in editingSourceCategories,
+                                onCheckedChange = { checked ->
+                                    editingSourceCategories = if (checked) editingSourceCategories + category
+                                    else editingSourceCategories - category
+                                },
+                            )
+                            Text(category.title)
+                        }
+                    }
+                }
+            },
+            confirmButton = {
+                TextButton(onClick = {
+                    HomepageDiscoveryConfig.setCategoriesForSource(sourceUrl, editingSourceCategories)
+                    editingCategorySourceUrl = null
+                }) { Text("保存") }
+            },
+            dismissButton = {
+                TextButton(onClick = { editingCategorySourceUrl = null }) { Text("取消") }
+            },
+        )
     }
 
     HomepageModuleManageSheet(
