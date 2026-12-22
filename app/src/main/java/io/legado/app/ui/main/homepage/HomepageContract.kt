@@ -97,10 +97,7 @@ sealed interface ModuleLoadState {
         val books: List<HomepageBookItemUi>,
         val hasMore: Boolean = false,
         val isLoadingMore: Boolean = false,
-        val page: Int = 1,
-        val loadMoreError: String? = null,
-        /** 连续返回重复作品的分页次数，避免重叠页导致提前终止或无限请求。 */
-        val consecutiveDuplicatePages: Int = 0,
+        val page: Int = 1
     ) : ModuleLoadState
 
     /**
