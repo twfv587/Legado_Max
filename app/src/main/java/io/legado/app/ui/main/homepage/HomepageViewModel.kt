@@ -556,7 +556,17 @@ class HomepageViewModel(application: Application) : BaseViewModel(application) {
         }
         if (parsedDefs.isEmpty()) return
 
-        val newHash = jsonHash(json ?: source.exploreUrl.orEmpty())
+        // 纯 JS / exploreUrl 书源的分类可能由规则动态返回，不能只哈希规则文本；
+        // 应按本次实际解析出的可执行分类计算，确保分类增删改后能同步到首页。
+        val sourceDefinition = if (!json.isNullOrBlank()) {
+            json
+        } else {
+            parsedDefs.joinToString("\n") { def ->
+                listOf(def.key, def.type, def.title, def.url.orEmpty(), def.args.orEmpty())
+                    .joinToString("|")
+            }
+        }
+        val newHash = jsonHash(sourceDefinition)
         val existingModules = gateway.flowBySource(source.bookSourceUrl).first()
         val existingById = existingModules.associateBy { it.id }
         val parsedIds = parsedDefs.map { it.globalId }.toSet()
