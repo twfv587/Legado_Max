@@ -258,8 +258,14 @@
             android:name=".ui.book.info.RecommendedVideoRuleEditActivity"
             android:exported="false" />
         <activity
+            android:name=".ui.book.info.NewBookDetailActivity"
+            android:launchMode="standard"
+            android:exported="false" />
+        <!-- 旧入口兼容转发到独立新版详情页，不再加载旧详情布局 -->
+        <activity
             android:name=".ui.book.info.BookInfoActivity"
-            android:launchMode="standard" />
+            android:launchMode="standard"
+            android:exported="false" />
         <!-- 书籍信息编辑 -->
         <activity
             android:name=".ui.book.info.edit.BookInfoEditActivity"
