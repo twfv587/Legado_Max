@@ -346,6 +346,10 @@
         <activity
             android:name=".ui.book.search.SearchActivity"
             android:launchMode="standard" />
+        <activity
+            android:name=".ui.book.search.GlobalSearchActivity"
+            android:launchMode="standard"
+            android:exported="false" />
         <!-- 关于界面 -->
         <activity
             android:name=".ui.about.AboutActivity"
