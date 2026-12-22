@@ -82,6 +82,7 @@ import io.legado.app.ui.widgets.work.WorkCardData
 import io.legado.app.ui.widgets.work.WorkListCard
 import io.legado.app.ui.widgets.work.WorkCover
 import io.legado.app.ui.widgets.work.WorkMediaKind
+import io.legado.app.ui.widgets.work.toWorkCardData
 
 private enum class DetailProfileType { Author, Actor }
 
@@ -559,14 +560,7 @@ private fun ProfileCoverImage(url: String, modifier: Modifier, shape: androidx.c
 @Composable
 private fun WorkRow(work: SearchBook, onClick: (SearchBook) -> Unit) {
     WorkListCard(
-        item = WorkCardData(
-            id = work.bookUrl,
-            title = work.name,
-            coverUrl = work.coverUrl,
-            mediaKind = WorkMediaKind.Other,
-            subtitle = work.author.takeIf(String::isNotBlank),
-            summary = work.latestChapterTitle,
-        ),
+        item = work.toWorkCardData(),
         onClick = { onClick(work) },
     )
 }
