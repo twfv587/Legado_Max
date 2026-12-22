@@ -23,15 +23,11 @@ import androidx.compose.foundation.lazy.items
 import androidx.compose.foundation.rememberScrollState
 import androidx.compose.foundation.shape.CircleShape
 import androidx.compose.foundation.shape.RoundedCornerShape
-import androidx.compose.foundation.text.BasicTextField
-import androidx.compose.foundation.text.KeyboardActions
-import androidx.compose.foundation.text.KeyboardOptions
 import androidx.compose.material3.DropdownMenu
 import androidx.compose.material3.DropdownMenuItem
 import androidx.compose.material3.MaterialTheme
 import androidx.compose.material3.Text
 import androidx.compose.runtime.Composable
-import androidx.compose.runtime.LaunchedEffect
 import androidx.compose.runtime.getValue
 import androidx.compose.runtime.mutableStateOf
 import androidx.compose.runtime.remember
@@ -40,13 +36,9 @@ import androidx.compose.ui.Alignment
 import androidx.compose.ui.Modifier
 import androidx.compose.ui.graphics.Color
 import androidx.compose.ui.text.font.FontWeight
-import androidx.compose.ui.text.input.ImeAction
 import androidx.compose.ui.text.style.TextOverflow
 import androidx.compose.ui.unit.dp
 import androidx.compose.ui.unit.sp
-import androidx.compose.ui.focus.FocusRequester
-import androidx.compose.ui.focus.focusProperties
-import androidx.compose.ui.focus.focusRequester
 import androidx.compose.ui.input.pointer.pointerInput
 import androidx.compose.ui.input.pointer.PointerEventPass
 import io.legado.app.data.entities.BookSourcePart
@@ -98,13 +90,7 @@ internal fun DiscoveryHomePage(
     onSearchAll: (String?) -> Unit,
     modifier: Modifier = Modifier,
 ) {
-    var query by remember { mutableStateOf("") }
     var selectedGroup by remember { mutableStateOf(ALL_GROUP_FILTER) }
-    var searchEnabled by remember { mutableStateOf(false) }
-    val focusRequester = remember { FocusRequester() }
-    LaunchedEffect(searchEnabled) {
-        if (searchEnabled) focusRequester.requestFocus()
-    }
     val recentSources = recentSourceUrls
         .mapNotNull { url -> sources.firstOrNull { it.bookSourceUrl == url } }
         .distinctBy { it.bookSourceUrl }
@@ -120,20 +106,14 @@ internal fun DiscoveryHomePage(
         }
     }
     val activeGroup = if (selectedGroup in groupFilters) selectedGroup else ALL_GROUP_FILTER
-    val filteredSources = remember(sources, query, activeGroup) {
+    val filteredSources = remember(sources, activeGroup) {
         sources.filter { source ->
             val sourceGroup = source.bookSourceGroup?.trim().orEmpty()
-            val matchesGroup = when (activeGroup) {
+            when (activeGroup) {
                 ALL_GROUP_FILTER -> true
                 UNGROUPED_FILTER -> sourceGroup.isEmpty()
                 else -> sourceGroup == activeGroup
             }
-            val key = query.trim()
-            val matchesQuery = key.isBlank() ||
-                source.bookSourceName.contains(key, ignoreCase = true) ||
-                source.bookSourceUrl.contains(key, ignoreCase = true) ||
-                sourceGroup.contains(key, ignoreCase = true)
-            matchesGroup && matchesQuery
         }
     }
 
@@ -180,55 +160,10 @@ internal fun DiscoveryHomePage(
             }
             Box(
                 modifier = Modifier
-                    .combinedClickable(onClick = { onSearchAll(query.takeIf { it.isNotBlank() }) })
+                    .combinedClickable(onClick = { onSearchAll(null) })
                     .padding(vertical = 8.dp, horizontal = 2.dp),
             ) {
                 Text("全源作品搜索", color = discoveryText(), fontSize = 13.sp, fontWeight = FontWeight.SemiBold)
-            }
-        }
-
-        Row(
-            modifier = Modifier
-                .fillMaxWidth()
-                .padding(horizontal = 18.dp)
-                .height(52.dp)
-                .background(discoverySurface(), RoundedCornerShape(18.dp))
-                .border(1.dp, discoveryLine().copy(alpha = 0.55f), RoundedCornerShape(18.dp))
-                .padding(start = 14.dp, end = 8.dp),
-            verticalAlignment = Alignment.CenterVertically,
-        ) {
-            Box(Modifier.weight(1f), contentAlignment = Alignment.CenterStart) {
-                if (query.isEmpty()) {
-                    Text("搜索书源名称、网址或分组", color = discoveryMuted(), fontSize = 12.sp)
-                }
-                BasicTextField(
-                    value = query,
-                    onValueChange = { query = it },
-                    singleLine = true,
-                    textStyle = androidx.compose.ui.text.TextStyle(
-                        color = discoveryText(),
-                        fontSize = 13.sp,
-                    ),
-                    keyboardOptions = KeyboardOptions(imeAction = ImeAction.Search),
-                    keyboardActions = KeyboardActions(
-                        onSearch = { onSearchAll(query.takeIf { it.isNotBlank() }) },
-                    ),
-                    modifier = Modifier
-                        .fillMaxWidth()
-                        .focusRequester(focusRequester)
-                        .focusProperties { canFocus = searchEnabled }
-                        .combinedClickable(onClick = { searchEnabled = true }),
-                )
-            }
-            Box(
-                modifier = Modifier
-                    .combinedClickable(onClick = {
-                        focusManager.clearFocus()
-                        onSearchAll(query.takeIf { it.isNotBlank() })
-                    })
-                    .padding(horizontal = 8.dp, vertical = 7.dp),
-            ) {
-                Text("搜索", color = MaterialTheme.colorScheme.primary, fontSize = 12.sp, fontWeight = FontWeight.SemiBold)
             }
         }
 
@@ -286,7 +221,7 @@ internal fun DiscoveryHomePage(
             ),
             verticalArrangement = Arrangement.spacedBy(8.dp),
         ) {
-            if (query.isBlank() && activeGroup == ALL_GROUP_FILTER && recentSources.isNotEmpty()) {
+            if (activeGroup == ALL_GROUP_FILTER && recentSources.isNotEmpty()) {
                 item(key = "recent-title") {
                     DiscoverySectionTitle("最近使用", "上次打开")
                 }
@@ -316,7 +251,7 @@ internal fun DiscoveryHomePage(
             if (filteredSources.isEmpty()) {
                 item(key = "empty") {
                     Text(
-                        text = if (sources.isEmpty()) "暂无可显示的发现源" else "没有匹配的书源",
+                        text = if (sources.isEmpty()) "暂无可显示的发现源" else "当前分类没有书源",
                         color = discoveryMuted(),
                         fontSize = 13.sp,
                         modifier = Modifier.padding(vertical = 24.dp),
