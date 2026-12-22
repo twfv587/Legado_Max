@@ -279,6 +279,9 @@ fun ModernExploreContent(
                 onShowBlockRuleClick = actions.onShowBlockRuleClick,
                 bottomPaddingPx = bottomPaddingPx,
                 showBlockProgress = false,
+                filterKinds = kindsState.kinds,
+                filterSourceUrl = selectedSourceUrl.orEmpty(),
+                kindsController = kindsController,
             )
             if (showBlockProgress && controller.blockedCount > 0) {
                 BlockProgressChip(
