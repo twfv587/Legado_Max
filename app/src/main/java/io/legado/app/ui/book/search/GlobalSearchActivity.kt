@@ -18,6 +18,7 @@ import androidx.compose.ui.text.font.FontWeight
 import androidx.compose.ui.unit.dp
 import androidx.lifecycle.lifecycleScope
 import io.legado.app.base.BaseComposeActivity
+import io.legado.app.constant.PreferKey
 import io.legado.app.data.appDb
 import io.legado.app.data.entities.BookSourcePart
 import io.legado.app.data.entities.SearchBook
@@ -26,6 +27,7 @@ import io.legado.app.model.webBook.WebBook
 import io.legado.app.ui.book.info.NewBookDetailActivity
 import io.legado.app.ui.widgets.work.WorkCarousel
 import io.legado.app.ui.widgets.work.toWorkCardData
+import io.legado.app.utils.getPrefBoolean
 import io.legado.app.utils.startActivity
 import kotlinx.coroutines.Dispatchers
 import kotlinx.coroutines.async
@@ -94,8 +96,14 @@ class GlobalSearchActivity : BaseComposeActivity() {
                         try {
                             val source = withContext(Dispatchers.IO) { part.getBookSource() }
                                 ?: throw IllegalStateException("书源不存在或已删除")
+                            val precision = getPrefBoolean(PreferKey.precisionSearch)
                             val books = withTimeout(30_000L) {
-                                WebBook.searchBookAwait(source, key, 1)
+                                WebBook.searchBookAwait(
+                                    source, key, 1,
+                                    filter = { name, author, kind ->
+                                        !precision || name.contains(key) || author.contains(key) || kind?.contains(key) == true
+                                    },
+                                )
                             }
                             books.forEach { it.releaseHtmlData() }
                             withContext(Dispatchers.Main) {
