@@ -6,10 +6,8 @@ import android.text.Html
 import androidx.lifecycle.viewModelScope
 import io.legado.app.base.BaseViewModel
 import io.legado.app.data.appDb
-import io.legado.app.data.entities.Book
 import io.legado.app.data.entities.BookSource
 import io.legado.app.data.entities.BookSourceExploreLite
-import io.legado.app.data.entities.BookSourceStatusLite
 import io.legado.app.data.entities.RssArticle
 import io.legado.app.data.entities.RssSource
 import io.legado.app.data.entities.RssSourceLite
@@ -27,15 +25,12 @@ import io.legado.app.domain.usecase.SaveSearchBooksUseCase
 import io.legado.app.help.book.BookshelfMatcher
 import io.legado.app.data.entities.rule.ExploreKind
 import io.legado.app.help.source.exploreKinds
-import io.legado.app.help.source.isOpenableExploreCategory
 import io.legado.app.help.source.sortUrls
 import io.legado.app.model.rss.Rss
 import io.legado.app.utils.GSON
 import io.legado.app.utils.fromJsonArray
 import io.legado.app.utils.fromJsonObject
 import io.legado.app.utils.stackTraceStr
-import kotlinx.coroutines.CancellationException
-import kotlinx.coroutines.CoroutineStart
 import kotlinx.coroutines.Dispatchers
 import kotlinx.coroutines.ExperimentalCoroutinesApi
 import kotlinx.coroutines.Job
@@ -81,19 +76,12 @@ class HomepageViewModel(application: Application) : BaseViewModel(application) {
      * 模块加载参数封装类
      * 用于 combine 操作的参数传递
      */
-    private data class ModuleLoadVisibility(
-        val sets: List<HomepageSourceManageUi>,
-        val tabIndex: Int,
-        val visibleIds: Set<String>,
-    )
-
     private data class ModuleLoadParams(
         val modules: List<HomepageModuleUi>,
         val layout: Int,
         val preload: Int,
         val sets: List<HomepageSourceManageUi>,
-        val tabIndex: Int,
-        val visibleIds: Set<String>,
+        val tabIndex: Int
     )
 
     companion object {
@@ -149,7 +137,6 @@ class HomepageViewModel(application: Application) : BaseViewModel(application) {
     val effects = _effects.asSharedFlow()
 
     private val loadJobs = ConcurrentHashMap<String, Job>()
-    private val loadMoreJobs = ConcurrentHashMap<String, Job>()
 
 
     private val _isRefreshing = MutableStateFlow(false)
@@ -160,8 +147,6 @@ class HomepageViewModel(application: Application) : BaseViewModel(application) {
     private val _configVersion = MutableStateFlow(0L)
     private val _moduleContentStates = MutableStateFlow<Map<String, ModuleLoadState>>(emptyMap())
     private val _bookSourcesCache = MutableStateFlow<Map<String, BookSourceExploreLite>>(emptyMap())
-    /** 全量书源启用状态；null 表示数据库首次快照尚未到达。 */
-    private val _bookSourceEnabled = MutableStateFlow<Map<String, Boolean>?>(null)
     private val _rssSourceNames = MutableStateFlow<Map<String, String>>(emptyMap())
     private val _layoutConfigCache = MutableStateFlow<Map<String, Map<String, String>>>(emptyMap())
     
@@ -169,8 +154,6 @@ class HomepageViewModel(application: Application) : BaseViewModel(application) {
     private val _currentTabIndex = MutableStateFlow(0)
     /** 当前选中的书源集列表（用于分源Tab模式下的预加载控制） */
     private val _currentSets = MutableStateFlow<List<HomepageSourceManageUi>>(emptyList())
-    /** 当前进入视口的模块实例映射；同一来源可映射多个分类，需独立跟踪可见状态。 */
-    private val _visibleModuleInstances = MutableStateFlow<Map<String, String>>(emptyMap())
 
     private val localModulesFlow = gateway.flowEnabled()
     val allModulesCache = gateway.flowAll().stateIn(viewModelScope, SharingStarted.Eagerly, emptyList())
@@ -194,26 +177,13 @@ class HomepageViewModel(application: Application) : BaseViewModel(application) {
     }.stateIn(viewModelScope, SharingStarted.WhileSubscribed(5000), emptyMap())
 
     private val rawModulesFlow = combine(
-        combine(
-            orderedModuleDefsFlow,
-            _moduleContentStates,
-            _bookSourcesCache,
-        ) { grouped, contentStates, sourcesCache ->
-            Triple(grouped, contentStates, sourcesCache)
-        },
-        combine(
-            customSetsSync,
-            combine(_layoutConfigCache, _configVersion) { cache, _ -> cache },
-        ) { customSets, configCache ->
-            customSets to configCache
-        },
-        combine(_bookSourceEnabled, _rssSourceNames) { sourceEnabled, rssNames ->
-            sourceEnabled to rssNames
-        },
-    ) { moduleData, setData, sourceVisibility ->
-        val (grouped, contentStates, sourcesCache) = moduleData
-        val (customSets, configCache) = setData
-        val (sourceEnabled, rssNames) = sourceVisibility
+        orderedModuleDefsFlow,
+        _moduleContentStates,
+        _bookSourcesCache,
+        customSetsSync,
+        // 将 _configVersion 纳入 combine，确保 hiddenSetUrls 变化时触发重算
+        combine(_layoutConfigCache, _configVersion) { cache, _ -> cache }
+    ) { grouped, contentStates, sourcesCache, customSets, configCache ->
         val setNames = customSets.associate { it.id to it.name }
         val sortedSetIds = customSets.sortedBy { it.sortOrder }.map { it.id }
         val hidden = hiddenSetUrls
@@ -226,14 +196,7 @@ class HomepageViewModel(application: Application) : BaseViewModel(application) {
             // 跳过已隐藏的集
             if (setUrl in hidden) return@flatMap emptyList()
             val mods = grouped[customSetUrl(setId)] ?: emptyList()
-            // 书源禁用或删除后隐藏对应模块；订阅源模块不受书源状态表影响。
-            val visibleMods = if (sourceEnabled == null) mods else mods.filter { module ->
-                module.sourceUrl in rssNames || sourceEnabled[module.sourceUrl] == true
-            }
-            // 默认每个书源只展示其定义顺序中的第一个发现入口。
-            // 同一书源的其他入口不进入首页 UI 数据流，因此不会触发额外的首页加载请求。
-            val firstEntryPerSource = visibleMods.distinctBy { it.sourceUrl }
-            firstEntryPerSource.map { module ->
+            mods.map { module ->
                 val source = sourcesCache[module.sourceUrl]
                 val sourceName = source?.bookSourceName ?: module.sourceUrl
                 val setName = module.customSetId?.let { setNames[it] } ?: sourceName
@@ -414,10 +377,6 @@ class HomepageViewModel(application: Application) : BaseViewModel(application) {
         )
     }.stateIn(viewModelScope, SharingStarted.WhileSubscribed(5000), HomepageManageUiState())
 
-    /** 最近阅读/播放记录来自 books 表的 durChapterTime，不用书架更新时间伪造历史。 */
-    val recentHistory: StateFlow<List<Book>> = appDb.bookDao.flowRecentHistory
-        .stateIn(viewModelScope, SharingStarted.WhileSubscribed(5000), emptyList())
-
     val uiState: StateFlow<HomepageUiState> = combine(
         displayModulesFlow,
         _isRefreshing,
@@ -453,47 +412,12 @@ class HomepageViewModel(application: Application) : BaseViewModel(application) {
             }
         }
 
-        // 监听全量书源状态：禁用时隐藏对应模块；删除时仅清理自动同步模块，保留用户创建模块。
-        viewModelScope.launch {
-            var previousUrls: Set<String>? = null
-            appDb.bookSourceDao.flowSourceStatusLite().collect { sources ->
-                val currentUrls = sources.map { it.bookSourceUrl }.toSet()
-                _bookSourceEnabled.value = sources.associate { it.bookSourceUrl to it.enabled }
-                val removedUrls = previousUrls?.minus(currentUrls) ?: run {
-                    // 首次快照也清理应用未运行期间删除的书源所遗留的自动模块。
-                    gateway.flowAll().first()
-                        .asSequence()
-                        .filter { it.customSetId?.startsWith("src_") == true && !it.isUserCreated }
-                        .map { it.sourceUrl }
-                        .filter { it !in currentUrls }
-                        .toSet()
-                }
-                if (removedUrls.isNotEmpty()) {
-                    removedUrls.forEach { gateway.deleteAutoBySource(it) }
-                    notifyConfigChanged()
-                }
-                previousUrls = currentUrls
-            }
-        }
-
-        // 自动同步所有启用且具备发现规则的书源。
-        // 轻量 DTO 只用于筛选；逐个读取完整书源执行原有规则，避免一次性加载全部解析规则造成 OOM。
-        // 传统 JSON 书源使用 homepageModules，纯 JS 书源使用 exploreKinds()/exploreUrl。
+        // 跟踪所有启用了发现功能的书源（用于浏览书源模块列表）
+        // 注意：此处仅填充缓存，不自动同步模块。模块仅在用户主动添加后才出现。
+        // 使用 BookSourceExploreLite DTO 替代全量 BookSource，避免大量书源时 OOM
         viewModelScope.launch {
             appDb.bookSourceDao.flowExploreSourcesLite().collect { sources ->
                 _bookSourcesCache.value = sources.associateBy { it.bookSourceUrl }
-                for (sourceLite in sources) {
-                    val source = appDb.bookSourceDao.getBookSource(sourceLite.bookSourceUrl)
-                        ?: continue
-                    try {
-                        syncModulesFromSource(source)
-                    } catch (e: CancellationException) {
-                        throw e
-                    } catch (_: Exception) {
-                        // 单个书源规则异常不应阻断其他书源的首页同步；保留其已有模块供下次重试。
-                    }
-                }
-                notifyConfigChanged()
             }
         }
 
@@ -509,50 +433,22 @@ class HomepageViewModel(application: Application) : BaseViewModel(application) {
         // 根据预加载设置过滤要加载的模块
         // 将 _currentSets 和 _currentTabIndex 纳入 combine，确保Tab切换时触发重新加载
         viewModelScope.launch {
-            val visibilityFlow = combine(
-                _currentSets,
-                _currentTabIndex,
-                _visibleModuleInstances,
-            ) { sets, tabIndex, visibleInstances ->
-                ModuleLoadVisibility(sets, tabIndex, visibleInstances.values.toSet())
-            }
             combine(
                 uiState.map { it.modules },
                 layoutMode,
                 preloadMode,
-                visibilityFlow,
-            ) { modules, layout, preload, visibility ->
-                ModuleLoadParams(
-                    modules,
-                    layout,
-                    preload,
-                    visibility.sets,
-                    visibility.tabIndex,
-                    visibility.visibleIds,
-                )
+                _currentSets,
+                _currentTabIndex
+            ) { modules, layout, preload, sets, tabIndex ->
+                ModuleLoadParams(modules, layout, preload, sets, tabIndex)
             }.collect { params ->
-                // 仅对已进入屏幕视口的模块发起首次加载；下拉刷新仍按刷新目标加载。
+                // 计算应该加载的模块ID集合
                 val shouldLoadIds = computeShouldLoadModuleIds(
-                    params.modules,
-                    params.layout,
-                    params.preload,
-                    params.visibleIds,
+                    params.modules, 
+                    params.layout, 
+                    params.preload
                 )
-                val activeLoadIds = if (_isRefreshing.value) {
-                    _refreshingModuleIds.value
-                } else {
-                    shouldLoadIds
-                }
-
-                // 离开视口或站点被隐藏后，取消不再需要的首屏/分页请求。
-                // visibleIds 按模块 ID 去重；同一模块映射到多个分类时，只要还有一个实例可见就不会取消。
-                loadJobs.keys.filterNot { it in activeLoadIds }.forEach { id ->
-                    loadJobs[id]?.cancel()
-                }
-                loadMoreJobs.keys.filterNot { it in activeLoadIds }.forEach { id ->
-                    loadMoreJobs[id]?.cancel()
-                }
-
+                
                 params.modules.forEach { ui ->
                     if (ui.state is ModuleLoadState.Loading && loadJobs[ui.globalId]?.isActive != true) {
                         // 刷新期间只加载目标集的模块，正常浏览时由预加载机制控制
@@ -603,50 +499,14 @@ class HomepageViewModel(application: Application) : BaseViewModel(application) {
         super.onCleared()
         loadJobs.values.forEach { it.cancel() }
         loadJobs.clear()
-        loadMoreJobs.values.forEach { it.cancel() }
-        loadMoreJobs.clear()
     }
 
     private suspend fun syncModulesFromSource(source: BookSource) {
-        // 声明式书源继续使用原有 homepageModules；纯 JS 书源从 config.exploreUrl
-        // （含动态 exploreUrl）解析发现分类。解析失败必须与合法空分类区分。
-        val json = source.homepageModules
-        val parsedDefs: List<ModuleDef> = if (!json.isNullOrBlank()) {
-            GSON.fromJsonArray<ModuleDef>(json).getOrElse {
-                // JSON 格式错误时保留旧模块，避免一次临时/格式错误导致数据丢失。
-                return
-            }.map { it.copy(sourceUrl = source.bookSourceUrl) }
-        } else {
-            val kinds = withContext(Dispatchers.IO) { source.exploreKinds() }
-            // exploreKinds 用 ERROR: 标记脚本执行失败；保留旧模块，等待下次重试。
-            if (kinds.any { it.title.startsWith("ERROR:", ignoreCase = true) }) return
-            kinds.filter { it.isOpenableExploreCategory() }.map { kind ->
-                val identity = "${kind.title}|${kind.url}"
-                ModuleDef(
-                    key = "js_explore_${jsonHash(identity).take(16)}",
-                    type = HomepageModuleType.Grid.key,
-                    title = kind.title,
-                    url = kind.url,
-                    sourceUrl = source.bookSourceUrl,
-                )
-            }
-        }
+        val json = source.homepageModules ?: return
+        ensureSetForSource(source.bookSourceUrl, source.bookSourceName)
+        val parsedDefs = parseModuleDefs(source.bookSourceUrl, json)
+        val newHash = jsonHash(json)
 
-        // 合法空数组/空发现分类表示书源确实没有可展示分类，可以清理自动同步模块。
-        if (parsedDefs.isNotEmpty()) {
-            ensureSetForSource(source.bookSourceUrl, source.bookSourceName)
-        }
-
-        // 纯 JS / exploreUrl 书源的分类可能由规则动态返回，按本次实际解析出的定义计算哈希。
-        val sourceDefinition = if (!json.isNullOrBlank()) {
-            json
-        } else {
-            parsedDefs.joinToString("\n") { def ->
-                listOf(def.key, def.type, def.title, def.url.orEmpty(), def.args.orEmpty())
-                    .joinToString("|")
-            }
-        }
-        val newHash = jsonHash(sourceDefinition)
         val existingModules = gateway.flowBySource(source.bookSourceUrl).first()
         val existingById = existingModules.associateBy { it.id }
         val parsedIds = parsedDefs.map { it.globalId }.toSet()
@@ -684,11 +544,7 @@ class HomepageViewModel(application: Application) : BaseViewModel(application) {
             }
         }
         if (toUpsert.isNotEmpty()) gateway.upsertAll(toUpsert)
-        if (parsedIds.isEmpty()) {
-            gateway.deleteAutoBySource(source.bookSourceUrl)
-        } else {
-            gateway.deleteStale(source.bookSourceUrl, parsedIds.toList())
-        }
+        if (parsedIds.isNotEmpty()) gateway.deleteStale(source.bookSourceUrl, parsedIds.toList())
     }
 
     private fun loadModule(module: ModuleItem) {
@@ -718,10 +574,9 @@ class HomepageViewModel(application: Application) : BaseViewModel(application) {
                 }.onSuccess { kinds ->
                     _moduleContentStates.update { it + (module.id to ModuleLoadState.Buttons(kinds)) }
                 }.onFailure { e ->
-                    if (e is CancellationException) throw e
                     _moduleContentStates.update { it + (module.id to ModuleLoadState.Error(e.stackTraceStr)) }
                 }
-            }.also { job -> job.invokeOnCompletion { loadJobs.remove(module.id, job) } }
+            }.also { it.invokeOnCompletion { loadJobs.remove(module.id) } }
             return
         }
         // 排行榜多分类模式：args 包含多个 {t:标题, u:URL} 对象
@@ -808,20 +663,17 @@ class HomepageViewModel(application: Application) : BaseViewModel(application) {
                     ))
                 }
             }.onFailure { e ->
-                if (e is CancellationException) throw e
                 _moduleContentStates.update { it + (module.id to ModuleLoadState.Error(e.stackTraceStr)) }
             }
-        }.also { job -> job.invokeOnCompletion { loadJobs.remove(module.id, job) } }
+        }.also { it.invokeOnCompletion { loadJobs.remove(module.id) } }
     }
 
     fun loadMoreModule(globalId: String) {
         val currentState = _moduleContentStates.value[globalId] as? ModuleLoadState.Loaded ?: return
         if (currentState.isLoadingMore || !currentState.hasMore) return
         val nextPage = currentState.page + 1
-        _moduleContentStates.update {
-            it + (globalId to currentState.copy(isLoadingMore = true, loadMoreError = null))
-        }
-        val job = viewModelScope.launch(start = CoroutineStart.LAZY) {
+        _moduleContentStates.update { it + (globalId to currentState.copy(isLoadingMore = true)) }
+        viewModelScope.launch {
             kotlin.runCatching {
                 val module = gateway.getById(globalId) ?: throw Exception("Module not found")
                 val isRanking = module.type == HomepageModuleType.Ranking.key ||
@@ -850,47 +702,22 @@ class HomepageViewModel(application: Application) : BaseViewModel(application) {
                             )
                         )
                     }
-                    // 书源分页可能存在相邻页重叠：允许短暂重复，但连续多页无新增时停止，
-                    // 防止因一页重复而提前截断，也防止书源始终返回同一页造成无限请求。
-                    val duplicatePages = if (deduped.isEmpty() && result.books.isNotEmpty()) {
-                        lastState.consecutiveDuplicatePages + 1
-                    } else {
-                        0
-                    }
-                    val finalHasMore = result.hasMore &&
-                        result.books.isNotEmpty() &&
-                        duplicatePages < 3
+                    val finalHasMore = if (deduped.isEmpty()) false else result.hasMore
                     states + (globalId to ModuleLoadState.Loaded(
                         books = lastState.books + deduped,
                         hasMore = finalHasMore,
                         isLoadingMore = false,
-                        page = nextPage,
-                        loadMoreError = null,
-                        consecutiveDuplicatePages = duplicatePages
+                        page = nextPage
                     ))
                 }
             }.onFailure { e ->
-                if (e is CancellationException) throw e
-                _moduleContentStates.update { states ->
-                    val lastState = states[globalId] as? ModuleLoadState.Loaded ?: return@update states
-                    states + (globalId to lastState.copy(
-                        isLoadingMore = false,
-                        loadMoreError = e.message ?: "加载失败",
-                    ))
-                }
-                _effects.tryEmit(HomepageEffect.ShowSnackbar("加载更多失败: ${e.message}"))
-            }
-        }
-        loadMoreJobs[globalId] = job
-        job.invokeOnCompletion { cause ->
-            if (loadMoreJobs.remove(globalId, job) && cause is CancellationException) {
                 _moduleContentStates.update { states ->
                     val lastState = states[globalId] as? ModuleLoadState.Loaded ?: return@update states
                     states + (globalId to lastState.copy(isLoadingMore = false))
                 }
+                _effects.tryEmit(HomepageEffect.ShowSnackbar("加载更多失败: ${e.message}"))
             }
         }
-        job.start()
     }
 
     fun refreshButtonGroup(globalId: String) {
@@ -1080,9 +907,6 @@ class HomepageViewModel(application: Application) : BaseViewModel(application) {
             _refreshingSetName.value = setName
             loadJobs.values.forEach { it.cancel() }
             loadJobs.clear()
-            // 刷新会重置模块内容；同时取消正在进行的分页请求，避免旧分页结果与刷新结果交错。
-            // 不提前清空 loadMoreJobs，让各任务的完成回调复位未被本次刷新清除的模块状态。
-            loadMoreJobs.values.forEach { it.cancel() }
             // 仅重新加载已有模块的内容，不从书源自动同步
             if (setName != null) {
                 // 只刷新指定书源集的模块
@@ -1176,15 +1000,11 @@ class HomepageViewModel(application: Application) : BaseViewModel(application) {
     private fun computeShouldLoadModuleIds(
         modules: List<HomepageModuleUi>,
         layoutMode: Int,
-        preloadMode: Int,
-        visibleModuleIds: Set<String>,
+        preloadMode: Int
     ): Set<String> {
-        // 混合发现页仅加载进入视口的模块，不再一次性请求整页全部书源。
+        // 混合列表模式：加载所有模块
         if (layoutMode == 0) {
-            return modules.asSequence()
-                .filter { it.globalId in visibleModuleIds }
-                .map { it.globalId }
-                .toSet()
+            return modules.map { it.globalId }.toSet()
         }
         
         // 分源Tab模式：根据预加载设置过滤
@@ -1226,23 +1046,7 @@ class HomepageViewModel(application: Application) : BaseViewModel(application) {
                     module.customSetId == setUrl
                 }
             }
-        }.asSequence()
-            .filter { it.globalId in visibleModuleIds }
-            .map { it.globalId }
-            .toSet()
-    }
-
-    /** 由首页模块布局回调维护可见实例；同一模块映射到多个分类时不会互相误清理。 */
-    fun setModuleVisible(globalId: String, visibilityKey: String, visible: Boolean) {
-        _visibleModuleInstances.update { current ->
-            if (visible) {
-                if (current[visibilityKey] == globalId) current
-                else current + (visibilityKey to globalId)
-            } else {
-                if (current[visibilityKey] != globalId) current
-                else current - visibilityKey
-            }
-        }
+        }.map { it.globalId }.toSet()
     }
 
     // ==================== Management Methods ====================
@@ -1287,30 +1091,11 @@ class HomepageViewModel(application: Application) : BaseViewModel(application) {
 
     fun getSourceModules(sourceUrl: String, setId: String?): List<HomepageModuleManageUi> {
         val source = _bookSourcesCache.value[sourceUrl] ?: return emptyList()
-        val json = source.homepageModules
+        val json = source.homepageModules ?: return emptyList()
+        val defs = parseModuleDefs(sourceUrl, json)
+        val existing = allModulesCache.value.filter { it.sourceUrl == sourceUrl }
         val targetSetId = setId ?: "src_$sourceUrl"
         val sourceName = _bookSourcesCache.value[sourceUrl]?.bookSourceName ?: sourceUrl
-        val existing = allModulesCache.value.filter { it.sourceUrl == sourceUrl }
-
-        // JS 书源的发现分类在同步时由 exploreUrl 生成模块定义；
-        // 管理界面展示已生成的分类模块，不再要求脚本提供 homepageModules。
-        val defs = if (!json.isNullOrBlank()) {
-            parseModuleDefs(sourceUrl, json)
-        } else {
-            existing.filter { it.moduleKey.startsWith("js_explore_") }
-                .map { module ->
-                    ModuleDef(
-                        key = module.moduleKey,
-                        type = module.type,
-                        title = module.title,
-                        args = module.args,
-                        layoutConfig = module.layoutConfig,
-                        url = module.url,
-                        sourceUrl = sourceUrl,
-                    )
-                }
-        }
-
         return defs.map { def ->
             val globalId = ModuleDef.globalIdOf(sourceUrl, def.key, targetSetId)
             val existingMod = existing.find { it.id == globalId }
