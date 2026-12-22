@@ -61,6 +61,7 @@ class GlobalSearchActivity : BaseComposeActivity() {
     private var sourceMenuExpanded by mutableStateOf(false)
     private var categoryKey by mutableStateOf<String?>(null)
     private var mediaFilterKey by mutableStateOf(HomepageMediaFilter.All.key)
+    private var activeMediaFilter = HomepageMediaFilter.All
     private var scopeLabel by mutableStateOf("全部分类 · 全部类型")
 
     override fun onActivityCreated(savedInstanceState: Bundle?) {
@@ -68,8 +69,8 @@ class GlobalSearchActivity : BaseComposeActivity() {
         categoryKey = intent.getStringExtra(EXTRA_CATEGORY_KEY)
         mediaFilterKey = intent.getStringExtra(EXTRA_MEDIA_FILTER_KEY) ?: HomepageMediaFilter.All.key
         val category = HomepageContentCategory.fromKey(categoryKey)
-        val mediaFilter = HomepageMediaFilter.fromKey(mediaFilterKey)
-        scopeLabel = "${category?.title ?: "全部分类"} · ${mediaFilter.title}"
+        activeMediaFilter = HomepageMediaFilter.fromKey(mediaFilterKey)
+        scopeLabel = "${category?.title ?: "全部分类"} · ${activeMediaFilter.title}"
         lifecycleScope.launch {
             val data = withContext(Dispatchers.IO) {
                 appDb.bookSourceDao.allEnabledPart to appDb.searchKeywordDao.all
@@ -117,7 +118,7 @@ class GlobalSearchActivity : BaseComposeActivity() {
                                     filter = { name, author, kind ->
                                         !precision || name.contains(key) || author.contains(key) || kind?.contains(key) == true
                                     },
-                                ).filter { mediaFilter.matches(it) }
+                                ).filter { activeMediaFilter.matches(it) }
                             }
                             books.forEach { it.releaseHtmlData() }
                             withContext(Dispatchers.Main) {
