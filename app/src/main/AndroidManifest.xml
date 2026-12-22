@@ -347,6 +347,10 @@
             android:name=".ui.book.search.SearchActivity"
             android:launchMode="standard" />
         <activity
+            android:name=".ui.book.search.ModernSourceSearchActivity"
+            android:launchMode="standard"
+            android:exported="false" />
+        <activity
             android:name=".ui.book.search.GlobalSearchActivity"
             android:launchMode="standard"
             android:exported="false" />
