@@ -82,6 +82,7 @@ import io.legado.app.ui.widgets.work.WorkCardData
 import io.legado.app.ui.widgets.work.WorkListCard
 import io.legado.app.ui.widgets.work.WorkCover
 import io.legado.app.ui.widgets.work.WorkMediaKind
+import io.legado.app.ui.widgets.work.resolveWorkCoverUrl
 import io.legado.app.ui.widgets.work.toWorkCardData
 
 private enum class DetailProfileType { Author, Actor }
@@ -399,7 +400,7 @@ private fun DetailCover(book: Book, label: String, modifier: Modifier = Modifier
         item = WorkCardData(
             id = book.bookUrl,
             title = book.name,
-            coverUrl = runCatching { java.net.URI(book.bookUrl).resolve(book.getDisplayCover().orEmpty()).toString() }.getOrDefault(book.getDisplayCover()),
+            coverUrl = resolveWorkCoverUrl(book.getDisplayCover(), book.bookUrl),
             mediaKind = kind,
         ),
         modifier = modifier,
@@ -471,7 +472,7 @@ private fun ProfileDetailPage(
         item {
             Card(shape = RoundedCornerShape(22.dp), colors = CardDefaults.cardColors(containerColor = MaterialTheme.colorScheme.surfaceContainerLow)) {
                 Row(Modifier.fillMaxWidth().padding(18.dp), horizontalArrangement = Arrangement.spacedBy(16.dp), verticalAlignment = Alignment.CenterVertically) {
-                    val profileCover = if (!isActor) works.firstNotNullOfOrNull { it.coverUrl?.takeIf(String::isNotBlank) } else null
+                    val profileCover = if (!isActor) works.firstNotNullOfOrNull { work -> resolveWorkCoverUrl(work.coverUrl, work.bookUrl) } else null
                     Box(Modifier.width(132.dp).aspectRatio(16f / 9f).clip(RoundedCornerShape(12.dp)).background(MaterialTheme.colorScheme.surfaceContainerHigh), contentAlignment = Alignment.Center) {
                         if (profileCover != null) {
                             ProfileCoverImage(profileCover, Modifier.fillMaxSize(), RoundedCornerShape(12.dp))
