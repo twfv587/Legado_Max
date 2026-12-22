@@ -17,6 +17,7 @@ import androidx.compose.foundation.rememberScrollState
 import androidx.compose.foundation.shape.RoundedCornerShape
 import androidx.compose.material.icons.Icons
 import androidx.compose.material.icons.filled.FilterList
+import androidx.compose.material.icons.filled.Close
 import androidx.compose.material.icons.filled.GridView
 import androidx.compose.material.icons.filled.Refresh
 import androidx.compose.material.icons.filled.Search
@@ -204,12 +205,18 @@ private fun WorkListFilterSheet(
 ) {
     val sheetState = rememberModalBottomSheetState(skipPartiallyExpanded = true)
     val infoMap = remember(sourceUrl, kindsController) { kindsController.infoMap(sourceUrl) }
+    val defaultValues = remember(kinds) {
+        kinds.associate { kind ->
+            val options = kind.charsOrDefault()
+            kind.title to (kind.default?.takeIf { it in options } ?: options.first())
+        }
+    }
     var selectedValues by remember(sourceUrl, kinds) {
         mutableStateOf(
             kinds.associate { kind ->
                 val options = kind.charsOrDefault()
                 val stored = infoMap[kind.title]
-                kind.title to (stored?.takeIf { it in options } ?: (kind.default ?: options.first()))
+                kind.title to (stored?.takeIf { it in options } ?: defaultValues.getValue(kind.title))
             }
         )
     }
@@ -233,10 +240,7 @@ private fun WorkListFilterSheet(
     }
 
     fun resetFilters() {
-        selectedValues = kinds.associate { kind ->
-            val options = kind.charsOrDefault()
-            kind.title to (kind.default?.takeIf { it in options } ?: options.first())
-        }
+        selectedValues = defaultValues
     }
 
     ModalBottomSheet(
@@ -289,7 +293,7 @@ private fun WorkListFilterSheet(
                     trailingIcon = {
                         if (query.isNotEmpty()) {
                             IconButton(onClick = { query = "" }) {
-                                Icon(Icons.Default.Refresh, contentDescription = "清除搜索")
+                                Icon(Icons.Default.Close, contentDescription = "清除搜索")
                             }
                         }
                     },
@@ -424,7 +428,7 @@ private fun WorkListFilterSheet(
                             kindsController.applySelectFilters(
                                 sourceUrl = sourceUrl,
                                 kinds = kinds,
-                                values = selectedValues,
+                                values = defaultValues,
                             )
                             onDismiss()
                         },
