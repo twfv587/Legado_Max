@@ -1,11 +1,21 @@
 package io.legado.app.ui.book.info
 
 import android.app.Activity
+import android.app.AlertDialog
+import android.content.ClipData
+import android.content.ClipboardManager
+import android.content.Context
+import android.content.Intent
+import android.net.Uri
+import android.text.InputType
+import android.widget.EditText
+import android.widget.LinearLayout
 import android.content.Intent
 import android.os.Bundle
 import android.view.View
 import android.view.ViewGroup
 import android.widget.FrameLayout
+import android.widget.Toast
 import androidx.activity.result.contract.ActivityResultContracts
 import androidx.activity.viewModels
 import androidx.compose.runtime.getValue
@@ -26,9 +36,11 @@ import io.legado.app.help.book.isAudio
 import io.legado.app.help.book.isImage
 import io.legado.app.help.book.isLocal
 import io.legado.app.help.book.isVideo
+import io.legado.app.help.book.addType
 import io.legado.app.help.book.isWebFile
 import io.legado.app.help.config.AppConfig
 import io.legado.app.model.VideoPlay
+import io.legado.app.model.CacheBook
 import io.legado.app.ui.book.audio.AudioPlayActivity
 import io.legado.app.ui.book.manga.ReadMangaActivity
 import io.legado.app.ui.book.read.ReadBookActivity
@@ -115,6 +127,8 @@ class NewBookDetailActivity : VMBaseActivity<ComposeOnlyBinding, BookInfoViewMod
                             onRead = { detailBook?.let(::readBook) },
                             onOpenToc = { detailBook?.let(::openToc) },
                             onShelf = { detailBook?.let(::toggleShelf) },
+                            onDownload = { detailBook?.let(::showDownloadDialog) },
+                            onMore = { detailBook?.let(::showMoreActions) },
                             onRefresh = { detailBook?.let(viewModel::refreshBook) },
                             onLoadAuthorWorks = { viewModel.searchAuthorOtherWorks() },
                             onOpenWork = ::openRelatedWork,
@@ -256,6 +270,91 @@ class NewBookDetailActivity : VMBaseActivity<ComposeOnlyBinding, BookInfoViewMod
                 toastOnUi("已加入书架")
             })
         }
+    }
+
+    private fun showDownloadDialog(book: Book) {
+        val playableChapters = detailChapters.filterNot { it.isVolume }
+        if (book.isLocal || playableChapters.isEmpty()) {
+            toastOnUi(if (book.isLocal) "本地作品不支持此下载方式" else "没有可下载的章节")
+            return
+        }
+        val startInput = EditText(this).apply {
+            inputType = InputType.TYPE_CLASS_NUMBER
+            setText("1")
+            hint = "起始章节序号"
+            singleLine = true
+        }
+        val endInput = EditText(this).apply {
+            inputType = InputType.TYPE_CLASS_NUMBER
+            setText(playableChapters.size.toString())
+            hint = "结束章节序号"
+            singleLine = true
+        }
+        val content = LinearLayout(this).apply {
+            orientation = LinearLayout.VERTICAL
+            setPadding(48, 8, 48, 0)
+            addView(startInput, LinearLayout.LayoutParams(
+                LinearLayout.LayoutParams.MATCH_PARENT,
+                LinearLayout.LayoutParams.WRAP_CONTENT,
+            ))
+            addView(endInput, LinearLayout.LayoutParams(
+                LinearLayout.LayoutParams.MATCH_PARENT,
+                LinearLayout.LayoutParams.WRAP_CONTENT,
+            ))
+        }
+        AlertDialog.Builder(this)
+            .setTitle("下载章节")
+            .setMessage("共 ${playableChapters.size} 个章节，输入要缓存的起止序号。")
+            .setView(content)
+            .setNegativeButton("取消", null)
+            .setPositiveButton("开始下载") { _, _ ->
+                val start = startInput.text.toString().toIntOrNull()
+                val end = endInput.text.toString().toIntOrNull()
+                if (start == null || end == null || start !in 1..playableChapters.size ||
+                    end !in 1..playableChapters.size || start > end
+                ) {
+                    toastOnUi("章节范围无效")
+                    return@setPositiveButton
+                }
+                if (!viewModel.inBookshelf) book.addType(BookType.notShelf)
+                viewModel.saveBook(book) {
+                    viewModel.saveChapterList {
+                        CacheBook.start(
+                            this,
+                            book,
+                            playableChapters[start - 1].index,
+                            playableChapters[end - 1].index,
+                        )
+                        toastOnUi("已加入下载队列")
+                    }
+                }
+            }
+            .show()
+    }
+
+    private fun showMoreActions(book: Book) {
+        val actions = arrayOf("复制作品名称", "复制作品地址", "在浏览器中打开", "刷新详情")
+        AlertDialog.Builder(this)
+            .setTitle("更多操作")
+            .setItems(actions) { _, which ->
+                when (which) {
+                    0 -> copyText("作品名称", book.name)
+                    1 -> copyText("作品地址", book.bookUrl)
+                    2 -> runCatching {
+                        startActivity(Intent(Intent.ACTION_VIEW, Uri.parse(book.bookUrl)))
+                    }.onFailure {
+                        toastOnUi("无法打开作品地址")
+                    }
+                    3 -> viewModel.refreshBook(book)
+                }
+            }
+            .show()
+    }
+
+    private fun copyText(label: String, value: String) {
+        val clipboard = getSystemService(Context.CLIPBOARD_SERVICE) as ClipboardManager
+        clipboard.setPrimaryClip(ClipData.newPlainText(label, value))
+        Toast.makeText(this, "已复制$label", Toast.LENGTH_SHORT).show()
     }
 
     private fun openRelatedWork(work: SearchBook) {
