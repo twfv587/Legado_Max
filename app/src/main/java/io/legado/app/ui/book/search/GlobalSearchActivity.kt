@@ -25,6 +25,7 @@ import io.legado.app.data.entities.SearchBook
 import io.legado.app.data.entities.SearchKeyword
 import io.legado.app.model.webBook.WebBook
 import io.legado.app.ui.book.info.NewBookDetailActivity
+import io.legado.app.model.VideoPlay
 import io.legado.app.ui.widgets.work.WorkCarousel
 import io.legado.app.ui.widgets.work.toWorkCardData
 import io.legado.app.utils.getPrefBoolean
@@ -75,6 +76,7 @@ class GlobalSearchActivity : BaseComposeActivity() {
         searching = true
         hasSearched = true
         val targets = sources.filter { selectedSourceUrl.isEmpty() || it.bookSourceUrl == selectedSourceUrl }
+        val precision = getPrefBoolean(PreferKey.precisionSearch)
         results = targets.map { GlobalSourceResult(it, loading = true) }
         lifecycleScope.launch {
             withContext(Dispatchers.IO) {
@@ -96,7 +98,6 @@ class GlobalSearchActivity : BaseComposeActivity() {
                         try {
                             val source = withContext(Dispatchers.IO) { part.getBookSource() }
                                 ?: throw IllegalStateException("书源不存在或已删除")
-                            val precision = getPrefBoolean(PreferKey.precisionSearch)
                             val books = withTimeout(30_000L) {
                                 WebBook.searchBookAwait(
                                     source, key, 1,
@@ -128,11 +129,13 @@ class GlobalSearchActivity : BaseComposeActivity() {
     }
 
     private fun openBook(book: SearchBook) {
+        val playlistId = VideoPlay.registerVideoPlaylist(results.flatMap { it.books }, book.bookUrl, book.origin)
         startActivity<NewBookDetailActivity> {
             putExtra("name", book.name)
             putExtra("author", book.author)
             putExtra("bookUrl", book.bookUrl)
             putExtra("origin", book.origin)
+            playlistId?.let { putExtra("videoPlaylistId", it) }
         }
     }
 
