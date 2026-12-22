@@ -153,6 +153,9 @@ fun WorkListContent(
                 EXPLORE_LAYOUT_TEXT -> WorkRowsContent(controller, sortedBooks, cards, onOpenBook, onBookLongClick, bottomInset, textOnly = true)
                 else -> WorkRowsContent(controller, sortedBooks, cards, onOpenBook, onBookLongClick, bottomInset, textOnly = false)
             }
+            if (controller.books.isEmpty() && !controller.footer.isLoading && !controller.footer.isError) {
+                EmptyContent()
+            }
             if (showBlockProgress && controller.showBlockProgress && controller.blockedCount > 0) {
                 BlockProgressChip(
                     blockedCount = controller.blockedCount,

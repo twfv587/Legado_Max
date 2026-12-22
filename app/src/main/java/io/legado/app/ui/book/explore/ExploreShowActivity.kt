@@ -31,7 +31,7 @@ import io.legado.app.utils.startActivity
 import io.legado.app.utils.toastOnUi
 
 /**
- * 发现列表（发现 → 点进某个书源分类后的界面），Compose 实现。
+ * 新版作品列表页宿主。只负责书源数据状态桥接与 Android 平台操作，界面由 WorkListScreen 全新实现。
  *
  * Activity 只保留三类职责：
  * 1. 平台操作（弹窗、跳转、toast、持久化），通过 [ExploreShowActions] 提供给 UI；
@@ -88,7 +88,7 @@ class ExploreShowActivity : BaseComposeActivity(), GroupSelectDialog.CallBack {
         columnGrid = getPrefInt("workListColumns_$sourceUrl", 2),
         columnWaterfall = getPrefInt("workListColumns_$sourceUrl", 2),
         showCategoryTab = true,
-        preloadMode = getPrefInt("${PreferKey.exploreShowPreload}_$sourceUrl", 0),
+        preloadMode = 0,
         showBlockProgress = getPrefBoolean(PreferKey.blockRuleShowProgress, false)
     )
 
