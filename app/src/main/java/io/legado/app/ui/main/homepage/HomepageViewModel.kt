@@ -76,12 +76,19 @@ class HomepageViewModel(application: Application) : BaseViewModel(application) {
      * 模块加载参数封装类
      * 用于 combine 操作的参数传递
      */
+    private data class ModuleLoadVisibility(
+        val sets: List<HomepageSourceManageUi>,
+        val tabIndex: Int,
+        val visibleIds: Set<String>,
+    )
+
     private data class ModuleLoadParams(
         val modules: List<HomepageModuleUi>,
         val layout: Int,
         val preload: Int,
         val sets: List<HomepageSourceManageUi>,
-        val tabIndex: Int
+        val tabIndex: Int,
+        val visibleIds: Set<String>,
     )
 
     companion object {
@@ -154,6 +161,8 @@ class HomepageViewModel(application: Application) : BaseViewModel(application) {
     private val _currentTabIndex = MutableStateFlow(0)
     /** 当前选中的书源集列表（用于分源Tab模式下的预加载控制） */
     private val _currentSets = MutableStateFlow<List<HomepageSourceManageUi>>(emptyList())
+    /** 当前实际进入视口的首页模块；混合发现页仅加载可见模块。 */
+    private val _visibleModuleIds = MutableStateFlow<Set<String>>(emptySet())
 
     private val localModulesFlow = gateway.flowEnabled()
     val allModulesCache = gateway.flowAll().stateIn(viewModelScope, SharingStarted.Eagerly, emptyList())
@@ -433,20 +442,34 @@ class HomepageViewModel(application: Application) : BaseViewModel(application) {
         // 根据预加载设置过滤要加载的模块
         // 将 _currentSets 和 _currentTabIndex 纳入 combine，确保Tab切换时触发重新加载
         viewModelScope.launch {
+            val visibilityFlow = combine(
+                _currentSets,
+                _currentTabIndex,
+                _visibleModuleIds,
+            ) { sets, tabIndex, visibleIds ->
+                ModuleLoadVisibility(sets, tabIndex, visibleIds)
+            }
             combine(
                 uiState.map { it.modules },
                 layoutMode,
                 preloadMode,
-                _currentSets,
-                _currentTabIndex
-            ) { modules, layout, preload, sets, tabIndex ->
-                ModuleLoadParams(modules, layout, preload, sets, tabIndex)
+                visibilityFlow,
+            ) { modules, layout, preload, visibility ->
+                ModuleLoadParams(
+                    modules,
+                    layout,
+                    preload,
+                    visibility.sets,
+                    visibility.tabIndex,
+                    visibility.visibleIds,
+                )
             }.collect { params ->
-                // 计算应该加载的模块ID集合
+                // 仅对已进入屏幕视口的模块发起首次加载；下拉刷新仍按刷新目标加载。
                 val shouldLoadIds = computeShouldLoadModuleIds(
-                    params.modules, 
-                    params.layout, 
-                    params.preload
+                    params.modules,
+                    params.layout,
+                    params.preload,
+                    params.visibleIds,
                 )
                 
                 params.modules.forEach { ui ->
@@ -1000,11 +1023,15 @@ class HomepageViewModel(application: Application) : BaseViewModel(application) {
     private fun computeShouldLoadModuleIds(
         modules: List<HomepageModuleUi>,
         layoutMode: Int,
-        preloadMode: Int
+        preloadMode: Int,
+        visibleModuleIds: Set<String>,
     ): Set<String> {
-        // 混合列表模式：加载所有模块
+        // 混合发现页仅加载进入视口的模块，不再一次性请求整页全部书源。
         if (layoutMode == 0) {
-            return modules.map { it.globalId }.toSet()
+            return modules.asSequence()
+                .filter { it.globalId in visibleModuleIds }
+                .map { it.globalId }
+                .toSet()
         }
         
         // 分源Tab模式：根据预加载设置过滤
@@ -1046,7 +1073,21 @@ class HomepageViewModel(application: Application) : BaseViewModel(application) {
                     module.customSetId == setUrl
                 }
             }
-        }.map { it.globalId }.toSet()
+        }.asSequence()
+            .filter { it.globalId in visibleModuleIds }
+            .map { it.globalId }
+            .toSet()
+    }
+
+    /** 由首页模块布局回调维护视口集合；只有状态发生变化时才触发重新计算。 */
+    fun setModuleVisible(globalId: String, visible: Boolean) {
+        _visibleModuleIds.update { current ->
+            if (visible) {
+                if (globalId in current) current else current + globalId
+            } else {
+                if (globalId !in current) current else current - globalId
+            }
+        }
     }
 
     // ==================== Management Methods ====================
