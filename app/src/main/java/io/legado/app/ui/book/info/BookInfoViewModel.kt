@@ -204,6 +204,11 @@ class BookInfoViewModel(application: Application) : BaseViewModel(application) {
                     loadChapter(book, isFromBookInfo = true)
                 }
             }
+        }.onError {
+            val message = it.localizedMessage?.takeIf(String::isNotBlank) ?: "作品数据初始化失败"
+            AppLog.put("作品详情数据加载失败: $message", it)
+            detailLoadError.postValue(message)
+            context.toastOnUi(message)
         }
     }
 
