@@ -13,6 +13,7 @@ import androidx.compose.foundation.layout.Spacer
 import androidx.compose.foundation.layout.fillMaxSize
 import androidx.compose.foundation.layout.fillMaxWidth
 import androidx.compose.foundation.layout.height
+import androidx.compose.foundation.layout.statusBarsPadding
 import androidx.compose.foundation.layout.padding
 import androidx.compose.foundation.layout.width
 import androidx.compose.foundation.lazy.LazyColumn
@@ -29,6 +30,7 @@ import androidx.compose.material3.CircularProgressIndicator
 import androidx.compose.material3.DropdownMenu
 import androidx.compose.material3.DropdownMenuItem
 import androidx.compose.material3.ExperimentalMaterial3Api
+import androidx.compose.material3.FilterChip
 import androidx.compose.material3.Icon
 import androidx.compose.material3.IconButton
 import androidx.compose.material3.MaterialTheme
@@ -172,7 +174,7 @@ internal fun HomepageV2Screen(
                 Modifier
                     .fillMaxWidth()
                     .background(MaterialTheme.colorScheme.background)
-                    .padding(top = androidx.compose.foundation.layout.WindowInsets.statusBars.asPaddingValues().calculateTopPadding())
+                    .statusBarsPadding()
                     .padding(horizontal = 16.dp)
             ) {
                 Row(
@@ -502,7 +504,7 @@ private fun HomepageV2ModuleSection(
                 }
                 if (tab?.hasMore == true || tab?.isLoadingMore == true) {
                     TextButton(
-                        enabled = tab.isLoadingMore.not(),
+                        enabled = tab?.isLoadingMore != true,
                         onClick = { viewModel.loadMoreRankingTab(module.globalId, selected) },
                     ) { Text(if (tab.isLoadingMore) "正在加载…" else "加载更多") }
                 }
