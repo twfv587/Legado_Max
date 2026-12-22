@@ -135,6 +135,12 @@ internal fun HomepageV2Screen(
         LocalConfiguration.current.screenHeightDp.dp.toPx()
     }
 
+    // 为不同层级页面分别保留滚动位置，返回时不丢失原页面浏览位置。
+    val homeListState = rememberLazyListState()
+    val categoryListState = rememberLazyListState()
+    val allSitesListState = rememberLazyListState()
+    val siteListState = rememberLazyListState()
+
     val manageActions = remember(viewModel) {
         HomepageManageActions(
             onToggleSet = viewModel::toggleSet,
@@ -442,6 +448,12 @@ internal fun HomepageV2Screen(
             modifier = Modifier.fillMaxSize().padding(padding),
         ) {
             LazyColumn(
+                state = when {
+                    showAllSitesPage -> allSitesListState
+                    selectedSiteUrl != null -> siteListState
+                    showCategoryPage -> categoryListState
+                    else -> homeListState
+                },
                 modifier = Modifier.fillMaxSize(),
                 contentPadding = PaddingValues(top = 8.dp, bottom = bottomPadding + 24.dp),
                 verticalArrangement = Arrangement.spacedBy(22.dp),
