@@ -9,6 +9,8 @@ import androidx.compose.foundation.layout.Row
 import androidx.compose.foundation.layout.Spacer
 import androidx.compose.foundation.layout.fillMaxWidth
 import androidx.compose.foundation.layout.height
+import androidx.compose.foundation.layout.aspectRatio
+import androidx.compose.foundation.layout.fillMaxSize
 import androidx.compose.foundation.layout.padding
 import androidx.compose.foundation.layout.width
 import androidx.compose.foundation.shape.RoundedCornerShape
@@ -25,9 +27,12 @@ import androidx.compose.ui.draw.clip
 import androidx.compose.ui.text.font.FontWeight
 import androidx.compose.ui.text.style.TextOverflow
 import androidx.compose.ui.unit.dp
+import androidx.compose.ui.viewinterop.AndroidView
+import android.widget.ImageView
+import android.view.ViewGroup
+import io.legado.app.help.glide.CoverLoader
 import io.legado.app.data.entities.SearchBook
 import io.legado.app.ui.widgets.work.WorkCardData
-import io.legado.app.ui.widgets.work.WorkCover
 import io.legado.app.ui.widgets.work.WorkMediaKind
 import io.legado.app.ui.widgets.work.defaultWorkCoverAspect
 
@@ -37,6 +42,39 @@ private fun SearchBook.workMediaLabel(): String = when {
     (type and io.legado.app.constant.BookType.image) != 0 -> "图集"
     (type and io.legado.app.constant.BookType.text) != 0 -> "小说"
     else -> "作品"
+}
+
+@Composable
+private fun NewWorkCover(book: SearchBook, data: WorkCardData, modifier: Modifier = Modifier) {
+    val aspect = data.coverAspect?.takeIf { it in 0.5f..1.9f } ?: defaultWorkCoverAspect(data.mediaKind)
+    Box(
+        modifier = modifier
+            .aspectRatio(aspect)
+            .clip(RoundedCornerShape(11.dp))
+            .background(MaterialTheme.colorScheme.surfaceContainerHigh),
+        contentAlignment = Alignment.Center,
+    ) {
+        AndroidView(
+            factory = { context ->
+                ImageView(context).apply {
+                    scaleType = ImageView.ScaleType.FIT_CENTER
+                    adjustViewBounds = true
+                    layoutParams = ViewGroup.LayoutParams(
+                        ViewGroup.LayoutParams.MATCH_PARENT,
+                        ViewGroup.LayoutParams.MATCH_PARENT,
+                    )
+                }
+            },
+            update = { image ->
+                val key = book.origin + "|" + book.bookUrl + "|" + book.coverUrl
+                if (image.tag != key) {
+                    image.tag = key
+                    CoverLoader.load(image, book, fixedRatio = false)
+                }
+            },
+            modifier = Modifier.fillMaxSize(),
+        )
+    }
 }
 
 /** 新版网格卡片：封面完整展示，信息区独立排版，不继承旧列表卡片布局。 */
@@ -58,7 +96,7 @@ fun NewWorkGridCard(
         verticalArrangement = Arrangement.spacedBy(7.dp),
     ) {
         Box(Modifier.fillMaxWidth()) {
-            WorkCover(data, Modifier.fillMaxWidth(), aspect)
+            NewWorkCover(book, data, Modifier.fillMaxWidth())
             Surface(
                 modifier = Modifier.align(Alignment.TopStart).padding(6.dp),
                 color = MaterialTheme.colorScheme.scrim.copy(alpha = 0.68f),
@@ -122,11 +160,7 @@ fun NewWorkRowCard(
         horizontalArrangement = Arrangement.spacedBy(12.dp),
         verticalAlignment = Alignment.CenterVertically,
     ) {
-        WorkCover(
-            data,
-            Modifier.width(116.dp),
-            data.coverAspect?.takeIf { it in 0.5f..1.9f } ?: defaultWorkCoverAspect(data.mediaKind),
-        )
+        NewWorkCover(book, data, Modifier.width(116.dp))
         Column(
             modifier = Modifier.weight(1f),
             verticalArrangement = Arrangement.spacedBy(5.dp),
