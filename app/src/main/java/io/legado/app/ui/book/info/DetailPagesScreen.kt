@@ -80,6 +80,7 @@ import io.legado.app.help.book.isImage
 import io.legado.app.help.book.isVideo
 import io.legado.app.ui.widgets.work.WorkCardData
 import io.legado.app.ui.widgets.work.WorkListCard
+import io.legado.app.ui.widgets.work.WorkCover
 import io.legado.app.ui.widgets.work.WorkMediaKind
 
 private enum class DetailProfileType { Author, Actor }
@@ -377,26 +378,22 @@ internal fun DetailPagesScreen(
 
 @Composable
 private fun DetailCover(book: Book, label: String, modifier: Modifier = Modifier) {
-    val context = LocalContext.current
-    val cover = book.getDisplayCover()
-    Box(
-        modifier.shadow(18.dp, RoundedCornerShape(14.dp), clip = false)
-            .clip(RoundedCornerShape(14.dp)).background(MaterialTheme.colorScheme.surfaceContainerHigh),
-        contentAlignment = Alignment.Center,
-    ) {
-        if (!cover.isNullOrBlank()) {
-            AndroidView(
-                factory = { ctx -> ImageView(ctx).apply { scaleType = ImageView.ScaleType.FIT_CENTER } },
-                update = { image -> Glide.with(context).load(cover).fitCenter().into(image) },
-                modifier = Modifier.fillMaxSize(),
-            )
-        } else {
-            Column(horizontalAlignment = Alignment.CenterHorizontally, verticalArrangement = Arrangement.spacedBy(8.dp)) {
-                Icon(if (book.isVideo) Icons.Default.VideoLibrary else Icons.Default.Image, contentDescription = null, tint = MaterialTheme.colorScheme.onSurfaceVariant, modifier = Modifier.size(34.dp))
-                Text(label, color = MaterialTheme.colorScheme.onSurfaceVariant)
-            }
-        }
+    val kind = when {
+        book.isVideo -> WorkMediaKind.Video
+        book.isAudio -> WorkMediaKind.Audio
+        book.isImage -> WorkMediaKind.Manga
+        else -> WorkMediaKind.Novel
     }
+    WorkCover(
+        item = WorkCardData(
+            id = book.bookUrl,
+            title = book.name,
+            coverUrl = book.getDisplayCover(),
+            mediaKind = kind,
+        ),
+        modifier = modifier,
+        aspectRatio = if (book.isVideo) 16f / 9f else 0.72f,
+    )
 }
 
 @Composable
