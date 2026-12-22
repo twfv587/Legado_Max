@@ -119,11 +119,11 @@ internal fun DiscoveryHomePage(
             if (sources.any { it.bookSourceGroup.isNullOrBlank() }) add(UNGROUPED_FILTER)
         }
     }
-    if (selectedGroup !in groupFilters) selectedGroup = ALL_GROUP_FILTER
-    val filteredSources = remember(sources, query, selectedGroup) {
+    val activeGroup = if (selectedGroup in groupFilters) selectedGroup else ALL_GROUP_FILTER
+    val filteredSources = remember(sources, query, activeGroup) {
         sources.filter { source ->
             val sourceGroup = source.bookSourceGroup?.trim().orEmpty()
-            val matchesGroup = when (selectedGroup) {
+            val matchesGroup = when (activeGroup) {
                 ALL_GROUP_FILTER -> true
                 UNGROUPED_FILTER -> sourceGroup.isEmpty()
                 else -> sourceGroup == selectedGroup
@@ -245,7 +245,7 @@ internal fun DiscoveryHomePage(
                     UNGROUPED_FILTER -> sources.count { it.bookSourceGroup.isNullOrBlank() }
                     else -> sources.count { it.bookSourceGroup?.trim() == group }
                 }
-                val selected = selectedGroup == group
+                val selected = activeGroup == group
                 Box(
                     modifier = Modifier
                         .background(
@@ -286,7 +286,7 @@ internal fun DiscoveryHomePage(
             ),
             verticalArrangement = Arrangement.spacedBy(8.dp),
         ) {
-            if (query.isBlank() && selectedGroup == ALL_GROUP_FILTER && recentSources.isNotEmpty()) {
+            if (query.isBlank() && activeGroup == ALL_GROUP_FILTER && recentSources.isNotEmpty()) {
                 item(key = "recent-title") {
                     DiscoverySectionTitle("最近使用", "上次打开")
                 }
@@ -310,7 +310,7 @@ internal fun DiscoveryHomePage(
             }
 
             item(key = "all-title") {
-                DiscoverySectionTitle(if (selectedGroup == ALL_GROUP_FILTER) "全部书源" else selectedGroup, "${filteredSources.size} 个")
+                DiscoverySectionTitle(if (activeGroup == ALL_GROUP_FILTER) "全部书源" else activeGroup, "${filteredSources.size} 个")
             }
 
             if (filteredSources.isEmpty()) {
