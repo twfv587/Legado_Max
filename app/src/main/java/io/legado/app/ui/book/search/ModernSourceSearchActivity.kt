@@ -394,9 +394,18 @@ private fun ModernSourceSearchScreen(
                         Text(listOf("网格", "图文", "文字")[layoutMode])
                     }
                 }
-                when (layoutMode) {
-                    0 -> SearchGridResults(sortedBooks, searching, hasMore, onLoadMore, onOpenBook, onAddToShelf)
-                    else -> SearchListResults(sortedBooks, searching, hasMore, layoutMode == 2, onLoadMore, onOpenBook, onAddToShelf)
+                if (sortedBooks.isEmpty() && !searching) {
+                    Box(Modifier.weight(1f).fillMaxWidth(), contentAlignment = Alignment.Center) {
+                        Text(
+                            if (keyword.isBlank()) "输入关键词开始搜索" else "当前搜索范围没有找到结果",
+                            color = MaterialTheme.colorScheme.onSurfaceVariant,
+                        )
+                    }
+                } else {
+                    when (layoutMode) {
+                        0 -> SearchGridResults(sortedBooks, searching, hasMore, onLoadMore, onOpenBook, onAddToShelf)
+                        else -> SearchListResults(sortedBooks, searching, hasMore, layoutMode == 2, onLoadMore, onOpenBook, onAddToShelf)
+                    }
                 }
             }
         }
