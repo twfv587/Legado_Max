@@ -56,7 +56,7 @@ data class WorkCardData(
     val progress: Float? = null,
 )
 
-private fun resolveWorkCoverUrl(rawUrl: String?, pageUrl: String): String? {
+fun resolveWorkCoverUrl(rawUrl: String?, pageUrl: String): String? {
     val raw = rawUrl?.trim()?.takeIf(String::isNotBlank) ?: return null
     return runCatching {
         val candidate = if (raw.startsWith("//")) "https:$raw" else raw
@@ -187,8 +187,11 @@ fun WorkListCard(
     onLongClick: (() -> Unit)? = null,
 ) {
     Row(
-        modifier.fillMaxWidth().clip(RoundedCornerShape(14.dp)).combinedClickable(onClick = onClick, onLongClick = onLongClick)
-            .padding(vertical = 8.dp),
+        modifier.fillMaxWidth()
+            .clip(RoundedCornerShape(16.dp))
+            .background(MaterialTheme.colorScheme.surfaceContainerLow)
+            .combinedClickable(onClick = onClick, onLongClick = onLongClick)
+            .padding(horizontal = 9.dp, vertical = 9.dp),
         verticalAlignment = Alignment.CenterVertically,
         horizontalArrangement = Arrangement.spacedBy(12.dp),
     ) {
