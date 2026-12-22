@@ -42,6 +42,7 @@ import androidx.compose.material3.Surface
 import androidx.compose.material3.Text
 import androidx.compose.material3.TextButton
 import androidx.compose.runtime.Composable
+import androidx.compose.runtime.DisposableEffect
 import androidx.compose.runtime.LaunchedEffect
 import androidx.compose.runtime.getValue
 import androidx.compose.runtime.mutableStateMapOf
@@ -51,6 +52,10 @@ import androidx.compose.runtime.setValue
 import androidx.compose.ui.Alignment
 import androidx.compose.ui.Modifier
 import androidx.compose.ui.platform.LocalContext
+import androidx.compose.ui.platform.LocalConfiguration
+import androidx.compose.ui.platform.LocalDensity
+import androidx.compose.ui.layout.boundsInRoot
+import androidx.compose.ui.layout.onGloballyPositioned
 import androidx.compose.ui.text.font.FontWeight
 import androidx.compose.ui.text.style.TextOverflow
 import androidx.compose.ui.unit.dp
@@ -111,6 +116,9 @@ internal fun HomepageV2Screen(
     val mediaFilter = remember(discoveryRevision) { HomepageDiscoveryConfig.mediaFilter }
     val rankingTabSelections = remember { mutableStateMapOf<String, Int>() }
     val bottomPadding = with(androidx.compose.ui.platform.LocalDensity.current) { bottomPaddingPx.toDp() }
+    val viewportHeightPx = with(LocalDensity.current) {
+        LocalConfiguration.current.screenHeightDp.dp.toPx()
+    }
 
     val manageActions = remember(viewModel) {
         HomepageManageActions(
@@ -513,6 +521,7 @@ internal fun HomepageV2Screen(
                                                 showBookSheet = true
                                             },
                                             mediaFilter = mediaFilter,
+                                            viewportHeightPx = viewportHeightPx,
                                             onModuleHeaderClick = { title, sourceUrlValue, exploreUrl ->
                                                 viewModel.onModuleHeaderClick(sourceUrlValue, exploreUrl, title)
                                             },
@@ -643,12 +652,23 @@ private fun HomepageV2ModuleSection(
     viewModel: HomepageViewModel,
     rankingTabSelections: MutableMap<String, Int>,
     mediaFilter: HomepageMediaFilter,
+    viewportHeightPx: Float,
     onBookClick: (SearchBook) -> Unit,
     onBookLongClick: (SearchBook) -> Unit,
     onModuleHeaderClick: (String?, String, String?) -> Unit,
-) {
+ ) {
+    DisposableEffect(module.globalId) {
+        onDispose { viewModel.setModuleVisible(module.globalId, false) }
+    }
     Column(
-        modifier = Modifier.fillMaxWidth().padding(horizontal = 16.dp),
+        modifier = Modifier
+            .fillMaxWidth()
+            .padding(horizontal = 16.dp)
+            .onGloballyPositioned { coordinates ->
+                val bounds = coordinates.boundsInRoot()
+                val isVisible = bounds.bottom > 0f && bounds.top < viewportHeightPx
+                viewModel.setModuleVisible(module.globalId, isVisible)
+            },
         verticalArrangement = Arrangement.spacedBy(8.dp),
     ) {
         Row(
