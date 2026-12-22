@@ -34,6 +34,7 @@ import androidx.compose.ui.text.style.TextOverflow
 import androidx.compose.ui.unit.dp
 import androidx.compose.ui.viewinterop.AndroidView
 import com.bumptech.glide.Glide
+import io.legado.app.data.entities.SearchBook
 
 /** Media-aware display metadata shared by discovery, home, search, profiles and detail pages. */
 enum class WorkMediaKind { Video, Audio, Manga, Novel, Article, Other }
@@ -50,7 +51,7 @@ data class WorkCardData(
     val progress: Float? = null,
 )
 
-fun defaultWorkCoverAspect(kind: WorkMediaKind): Float = when (kind) {
+fun SearchBook.toWorkCardData(mediaKind: WorkMediaKind = WorkMediaKind.Other): WorkCardData = WorkCardData(\n    id = bookUrl.ifBlank { name + origin },\n    title = name,\n    coverUrl = coverUrl,\n    mediaKind = mediaKind,\n    subtitle = author.takeIf(String::isNotBlank),\n    summary = latestChapterTitle?.takeIf(String::isNotBlank) ?: intro?.takeIf(String::isNotBlank),\n)\n\nfun defaultWorkCoverAspect(kind: WorkMediaKind): Float = when (kind) {
     WorkMediaKind.Video, WorkMediaKind.Audio, WorkMediaKind.Article -> 16f / 9f
     WorkMediaKind.Novel, WorkMediaKind.Manga -> 0.72f
     WorkMediaKind.Other -> 0.9f
@@ -89,7 +90,7 @@ fun WorkCover(
                 Text(item.title.take(1).ifBlank { "?" }, color = MaterialTheme.colorScheme.onSurfaceVariant)
             }
         }
-        item.badge?.takeIf(String::isNotBlank)?.let { badge ->
+        item.progress?.coerceIn(0f, 1f)?.let { progress ->\n            Box(Modifier.align(Alignment.BottomCenter).fillMaxWidth().height(3.dp).background(MaterialTheme.colorScheme.surfaceVariant)) {\n                Box(Modifier.fillMaxWidth(progress).height(3.dp).background(MaterialTheme.colorScheme.primary))\n            }\n        }\n        item.badge?.takeIf(String::isNotBlank)?.let { badge ->
             Text(
                 badge,
                 modifier = Modifier.align(Alignment.TopStart).padding(6.dp)
