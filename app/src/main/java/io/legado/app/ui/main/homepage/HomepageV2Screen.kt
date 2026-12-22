@@ -50,6 +50,7 @@ import androidx.compose.runtime.mutableStateMapOf
 import androidx.compose.runtime.mutableStateOf
 import androidx.compose.runtime.remember
 import androidx.compose.runtime.setValue
+import androidx.compose.runtime.snapshotFlow
 import androidx.compose.ui.Alignment
 import androidx.compose.ui.Modifier
 import androidx.compose.ui.platform.LocalContext
@@ -83,7 +84,6 @@ import io.legado.app.utils.startActivity
 import kotlinx.coroutines.Dispatchers
 import kotlinx.coroutines.flow.collect
 import kotlinx.coroutines.flow.collectLatest
-import kotlinx.coroutines.flow.snapshotFlow
 import kotlinx.coroutines.launch
 import kotlinx.coroutines.withContext
 
@@ -799,7 +799,7 @@ private fun HomepageV2ModuleSection(
                         }.collect { lastVisibleIndex ->
                             if (
                                 tab?.hasMore == true &&
-                                tab.isLoadingMore.not() &&
+                                tab?.isLoadingMore != true &&
                                 lastVisibleIndex >= (books.size - 3).coerceAtLeast(0)
                             ) {
                                 viewModel.loadMoreRankingTab(module.globalId, selected)
