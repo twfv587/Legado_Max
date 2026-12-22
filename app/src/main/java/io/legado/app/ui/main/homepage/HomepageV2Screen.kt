@@ -71,6 +71,7 @@ import io.legado.app.domain.model.BookShelfState
 import io.legado.app.domain.model.HomepageModuleType
 import io.legado.app.ui.about.AppLogDialog
 import io.legado.app.ui.book.explore.compose.NewWorkGridCard
+import io.legado.app.ui.book.explore.compose.NewWorkRowCard
 import io.legado.app.ui.book.search.GlobalSearchActivity
 import io.legado.app.ui.main.homepage.manage.HomepageModuleManageSheet
 import io.legado.app.ui.main.homepage.modules.ButtonGroupModule
@@ -81,6 +82,7 @@ import io.legado.app.ui.widgets.work.toWorkCardData
 import io.legado.app.utils.showDialogFragment
 import io.legado.app.utils.showHelp
 import io.legado.app.utils.startActivity
+import io.legado.app.utils.startActivityForBook
 import kotlinx.coroutines.Dispatchers
 import kotlinx.coroutines.flow.collect
 import kotlinx.coroutines.flow.collectLatest
@@ -102,6 +104,7 @@ internal fun HomepageV2Screen(
 ) {
     val context = LocalContext.current
     val uiState by viewModel.uiState.collectAsStateWithLifecycle()
+    val recentBooks by viewModel.recentHistory.collectAsStateWithLifecycle()
     val layoutMode by viewModel.layoutMode.collectAsStateWithLifecycle()
     val preloadMode by viewModel.preloadMode.collectAsStateWithLifecycle()
     var showManageSheet by remember { mutableStateOf(false) }
@@ -199,6 +202,16 @@ internal fun HomepageV2Screen(
                 category in HomepageDiscoveryConfig.categoriesForSource(module.sourceUrl)
             }
         }
+    }
+
+    val recentHistory = remember(recentBooks, selectedCategory, mediaFilter, discoveryRevision) {
+        recentBooks.filter { book ->
+            val searchBook = book.toSearchBook()
+            !HomepageDiscoveryConfig.isSourceHidden(book.origin) &&
+                mediaFilter.matches(searchBook) &&
+                (selectedCategory == null ||
+                    selectedCategory in HomepageDiscoveryConfig.categoriesForSource(book.origin))
+        }.take(20)
     }
 
     val categoryShelves = remember(
@@ -387,6 +400,57 @@ internal fun HomepageV2Screen(
                 contentPadding = PaddingValues(top = 8.dp, bottom = bottomPadding + 24.dp),
                 verticalArrangement = Arrangement.spacedBy(22.dp),
             ) {
+                if (recentHistory.isNotEmpty()) {
+                    item(key = "homepage-recent-history") {
+                        Column(verticalArrangement = Arrangement.spacedBy(10.dp)) {
+                            Row(
+                                Modifier.fillMaxWidth().padding(horizontal = 16.dp),
+                                verticalAlignment = Alignment.CenterVertically,
+                            ) {
+                                Text(
+                                    "最近浏览 · 继续阅读/播放",
+                                    modifier = Modifier.weight(1f),
+                                    style = MaterialTheme.typography.titleMedium,
+                                    fontWeight = FontWeight.SemiBold,
+                                )
+                                Text(
+                                    "最近 20 条",
+                                    style = MaterialTheme.typography.labelSmall,
+                                    color = MaterialTheme.colorScheme.onSurfaceVariant,
+                                )
+                            }
+                            LazyRow(
+                                horizontalArrangement = Arrangement.spacedBy(12.dp),
+                                contentPadding = PaddingValues(horizontal = 16.dp),
+                            ) {
+                                items(
+                                    recentHistory,
+                                    key = { "recent:${it.origin}:${it.bookUrl}" },
+                                ) { book ->
+                                    val searchBook = remember(book) { book.toSearchBook() }
+                                    val cardData = remember(book) {
+                                        book.toSearchBook().toWorkCardData().copy(
+                                            subtitle = book.durChapterTitle
+                                                ?.takeIf(String::isNotBlank)
+                                                ?.let { "继续：$it" },
+                                        )
+                                    }
+                                    NewWorkRowCard(
+                                        book = searchBook,
+                                        data = cardData,
+                                        modifier = Modifier.width(252.dp),
+                                        onClick = { context.startActivityForBook(book) },
+                                        onLongClick = {
+                                            selectedBook = searchBook
+                                            selectedShelfState = viewModel.getCurrentBookShelfState(searchBook)
+                                            showBookSheet = true
+                                        },
+                                    )
+                                }
+                            }
+                        }
+                    }
+                }
                 if (categoryShelves.isEmpty()) {
                     item {
                         Column(
