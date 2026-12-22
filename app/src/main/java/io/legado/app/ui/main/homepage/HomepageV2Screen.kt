@@ -461,16 +461,19 @@ private fun HomepageV2ModuleSection(
                 if (state.books.isEmpty()) {
                     Text("暂无作品", color = MaterialTheme.colorScheme.onSurfaceVariant, style = MaterialTheme.typography.bodySmall)
                 } else {
+                    val cardAspect = remember(state.books) { homepageShelfAspect(state.books) }
+                    val cardWidth = if (cardAspect > 1f) 200.dp else 112.dp
                     LazyRow(
-                        horizontalArrangement = Arrangement.spacedBy(10.dp),
-                        contentPadding = PaddingValues(end = 4.dp),
+                        horizontalArrangement = Arrangement.spacedBy(12.dp),
+                        contentPadding = PaddingValues(horizontal = 16.dp),
                     ) {
                         items(state.books, key = { it.book.bookUrl + "|" + it.book.origin }) { item ->
                             val data = remember(item.book) { item.book.toWorkCardData() }
                             NewWorkGridCard(
                                 book = item.book,
                                 data = data,
-                                modifier = Modifier.width(148.dp),
+                                modifier = Modifier.width(cardWidth),
+                                coverAspectOverride = cardAspect,
                                 onClick = { onBookClick(item.book) },
                                 onLongClick = { onBookLongClick(item.book) },
                             )
@@ -508,13 +511,19 @@ private fun HomepageV2ModuleSection(
                 }
                 val books = tab?.books.orEmpty()
                 if (books.isNotEmpty()) {
-                    LazyRow(horizontalArrangement = Arrangement.spacedBy(10.dp)) {
+                    val cardAspect = remember(books) { homepageShelfAspect(books) }
+                    val cardWidth = if (cardAspect > 1f) 200.dp else 112.dp
+                    LazyRow(
+                        horizontalArrangement = Arrangement.spacedBy(12.dp),
+                        contentPadding = PaddingValues(horizontal = 16.dp),
+                    ) {
                         items(books, key = { it.book.bookUrl + "|" + it.book.origin }) { item ->
                             val data = remember(item.book) { item.book.toWorkCardData() }
                             NewWorkGridCard(
                                 book = item.book,
                                 data = data,
-                                modifier = Modifier.width(148.dp),
+                                modifier = Modifier.width(cardWidth),
+                                coverAspectOverride = cardAspect,
                                 onClick = { onBookClick(item.book) },
                                 onLongClick = { onBookLongClick(item.book) },
                             )
@@ -534,4 +543,18 @@ private fun HomepageV2ModuleSection(
             }
         }
     }
+}
+
+
+/** 与参考发现页一致：同一横向推荐栏使用统一封面比例。 */
+private fun homepageShelfAspect(books: List<HomepageBookItemUi>): Float {
+    val aspects = books.mapNotNull { it.book.toWorkCardData().coverAspect }
+        .filter { it in 0.5f..1.9f }
+        .sorted()
+    if (aspects.isNotEmpty()) return aspects[aspects.size / 2]
+    val first = books.firstOrNull()?.book ?: return 0.7f
+    return if (
+        (first.type and io.legado.app.constant.BookType.video) != 0 ||
+        (first.type and io.legado.app.constant.BookType.audio) != 0
+    ) 16f / 9f else 0.7f
 }
