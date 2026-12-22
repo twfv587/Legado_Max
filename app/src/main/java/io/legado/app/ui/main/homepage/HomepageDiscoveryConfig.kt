@@ -34,7 +34,8 @@ enum class HomepageContentCategory(
     Live("live", "直播", "video"),
     Novel("novel", "小说", "other"),
     Tavern("tavern", "酒馆", "other"),
-    Asmr("asmr", "音声", "voice");
+    Asmr("asmr", "音声", "voice"),
+    Uncategorized("uncategorized", "未分类", "other");
 
     companion object {
         fun fromKey(key: String?): HomepageContentCategory? =
@@ -87,11 +88,16 @@ object HomepageDiscoveryConfig {
             changed()
         }
 
+    /**
+     * 未手动归类的书源默认进入“未分类”，确保新书源接入后立即有内容可浏览。
+     * 不根据书源名称或 URL 猜测内容类型；用户仍可在需要时自行调整分类。
+     */
     fun categoriesForSource(sourceUrl: String): Set<HomepageContentCategory> =
         readStringListMap(KEY_SOURCE_CATEGORIES)[sourceUrl]
-            .orEmpty()
-            .mapNotNull { HomepageContentCategory.fromKey(it) }
-            .toSet()
+            ?.mapNotNull { HomepageContentCategory.fromKey(it) }
+            ?.toSet()
+            ?.takeIf { it.isNotEmpty() }
+            ?: setOf(HomepageContentCategory.Uncategorized)
 
     fun setCategoriesForSource(
         sourceUrl: String,
