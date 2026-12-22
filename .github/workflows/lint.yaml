@@ -75,6 +75,17 @@ jobs:
         run: |
           ./gradlew :app:lintAppMaxDebug --daemon --warning-mode all
 
+      - name: Upload Android Lint report
+        if: always()
+        uses: actions/upload-artifact@v4
+        with:
+          name: android-lint-report
+          path: |
+            app/build/reports/lint-results-appMaxDebug.html
+            app/build/reports/lint-results-appMaxDebug.xml
+          if-no-files-found: warn
+          retention-days: 7
+
       - name: Help Doc Map Verify
         # 校验 docs/help-doc-sync/map.json 的映射仍有效（本地 pre-commit 的 CI 兜底）
         run: |
