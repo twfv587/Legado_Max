@@ -19,6 +19,7 @@ import androidx.compose.foundation.layout.width
 import androidx.compose.foundation.lazy.LazyColumn
 import androidx.compose.foundation.lazy.LazyRow
 import androidx.compose.foundation.lazy.items
+import androidx.compose.foundation.lazy.rememberLazyListState
 import androidx.compose.foundation.rememberScrollState
 import androidx.compose.foundation.shape.RoundedCornerShape
 import androidx.compose.material.icons.Icons
@@ -80,7 +81,9 @@ import io.legado.app.utils.showDialogFragment
 import io.legado.app.utils.showHelp
 import io.legado.app.utils.startActivity
 import kotlinx.coroutines.Dispatchers
+import kotlinx.coroutines.flow.collect
 import kotlinx.coroutines.flow.collectLatest
+import kotlinx.coroutines.flow.snapshotFlow
 import kotlinx.coroutines.launch
 import kotlinx.coroutines.withContext
 
@@ -724,7 +727,22 @@ private fun HomepageV2ModuleSection(
                 } else {
                     val cardAspect = remember(filteredBooks) { homepageShelfAspect(filteredBooks) }
                     val cardWidth = if (cardAspect > 1f) 200.dp else 112.dp
+                    val shelfListState = rememberLazyListState()
+                    LaunchedEffect(module.globalId, filteredBooks.size, state.hasMore, state.isLoadingMore) {
+                        snapshotFlow {
+                            shelfListState.layoutInfo.visibleItemsInfo.lastOrNull()?.index ?: -1
+                        }.collect { lastVisibleIndex ->
+                            if (
+                                state.hasMore &&
+                                !state.isLoadingMore &&
+                                lastVisibleIndex >= (filteredBooks.size - 3).coerceAtLeast(0)
+                            ) {
+                                viewModel.loadMoreModule(module.globalId)
+                            }
+                        }
+                    }
                     LazyRow(
+                        state = shelfListState,
                         horizontalArrangement = Arrangement.spacedBy(12.dp),
                         contentPadding = PaddingValues(horizontal = 0.dp),
                     ) {
@@ -774,7 +792,22 @@ private fun HomepageV2ModuleSection(
                 if (books.isNotEmpty()) {
                     val cardAspect = remember(books) { homepageShelfAspect(books) }
                     val cardWidth = if (cardAspect > 1f) 200.dp else 112.dp
+                    val rankingListState = rememberLazyListState()
+                    LaunchedEffect(module.globalId, selected, books.size, tab?.hasMore, tab?.isLoadingMore) {
+                        snapshotFlow {
+                            rankingListState.layoutInfo.visibleItemsInfo.lastOrNull()?.index ?: -1
+                        }.collect { lastVisibleIndex ->
+                            if (
+                                tab?.hasMore == true &&
+                                tab.isLoadingMore.not() &&
+                                lastVisibleIndex >= (books.size - 3).coerceAtLeast(0)
+                            ) {
+                                viewModel.loadMoreRankingTab(module.globalId, selected)
+                            }
+                        }
+                    }
                     LazyRow(
+                        state = rankingListState,
                         horizontalArrangement = Arrangement.spacedBy(12.dp),
                         contentPadding = PaddingValues(horizontal = 16.dp),
                     ) {
