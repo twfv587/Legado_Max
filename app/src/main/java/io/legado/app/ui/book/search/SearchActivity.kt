@@ -909,24 +909,15 @@ class SearchActivity :
         private const val ID_MENU_MORE = 99999
 
         fun start(context: Context, key: String?, searchScope: String? = null) {
-            context.startActivity<SearchActivity> {
-                putExtra("key", key)
-                putExtra("searchScope", searchScope)
-            }
+            ModernSourceSearchActivity.start(context, key, searchScope)
         }
 
         fun start(context: Context, source: BookSource, key: String? = null) {
-            context.startActivity<SearchActivity> {
-                putExtra("key", key)
-                putExtra("searchScope", SearchScope(source).toString())
-            }
+            ModernSourceSearchActivity.start(context, source, key)
         }
 
         fun start(context: Context, source: BookSourcePart, key: String? = null) {
-            context.startActivity<SearchActivity> {
-                putExtra("key", key)
-                putExtra("searchScope", SearchScope(source).toString())
-            }
+            ModernSourceSearchActivity.start(context, source, key)
         }
     }
 }
