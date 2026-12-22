@@ -559,9 +559,9 @@ class ExploreFragment() :
         // 旧版列表页可能改过当前源的布局/列数（同一组按源 key），回来时同步进控制器
         if (modernExplore) {
             modernController.applyPerSourceLayout(
-                layoutMode = getPrefInt("${PreferKey.exploreGridMode}_$modernExploreSourceUrl", 0),
-                columnGrid = getPrefInt("${PreferKey.exploreShowColumn}_$modernExploreSourceUrl", 2),
-                columnWaterfall = getPrefInt("${PreferKey.exploreShowColumnWaterfall}_$modernExploreSourceUrl", 2),
+                layoutMode = getPrefInt("workListLayout_$modernExploreSourceUrl", 1),
+                columnGrid = getPrefInt("workListColumns_$modernExploreSourceUrl", 2),
+                columnWaterfall = getPrefInt("workListColumns_$modernExploreSourceUrl", 2),
             )
         }
     }
