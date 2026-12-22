@@ -97,7 +97,8 @@ sealed interface ModuleLoadState {
         val books: List<HomepageBookItemUi>,
         val hasMore: Boolean = false,
         val isLoadingMore: Boolean = false,
-        val page: Int = 1
+        val page: Int = 1,
+        val loadMoreError: String? = null,
     ) : ModuleLoadState
 
     /**
