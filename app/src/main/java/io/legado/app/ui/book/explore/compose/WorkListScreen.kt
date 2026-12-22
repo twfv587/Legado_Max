@@ -42,7 +42,6 @@ import io.legado.app.ui.widget.components.EmptyContent
 import io.legado.app.ui.widget.components.LoadMoreFooter
 import io.legado.app.ui.widget.components.navigationBarBottomInset
 import io.legado.app.ui.widgets.work.WorkCardData
-import io.legado.app.ui.widgets.work.WorkMediaKind
 import io.legado.app.ui.widgets.work.toWorkCardData
 import kotlinx.coroutines.flow.distinctUntilChanged
 
@@ -157,7 +156,7 @@ fun WorkListContent(
             }
             if (controller.books.isEmpty() && !controller.footer.isLoading && !controller.footer.isError) EmptyContent()
             if (showBlockProgress && controller.showBlockProgress && controller.blockedCount > 0) {
-                BlockProgressChip(controller.blockedCount, onShowBlockRuleClick, Modifier.align(Alignment.TopEnd).padding(8.dp))
+                BlockProgressChip(blockedCount = controller.blockedCount, onClick = onShowBlockRuleClick, modifier = Modifier.align(Alignment.TopEnd).padding(8.dp))
             }
         }
     }
