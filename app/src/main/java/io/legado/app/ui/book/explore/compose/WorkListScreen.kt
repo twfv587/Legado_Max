@@ -33,6 +33,8 @@ import androidx.compose.ui.text.style.TextOverflow
 import androidx.compose.ui.unit.Dp
 import androidx.compose.ui.unit.dp
 import io.legado.app.data.entities.SearchBook
+import io.legado.app.data.entities.rule.ExploreKind
+import io.legado.app.ui.main.explore.compose.ExploreKindsController
 import io.legado.app.domain.model.BookShelfState
 import io.legado.app.ui.widget.components.AppPageTopBar
 import io.legado.app.ui.widget.components.AppScaffold
@@ -285,7 +287,22 @@ private fun WorkListScrollEffect(controller: ExploreShowController, scrollTo: su
 
 @OptIn(ExperimentalMaterial3Api::class)
 @Composable
-fun WorkListScreen(controller: ExploreShowController, actions: ExploreShowActions, sourceName: String) {
+fun WorkListScreen(
+    controller: ExploreShowController,
+    actions: ExploreShowActions,
+    sourceName: String,
+    sourceUrl: String,
+    kindsController: ExploreKindsController,
+) {
+    var sourceKinds by remember(sourceUrl) { mutableStateOf<List<ExploreKind>>(emptyList()) }
+    val refreshTick = kindsController.refreshTick(sourceUrl)
+    LaunchedEffect(sourceUrl, refreshTick) {
+        sourceKinds = runCatching {
+            if (refreshTick == 0) kindsController.loadKinds(sourceUrl)
+            else kindsController.reloadKinds(sourceUrl)
+        }.getOrDefault(emptyList())
+        if (refreshTick > 0) controller.updateKindsAfterRuleAction(sourceKinds)
+    }
     var showMore by remember { mutableStateOf(false) }
     var showBookSheet by remember { mutableStateOf(false) }
     var selectedBook by remember { mutableStateOf<SearchBook?>(null) }
@@ -319,6 +336,20 @@ fun WorkListScreen(controller: ExploreShowController, actions: ExploreShowAction
         )
     }) { padding ->
         Column(Modifier.fillMaxSize().padding(padding)) {
+            val actionKinds = sourceKinds.filter { it.type == ExploreKind.Type.button && !it.action.isNullOrBlank() }
+            if (actionKinds.isNotEmpty()) {
+                Row(
+                    Modifier.fillMaxWidth().horizontalScroll(rememberScrollState()).padding(horizontal = 12.dp, vertical = 5.dp),
+                    horizontalArrangement = Arrangement.spacedBy(8.dp),
+                ) {
+                    actionKinds.forEach { kind ->
+                        AssistChip(
+                            onClick = { kindsController.evalAction(sourceUrl, kind.action!!, kind.title) },
+                            label = { Text(kind.title, maxLines = 1, overflow = TextOverflow.Ellipsis) },
+                        )
+                    }
+                }
+            }
             if (controller.kinds.isNotEmpty()) {
                 Row(
                     Modifier.fillMaxWidth().horizontalScroll(rememberScrollState()).padding(horizontal = 12.dp, vertical = 9.dp),
