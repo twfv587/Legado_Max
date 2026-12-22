@@ -177,7 +177,6 @@ class WorkListActivity : BaseComposeActivity(), GroupSelectDialog.CallBack {
 
     override fun onPause() {
         kindsController.pauseWebViews()
-        kindsController.saveInfoMaps()
         if (isFinishing.not()) {
             putPrefInt("workListLayout_$sourceUrl", controller.layoutMode)
             putPrefInt("workListColumns_$sourceUrl", controller.columnGrid)
