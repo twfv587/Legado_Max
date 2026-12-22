@@ -287,7 +287,7 @@ internal fun HomepageV2Screen(
         ) {
             LazyColumn(
                 modifier = Modifier.fillMaxSize(),
-                contentPadding = PaddingValues(start = 14.dp, end = 14.dp, top = 8.dp, bottom = bottomPadding + 24.dp),
+                contentPadding = PaddingValues(top = 8.dp, bottom = bottomPadding + 24.dp),
                 verticalArrangement = Arrangement.spacedBy(22.dp),
             ) {
                 if (visibleModules.isEmpty()) {
@@ -313,7 +313,7 @@ internal fun HomepageV2Screen(
                 } else {
                     item {
                         Row(
-                            Modifier.fillMaxWidth().padding(start = 2.dp, top = 14.dp, bottom = 2.dp),
+                            Modifier.fillMaxWidth().padding(horizontal = 16.dp).padding(top = 14.dp, bottom = 2.dp),
                             verticalAlignment = Alignment.CenterVertically,
                         ) {
                             Text(
@@ -329,7 +329,7 @@ internal fun HomepageV2Screen(
                     items(sourceGroups.entries.toList(), key = { it.key }) { group ->
                         Column(verticalArrangement = Arrangement.spacedBy(8.dp)) {
                             Row(
-                                Modifier.fillMaxWidth().padding(top = 8.dp, bottom = 2.dp),
+                                Modifier.fillMaxWidth().padding(horizontal = 16.dp).padding(top = 8.dp, bottom = 2.dp),
                                 verticalAlignment = Alignment.CenterVertically,
                             ) {
                                 Text(
@@ -416,7 +416,10 @@ private fun HomepageV2ModuleSection(
     onBookLongClick: (SearchBook) -> Unit,
     onModuleHeaderClick: (String?, String, String?) -> Unit,
 ) {
-    Column(verticalArrangement = Arrangement.spacedBy(10.dp)) {
+    Column(
+        modifier = Modifier.fillMaxWidth().padding(horizontal = 16.dp),
+        verticalArrangement = Arrangement.spacedBy(8.dp),
+    ) {
         Row(
             Modifier.fillMaxWidth().clickable(enabled = module.type != HomepageModuleType.ButtonGroup) {
                 onModuleHeaderClick(module.title, module.sourceUrl, module.exploreUrl)
@@ -465,7 +468,7 @@ private fun HomepageV2ModuleSection(
                     val cardWidth = if (cardAspect > 1f) 200.dp else 112.dp
                     LazyRow(
                         horizontalArrangement = Arrangement.spacedBy(12.dp),
-                        contentPadding = PaddingValues(horizontal = 16.dp),
+                        contentPadding = PaddingValues(horizontal = 0.dp),
                     ) {
                         items(state.books, key = { it.book.bookUrl + "|" + it.book.origin }) { item ->
                             val data = remember(item.book) { item.book.toWorkCardData() }
