@@ -79,7 +79,7 @@ private fun demoItems(prefix: String, symbols: List<String>) = symbols.mapIndexe
  */
 @OptIn(ExperimentalMaterial3Api::class)
 @Composable
-internal fun HomepageV2Screen(bottomPaddingPx: Int = 0) {
+internal fun HomepageV2Screen(bottomPaddingPx: Int = 0, onTestVideoDetail: () -> Unit = {}) {
     val context = LocalContext.current
     val density = LocalDensity.current
     val bottomPadding = with(density) { bottomPaddingPx.toDp() }
@@ -269,7 +269,8 @@ internal fun HomepageV2Screen(bottomPaddingPx: Int = 0) {
                         Toast.makeText(context, "完整列表将在书源接入后启用", Toast.LENGTH_SHORT).show()
                     },
                     onItemClick = {
-                        Toast.makeText(context, "这是首页布局预览数据", Toast.LENGTH_SHORT).show()
+                        if (module.id.startsWith("video-")) onTestVideoDetail()
+                        else Toast.makeText(context, "这是首页布局预览数据", Toast.LENGTH_SHORT).show()
                     },
                 )
             }
