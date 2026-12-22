@@ -26,6 +26,7 @@ import androidx.compose.material.icons.filled.Refresh
 import androidx.compose.material.icons.filled.Search
 import androidx.compose.material.icons.filled.Settings
 import androidx.compose.material3.CircularProgressIndicator
+import androidx.compose.material3.FilterChip
 import androidx.compose.material3.DropdownMenu
 import androidx.compose.material3.DropdownMenuItem
 import androidx.compose.material3.ExperimentalMaterial3Api
@@ -100,6 +101,8 @@ internal fun HomepageV2Screen(
     var selectedShelfState by remember { mutableStateOf(BookShelfState.NOT_IN_SHELF) }
     var selectedSetUrl by remember { mutableStateOf<String?>(null) }
     var selectedSourceGroup by remember { mutableStateOf<String?>(null) }
+    val discoveryRevision by HomepageDiscoveryConfig.revision.collectAsStateWithLifecycle()
+    val mediaFilter = remember(discoveryRevision) { HomepageDiscoveryConfig.mediaFilter }
     val rankingTabSelections = remember { mutableStateMapOf<String, Int>() }
     val bottomPadding = with(androidx.compose.ui.platform.LocalDensity.current) { bottomPaddingPx.toDp() }
 
@@ -275,6 +278,18 @@ internal fun HomepageV2Screen(
                     style = MaterialTheme.typography.bodySmall,
                     color = MaterialTheme.colorScheme.onSurfaceVariant,
                 )
+                Row(
+                    Modifier.fillMaxWidth().horizontalScroll(rememberScrollState()).padding(bottom = 8.dp),
+                    horizontalArrangement = Arrangement.spacedBy(8.dp),
+                ) {
+                    HomepageMediaFilter.entries.forEach { filter ->
+                        FilterChip(
+                            selected = mediaFilter == filter,
+                            onClick = { HomepageDiscoveryConfig.mediaFilter = filter },
+                            label = { Text(filter.title) },
+                        )
+                    }
+                }
                 if (layoutMode == 1 && selectedSets.isNotEmpty()) {
                     Row(
                         Modifier.fillMaxWidth().horizontalScroll(rememberScrollState()).padding(bottom = 8.dp),
@@ -416,6 +431,7 @@ internal fun HomepageV2Screen(
                                         selectedShelfState = viewModel.getCurrentBookShelfState(book)
                                         showBookSheet = true
                                     },
+                                    mediaFilter = mediaFilter,
                                     onModuleHeaderClick = { title, sourceUrl, exploreUrl ->
                                         viewModel.onModuleHeaderClick(sourceUrl, exploreUrl, title)
                                     },
@@ -476,6 +492,7 @@ private fun HomepageV2ModuleSection(
     module: HomepageModuleUi,
     viewModel: HomepageViewModel,
     rankingTabSelections: MutableMap<String, Int>,
+    mediaFilter: HomepageMediaFilter,
     onBookClick: (SearchBook) -> Unit,
     onBookLongClick: (SearchBook) -> Unit,
     onModuleHeaderClick: (String?, String, String?) -> Unit,
@@ -525,16 +542,23 @@ private fun HomepageV2ModuleSection(
                 )
             }
             is ModuleLoadState.Loaded -> {
-                if (state.books.isEmpty()) {
-                    Text("暂无作品", color = MaterialTheme.colorScheme.onSurfaceVariant, style = MaterialTheme.typography.bodySmall)
+                val filteredBooks = remember(state.books, mediaFilter) {
+                    state.books.filter { mediaFilter.matches(it.book) }
+                }
+                if (filteredBooks.isEmpty()) {
+                    Text(
+                        if (state.books.isEmpty()) "暂无作品" else "当前媒体类型暂无作品",
+                        color = MaterialTheme.colorScheme.onSurfaceVariant,
+                        style = MaterialTheme.typography.bodySmall,
+                    )
                 } else {
-                    val cardAspect = remember(state.books) { homepageShelfAspect(state.books) }
+                    val cardAspect = remember(filteredBooks) { homepageShelfAspect(filteredBooks) }
                     val cardWidth = if (cardAspect > 1f) 200.dp else 112.dp
                     LazyRow(
                         horizontalArrangement = Arrangement.spacedBy(12.dp),
                         contentPadding = PaddingValues(horizontal = 0.dp),
                     ) {
-                        items(state.books, key = { it.book.bookUrl + "|" + it.book.origin }) { item ->
+                        items(filteredBooks, key = { it.book.bookUrl + "|" + it.book.origin }) { item ->
                             val data = remember(item.book) { item.book.toWorkCardData() }
                             NewWorkGridCard(
                                 book = item.book,
@@ -612,6 +636,16 @@ private fun HomepageV2ModuleSection(
     }
 }
 
+
+private fun HomepageMediaFilter.matches(book: SearchBook): Boolean = when (this) {
+    HomepageMediaFilter.All -> true
+    HomepageMediaFilter.Image -> (book.type and io.legado.app.constant.BookType.image) != 0
+    HomepageMediaFilter.Video -> (book.type and io.legado.app.constant.BookType.video) != 0
+    HomepageMediaFilter.Voice -> (book.type and io.legado.app.constant.BookType.audio) != 0
+    HomepageMediaFilter.Other -> (book.type and io.legado.app.constant.BookType.image) == 0 &&
+        (book.type and io.legado.app.constant.BookType.video) == 0 &&
+        (book.type and io.legado.app.constant.BookType.audio) == 0
+}
 
 /** 与参考发现页一致：同一横向推荐栏使用统一封面比例。 */
 private fun homepageShelfAspect(books: List<HomepageBookItemUi>): Float {
