@@ -1065,6 +1065,9 @@ class HomepageViewModel(application: Application) : BaseViewModel(application) {
             _refreshingSetName.value = setName
             loadJobs.values.forEach { it.cancel() }
             loadJobs.clear()
+            // 刷新会重置模块内容；同时取消正在进行的分页请求，避免旧分页结果与刷新结果交错。
+            // 不提前清空 loadMoreJobs，让各任务的完成回调复位未被本次刷新清除的模块状态。
+            loadMoreJobs.values.forEach { it.cancel() }
             // 仅重新加载已有模块的内容，不从书源自动同步
             if (setName != null) {
                 // 只刷新指定书源集的模块
