@@ -52,6 +52,8 @@ import io.legado.app.ui.login.SourceLoginActivity
 import io.legado.app.ui.main.MainActivity
 import io.legado.app.ui.main.MainFragmentInterface
 import io.legado.app.ui.main.explore.compose.ExploreKindsController
+import io.legado.app.ui.main.explore.compose.DiscoveryHomePage
+import io.legado.app.ui.main.explore.compose.DiscoverySourceAction
 import io.legado.app.ui.main.explore.compose.ExploreSourceActions
 import io.legado.app.ui.main.explore.compose.ExploreSourceItem
 import io.legado.app.ui.main.explore.compose.ExploreSourceList
@@ -155,6 +157,9 @@ class ExploreFragment() :
     private var modernExplore by mutableStateOf(AppConfig.exploreModernPage)
     private var modernExploreInited = false
     private var modernExploreSourceUrl by mutableStateOf(AppConfig.modernExploreSourceUrl)
+    /** 新版发现的书源目录页 / 单源浏览页切换状态 */
+    private var showDiscoveryHome by mutableStateOf(true)
+    private var discoveryRecentSourceUrls by mutableStateOf<List<String>>(emptyList())
 
     /** 构造期不能读 Fragment 扩展 prefs（未 attach），onFragmentCreated 里回填 */
     private var modernShowBlockProgress by mutableStateOf(false)
@@ -320,31 +325,49 @@ class ExploreFragment() :
         binding.composeSourceList.setContent {
             LegadoTheme {
                 if (modernExplore) {
-                    ModernExploreContent(
-                        controller = modernController,
-                        actions = modernExploreActions,
-                        kindsController = kindsController,
-                        sources = sourceItems,
-                        selectedSourceUrl = modernExploreSourceUrl,
-                        onSelectSource = ::selectModernExploreSource,
-                        onSwitchLegacy = { applyModernExplore(false) },
-                        showBlockProgress = modernShowBlockProgress,
-                        bottomPaddingPx = bottomPaddingPx,
-                        onRefreshSource = ::refreshModernExploreSource,
-                        onLogin = ::loginModernExploreSource,
-                        onEditSource = { currentModernSourceUrl()?.let(::editSource) },
-                        onSearchSource = { currentModernSource()?.let(::searchBook) },
-                        onViewCurrentAddress = {
-                            val source = currentModernSource()
-                            val url = modernController.currentExploreUrl ?: source?.bookSourceUrl
-                            if (source != null && !url.isNullOrBlank()) {
-                                InnerBrowserHelp.open(
-                                    requireContext(), url, source.bookSourceName,
-                                    source.bookSourceUrl, source.bookSourceName
-                                )
-                            }
-                        },
-                    )
+                    if (showDiscoveryHome) {
+                        DiscoveryHomePage(
+                            sources = sourceItems,
+                            selectedSourceUrl = modernExploreSourceUrl,
+                            recentSourceUrls = discoveryRecentSourceUrls,
+                            bottomPaddingPx = bottomPaddingPx,
+                            onOpenSource = { source ->
+                                showDiscoveryHome = false
+                                selectModernExploreSource(source)
+                            },
+                            onSourceAction = ::handleDiscoverySourceAction,
+                            onSearchAll = { query ->
+                                SearchActivity.start(requireContext(), query.orEmpty())
+                            },
+                        )
+                    } else {
+                        ModernExploreContent(
+                            controller = modernController,
+                            actions = modernExploreActions,
+                            kindsController = kindsController,
+                            sources = sourceItems,
+                            selectedSourceUrl = modernExploreSourceUrl,
+                            onSelectSource = ::selectModernExploreSource,
+                            onSwitchLegacy = { applyModernExplore(false) },
+                            onBackToDiscovery = { showDiscoveryHome = true },
+                            showBlockProgress = modernShowBlockProgress,
+                            bottomPaddingPx = bottomPaddingPx,
+                            onRefreshSource = ::refreshModernExploreSource,
+                            onLogin = ::loginModernExploreSource,
+                            onEditSource = { currentModernSourceUrl()?.let(::editSource) },
+                            onSearchSource = { currentModernSource()?.let(::searchBook) },
+                            onViewCurrentAddress = {
+                                val source = currentModernSource()
+                                val url = modernController.currentExploreUrl ?: source?.bookSourceUrl
+                                if (source != null && !url.isNullOrBlank()) {
+                                    InnerBrowserHelp.open(
+                                        requireContext(), url, source.bookSourceName,
+                                        source.bookSourceUrl, source.bookSourceName
+                                    )
+                                }
+                            },
+                        )
+                    }
                 } else {
                     ExploreSourceList(
                         sourceItems = displayItems,
@@ -647,6 +670,24 @@ class ExploreFragment() :
         }
     }
 
+    /** 新版发现目录页的书源操作，复用原有书源管理入口。 */
+    private fun handleDiscoverySourceAction(source: BookSourcePart, action: DiscoverySourceAction) {
+        when (action) {
+            DiscoverySourceAction.Login -> startActivity<SourceLoginActivity> {
+                putExtra("type", "bookSource")
+                putExtra("key", source.bookSourceUrl)
+            }
+            DiscoverySourceAction.Edit -> editSource(source.bookSourceUrl)
+            DiscoverySourceAction.Search -> searchBook(source)
+            DiscoverySourceAction.Refresh -> {
+                selectModernExploreSource(source)
+                showDiscoveryHome = false
+                refreshModernExploreSource()
+            }
+            DiscoverySourceAction.Delete -> deleteSource(source)
+        }
+    }
+
     private fun openCurrentExploreAddress() {
         val sourceUrl = expandedSourceUrl
             ?: sourceItems.firstOrNull()?.bookSourceUrl
@@ -718,6 +759,9 @@ class ExploreFragment() :
 
     /** 切换新版发现的书源：复位列表状态后经 ViewModel 重新加载分类与首屏 */
     private fun selectModernExploreSource(source: BookSourcePart) {
+        discoveryRecentSourceUrls = (listOf(source.bookSourceUrl) + discoveryRecentSourceUrls.filterNot {
+            it == source.bookSourceUrl
+        }).take(8)
         modernExploreSourceUrl = source.bookSourceUrl
         AppConfig.modernExploreSourceUrl = source.bookSourceUrl
         modernController.resetForNewSource()
@@ -824,6 +868,7 @@ class ExploreFragment() :
 
     private fun applyModernExplore(value: Boolean) {
         modernExplore = value
+        if (value) showDiscoveryHome = true
         AppConfig.exploreModernPage = value
         upModernVisibility()
         if (value) {
