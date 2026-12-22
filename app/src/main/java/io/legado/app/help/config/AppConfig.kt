@@ -92,7 +92,7 @@ object AppConfig : SharedPreferences.OnSharedPreferenceChangeListener {
 
     // ==================== 新版发现 / 新版订阅 ====================
 
-    /** 发现主界面显示新版（源选择行 + 分类标签 + 内容列表） */
+    /** 发现主界面默认显示新版（书源分组目录 + 分类标签 + 内容列表） */
     var exploreModernPage: Boolean
         get() = appCtx.getPrefBoolean(PreferKey.exploreModernPage, true)
         set(value) = appCtx.putPrefBoolean(PreferKey.exploreModernPage, value)
