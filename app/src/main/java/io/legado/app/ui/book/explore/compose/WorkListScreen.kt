@@ -70,7 +70,7 @@ fun WorkListContent(
 ) {
     var sortMode by remember { mutableIntStateOf(0) }
     var showSortMenu by remember { mutableStateOf(false) }
-    var showFilterDialog by remember { mutableStateOf(false) }
+    var showFilterSheet by remember { mutableStateOf(false) }
     val selectKinds = remember(filterKinds) {
         filterKinds.filter { it.type == ExploreKind.Type.select }
     }
@@ -96,7 +96,7 @@ fun WorkListContent(
                 Surface(
                     color = MaterialTheme.colorScheme.surfaceContainerHigh,
                     shape = RoundedCornerShape(11.dp),
-                    modifier = Modifier.weight(1f).clickable { showFilterDialog = true },
+                    modifier = Modifier.weight(1f).clickable { showFilterSheet = true },
                 ) {
                     Row(
                         Modifier.padding(horizontal = 12.dp, vertical = 10.dp),
@@ -179,20 +179,21 @@ fun WorkListContent(
         }
     }
 
-    if (showFilterDialog) {
-        WorkListFilterDialog(
+    if (showFilterSheet) {
+        WorkListFilterSheet(
             kinds = selectKinds,
             sourceUrl = filterSourceUrl,
             kindsController = kindsController,
             isLoading = filterKindsLoading,
             errorMessage = filterKindsError,
-            onDismiss = { showFilterDialog = false },
+            onDismiss = { showFilterSheet = false },
         )
     }
 }
 
+@OptIn(ExperimentalMaterial3Api::class)
 @Composable
-private fun WorkListFilterDialog(
+private fun WorkListFilterSheet(
     kinds: List<ExploreKind>,
     sourceUrl: String,
     kindsController: ExploreKindsController,
@@ -200,37 +201,70 @@ private fun WorkListFilterDialog(
     errorMessage: String?,
     onDismiss: () -> Unit,
 ) {
-    AlertDialog(
+    val sheetState = rememberModalBottomSheetState(skipPartiallyExpanded = true)
+    ModalBottomSheet(
         onDismissRequest = onDismiss,
-        title = { Text("筛选条件") },
-        text = {
+        sheetState = sheetState,
+        containerColor = MaterialTheme.colorScheme.surface,
+        dragHandle = { BottomSheetDefaults.DragHandle() },
+    ) {
+        Column(
+            Modifier.fillMaxWidth().heightIn(max = 680.dp)
+                .verticalScroll(rememberScrollState())
+                .padding(start = 18.dp, end = 18.dp, bottom = 28.dp),
+            verticalArrangement = Arrangement.spacedBy(16.dp),
+        ) {
+            Row(verticalAlignment = Alignment.CenterVertically) {
+                Column(Modifier.weight(1f)) {
+                    Text("筛选条件", style = MaterialTheme.typography.titleLarge, fontWeight = FontWeight.Bold)
+                    Text("选择条件以更新当前书源的作品列表",
+                        style = MaterialTheme.typography.bodySmall,
+                        color = MaterialTheme.colorScheme.onSurfaceVariant)
+                }
+                TextButton(onClick = onDismiss) { Text("完成") }
+            }
             when {
-                isLoading -> Text("正在读取当前书源的筛选配置…")
-                errorMessage != null -> Text("筛选配置读取失败：$errorMessage")
-                kinds.isEmpty() -> Text("当前书源没有声明下拉筛选项。")
-                else -> {
-                    FlexWrapLayout(
-                        modifier = Modifier
-                            .fillMaxWidth()
-                            .heightIn(max = 440.dp)
-                            .verticalScroll(rememberScrollState()),
-                        items = kinds.map { FlexWrapItemSpec(style = it.style()) },
-                        horizontalSpacing = 8.dp,
-                        verticalSpacing = 8.dp,
-                    ) { index ->
+                isLoading -> {
+                    Row(Modifier.fillMaxWidth().padding(vertical = 28.dp),
+                        horizontalArrangement = Arrangement.Center, verticalAlignment = Alignment.CenterVertically) {
+                        CircularProgressIndicator()
+                        Spacer(Modifier.width(12.dp))
+                        Text("正在读取当前书源的筛选配置…")
+                    }
+                }
+                errorMessage != null -> {
+                    Surface(color = MaterialTheme.colorScheme.errorContainer,
+                        shape = RoundedCornerShape(16.dp)) {
+                        Text("筛选配置读取失败：$errorMessage",
+                            Modifier.fillMaxWidth().padding(16.dp),
+                            color = MaterialTheme.colorScheme.onErrorContainer)
+                    }
+                }
+                kinds.isEmpty() -> {
+                    Surface(color = MaterialTheme.colorScheme.surfaceContainerHigh,
+                        shape = RoundedCornerShape(16.dp)) {
+                        Text("当前书源没有声明可用的下拉筛选项。",
+                            Modifier.fillMaxWidth().padding(18.dp),
+                            color = MaterialTheme.colorScheme.onSurfaceVariant)
+                    }
+                }
+                else -> kinds.forEach { kind ->
+                    Surface(
+                        modifier = Modifier.fillMaxWidth(),
+                        color = MaterialTheme.colorScheme.surfaceContainerLow,
+                        shape = RoundedCornerShape(18.dp),
+                    ) {
                         ExploreKindSelectField(
-                            kind = kinds[index],
+                            modifier = Modifier.padding(14.dp),
+                            kind = kind,
                             sourceUrl = sourceUrl,
                             controller = kindsController,
                         )
                     }
                 }
             }
-        },
-        confirmButton = {
-            TextButton(onClick = onDismiss) { Text("完成") }
-        },
-    )
+        }
+    }
 }
 
 @Composable
