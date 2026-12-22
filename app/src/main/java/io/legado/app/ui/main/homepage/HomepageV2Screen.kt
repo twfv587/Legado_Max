@@ -237,7 +237,11 @@ internal fun HomepageV2Screen(
                         style = MaterialTheme.typography.headlineSmall,
                         fontWeight = FontWeight.SemiBold,
                     )
-                    IconButton(onClick = { context.startActivity<GlobalSearchActivity>() }) {
+                    IconButton(onClick = { GlobalSearchActivity.start(
+                            context,
+                            categoryKey = selectedCategory?.key,
+                            mediaFilterKey = mediaFilter.key,
+                        ) }) {
                         Icon(Icons.Default.Search, contentDescription = "搜索")
                     }
                     IconButton(onClick = { viewModel.onRefresh() }) {
@@ -291,7 +295,11 @@ internal fun HomepageV2Screen(
                     modifier = Modifier.fillMaxWidth(),
                     shape = RoundedCornerShape(12.dp),
                     color = MaterialTheme.colorScheme.surfaceContainerHigh,
-                    onClick = { context.startActivity<GlobalSearchActivity>() },
+                    onClick = { GlobalSearchActivity.start(
+                            context,
+                            categoryKey = selectedCategory?.key,
+                            mediaFilterKey = mediaFilter.key,
+                        ) },
                 ) {
                     Row(
                         Modifier.padding(horizontal = 14.dp, vertical = 12.dp),
