@@ -15,6 +15,7 @@ import androidx.compose.foundation.layout.fillMaxWidth
 import androidx.compose.foundation.layout.height
 import androidx.compose.foundation.layout.padding
 import androidx.compose.foundation.layout.size
+import androidx.compose.foundation.layout.statusBarsPadding
 import androidx.compose.foundation.layout.width
 import androidx.compose.foundation.lazy.LazyColumn
 import androidx.compose.foundation.lazy.LazyRow
@@ -23,6 +24,7 @@ import androidx.compose.foundation.shape.CircleShape
 import androidx.compose.foundation.shape.RoundedCornerShape
 import androidx.compose.foundation.text.BasicTextField
 import androidx.compose.material3.Button
+import androidx.compose.material3.ExperimentalMaterial3Api
 import androidx.compose.material3.MaterialTheme
 import androidx.compose.material3.ModalBottomSheet
 import androidx.compose.material3.Scaffold
@@ -75,6 +77,7 @@ private fun demoItems(prefix: String, symbols: List<String>) = symbols.mapIndexe
  * 当前只验证页面布局和基础交互，卡片使用明确标注的演示数据；
  * 书源选择、真实作品加载和模块持久化将在首页视觉验收后接入。
  */
+@OptIn(ExperimentalMaterial3Api::class)
 @Composable
 internal fun HomepageV2Screen(bottomPaddingPx: Int = 0) {
     val context = LocalContext.current
@@ -117,6 +120,7 @@ internal fun HomepageV2Screen(bottomPaddingPx: Int = 0) {
                 modifier = Modifier
                     .fillMaxWidth()
                     .background(MaterialTheme.colorScheme.background)
+                    .statusBarsPadding()
                     .padding(horizontal = 20.dp)
             ) {
                 Row(
