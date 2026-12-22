@@ -99,6 +99,7 @@ internal fun HomepageV2Screen(
     var selectedBook by remember { mutableStateOf<SearchBook?>(null) }
     var selectedShelfState by remember { mutableStateOf(BookShelfState.NOT_IN_SHELF) }
     var selectedSetUrl by remember { mutableStateOf<String?>(null) }
+    var selectedSourceGroup by remember { mutableStateOf<String?>(null) }
     val rankingTabSelections = remember { mutableStateMapOf<String, Int>() }
     val bottomPadding = with(androidx.compose.ui.platform.LocalDensity.current) { bottomPaddingPx.toDp() }
 
@@ -147,11 +148,17 @@ internal fun HomepageV2Screen(
     val selectedSets = remember(uiState.manageState.sets) {
         uiState.manageState.sets.filter { it.isSelected && it.moduleCount > 0 }
     }
-    val visibleModules = remember(uiState.modules, layoutMode, selectedSetUrl) {
+    val visibleModules = remember(
+        uiState.modules,
+        uiState.manageState.browseSources,
+        layoutMode,
+        selectedSetUrl,
+        selectedSourceGroup,
+    ) {
         val sorted = uiState.modules.sortedBy {
             if (HomepageViewModel.isInfinite(it.type.key, null)) 1 else 0
         }
-        if (layoutMode != 1 || selectedSetUrl == null) sorted
+        val setFiltered = if (layoutMode != 1 || selectedSetUrl == null) sorted
         else sorted.filter { module ->
             val selected = selectedSets.firstOrNull { it.sourceUrl == selectedSetUrl }
             if (selected?.isCustomSet == true) {
@@ -160,6 +167,18 @@ internal fun HomepageV2Screen(
                 module.customSetId == selected?.sourceUrl
             }
         }
+        if (selectedSourceGroup == null) setFiltered
+        else {
+            val sourceUrls = uiState.manageState.browseSources
+                .filter { it.sourceGroup?.takeIf(String::isNotBlank) == selectedSourceGroup }
+                .map { it.sourceUrl }
+                .toSet()
+            setFiltered.filter { it.sourceUrl in sourceUrls }
+        }
+    }
+    val sourceGroupNames = remember(uiState.manageState.browseSources) {
+        uiState.manageState.browseSources.mapNotNull { it.sourceGroup?.takeIf(String::isNotBlank) }
+            .distinct()
     }
 
     Scaffold(
@@ -201,6 +220,7 @@ internal fun HomepageV2Screen(
                                 onClick = {
                                     viewModel.setLayoutMode(if (layoutMode == 0) 1 else 0)
                                     selectedSetUrl = null
+                                    selectedSourceGroup = null
                                     showMoreMenu = false
                                 },
                             )
@@ -323,6 +343,50 @@ internal fun HomepageV2Screen(
                                 fontWeight = FontWeight.SemiBold,
                             )
                             TextButton(onClick = { showManageSheet = true }) { Text("管理") }
+                        }
+                    }
+                    if (sourceGroupNames.isNotEmpty()) {
+                        item(key = "homepage-source-groups") {
+                            LazyRow(
+                                horizontalArrangement = Arrangement.spacedBy(10.dp),
+                                contentPadding = PaddingValues(horizontal = 16.dp),
+                            ) {
+                                item(key = "all-source-groups") {
+                                    Surface(
+                                        onClick = { selectedSourceGroup = null },
+                                        color = if (selectedSourceGroup == null) MaterialTheme.colorScheme.secondaryContainer else MaterialTheme.colorScheme.surfaceContainerLow,
+                                        shape = RoundedCornerShape(12.dp),
+                                    ) {
+                                        Column(Modifier.padding(horizontal = 14.dp, vertical = 10.dp)) {
+                                            Text("全部", style = MaterialTheme.typography.titleSmall, fontWeight = FontWeight.SemiBold)
+                                            Text(
+                                                "${uiState.modules.size} 个模块",
+                                                style = MaterialTheme.typography.labelSmall,
+                                                color = MaterialTheme.colorScheme.onSurfaceVariant,
+                                            )
+                                        }
+                                    }
+                                }
+                                items(sourceGroupNames, key = { "source-group-$it" }) { groupName ->
+                                    val count = uiState.manageState.browseSources
+                                        .filter { it.sourceGroup?.takeIf(String::isNotBlank) == groupName }
+                                        .sumOf { it.moduleCount }
+                                    Surface(
+                                        onClick = { selectedSourceGroup = if (selectedSourceGroup == groupName) null else groupName },
+                                        color = if (selectedSourceGroup == groupName) MaterialTheme.colorScheme.secondaryContainer else MaterialTheme.colorScheme.surfaceContainerLow,
+                                        shape = RoundedCornerShape(12.dp),
+                                    ) {
+                                        Column(Modifier.padding(horizontal = 14.dp, vertical = 10.dp)) {
+                                            Text(groupName, style = MaterialTheme.typography.titleSmall, fontWeight = FontWeight.SemiBold, maxLines = 1)
+                                            Text(
+                                                "$count 个模块",
+                                                style = MaterialTheme.typography.labelSmall,
+                                                color = MaterialTheme.colorScheme.onSurfaceVariant,
+                                            )
+                                        }
+                                    }
+                                }
+                            }
                         }
                     }
                     val sourceGroups = visibleModules.groupBy { it.setName }
