@@ -1,12 +1,8 @@
 name: Discovery UI Preview APK
 
 on:
+  # 仅在首页主体功能完成、准备交付预览时手动触发。
   workflow_dispatch:
-  push:
-    branches:
-      - homepage-ui-v0.1
-      - discovery-ui-v0.1
-      - detail-pages-v0.1
 
 permissions:
   contents: read
