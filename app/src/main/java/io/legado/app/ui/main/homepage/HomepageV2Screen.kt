@@ -182,6 +182,14 @@ internal fun HomepageV2Screen(
     }
 
     // 首页以内容分类为主轴；书源分组只用于来源管理，不再作为首页推荐架分组。
+    val availableCategories = remember(visibleModules, mediaFilter, discoveryRevision) {
+        HomepageContentCategory.entries.filter { category ->
+            mediaFilter.includes(category) && visibleModules.any { module ->
+                category in HomepageDiscoveryConfig.categoriesForSource(module.sourceUrl)
+            }
+        }
+    }
+
     val categoryShelves = remember(
         visibleModules,
         selectedCategory,
@@ -302,6 +310,26 @@ internal fun HomepageV2Screen(
                             selected = mediaFilter == filter,
                             onClick = { HomepageDiscoveryConfig.mediaFilter = filter },
                             label = { Text(filter.title) },
+                        )
+                    }
+                }
+                Row(
+                    Modifier.fillMaxWidth().horizontalScroll(rememberScrollState()).padding(bottom = 8.dp),
+                    horizontalArrangement = Arrangement.spacedBy(8.dp),
+                ) {
+                    FilterChip(
+                        selected = selectedCategory == null,
+                        onClick = { selectedCategory = null },
+                        label = { Text("全部分类") },
+                    )
+                    availableCategories.forEach { category ->
+                        FilterChip(
+                            selected = selectedCategory == category,
+                            onClick = {
+                                selectedCategory = if (selectedCategory == category) null else category
+                                selectedSetUrl = null
+                            },
+                            label = { Text(category.title) },
                         )
                     }
                 }
