@@ -668,6 +668,7 @@ internal fun HomepageV2Screen(
                             }
                         }
                     }
+                }
                 if (categoryShelves.isEmpty()) {
                     item {
                         Column(
