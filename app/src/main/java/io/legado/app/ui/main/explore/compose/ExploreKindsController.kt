@@ -71,6 +71,53 @@ class ExploreKindsController(
         markInfoMapChanged(sourceUrl)
     }
 
+    /**
+     * 批量应用新版作品列表筛选面板暂存的 select 值。
+     *
+     * 先一次性写入所有选项，再按书源声明顺序执行对应 action，避免 action 读取到半更新的 infoMap。
+     * 仍然只处理原生 ExploreKind.select，不扩展或伪造书源规则能力。
+     */
+    fun applySelectFilters(
+        sourceUrl: String,
+        kinds: List<ExploreKind>,
+        values: Map<String, String>,
+    ) {
+        val changedKinds = kinds.filter { kind ->
+            val value = values[kind.title]
+            value != null && infoMap(sourceUrl)[kind.title] != value
+        }
+        if (changedKinds.isEmpty()) return
+
+        scope.launch(IO) {
+            val source = bookSource(sourceUrl) ?: return@launch
+            val currentInfoMap = infoMap(sourceUrl)
+            changedKinds.forEach { kind ->
+                values[kind.title]?.let { currentInfoMap[kind.title] = it }
+            }
+            markInfoMapChanged(sourceUrl)
+
+            try {
+                val java = sourceJsExtensions(sourceUrl)
+                changedKinds.forEach { kind ->
+                    val action = kind.action?.takeIf { it.isNotBlank() } ?: return@forEach
+                    runCatching {
+                        runScriptWithContext {
+                            source.evalJS(action) {
+                                put("java", java)
+                                put("infoMap", currentInfoMap)
+                            }
+                        }
+                    }.onFailure {
+                        AppLog.put("ExploreUI Select ${kind.title} JavaScript error", it)
+                    }
+                }
+            } finally {
+                // action 可能会重置 infoMap 或请求重建筛选项，统一通知 UI 同步最终状态
+                markInfoMapChanged(sourceUrl)
+            }
+        }
+    }
+
     private fun markInfoMapChanged(sourceUrl: String) {
         infoMapVersions[sourceUrl] = (infoMapVersions[sourceUrl] ?: 0) + 1
     }
