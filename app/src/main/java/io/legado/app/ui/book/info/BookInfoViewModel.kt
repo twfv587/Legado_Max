@@ -188,6 +188,7 @@ class BookInfoViewModel(application: Application) : BaseViewModel(application) {
                     "latestChapterTitle='${book.latestChapterTitle}', " +
                     "inBookshelf=$inBookshelf, isLocal=${book.isLocal}",
             )
+            detailLoadError.postValue(null)
             bookData.postValue(book)
             upCoverByRule(book)
             if (book.tocUrl.isEmpty() && !book.isLocal) {
