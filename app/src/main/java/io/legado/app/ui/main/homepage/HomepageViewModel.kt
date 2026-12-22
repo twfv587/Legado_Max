@@ -161,8 +161,8 @@ class HomepageViewModel(application: Application) : BaseViewModel(application) {
     private val _currentTabIndex = MutableStateFlow(0)
     /** 当前选中的书源集列表（用于分源Tab模式下的预加载控制） */
     private val _currentSets = MutableStateFlow<List<HomepageSourceManageUi>>(emptyList())
-    /** 当前实际进入视口的首页模块；混合发现页仅加载可见模块。 */
-    private val _visibleModuleIds = MutableStateFlow<Set<String>>(emptySet())
+    /** 当前进入视口的模块实例映射；同一来源可映射多个分类，需独立跟踪可见状态。 */
+    private val _visibleModuleInstances = MutableStateFlow<Map<String, String>>(emptyMap())
 
     private val localModulesFlow = gateway.flowEnabled()
     val allModulesCache = gateway.flowAll().stateIn(viewModelScope, SharingStarted.Eagerly, emptyList())
@@ -445,9 +445,9 @@ class HomepageViewModel(application: Application) : BaseViewModel(application) {
             val visibilityFlow = combine(
                 _currentSets,
                 _currentTabIndex,
-                _visibleModuleIds,
-            ) { sets, tabIndex, visibleIds ->
-                ModuleLoadVisibility(sets, tabIndex, visibleIds)
+                _visibleModuleInstances,
+            ) { sets, tabIndex, visibleInstances ->
+                ModuleLoadVisibility(sets, tabIndex, visibleInstances.values.toSet())
             }
             combine(
                 uiState.map { it.modules },
@@ -1079,13 +1079,15 @@ class HomepageViewModel(application: Application) : BaseViewModel(application) {
             .toSet()
     }
 
-    /** 由首页模块布局回调维护视口集合；只有状态发生变化时才触发重新计算。 */
-    fun setModuleVisible(globalId: String, visible: Boolean) {
-        _visibleModuleIds.update { current ->
+    /** 由首页模块布局回调维护可见实例；同一模块映射到多个分类时不会互相误清理。 */
+    fun setModuleVisible(globalId: String, visibilityKey: String, visible: Boolean) {
+        _visibleModuleInstances.update { current ->
             if (visible) {
-                if (globalId in current) current else current + globalId
+                if (current[visibilityKey] == globalId) current
+                else current + (visibilityKey to globalId)
             } else {
-                if (globalId !in current) current else current - globalId
+                if (current[visibilityKey] != globalId) current
+                else current - visibilityKey
             }
         }
     }
