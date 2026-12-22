@@ -9,7 +9,6 @@ import androidx.compose.foundation.layout.Box
 import androidx.compose.foundation.layout.Column
 import androidx.compose.foundation.layout.PaddingValues
 import androidx.compose.foundation.layout.Row
-import androidx.compose.foundation.layout.Spacer
 import androidx.compose.foundation.layout.fillMaxSize
 import androidx.compose.foundation.layout.fillMaxWidth
 import androidx.compose.foundation.layout.height
@@ -41,9 +40,7 @@ import androidx.compose.material3.Text
 import androidx.compose.material3.TextButton
 import androidx.compose.runtime.Composable
 import androidx.compose.runtime.LaunchedEffect
-import androidx.compose.runtime.collectAsState
 import androidx.compose.runtime.getValue
-import androidx.compose.runtime.mutableIntStateOf
 import androidx.compose.runtime.mutableStateMapOf
 import androidx.compose.runtime.mutableStateOf
 import androidx.compose.runtime.remember
@@ -64,8 +61,6 @@ import io.legado.app.domain.model.BookShelfState
 import io.legado.app.domain.model.HomepageModuleType
 import io.legado.app.ui.about.AppLogDialog
 import io.legado.app.ui.book.explore.compose.NewWorkGridCard
-import io.legado.app.ui.book.explore.compose.NewWorkRowCard
-import io.legado.app.ui.book.explore.compose.NewWorkTextCard
 import io.legado.app.ui.book.search.GlobalSearchActivity
 import io.legado.app.ui.main.homepage.manage.HomepageModuleManageSheet
 import io.legado.app.ui.main.homepage.modules.ButtonGroupModule
