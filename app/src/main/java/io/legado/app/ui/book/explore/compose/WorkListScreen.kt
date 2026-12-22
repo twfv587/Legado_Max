@@ -273,12 +273,6 @@ private fun WorkListFilterSheet(
                         color = MaterialTheme.colorScheme.onSurfaceVariant,
                     )
                 }
-                TextButton(
-                    onClick = ::resetFilters,
-                    enabled = kinds.isNotEmpty(),
-                ) {
-                    Text("重置")
-                }
             }
 
             if (!isLoading && errorMessage == null && kinds.isNotEmpty()) {
@@ -470,18 +464,10 @@ private fun WorkListFilterSheet(
                     verticalAlignment = Alignment.CenterVertically,
                 ) {
                     OutlinedButton(
-                        onClick = {
-                            resetFilters()
-                            kindsController.applySelectFilters(
-                                sourceUrl = sourceUrl,
-                                kinds = kinds,
-                                values = defaultValues,
-                            )
-                            onDismiss()
-                        },
+                        onClick = ::resetFilters,
                         modifier = Modifier.weight(1f),
                     ) {
-                        Text("恢复默认")
+                        Text("重置筛选")
                     }
                     Button(
                         onClick = {
