@@ -86,7 +86,6 @@ fun NewWorkGridCard(
     onClick: () -> Unit,
     onLongClick: () -> Unit,
 ) {
-    val aspect = data.coverAspect?.takeIf { it in 0.5f..1.9f } ?: defaultWorkCoverAspect(data.mediaKind)
     Column(
         modifier = modifier
             .clip(RoundedCornerShape(15.dp))
