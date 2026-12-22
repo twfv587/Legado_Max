@@ -530,11 +530,32 @@ class HomepageViewModel(application: Application) : BaseViewModel(application) {
     }
 
     private suspend fun syncModulesFromSource(source: BookSource) {
-        val json = source.homepageModules ?: return
         ensureSetForSource(source.bookSourceUrl, source.bookSourceName)
-        val parsedDefs = parseModuleDefs(source.bookSourceUrl, json)
-        val newHash = jsonHash(json)
 
+        // 声明式书源继续使用原有 homepageModules；纯 JS 书源没有该字段，
+        // 因此直接从其 config.exploreUrl（含动态 exploreUrl）解析发现分类。
+        val json = source.homepageModules
+        val parsedDefs = if (!json.isNullOrBlank()) {
+            parseModuleDefs(source.bookSourceUrl, json)
+        } else {
+            withContext(Dispatchers.IO) {
+                source.exploreKinds()
+                    .filter { !it.url.isNullOrBlank() && !it.title.startsWith("ERROR:") }
+                    .map { kind ->
+                        val identity = "${kind.title}|${kind.url}"
+                        ModuleDef(
+                            key = "js_explore_${jsonHash(identity).take(16)}",
+                            type = HomepageModuleType.Grid.key,
+                            title = kind.title,
+                            url = kind.url,
+                            sourceUrl = source.bookSourceUrl,
+                        )
+                    }
+            }
+        }
+        if (parsedDefs.isEmpty()) return
+
+        val newHash = jsonHash(json ?: source.exploreUrl.orEmpty())
         val existingModules = gateway.flowBySource(source.bookSourceUrl).first()
         val existingById = existingModules.associateBy { it.id }
         val parsedIds = parsedDefs.map { it.globalId }.toSet()
@@ -572,7 +593,7 @@ class HomepageViewModel(application: Application) : BaseViewModel(application) {
             }
         }
         if (toUpsert.isNotEmpty()) gateway.upsertAll(toUpsert)
-        if (parsedIds.isNotEmpty()) gateway.deleteStale(source.bookSourceUrl, parsedIds.toList())
+        gateway.deleteStale(source.bookSourceUrl, parsedIds.toList())
     }
 
     private fun loadModule(module: ModuleItem) {
@@ -1139,11 +1160,30 @@ class HomepageViewModel(application: Application) : BaseViewModel(application) {
 
     fun getSourceModules(sourceUrl: String, setId: String?): List<HomepageModuleManageUi> {
         val source = _bookSourcesCache.value[sourceUrl] ?: return emptyList()
-        val json = source.homepageModules ?: return emptyList()
-        val defs = parseModuleDefs(sourceUrl, json)
-        val existing = allModulesCache.value.filter { it.sourceUrl == sourceUrl }
+        val json = source.homepageModules
         val targetSetId = setId ?: "src_$sourceUrl"
         val sourceName = _bookSourcesCache.value[sourceUrl]?.bookSourceName ?: sourceUrl
+        val existing = allModulesCache.value.filter { it.sourceUrl == sourceUrl }
+
+        // JS 书源的发现分类在同步时由 exploreUrl 生成模块定义；
+        // 管理界面展示已生成的分类模块，不再要求脚本提供 homepageModules。
+        val defs = if (!json.isNullOrBlank()) {
+            parseModuleDefs(sourceUrl, json)
+        } else {
+            existing.filter { it.moduleKey.startsWith("js_explore_") }
+                .map { module ->
+                    ModuleDef(
+                        key = module.moduleKey,
+                        type = module.type,
+                        title = module.title,
+                        args = module.args,
+                        layoutConfig = module.layoutConfig,
+                        url = module.url,
+                        sourceUrl = sourceUrl,
+                    )
+                }
+        }
+
         return defs.map { def ->
             val globalId = ModuleDef.globalIdOf(sourceUrl, def.key, targetSetId)
             val existingMod = existing.find { it.id == globalId }
