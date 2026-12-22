@@ -184,7 +184,7 @@ fun NewWorkRowCard(
             data.subtitle?.takeIf(String::isNotBlank)?.let {
                 Text(it, style = MaterialTheme.typography.bodySmall, color = MaterialTheme.colorScheme.onSurfaceVariant, maxLines = 1, overflow = TextOverflow.Ellipsis)
             }
-            data.summary?.takeIf(String::isNotBlank)?.let {
+            data.summary?.takeIf { it.isNotBlank() && it != book.latestChapterTitle }?.let {
                 Text(it, style = MaterialTheme.typography.bodySmall, color = MaterialTheme.colorScheme.onSurfaceVariant, maxLines = 2, overflow = TextOverflow.Ellipsis)
             }
             book.latestChapterTitle?.takeIf(String::isNotBlank)?.let {
