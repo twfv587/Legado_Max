@@ -173,21 +173,23 @@ internal fun HomepageV2Screen(
                     .padding(horizontal = 16.dp)
             ) {
                 Row(
-                    Modifier.fillMaxWidth().height(54.dp),
+                    Modifier.fillMaxWidth().height(56.dp),
                     verticalAlignment = Alignment.CenterVertically,
                 ) {
-                    Column(Modifier.weight(1f)) {
-                        Text("发现", style = MaterialTheme.typography.headlineSmall, fontWeight = FontWeight.Bold)
-                        Text("从已添加的书源模块中发现作品", style = MaterialTheme.typography.labelSmall, color = MaterialTheme.colorScheme.onSurfaceVariant)
-                    }
+                    Text(
+                        "发现",
+                        modifier = Modifier.weight(1f),
+                        style = MaterialTheme.typography.headlineSmall,
+                        fontWeight = FontWeight.SemiBold,
+                    )
                     IconButton(onClick = { context.startActivity<GlobalSearchActivity>() }) {
-                        Icon(Icons.Default.Search, contentDescription = "搜索作品")
+                        Icon(Icons.Default.Search, contentDescription = "搜索")
                     }
                     IconButton(onClick = { viewModel.onRefresh() }) {
-                        Icon(Icons.Default.Refresh, contentDescription = "刷新首页")
+                        Icon(Icons.Default.Refresh, contentDescription = "刷新")
                     }
                     IconButton(onClick = { showManageSheet = true }) {
-                        Icon(Icons.Default.Settings, contentDescription = "管理模块")
+                        Icon(Icons.Default.Settings, contentDescription = "管理书源")
                     }
                     Box {
                         IconButton(onClick = { showMoreMenu = true }) {
@@ -229,8 +231,8 @@ internal fun HomepageV2Screen(
                     }
                 }
                 Surface(
-                    modifier = Modifier.fillMaxWidth().padding(bottom = 10.dp),
-                    shape = RoundedCornerShape(15.dp),
+                    modifier = Modifier.fillMaxWidth(),
+                    shape = RoundedCornerShape(12.dp),
                     color = MaterialTheme.colorScheme.surfaceContainerHigh,
                     onClick = { context.startActivity<GlobalSearchActivity>() },
                 ) {
@@ -240,13 +242,19 @@ internal fun HomepageV2Screen(
                     ) {
                         Icon(Icons.Default.Search, contentDescription = null, tint = MaterialTheme.colorScheme.onSurfaceVariant)
                         Text(
-                            "搜索作品、作者或书源",
+                            "搜索作品、标签，或粘贴链接 / 车号",
                             modifier = Modifier.padding(start = 10.dp),
                             color = MaterialTheme.colorScheme.onSurfaceVariant,
                             style = MaterialTheme.typography.bodyMedium,
                         )
                     }
                 }
+                Text(
+                    "首页推荐 · 来自已启用的书源模块",
+                    modifier = Modifier.padding(top = 7.dp, bottom = 4.dp),
+                    style = MaterialTheme.typography.bodySmall,
+                    color = MaterialTheme.colorScheme.onSurfaceVariant,
+                )
                 if (layoutMode == 1 && selectedSets.isNotEmpty()) {
                     Row(
                         Modifier.fillMaxWidth().horizontalScroll(rememberScrollState()).padding(bottom = 8.dp),
@@ -289,50 +297,65 @@ internal fun HomepageV2Screen(
                             horizontalAlignment = Alignment.CenterHorizontally,
                         ) {
                             Text(
-                                if (uiState.isRefreshing) "正在加载首页模块…" else "还没有首页内容",
+                                if (uiState.isRefreshing) "正在加载首页内容…" else "还没有首页内容",
                                 style = MaterialTheme.typography.titleMedium,
                                 fontWeight = FontWeight.SemiBold,
                             )
                             Text(
-                                "添加书源模块后，这里会显示真实作品内容。",
+                                "在书源管理中启用书源并添加首页模块后，这里会显示推荐作品。",
                                 modifier = Modifier.padding(top = 6.dp),
                                 style = MaterialTheme.typography.bodySmall,
                                 color = MaterialTheme.colorScheme.onSurfaceVariant,
                             )
-                            TextButton(onClick = { showManageSheet = true }) { Text("添加 / 管理模块") }
+                            TextButton(onClick = { showManageSheet = true }) { Text("管理书源与首页模块") }
                         }
                     }
                 } else {
-                    items(visibleModules, key = { it.globalId }) { module ->
-                        HomepageV2ModuleSection(
-                            module = module,
-                            viewModel = viewModel,
-                            rankingTabSelections = rankingTabSelections,
-                            onBookClick = { item ->
-                                viewModel.onBookClick(item)
-                            },
-                            onBookLongClick = { book ->
-                                selectedBook = book
-                                selectedShelfState = viewModel.getCurrentBookShelfState(book)
-                                showBookSheet = true
-                            },
-                            onModuleHeaderClick = { title, sourceUrl, exploreUrl ->
-                                viewModel.onModuleHeaderClick(sourceUrl, exploreUrl, title)
-                            },
-                        )
-                    }
                     item {
-                        Surface(
-                            modifier = Modifier.fillMaxWidth().clickable { showManageSheet = true },
-                            color = MaterialTheme.colorScheme.surfaceContainerLow,
-                            shape = RoundedCornerShape(16.dp),
+                        Row(
+                            Modifier.fillMaxWidth().padding(start = 2.dp, top = 14.dp, bottom = 2.dp),
+                            verticalAlignment = Alignment.CenterVertically,
                         ) {
-                            Column(
-                                Modifier.padding(vertical = 20.dp, horizontal = 16.dp),
-                                horizontalAlignment = Alignment.CenterHorizontally,
+                            Text(
+                                "全部书源",
+                                modifier = Modifier.weight(1f),
+                                style = MaterialTheme.typography.headlineSmall,
+                                fontWeight = FontWeight.SemiBold,
+                            )
+                            TextButton(onClick = { showManageSheet = true }) { Text("管理") }
+                        }
+                    }
+                    val sourceGroups = visibleModules.groupBy { it.setName }
+                    items(sourceGroups.entries.toList(), key = { it.key }) { group ->
+                        Column(verticalArrangement = Arrangement.spacedBy(8.dp)) {
+                            Row(
+                                Modifier.fillMaxWidth().padding(top = 8.dp, bottom = 2.dp),
+                                verticalAlignment = Alignment.CenterVertically,
                             ) {
-                                Text("+", style = MaterialTheme.typography.headlineMedium, color = MaterialTheme.colorScheme.primary)
-                                Text("添加更多首页模块", style = MaterialTheme.typography.labelLarge)
+                                Text(
+                                    group.key,
+                                    modifier = Modifier.weight(1f),
+                                    style = MaterialTheme.typography.titleMedium,
+                                    fontWeight = FontWeight.SemiBold,
+                                    maxLines = 1,
+                                    overflow = TextOverflow.Ellipsis,
+                                )
+                            }
+                            group.value.forEach { module ->
+                                HomepageV2ModuleSection(
+                                    module = module,
+                                    viewModel = viewModel,
+                                    rankingTabSelections = rankingTabSelections,
+                                    onBookClick = { item -> viewModel.onBookClick(item) },
+                                    onBookLongClick = { book ->
+                                        selectedBook = book
+                                        selectedShelfState = viewModel.getCurrentBookShelfState(book)
+                                        showBookSheet = true
+                                    },
+                                    onModuleHeaderClick = { title, sourceUrl, exploreUrl ->
+                                        viewModel.onModuleHeaderClick(sourceUrl, exploreUrl, title)
+                                    },
+                                )
                             }
                         }
                     }
@@ -400,14 +423,19 @@ private fun HomepageV2ModuleSection(
             },
             verticalAlignment = Alignment.CenterVertically,
         ) {
-            Column(Modifier.weight(1f)) {
-                Text(module.title, style = MaterialTheme.typography.titleLarge, fontWeight = FontWeight.Bold, maxLines = 1, overflow = TextOverflow.Ellipsis)
-                Text(module.setName, style = MaterialTheme.typography.labelSmall, color = MaterialTheme.colorScheme.onSurfaceVariant, maxLines = 1, overflow = TextOverflow.Ellipsis)
-            }
+            Text(
+                module.title,
+                modifier = Modifier.weight(1f),
+                style = MaterialTheme.typography.bodyMedium,
+                fontWeight = FontWeight.SemiBold,
+                maxLines = 1,
+                overflow = TextOverflow.Ellipsis,
+            )
             if (module.type != HomepageModuleType.ButtonGroup) {
-                Text("更多  ›", color = MaterialTheme.colorScheme.primary, style = MaterialTheme.typography.labelLarge)
+                Text("更多  ›", color = MaterialTheme.colorScheme.primary, style = MaterialTheme.typography.labelMedium)
             }
         }
+        androidx.compose.material3.HorizontalDivider(color = MaterialTheme.colorScheme.outlineVariant.copy(alpha = 0.55f))
 
         when (val state = module.state) {
             ModuleLoadState.Loading -> HomepageModuleSkeleton(type = module.type)
