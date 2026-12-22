@@ -45,12 +45,19 @@ private fun SearchBook.workMediaLabel(): String = when {
 }
 
 @Composable
-private fun NewWorkCover(book: SearchBook, data: WorkCardData, modifier: Modifier = Modifier) {
-    val aspect = data.coverAspect?.takeIf { it in 0.5f..1.9f } ?: defaultWorkCoverAspect(data.mediaKind)
+private fun NewWorkCover(
+    book: SearchBook,
+    data: WorkCardData,
+    modifier: Modifier = Modifier,
+    aspectOverride: Float? = null,
+) {
+    val aspect = aspectOverride?.takeIf { it in 0.5f..1.9f }
+        ?: data.coverAspect?.takeIf { it in 0.5f..1.9f }
+        ?: defaultWorkCoverAspect(data.mediaKind)
     Box(
         modifier = modifier
             .aspectRatio(aspect)
-            .clip(RoundedCornerShape(11.dp))
+            .clip(RoundedCornerShape(6.dp))
             .background(MaterialTheme.colorScheme.surfaceContainerHigh),
         contentAlignment = Alignment.Center,
     ) {
@@ -83,58 +90,35 @@ fun NewWorkGridCard(
     book: SearchBook,
     data: WorkCardData,
     modifier: Modifier = Modifier,
+    coverAspectOverride: Float? = null,
     onClick: () -> Unit,
     onLongClick: () -> Unit,
 ) {
     Column(
-        modifier = modifier
-            .clip(RoundedCornerShape(15.dp))
-            .background(MaterialTheme.colorScheme.surfaceContainerLow)
-            .combinedClickable(onClick = onClick, onLongClick = onLongClick)
-            .padding(7.dp),
-        verticalArrangement = Arrangement.spacedBy(7.dp),
+        modifier = modifier.combinedClickable(onClick = onClick, onLongClick = onLongClick),
+        verticalArrangement = Arrangement.spacedBy(4.dp),
     ) {
-        Box(Modifier.fillMaxWidth()) {
-            NewWorkCover(book, data, Modifier.fillMaxWidth())
-            Surface(
-                modifier = Modifier.align(Alignment.TopStart).padding(6.dp),
-                color = MaterialTheme.colorScheme.scrim.copy(alpha = 0.68f),
-                shape = RoundedCornerShape(6.dp),
-            ) {
-                Text(
-                    book.workMediaLabel(),
-                    modifier = Modifier.padding(horizontal = 7.dp, vertical = 3.dp),
-                    color = MaterialTheme.colorScheme.inverseOnSurface,
-                    style = MaterialTheme.typography.labelSmall,
-                )
-            }
-            if (data.mediaKind == WorkMediaKind.Video) {
-                Icon(
-                    Icons.Default.PlayArrow,
-                    contentDescription = null,
-                    modifier = Modifier.align(Alignment.Center)
-                        .clip(RoundedCornerShape(50))
-                        .background(MaterialTheme.colorScheme.scrim.copy(alpha = 0.48f))
-                        .padding(5.dp),
-                    tint = MaterialTheme.colorScheme.inverseOnSurface,
-                )
-            }
-        }
+        NewWorkCover(
+            book = book,
+            data = data,
+            modifier = Modifier.fillMaxWidth(),
+            aspectOverride = coverAspectOverride,
+        )
         Text(
             data.title,
-            modifier = Modifier.fillMaxWidth().padding(horizontal = 3.dp),
-            style = MaterialTheme.typography.bodyMedium,
-            fontWeight = FontWeight.SemiBold,
+            modifier = Modifier.fillMaxWidth().padding(top = 2.dp),
+            style = MaterialTheme.typography.bodySmall,
+            fontWeight = FontWeight.Medium,
             maxLines = 2,
             overflow = TextOverflow.Ellipsis,
         )
         data.subtitle?.takeIf(String::isNotBlank)?.let {
             Text(
                 it,
-                modifier = Modifier.fillMaxWidth().padding(horizontal = 3.dp),
+                modifier = Modifier.fillMaxWidth(),
                 style = MaterialTheme.typography.labelSmall,
                 color = MaterialTheme.colorScheme.onSurfaceVariant,
-                maxLines = 1,
+                maxLines = 2,
                 overflow = TextOverflow.Ellipsis,
             )
         }
