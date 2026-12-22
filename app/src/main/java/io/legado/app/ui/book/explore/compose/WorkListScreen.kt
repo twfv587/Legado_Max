@@ -62,9 +62,11 @@ fun WorkListContent(
     bottomPaddingPx: Int = 0,
     showToolbar: Boolean = true,
     showBlockProgress: Boolean = true,
-    filterKinds: List<ExploreKind> = emptyList(),
-    filterSourceUrl: String? = null,
-    kindsController: ExploreKindsController? = null,
+    filterKinds: List<ExploreKind>,
+    filterSourceUrl: String,
+    kindsController: ExploreKindsController,
+    filterKindsLoading: Boolean = false,
+    filterKindsError: String? = null,
 ) {
     var sortMode by remember { mutableIntStateOf(0) }
     var showSortMenu by remember { mutableStateOf(false) }
@@ -178,23 +180,14 @@ fun WorkListContent(
     }
 
     if (showFilterDialog) {
-        val activeSourceUrl = filterSourceUrl
-        val activeKindsController = kindsController
-        if (activeSourceUrl != null && activeKindsController != null) {
-            WorkListFilterDialog(
-                kinds = selectKinds,
-                sourceUrl = activeSourceUrl,
-                kindsController = activeKindsController,
-                onDismiss = { showFilterDialog = false },
-            )
-        } else {
-            AlertDialog(
-                onDismissRequest = { showFilterDialog = false },
-                title = { Text("筛选") },
-                text = { Text("当前书源没有可用的筛选配置。") },
-                confirmButton = { TextButton(onClick = { showFilterDialog = false }) { Text("关闭") } },
-            )
-        }
+        WorkListFilterDialog(
+            kinds = selectKinds,
+            sourceUrl = filterSourceUrl,
+            kindsController = kindsController,
+            isLoading = filterKindsLoading,
+            errorMessage = filterKindsError,
+            onDismiss = { showFilterDialog = false },
+        )
     }
 }
 
@@ -203,29 +196,34 @@ private fun WorkListFilterDialog(
     kinds: List<ExploreKind>,
     sourceUrl: String,
     kindsController: ExploreKindsController,
+    isLoading: Boolean,
+    errorMessage: String?,
     onDismiss: () -> Unit,
 ) {
     AlertDialog(
         onDismissRequest = onDismiss,
         title = { Text("筛选条件") },
         text = {
-            if (kinds.isEmpty()) {
-                Text("该书源没有声明下拉筛选项。")
-            } else {
-                FlexWrapLayout(
-                    modifier = Modifier
-                        .fillMaxWidth()
-                        .heightIn(max = 440.dp)
-                        .verticalScroll(rememberScrollState()),
-                    items = kinds.map { FlexWrapItemSpec(style = it.style()) },
-                    horizontalSpacing = 8.dp,
-                    verticalSpacing = 8.dp,
-                ) { index ->
-                    ExploreKindSelectField(
-                        kind = kinds[index],
-                        sourceUrl = sourceUrl,
-                        controller = kindsController,
-                    )
+            when {
+                isLoading -> Text("正在读取当前书源的筛选配置…")
+                errorMessage != null -> Text("筛选配置读取失败：$errorMessage")
+                kinds.isEmpty() -> Text("当前书源没有声明下拉筛选项。")
+                else -> {
+                    FlexWrapLayout(
+                        modifier = Modifier
+                            .fillMaxWidth()
+                            .heightIn(max = 440.dp)
+                            .verticalScroll(rememberScrollState()),
+                        items = kinds.map { FlexWrapItemSpec(style = it.style()) },
+                        horizontalSpacing = 8.dp,
+                        verticalSpacing = 8.dp,
+                    ) { index ->
+                        ExploreKindSelectField(
+                            kind = kinds[index],
+                            sourceUrl = sourceUrl,
+                            controller = kindsController,
+                        )
+                    }
                 }
             }
         },
@@ -357,13 +355,22 @@ fun WorkListScreen(
     kindsController: ExploreKindsController,
 ) {
     var sourceKinds by remember(sourceUrl) { mutableStateOf<List<ExploreKind>>(emptyList()) }
+    var sourceKindsLoading by remember(sourceUrl) { mutableStateOf(true) }
+    var sourceKindsError by remember(sourceUrl) { mutableStateOf<String?>(null) }
     val refreshTick = kindsController.refreshTick(sourceUrl)
     LaunchedEffect(sourceUrl, refreshTick) {
-        sourceKinds = runCatching {
+        sourceKindsLoading = true
+        sourceKindsError = null
+        runCatching {
             if (refreshTick == 0) kindsController.loadKinds(sourceUrl)
             else kindsController.reloadKinds(sourceUrl)
-        }.getOrDefault(emptyList())
-        if (refreshTick > 0) controller.updateKindsAfterRuleAction(sourceKinds)
+        }.onSuccess { loaded ->
+            sourceKinds = loaded
+            if (refreshTick > 0) controller.updateKindsAfterRuleAction(loaded)
+        }.onFailure { error ->
+            sourceKindsError = error.localizedMessage ?: error.toString()
+        }
+        sourceKindsLoading = false
     }
     var showMore by remember { mutableStateOf(false) }
     var showBookSheet by remember { mutableStateOf(false) }
@@ -432,6 +439,8 @@ fun WorkListScreen(
                 filterKinds = sourceKinds,
                 filterSourceUrl = sourceUrl,
                 kindsController = kindsController,
+                filterKindsLoading = sourceKindsLoading,
+                filterKindsError = sourceKindsError,
                 onBookLongClick = { book ->
                     selectedBook = book
                     selectedShelfState = controller.getBookShelfState(book)
