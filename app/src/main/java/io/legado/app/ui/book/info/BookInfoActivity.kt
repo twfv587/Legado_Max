@@ -484,46 +484,6 @@ class BookInfoActivity :
         viewModel.initData(intent)
     }
 
-                            book = currentBook,
-                            chapters = composeChapters,
-                            authorWorks = composeAuthorWorks,
-                            authorWorksLoading = composeAuthorWorksLoading,
-                            authorWorksError = composeAuthorWorksError,
-                            onRead = { binding.tvRead.performClick() },
-                            onOpenToc = { binding.tvTocView.performClick() },
-                            onShelf = { binding.tvShelf.performClick() },
-                            onRefresh = { refreshBook() },
-                            onLoadAuthorWorks = { viewModel.searchAuthorOtherWorks() },
-                            onOpenWork = { work ->
-                                jumpToBookInfo(this@BookInfoActivity) {
-                                    putExtra("bookUrl", work.bookUrl)
-                                    putExtra("name", work.name)
-                                    putExtra("author", work.author)
-                                    putExtra("origin", work.origin)
-                                }
-                            },
-                            onSearchAuthor = { SearchActivity.start(this@BookInfoActivity, it) },
-                        )
-                    }
-                }
-            }
-        }
-        binding.refreshLayout?.removeView(binding.scrollView)
-        binding.refreshLayout?.addView(
-            detailView,
-            ViewGroup.LayoutParams(
-                ViewGroup.LayoutParams.MATCH_PARENT,
-                ViewGroup.LayoutParams.MATCH_PARENT,
-            ),
-        )
-    }
-
-    override fun onNewIntent(intent: Intent) {
-        super.onNewIntent(intent)
-        setIntent(intent)
-        viewModel.initData(intent)
-    }
-
     override fun onCompatCreateOptionsMenu(menu: Menu): Boolean {
         menuInflater.inflate(R.menu.book_info, menu)
         editMenuItem = menu.findItem(R.id.menu_edit)
