@@ -142,7 +142,7 @@ class NewBookDetailActivity : VMBaseActivity<ComposeOnlyBinding, BookInfoViewMod
                 }
             }
         }
-        binding.root.addView(composeView)
+        binding.container.addView(composeView)
         viewModel.bookData.observe(this) { book ->
             detailBook = book
             loading = false
