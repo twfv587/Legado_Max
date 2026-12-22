@@ -782,7 +782,9 @@ class HomepageViewModel(application: Application) : BaseViewModel(application) {
         val currentState = _moduleContentStates.value[globalId] as? ModuleLoadState.Loaded ?: return
         if (currentState.isLoadingMore || !currentState.hasMore) return
         val nextPage = currentState.page + 1
-        _moduleContentStates.update { it + (globalId to currentState.copy(isLoadingMore = true)) }
+        _moduleContentStates.update {
+            it + (globalId to currentState.copy(isLoadingMore = true, loadMoreError = null))
+        }
         viewModelScope.launch {
             kotlin.runCatching {
                 val module = gateway.getById(globalId) ?: throw Exception("Module not found")
@@ -817,13 +819,17 @@ class HomepageViewModel(application: Application) : BaseViewModel(application) {
                         books = lastState.books + deduped,
                         hasMore = finalHasMore,
                         isLoadingMore = false,
-                        page = nextPage
+                        page = nextPage,
+                        loadMoreError = null
                     ))
                 }
             }.onFailure { e ->
                 _moduleContentStates.update { states ->
                     val lastState = states[globalId] as? ModuleLoadState.Loaded ?: return@update states
-                    states + (globalId to lastState.copy(isLoadingMore = false))
+                    states + (globalId to lastState.copy(
+                        isLoadingMore = false,
+                        loadMoreError = e.message ?: "加载失败",
+                    ))
                 }
                 _effects.tryEmit(HomepageEffect.ShowSnackbar("加载更多失败: ${e.message}"))
             }
