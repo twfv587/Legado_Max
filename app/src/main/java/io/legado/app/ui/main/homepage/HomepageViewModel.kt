@@ -230,7 +230,10 @@ class HomepageViewModel(application: Application) : BaseViewModel(application) {
             val visibleMods = if (sourceEnabled == null) mods else mods.filter { module ->
                 module.sourceUrl in rssNames || sourceEnabled[module.sourceUrl] == true
             }
-            visibleMods.map { module ->
+            // 默认每个书源只展示其定义顺序中的第一个发现入口。
+            // 同一书源的其他入口不进入首页 UI 数据流，因此不会触发额外的首页加载请求。
+            val firstEntryPerSource = visibleMods.distinctBy { it.sourceUrl }
+            firstEntryPerSource.map { module ->
                 val source = sourcesCache[module.sourceUrl]
                 val sourceName = source?.bookSourceName ?: module.sourceUrl
                 val setName = module.customSetId?.let { setNames[it] } ?: sourceName
