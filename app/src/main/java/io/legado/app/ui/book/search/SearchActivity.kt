@@ -685,13 +685,7 @@ class SearchActivity :
      * 显示书籍详情
      */
     override fun showBookInfo(name: String, author: String, bookUrl: String, origin: String) {
-        val item = filteredSearchBooks.firstOrNull {
-            it.bookUrl == bookUrl && (origin.isBlank() || it.origin == origin)
-        }
-        if (item != null && (item.type and BookType.video) != 0) {
-            VideoPlay.openSearchBook(this, item, filteredSearchBooks)
-            return
-        }
+        // 所有资源类型统一先进入作品详情；视频播放由详情页主操作按钮触发。
         openBookInfoPage(name, author, bookUrl, origin)
     }
 
