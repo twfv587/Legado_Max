@@ -6,6 +6,7 @@ import android.text.Html
 import androidx.lifecycle.viewModelScope
 import io.legado.app.base.BaseViewModel
 import io.legado.app.data.appDb
+import io.legado.app.data.entities.Book
 import io.legado.app.data.entities.BookSource
 import io.legado.app.data.entities.BookSourceExploreLite
 import io.legado.app.data.entities.RssArticle
@@ -385,6 +386,10 @@ class HomepageViewModel(application: Application) : BaseViewModel(application) {
             sourceNames = sourceNames,
         )
     }.stateIn(viewModelScope, SharingStarted.WhileSubscribed(5000), HomepageManageUiState())
+
+    /** 最近阅读/播放记录来自 books 表的 durChapterTime，不用书架更新时间伪造历史。 */
+    val recentHistory: StateFlow<List<Book>> = appDb.bookDao.flowRecentHistory
+        .stateIn(viewModelScope, SharingStarted.WhileSubscribed(5000), emptyList())
 
     val uiState: StateFlow<HomepageUiState> = combine(
         displayModulesFlow,
