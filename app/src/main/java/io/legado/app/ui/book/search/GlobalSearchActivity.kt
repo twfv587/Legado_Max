@@ -25,9 +25,6 @@ import io.legado.app.data.entities.SearchBook
 import io.legado.app.data.entities.SearchKeyword
 import io.legado.app.model.webBook.WebBook
 import io.legado.app.ui.book.info.NewBookDetailActivity
-import io.legado.app.ui.main.homepage.HomepageContentCategory
-import io.legado.app.ui.main.homepage.HomepageDiscoveryConfig
-import io.legado.app.ui.main.homepage.HomepageMediaFilter
 import io.legado.app.model.VideoPlay
 import io.legado.app.ui.widgets.work.WorkCarousel
 import io.legado.app.ui.widgets.work.toWorkCardData
@@ -60,23 +57,18 @@ class GlobalSearchActivity : BaseComposeActivity() {
     private var hasSearched by mutableStateOf(false)
     private var sourceMenuExpanded by mutableStateOf(false)
     private var categoryKey by mutableStateOf<String?>(null)
-    private var mediaFilterKey by mutableStateOf(HomepageMediaFilter.All.key)
-    private var activeMediaFilter = HomepageMediaFilter.All
+    private var mediaFilterKey by mutableStateOf("all")
     private var scopeLabel by mutableStateOf("全部分类 · 全部类型")
 
     override fun onActivityCreated(savedInstanceState: Bundle?) {
         keyword = intent.getStringExtra(EXTRA_KEYWORD).orEmpty()
         categoryKey = intent.getStringExtra(EXTRA_CATEGORY_KEY)
-        mediaFilterKey = intent.getStringExtra(EXTRA_MEDIA_FILTER_KEY) ?: HomepageMediaFilter.All.key
-        val category = HomepageContentCategory.fromKey(categoryKey)
-        activeMediaFilter = HomepageMediaFilter.fromKey(mediaFilterKey)
-        scopeLabel = "${category?.title ?: "全部分类"} · ${activeMediaFilter.title}"
+        mediaFilterKey = intent.getStringExtra(EXTRA_MEDIA_FILTER_KEY) ?: "all"
+        // 全局搜索独立于已移除的新版首页分类配置；保留类型筛选参数的兼容入口。
+        scopeLabel = "全部书源 · ${mediaFilterTitle(mediaFilterKey)}"
         lifecycleScope.launch {
             val data = withContext(Dispatchers.IO) {
-                val scopedSources = appDb.bookSourceDao.allEnabledPart.filter { source ->
-                    category == null || category in HomepageDiscoveryConfig.categoriesForSource(source.bookSourceUrl)
-                }
-                scopedSources to appDb.searchKeywordDao.all
+                appDb.bookSourceDao.allEnabledPart to appDb.searchKeywordDao.all
             }
             sources = data.first
             history = data.second.sortedByDescending { it.lastUseTime }.take(12).map { it.word }
@@ -119,7 +111,7 @@ class GlobalSearchActivity : BaseComposeActivity() {
                                     filter = { name, author, kind ->
                                         !precision || name.contains(key) || author.contains(key) || kind?.contains(key) == true
                                     },
-                                ).filter { activeMediaFilter.matches(it) }
+                                ).filter { mediaFilterKey.matches(it) }
                             }
                             books.forEach { it.releaseHtmlData() }
                             withContext(Dispatchers.Main) {
@@ -184,7 +176,7 @@ class GlobalSearchActivity : BaseComposeActivity() {
             context: Context,
             keyword: String? = null,
             categoryKey: String? = null,
-            mediaFilterKey: String = HomepageMediaFilter.All.key,
+            mediaFilterKey: String = "all",
         ) {
             context.startActivity(
                 Intent(context, GlobalSearchActivity::class.java)
@@ -196,15 +188,23 @@ class GlobalSearchActivity : BaseComposeActivity() {
     }
 }
 
-private fun HomepageMediaFilter.matches(book: SearchBook): Boolean = when (this) {
-    HomepageMediaFilter.All -> true
-    HomepageMediaFilter.Image -> (book.type and io.legado.app.constant.BookType.image) != 0
-    HomepageMediaFilter.Video -> (book.type and io.legado.app.constant.BookType.video) != 0
-    HomepageMediaFilter.Voice -> (book.type and io.legado.app.constant.BookType.audio) != 0
-    HomepageMediaFilter.Other ->
+private fun mediaFilterTitle(key: String): String = when (key.lowercase()) {
+    "image" -> "图片"
+    "video" -> "视频"
+    "voice", "audio" -> "音频"
+    "other" -> "其他"
+    else -> "全部类型"
+}
+
+private fun String.matches(book: SearchBook): Boolean = when (lowercase()) {
+    "image" -> (book.type and io.legado.app.constant.BookType.image) != 0
+    "video" -> (book.type and io.legado.app.constant.BookType.video) != 0
+    "voice", "audio" -> (book.type and io.legado.app.constant.BookType.audio) != 0
+    "other" ->
         (book.type and io.legado.app.constant.BookType.image) == 0 &&
             (book.type and io.legado.app.constant.BookType.video) == 0 &&
             (book.type and io.legado.app.constant.BookType.audio) == 0
+    else -> true
 }
 
 @OptIn(ExperimentalMaterial3Api::class)
