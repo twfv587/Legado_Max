@@ -126,7 +126,7 @@ internal fun DiscoveryHomePage(
             val matchesGroup = when (activeGroup) {
                 ALL_GROUP_FILTER -> true
                 UNGROUPED_FILTER -> sourceGroup.isEmpty()
-                else -> sourceGroup == selectedGroup
+                else -> sourceGroup == activeGroup
             }
             val key = query.trim()
             val matchesQuery = key.isBlank() ||
@@ -464,7 +464,7 @@ private fun DiscoveryAvatar(
         contentAlignment = Alignment.Center,
     ) {
         Text(
-            text = source.bookSourceName.firstOrNull()?.uppercase() ?: discoveryTypeLabel(source.bookSourceType).take(1),
+            text = source.bookSourceName.firstOrNull()?.uppercase() ?: "源",
             color = color,
             fontSize = 13.sp,
             fontWeight = FontWeight.Bold,
