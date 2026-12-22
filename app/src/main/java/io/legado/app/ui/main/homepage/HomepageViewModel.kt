@@ -442,7 +442,15 @@ class HomepageViewModel(application: Application) : BaseViewModel(application) {
             appDb.bookSourceDao.flowSourceStatusLite().collect { sources ->
                 val currentUrls = sources.map { it.bookSourceUrl }.toSet()
                 _bookSourceEnabled.value = sources.associate { it.bookSourceUrl to it.enabled }
-                val removedUrls = previousUrls?.minus(currentUrls).orEmpty()
+                val removedUrls = previousUrls?.minus(currentUrls) ?: run {
+                    // 首次快照也清理应用未运行期间删除的书源所遗留的自动模块。
+                    gateway.flowAll().first()
+                        .asSequence()
+                        .filter { it.customSetId?.startsWith("src_") == true && !it.isUserCreated }
+                        .map { it.sourceUrl }
+                        .filter { it !in currentUrls }
+                        .toSet()
+                }
                 if (removedUrls.isNotEmpty()) {
                     removedUrls.forEach { gateway.deleteAutoBySource(it) }
                     notifyConfigChanged()
