@@ -73,11 +73,12 @@ class GlobalSearchActivity : BaseComposeActivity() {
         scopeLabel = "${category?.title ?: "全部分类"} · ${activeMediaFilter.title}"
         lifecycleScope.launch {
             val data = withContext(Dispatchers.IO) {
-                appDb.bookSourceDao.allEnabledPart to appDb.searchKeywordDao.all
+                val scopedSources = appDb.bookSourceDao.allEnabledPart.filter { source ->
+                    category == null || category in HomepageDiscoveryConfig.categoriesForSource(source.bookSourceUrl)
+                }
+                scopedSources to appDb.searchKeywordDao.all
             }
-            sources = data.first.filter { source ->
-                category == null || category in HomepageDiscoveryConfig.categoriesForSource(source.bookSourceUrl)
-            }
+            sources = data.first
             history = data.second.sortedByDescending { it.lastUseTime }.take(12).map { it.word }
             if (keyword.isNotBlank()) runSearch()
         }
