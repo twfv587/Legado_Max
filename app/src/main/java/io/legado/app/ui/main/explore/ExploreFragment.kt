@@ -41,7 +41,7 @@ import io.legado.app.ui.book.explore.compose.ExploreShowController
 import io.legado.app.ui.book.explore.compose.ExploreShowInitArgs
 import io.legado.app.ui.book.explore.compose.EXPLORE_LAYOUT_GRID
 import io.legado.app.ui.book.explore.compose.EXPLORE_LAYOUT_WATERFALL
-import io.legado.app.ui.book.info.BookInfoActivity
+import io.legado.app.ui.book.info.NewBookDetailActivity
 import io.legado.app.model.VideoPlay
 import io.legado.app.ui.book.group.GroupSelectDialog
 import io.legado.app.ui.book.search.SearchActivity
@@ -213,7 +213,7 @@ class ExploreFragment() :
                 val playlistId = VideoPlay.registerVideoPlaylist(
                     modernController.books, book.bookUrl, book.origin
                 )
-                startActivity<BookInfoActivity> {
+                startActivity<NewBookDetailActivity> {
                     putExtra("name", book.name)
                     putExtra("author", book.author)
                     putExtra("bookUrl", book.bookUrl)
@@ -226,7 +226,7 @@ class ExploreFragment() :
                 val playlistId = VideoPlay.registerVideoPlaylist(
                     modernController.books, book.bookUrl, book.origin
                 )
-                startActivity<BookInfoActivity> {
+                startActivity<NewBookDetailActivity> {
                     putExtra("name", book.name)
                     putExtra("author", book.author)
                     putExtra("bookUrl", book.bookUrl)
