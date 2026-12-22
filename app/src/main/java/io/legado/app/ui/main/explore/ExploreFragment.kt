@@ -44,6 +44,7 @@ import io.legado.app.ui.book.explore.compose.EXPLORE_LAYOUT_WATERFALL
 import io.legado.app.ui.book.info.NewBookDetailActivity
 import io.legado.app.model.VideoPlay
 import io.legado.app.ui.book.group.GroupSelectDialog
+import io.legado.app.ui.book.search.GlobalSearchActivity
 import io.legado.app.ui.book.search.SearchActivity
 import io.legado.app.ui.book.source.edit.BookSourceEditLauncher
 import io.legado.app.ui.book.source.manage.BookSourceSort
