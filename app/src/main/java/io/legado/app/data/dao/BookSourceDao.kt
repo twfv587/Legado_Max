@@ -414,6 +414,9 @@ interface BookSourceDao {
     @Query("select * from book_sources where enabled = 1 and exploreUrl is not null and exploreUrl != '' order by customOrder asc")
     fun flowExploreSources(): Flow<List<BookSource>>
 
+    @Query("SELECT bookSourceUrl, enabled FROM book_sources ORDER BY customOrder ASC")
+    fun flowSourceStatusLite(): Flow<List<BookSourceStatusLite>>
+
     @Query(
         """SELECT bookSourceUrl, bookSourceName, bookSourceGroup, exploreUrl, homepageModules
         FROM book_sources

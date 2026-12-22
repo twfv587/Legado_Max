@@ -9,6 +9,7 @@ import io.legado.app.data.appDb
 import io.legado.app.data.entities.Book
 import io.legado.app.data.entities.BookSource
 import io.legado.app.data.entities.BookSourceExploreLite
+import io.legado.app.data.entities.BookSourceStatusLite
 import io.legado.app.data.entities.RssArticle
 import io.legado.app.data.entities.RssSource
 import io.legado.app.data.entities.RssSourceLite
@@ -156,6 +157,8 @@ class HomepageViewModel(application: Application) : BaseViewModel(application) {
     private val _configVersion = MutableStateFlow(0L)
     private val _moduleContentStates = MutableStateFlow<Map<String, ModuleLoadState>>(emptyMap())
     private val _bookSourcesCache = MutableStateFlow<Map<String, BookSourceExploreLite>>(emptyMap())
+    /** 全量书源启用状态；null 表示数据库首次快照尚未到达。 */
+    private val _bookSourceEnabled = MutableStateFlow<Map<String, Boolean>?>(null)
     private val _rssSourceNames = MutableStateFlow<Map<String, String>>(emptyMap())
     private val _layoutConfigCache = MutableStateFlow<Map<String, Map<String, String>>>(emptyMap())
     
@@ -193,8 +196,10 @@ class HomepageViewModel(application: Application) : BaseViewModel(application) {
         _bookSourcesCache,
         customSetsSync,
         // 将 _configVersion 纳入 combine，确保 hiddenSetUrls 变化时触发重算
-        combine(_layoutConfigCache, _configVersion) { cache, _ -> cache }
-    ) { grouped, contentStates, sourcesCache, customSets, configCache ->
+        combine(_layoutConfigCache, _configVersion) { cache, _ -> cache },
+        _bookSourceEnabled,
+        _rssSourceNames
+    ) { grouped, contentStates, sourcesCache, customSets, configCache, sourceEnabled, rssNames ->
         val setNames = customSets.associate { it.id to it.name }
         val sortedSetIds = customSets.sortedBy { it.sortOrder }.map { it.id }
         val hidden = hiddenSetUrls
@@ -207,7 +212,11 @@ class HomepageViewModel(application: Application) : BaseViewModel(application) {
             // 跳过已隐藏的集
             if (setUrl in hidden) return@flatMap emptyList()
             val mods = grouped[customSetUrl(setId)] ?: emptyList()
-            mods.map { module ->
+            // 书源禁用或删除后隐藏其模块；订阅源模块不受书源状态表影响。
+            val visibleMods = if (sourceEnabled == null) mods else mods.filter { module ->
+                module.sourceUrl in rssNames || sourceEnabled[module.sourceUrl] == true
+            }
+            visibleMods.map { module ->
                 val source = sourcesCache[module.sourceUrl]
                 val sourceName = source?.bookSourceName ?: module.sourceUrl
                 val setName = module.customSetId?.let { setNames[it] } ?: sourceName
@@ -427,6 +436,21 @@ class HomepageViewModel(application: Application) : BaseViewModel(application) {
             }
         }
 
+        // 监听全量书源状态：禁用时隐藏对应模块；删除时仅清理自动同步模块，保留用户创建模块。
+        viewModelScope.launch {
+            var previousUrls: Set<String>? = null
+            appDb.bookSourceDao.flowSourceStatusLite().collect { sources ->
+                val currentUrls = sources.map { it.bookSourceUrl }.toSet()
+                _bookSourceEnabled.value = sources.associate { it.bookSourceUrl to it.enabled }
+                val removedUrls = previousUrls?.minus(currentUrls).orEmpty()
+                if (removedUrls.isNotEmpty()) {
+                    removedUrls.forEach { gateway.deleteAutoBySource(it) }
+                    notifyConfigChanged()
+                }
+                previousUrls = currentUrls
+            }
+        }
+
         // 跟踪所有启用了发现功能的书源（用于浏览书源模块列表）
         // 注意：此处仅填充缓存，不自动同步模块。模块仅在用户主动添加后才出现。
         // 使用 BookSourceExploreLite DTO 替代全量 BookSource，避免大量书源时 OOM
@@ -531,33 +555,36 @@ class HomepageViewModel(application: Application) : BaseViewModel(application) {
     }
 
     private suspend fun syncModulesFromSource(source: BookSource) {
-        ensureSetForSource(source.bookSourceUrl, source.bookSourceName)
-
-        // 声明式书源继续使用原有 homepageModules；纯 JS 书源没有该字段，
-        // 因此直接从其 config.exploreUrl（含动态 exploreUrl）解析发现分类。
+        // 声明式书源继续使用原有 homepageModules；纯 JS 书源从 config.exploreUrl
+        // （含动态 exploreUrl）解析发现分类。解析失败必须与合法空分类区分。
         val json = source.homepageModules
-        val parsedDefs = if (!json.isNullOrBlank()) {
-            parseModuleDefs(source.bookSourceUrl, json)
+        val parsedDefs: List<ModuleDef> = if (!json.isNullOrBlank()) {
+            GSON.fromJsonArray<ModuleDef>(json).getOrElse {
+                // JSON 格式错误时保留旧模块，避免一次临时/格式错误导致数据丢失。
+                return
+            }.map { it.copy(sourceUrl = source.bookSourceUrl) }
         } else {
-            withContext(Dispatchers.IO) {
-                source.exploreKinds()
-                    .filter { it.isOpenableExploreCategory() }
-                    .map { kind ->
-                        val identity = "${kind.title}|${kind.url}"
-                        ModuleDef(
-                            key = "js_explore_${jsonHash(identity).take(16)}",
-                            type = HomepageModuleType.Grid.key,
-                            title = kind.title,
-                            url = kind.url,
-                            sourceUrl = source.bookSourceUrl,
-                        )
-                    }
+            val kinds = withContext(Dispatchers.IO) { source.exploreKinds() }
+            // exploreKinds 用 ERROR: 标记脚本执行失败；保留旧模块，等待下次重试。
+            if (kinds.any { it.title.startsWith("ERROR:", ignoreCase = true) }) return
+            kinds.filter { it.isOpenableExploreCategory() }.map { kind ->
+                val identity = "${kind.title}|${kind.url}"
+                ModuleDef(
+                    key = "js_explore_${jsonHash(identity).take(16)}",
+                    type = HomepageModuleType.Grid.key,
+                    title = kind.title,
+                    url = kind.url,
+                    sourceUrl = source.bookSourceUrl,
+                )
             }
         }
-        if (parsedDefs.isEmpty()) return
 
-        // 纯 JS / exploreUrl 书源的分类可能由规则动态返回，不能只哈希规则文本；
-        // 应按本次实际解析出的可执行分类计算，确保分类增删改后能同步到首页。
+        // 合法空数组/空发现分类表示书源确实没有可展示分类，可以清理自动同步模块。
+        if (parsedDefs.isNotEmpty()) {
+            ensureSetForSource(source.bookSourceUrl, source.bookSourceName)
+        }
+
+        // 纯 JS / exploreUrl 书源的分类可能由规则动态返回，按本次实际解析出的定义计算哈希。
         val sourceDefinition = if (!json.isNullOrBlank()) {
             json
         } else {
@@ -604,7 +631,11 @@ class HomepageViewModel(application: Application) : BaseViewModel(application) {
             }
         }
         if (toUpsert.isNotEmpty()) gateway.upsertAll(toUpsert)
-        gateway.deleteStale(source.bookSourceUrl, parsedIds.toList())
+        if (parsedIds.isEmpty()) {
+            gateway.deleteAutoBySource(source.bookSourceUrl)
+        } else {
+            gateway.deleteStale(source.bookSourceUrl, parsedIds.toList())
+        }
     }
 
     private fun loadModule(module: ModuleItem) {
