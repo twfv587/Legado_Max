@@ -17,6 +17,9 @@ import androidx.compose.foundation.layout.padding
 import androidx.compose.foundation.layout.width
 import androidx.compose.foundation.lazy.LazyRow
 import androidx.compose.foundation.lazy.items
+import androidx.compose.foundation.lazy.grid.GridCells as LazyGridCells
+import androidx.compose.foundation.lazy.grid.LazyVerticalGrid
+import androidx.compose.foundation.lazy.grid.items
 import androidx.compose.foundation.shape.RoundedCornerShape
 import androidx.compose.material.icons.Icons
 import androidx.compose.material.icons.filled.Image
@@ -178,6 +181,31 @@ fun WorkTextCard(
             item.summary?.takeIf(String::isNotBlank)?.let {
                 Text(it, style = MaterialTheme.typography.bodySmall, color = MaterialTheme.colorScheme.onSurfaceVariant, maxLines = 3, overflow = TextOverflow.Ellipsis)
             }
+        }
+    }
+}
+
+@Composable
+fun WorkGrid(
+    items: List<WorkCardData>,
+    modifier: Modifier = Modifier,
+    fallbackKind: WorkMediaKind = WorkMediaKind.Other,
+    onItemClick: (WorkCardData) -> Unit,
+) {
+    val aspect = gridAspectFor(items, fallbackKind)
+    LazyVerticalGrid(
+        columns = LazyGridCells.Adaptive(148.dp),
+        modifier = modifier.fillMaxSize(),
+        contentPadding = PaddingValues(12.dp),
+        horizontalArrangement = Arrangement.spacedBy(12.dp),
+        verticalArrangement = Arrangement.spacedBy(16.dp),
+    ) {
+        items(items, key = { it.id }) { item ->
+            WorkGridCard(
+                item = item,
+                aspectRatio = item.coverAspect?.takeIf { it in 0.5f..1.9f } ?: aspect,
+                onClick = { onItemClick(item) },
+            )
         }
     }
 }
