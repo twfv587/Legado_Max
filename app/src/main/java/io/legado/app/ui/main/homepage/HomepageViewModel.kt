@@ -835,13 +835,23 @@ class HomepageViewModel(application: Application) : BaseViewModel(application) {
                             )
                         )
                     }
-                    val finalHasMore = if (deduped.isEmpty()) false else result.hasMore
+                    // 书源分页可能存在相邻页重叠：允许短暂重复，但连续多页无新增时停止，
+                    // 防止因一页重复而提前截断，也防止书源始终返回同一页造成无限请求。
+                    val duplicatePages = if (deduped.isEmpty() && result.books.isNotEmpty()) {
+                        lastState.consecutiveDuplicatePages + 1
+                    } else {
+                        0
+                    }
+                    val finalHasMore = result.hasMore &&
+                        result.books.isNotEmpty() &&
+                        duplicatePages < 3
                     states + (globalId to ModuleLoadState.Loaded(
                         books = lastState.books + deduped,
                         hasMore = finalHasMore,
                         isLoadingMore = false,
                         page = nextPage,
-                        loadMoreError = null
+                        loadMoreError = null,
+                        consecutiveDuplicatePages = duplicatePages
                     ))
                 }
             }.onFailure { e ->
