@@ -29,7 +29,6 @@ import androidx.compose.material.icons.filled.Settings
 import androidx.compose.material3.AlertDialog
 import androidx.compose.material3.Checkbox
 import androidx.compose.material3.CircularProgressIndicator
-import androidx.compose.material3.FilterChip
 import androidx.compose.material3.DropdownMenu
 import androidx.compose.material3.DropdownMenuItem
 import androidx.compose.material3.ExperimentalMaterial3Api
@@ -179,14 +178,24 @@ internal fun HomepageV2Screen(
                 module.customSetId == selected?.sourceUrl
             }
         }
-        val categoryFiltered = if (selectedCategory == null) setFiltered else {
-            val sourceUrls = uiState.manageState.browseSources
-                .filter { selectedCategory in HomepageDiscoveryConfig.categoriesForSource(it.sourceUrl) }
-                .map { it.sourceUrl }
-                .toSet()
-            setFiltered.filter { it.sourceUrl in sourceUrls }
+        setFiltered.filterNot { HomepageDiscoveryConfig.isSourceHidden(it.sourceUrl) }
+    }
+
+    // 首页以内容分类为主轴；书源分组只用于来源管理，不再作为首页推荐架分组。
+    val categoryShelves = remember(
+        visibleModules,
+        selectedCategory,
+        mediaFilter,
+        discoveryRevision,
+    ) {
+        val categories = selectedCategory?.let(::listOf) ?: HomepageContentCategory.entries
+        categories.mapNotNull { category ->
+            if (!mediaFilter.includes(category)) return@mapNotNull null
+            val modules = visibleModules.filter { module ->
+                category in HomepageDiscoveryConfig.categoriesForSource(module.sourceUrl)
+            }
+            if (modules.isEmpty()) null else category to modules
         }
-        categoryFiltered.filterNot { HomepageDiscoveryConfig.isSourceHidden(it.sourceUrl) }
     }
 
     Scaffold(
@@ -390,38 +399,82 @@ internal fun HomepageV2Screen(
                             }
                         }
                     }
-                    val sourceGroups = visibleModules.groupBy { it.setName }
-                    items(sourceGroups.entries.toList(), key = { it.key }) { group ->
-                        Column(verticalArrangement = Arrangement.spacedBy(8.dp)) {
+                    items(categoryShelves, key = { it.first.key }) { (category, modules) ->
+                        val modulesBySource = modules.groupBy { it.sourceUrl }
+                        val configuredOrder = HomepageDiscoveryConfig.sourceOrder(category)
+                        val sourceUrls = configuredOrder.filter { it in modulesBySource.keys } +
+                            modulesBySource.keys.filterNot { it in configuredOrder }
+                        val preferredSource = HomepageDiscoveryConfig.preferredSource(category)
+                            ?.takeIf { it in modulesBySource.keys }
+                            ?: sourceUrls.firstOrNull()
+                        val orderedSources = listOfNotNull(preferredSource) +
+                            sourceUrls.filterNot { it == preferredSource }
+                        val expanded = HomepageDiscoveryConfig.isCategoryExpanded(category)
+                        val shownSources = if (expanded) orderedSources else orderedSources.take(1)
+
+                        Column(verticalArrangement = Arrangement.spacedBy(10.dp)) {
                             Row(
-                                Modifier.fillMaxWidth().padding(horizontal = 16.dp).padding(top = 8.dp, bottom = 2.dp),
+                                Modifier.fillMaxWidth().padding(horizontal = 16.dp).padding(top = 8.dp),
                                 verticalAlignment = Alignment.CenterVertically,
                             ) {
                                 Text(
-                                    group.key,
+                                    category.title,
                                     modifier = Modifier.weight(1f),
-                                    style = MaterialTheme.typography.titleMedium,
+                                    style = MaterialTheme.typography.titleLarge,
                                     fontWeight = FontWeight.SemiBold,
-                                    maxLines = 1,
-                                    overflow = TextOverflow.Ellipsis,
                                 )
+                                if (orderedSources.size > 1) {
+                                    TextButton(
+                                        onClick = {
+                                            val currentIndex = orderedSources.indexOf(preferredSource).coerceAtLeast(0)
+                                            val nextSource = orderedSources[(currentIndex + 1) % orderedSources.size]
+                                            HomepageDiscoveryConfig.setPreferredSource(category, nextSource)
+                                            HomepageDiscoveryConfig.setSourceOrder(category, orderedSources)
+                                        },
+                                    ) {
+                                        Text("优先：${modulesBySource[preferredSource]?.firstOrNull()?.setName ?: "站点"}")
+                                    }
+                                    TextButton(
+                                        onClick = {
+                                            HomepageDiscoveryConfig.setCategoryExpanded(category, !expanded)
+                                            HomepageDiscoveryConfig.setSourceOrder(category, orderedSources)
+                                        },
+                                    ) {
+                                        Text(if (expanded) "收起" else "更多站点 ${orderedSources.size - 1}")
+                                    }
+                                }
                             }
-                            group.value.forEach { module ->
-                                HomepageV2ModuleSection(
-                                    module = module,
-                                    viewModel = viewModel,
-                                    rankingTabSelections = rankingTabSelections,
-                                    onBookClick = { item -> viewModel.onBookClick(item) },
-                                    onBookLongClick = { book ->
-                                        selectedBook = book
-                                        selectedShelfState = viewModel.getCurrentBookShelfState(book)
-                                        showBookSheet = true
-                                    },
-                                    mediaFilter = mediaFilter,
-                                    onModuleHeaderClick = { title, sourceUrl, exploreUrl ->
-                                        viewModel.onModuleHeaderClick(sourceUrl, exploreUrl, title)
-                                    },
-                                )
+                            shownSources.forEach { sourceUrl ->
+                                val sourceModules = modulesBySource[sourceUrl].orEmpty()
+                                Column(verticalArrangement = Arrangement.spacedBy(8.dp)) {
+                                    if (orderedSources.size > 1) {
+                                        Text(
+                                            sourceModules.firstOrNull()?.setName ?: sourceUrl,
+                                            modifier = Modifier.padding(horizontal = 16.dp),
+                                            style = MaterialTheme.typography.labelMedium,
+                                            color = MaterialTheme.colorScheme.onSurfaceVariant,
+                                            maxLines = 1,
+                                            overflow = TextOverflow.Ellipsis,
+                                        )
+                                    }
+                                    sourceModules.forEach { module ->
+                                        HomepageV2ModuleSection(
+                                            module = module,
+                                            viewModel = viewModel,
+                                            rankingTabSelections = rankingTabSelections,
+                                            onBookClick = { item -> viewModel.onBookClick(item) },
+                                            onBookLongClick = { book ->
+                                                selectedBook = book
+                                                selectedShelfState = viewModel.getCurrentBookShelfState(book)
+                                                showBookSheet = true
+                                            },
+                                            mediaFilter = mediaFilter,
+                                            onModuleHeaderClick = { title, sourceUrlValue, exploreUrl ->
+                                                viewModel.onModuleHeaderClick(sourceUrlValue, exploreUrl, title)
+                                            },
+                                        )
+                                    }
+                                }
                             }
                         }
                     }
