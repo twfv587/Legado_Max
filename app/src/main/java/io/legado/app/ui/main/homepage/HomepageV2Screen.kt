@@ -208,9 +208,11 @@ internal fun HomepageV2Screen(
     }
 
     // 首页以内容分类为主轴；书源分组只用于来源管理，不再作为首页推荐架分组。
-    val availableCategories = remember(visibleModules, mediaFilter, discoveryRevision) {
+    // 内容分类由用户给书源分配；媒体类型必须依据作品实际 type 过滤，
+    // 不能用分类名称预设的 mediaKey 隐藏整个分类。
+    val availableCategories = remember(visibleModules, discoveryRevision) {
         HomepageContentCategory.entries.filter { category ->
-            mediaFilter.includes(category) && visibleModules.any { module ->
+            visibleModules.any { module ->
                 category in HomepageDiscoveryConfig.categoriesForSource(module.sourceUrl)
             }
         }
@@ -229,12 +231,10 @@ internal fun HomepageV2Screen(
     val categoryShelves = remember(
         visibleModules,
         selectedCategory,
-        mediaFilter,
         discoveryRevision,
     ) {
         val categories = selectedCategory?.let(::listOf) ?: HomepageContentCategory.entries
         categories.mapNotNull { category ->
-            if (!mediaFilter.includes(category)) return@mapNotNull null
             val modules = visibleModules.filter { module ->
                 category in HomepageDiscoveryConfig.categoriesForSource(module.sourceUrl)
             }
