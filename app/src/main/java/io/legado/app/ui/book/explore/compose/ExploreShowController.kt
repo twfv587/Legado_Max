@@ -236,8 +236,10 @@ class ExploreShowController(
      * （正常流程只在 initData 时加载一次）。
      */
     fun onKindsLoaded(loaded: List<ExploreKind>) {
-        kinds = loaded
-        currentCategoryIndex = loaded.indexOfFirst { it.url == initialExploreUrl }.coerceAtLeast(0)
+        kinds = loaded.filter { it.type == ExploreKind.Type.url && !it.url.isNullOrBlank() }
+        val preservedIndex = currentExploreUrl?.let { url -> kinds.indexOfFirst { it.url == url } } ?: -1
+        currentCategoryIndex = if (preservedIndex >= 0) preservedIndex
+        else kinds.indexOfFirst { it.url == initialExploreUrl }.coerceAtLeast(0)
         if (currentExploreUrl == null) {
             // VM initData(sourceUrl, null) 会自动选中第一个 url 类分类，
             // 但不经过 loadExploreUrl：这里把该初始分类同步到控制器，
@@ -499,6 +501,22 @@ class ExploreShowController(
         )
         pageTitle = kind.title
         return kind
+    }
+
+    /** 书源 action 触发 java.refreshExplore() 后，按新规则重建可访问 URL 分类。 */
+    fun updateKindsAfterRuleAction(loaded: List<ExploreKind>) {
+        val urlKinds = loaded.filter { it.type == ExploreKind.Type.url && !it.url.isNullOrBlank() }
+        val selectedUrl = currentExploreUrl
+        kinds = urlKinds
+        val selectedIndex = selectedUrl?.let { url -> urlKinds.indexOfFirst { it.url == url } } ?: -1
+        if (selectedIndex >= 0) {
+            currentCategoryIndex = selectedIndex
+            refreshCurrent()
+        } else {
+            val first = urlKinds.firstOrNull()
+            if (first != null) loadExploreUrl(first.url!!, first.title)
+            else clearBooksToEmpty()
+        }
     }
 
     /**
