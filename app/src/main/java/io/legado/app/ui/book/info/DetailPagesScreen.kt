@@ -194,7 +194,7 @@ internal fun DetailPagesScreen(
                 verticalArrangement = Arrangement.spacedBy(18.dp),
             ) {
                 if (book.isVideo) {
-                    DetailCover(book, typeLabel, Modifier.fillMaxWidth().aspectRatio(16f / 9f))
+                    DetailCover(book, typeLabel, Modifier.fillMaxWidth())
                     DetailTitleBlock(book, typeLabel) {
                         profileName = firstAuthor(book.author)
                         profileType = DetailProfileType.Author
@@ -202,7 +202,7 @@ internal fun DetailPagesScreen(
                     }
                 } else {
                     Row(horizontalArrangement = Arrangement.spacedBy(16.dp), verticalAlignment = Alignment.Top) {
-                        DetailCover(book, typeLabel, Modifier.width(112.dp).aspectRatio(0.72f))
+                        DetailCover(book, typeLabel, Modifier.width(112.dp))
                         Column(Modifier.weight(1f), verticalArrangement = Arrangement.spacedBy(10.dp)) {
                             DetailTitleBlock(book, typeLabel) {
                                 profileName = firstAuthor(book.author)
@@ -220,14 +220,15 @@ internal fun DetailPagesScreen(
                 ) {
                     Button(
                         onClick = onRead,
-                        modifier = Modifier.weight(1f).height(50.dp),
+                        modifier = Modifier.weight(1.5f).height(50.dp),
                         shape = RoundedCornerShape(16.dp),
+                        contentPadding = PaddingValues(horizontal = 10.dp),
                     ) {
                         Icon(
                             if (book.isVideo || book.isAudio) Icons.Default.PlayArrow else Icons.Default.MenuBook,
                             contentDescription = null,
                         )
-                        Spacer(Modifier.width(8.dp))
+                        Spacer(Modifier.width(6.dp))
                         Text(
                             when {
                                 book.isVideo -> "立即播放"
@@ -241,27 +242,36 @@ internal fun DetailPagesScreen(
                     }
                     FilledTonalButton(
                         onClick = onShelf,
-                        modifier = Modifier.height(50.dp),
+                        modifier = Modifier.weight(1f).height(50.dp),
                         shape = RoundedCornerShape(16.dp),
-                        contentPadding = PaddingValues(horizontal = 16.dp),
+                        contentPadding = PaddingValues(horizontal = 8.dp),
                     ) {
-                        Icon(Icons.Default.Bookmark, contentDescription = "书架管理")
+                        Icon(Icons.Default.Bookmark, contentDescription = null)
+                        Spacer(Modifier.width(5.dp))
+                        Text("书架", maxLines = 1)
                     }
-                    FilledTonalButton(
+                }
+                Row(
+                    Modifier.fillMaxWidth(),
+                    horizontalArrangement = Arrangement.spacedBy(10.dp),
+                ) {
+                    OutlinedButton(
                         onClick = onDownload,
-                        modifier = Modifier.size(50.dp),
-                        shape = RoundedCornerShape(16.dp),
-                        contentPadding = PaddingValues(0.dp),
+                        modifier = Modifier.weight(1f).height(44.dp),
+                        shape = RoundedCornerShape(14.dp),
                     ) {
-                        Icon(Icons.Default.Download, contentDescription = "下载")
+                        Icon(Icons.Default.Download, contentDescription = null)
+                        Spacer(Modifier.width(6.dp))
+                        Text("下载")
                     }
-                    FilledTonalButton(
+                    OutlinedButton(
                         onClick = onMore,
-                        modifier = Modifier.size(50.dp),
-                        shape = RoundedCornerShape(16.dp),
-                        contentPadding = PaddingValues(0.dp),
+                        modifier = Modifier.weight(1f).height(44.dp),
+                        shape = RoundedCornerShape(14.dp),
                     ) {
-                        Icon(Icons.Default.MoreHoriz, contentDescription = "更多")
+                        Icon(Icons.Default.MoreHoriz, contentDescription = null)
+                        Spacer(Modifier.width(6.dp))
+                        Text("更多")
                     }
                 }
             }
@@ -389,7 +399,7 @@ private fun DetailCover(book: Book, label: String, modifier: Modifier = Modifier
         item = WorkCardData(
             id = book.bookUrl,
             title = book.name,
-            coverUrl = book.getDisplayCover(),
+            coverUrl = runCatching { java.net.URI(book.bookUrl).resolve(book.getDisplayCover().orEmpty()).toString() }.getOrDefault(book.getDisplayCover()),
             mediaKind = kind,
         ),
         modifier = modifier,
