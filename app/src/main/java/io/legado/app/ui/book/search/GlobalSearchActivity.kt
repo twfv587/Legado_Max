@@ -25,6 +25,9 @@ import io.legado.app.data.entities.SearchBook
 import io.legado.app.data.entities.SearchKeyword
 import io.legado.app.model.webBook.WebBook
 import io.legado.app.ui.book.info.NewBookDetailActivity
+import io.legado.app.ui.main.homepage.HomepageContentCategory
+import io.legado.app.ui.main.homepage.HomepageDiscoveryConfig
+import io.legado.app.ui.main.homepage.HomepageMediaFilter
 import io.legado.app.model.VideoPlay
 import io.legado.app.ui.widgets.work.WorkCarousel
 import io.legado.app.ui.widgets.work.toWorkCardData
@@ -56,14 +59,24 @@ class GlobalSearchActivity : BaseComposeActivity() {
     private var searching by mutableStateOf(false)
     private var hasSearched by mutableStateOf(false)
     private var sourceMenuExpanded by mutableStateOf(false)
+    private var categoryKey by mutableStateOf<String?>(null)
+    private var mediaFilterKey by mutableStateOf(HomepageMediaFilter.All.key)
+    private var scopeLabel by mutableStateOf("全部分类 · 全部类型")
 
     override fun onActivityCreated(savedInstanceState: Bundle?) {
         keyword = intent.getStringExtra(EXTRA_KEYWORD).orEmpty()
+        categoryKey = intent.getStringExtra(EXTRA_CATEGORY_KEY)
+        mediaFilterKey = intent.getStringExtra(EXTRA_MEDIA_FILTER_KEY) ?: HomepageMediaFilter.All.key
+        val category = HomepageContentCategory.fromKey(categoryKey)
+        val mediaFilter = HomepageMediaFilter.fromKey(mediaFilterKey)
+        scopeLabel = "${category?.title ?: "全部分类"} · ${mediaFilter.title}"
         lifecycleScope.launch {
             val data = withContext(Dispatchers.IO) {
                 appDb.bookSourceDao.allEnabledPart to appDb.searchKeywordDao.all
             }
-            sources = data.first
+            sources = data.first.filter { source ->
+                category == null || category in HomepageDiscoveryConfig.categoriesForSource(source.bookSourceUrl)
+            }
             history = data.second.sortedByDescending { it.lastUseTime }.take(12).map { it.word }
             if (keyword.isNotBlank()) runSearch()
         }
@@ -104,7 +117,7 @@ class GlobalSearchActivity : BaseComposeActivity() {
                                     filter = { name, author, kind ->
                                         !precision || name.contains(key) || author.contains(key) || kind?.contains(key) == true
                                     },
-                                )
+                                ).filter { mediaFilter.matches(it) }
                             }
                             books.forEach { it.releaseHtmlData() }
                             withContext(Dispatchers.Main) {
@@ -147,7 +160,7 @@ class GlobalSearchActivity : BaseComposeActivity() {
     override fun ComposeContent() {
         GlobalSearchScreen(
             keyword, history, sources, selectedSourceUrl, results, searching, hasSearched,
-            sourceMenuExpanded,
+            sourceMenuExpanded, scopeLabel,
             onBack = { finish() },
             onKeywordChange = { keyword = it },
             onSearch = { runSearch() },
@@ -162,10 +175,34 @@ class GlobalSearchActivity : BaseComposeActivity() {
 
     companion object {
         private const val EXTRA_KEYWORD = "global_search_keyword"
-        fun start(context: Context, keyword: String? = null) {
-            context.startActivity(Intent(context, GlobalSearchActivity::class.java).putExtra(EXTRA_KEYWORD, keyword))
+        private const val EXTRA_CATEGORY_KEY = "global_search_category"
+        private const val EXTRA_MEDIA_FILTER_KEY = "global_search_media_filter"
+
+        fun start(
+            context: Context,
+            keyword: String? = null,
+            categoryKey: String? = null,
+            mediaFilterKey: String = HomepageMediaFilter.All.key,
+        ) {
+            context.startActivity(
+                Intent(context, GlobalSearchActivity::class.java)
+                    .putExtra(EXTRA_KEYWORD, keyword)
+                    .putExtra(EXTRA_CATEGORY_KEY, categoryKey)
+                    .putExtra(EXTRA_MEDIA_FILTER_KEY, mediaFilterKey),
+            )
         }
     }
+}
+
+private fun HomepageMediaFilter.matches(book: SearchBook): Boolean = when (this) {
+    HomepageMediaFilter.All -> true
+    HomepageMediaFilter.Image -> (book.type and io.legado.app.constant.BookType.image) != 0
+    HomepageMediaFilter.Video -> (book.type and io.legado.app.constant.BookType.video) != 0
+    HomepageMediaFilter.Voice -> (book.type and io.legado.app.constant.BookType.audio) != 0
+    HomepageMediaFilter.Other ->
+        (book.type and io.legado.app.constant.BookType.image) == 0 &&
+            (book.type and io.legado.app.constant.BookType.video) == 0 &&
+            (book.type and io.legado.app.constant.BookType.audio) == 0
 }
 
 @OptIn(ExperimentalMaterial3Api::class)
@@ -179,6 +216,7 @@ private fun GlobalSearchScreen(
     searching: Boolean,
     hasSearched: Boolean,
     sourceMenuExpanded: Boolean,
+    scopeLabel: String,
     onBack: () -> Unit,
     onKeywordChange: (String) -> Unit,
     onSearch: () -> Unit,
@@ -219,6 +257,11 @@ private fun GlobalSearchScreen(
                         }
                     }
                 },
+            )
+            Text(
+                scopeLabel,
+                style = MaterialTheme.typography.labelSmall,
+                color = MaterialTheme.colorScheme.onSurfaceVariant,
             )
             Row(verticalAlignment = Alignment.CenterVertically) {
                 Text("搜索范围", style = MaterialTheme.typography.labelLarge)
