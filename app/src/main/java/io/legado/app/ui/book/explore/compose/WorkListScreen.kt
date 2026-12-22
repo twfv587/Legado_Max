@@ -4,6 +4,7 @@ import androidx.compose.foundation.background
 import androidx.compose.foundation.clickable
 import androidx.compose.foundation.horizontalScroll
 import androidx.compose.foundation.layout.*
+import androidx.compose.foundation.verticalScroll
 import androidx.compose.foundation.lazy.LazyColumn
 import androidx.compose.foundation.lazy.itemsIndexed
 import androidx.compose.foundation.lazy.rememberLazyListState
@@ -35,12 +36,15 @@ import androidx.compose.ui.unit.dp
 import io.legado.app.data.entities.SearchBook
 import io.legado.app.data.entities.rule.ExploreKind
 import io.legado.app.ui.main.explore.compose.ExploreKindsController
+import io.legado.app.ui.main.explore.compose.ExploreKindSelectField
 import io.legado.app.domain.model.BookShelfState
 import io.legado.app.ui.widget.components.AppPageTopBar
 import io.legado.app.ui.widget.components.AppScaffold
 import io.legado.app.ui.widget.components.BlockProgressChip
 import io.legado.app.ui.widget.components.BookBottomSheet
 import io.legado.app.ui.widget.components.EmptyContent
+import io.legado.app.ui.widget.components.FlexWrapItemSpec
+import io.legado.app.ui.widget.components.FlexWrapLayout
 import io.legado.app.ui.widget.components.LoadMoreFooter
 import io.legado.app.ui.widget.components.navigationBarBottomInset
 import io.legado.app.ui.widgets.work.WorkCardData
@@ -58,10 +62,16 @@ fun WorkListContent(
     bottomPaddingPx: Int = 0,
     showToolbar: Boolean = true,
     showBlockProgress: Boolean = true,
+    filterKinds: List<ExploreKind> = emptyList(),
+    filterSourceUrl: String? = null,
+    kindsController: ExploreKindsController? = null,
 ) {
     var sortMode by remember { mutableIntStateOf(0) }
     var showSortMenu by remember { mutableStateOf(false) }
-    var showFilterInfo by remember { mutableStateOf(false) }
+    var showFilterDialog by remember { mutableStateOf(false) }
+    val selectKinds = remember(filterKinds) {
+        filterKinds.filter { it.type == ExploreKind.Type.select }
+    }
     val sortedBooks = remember(controller.books, sortMode) {
         when (sortMode) {
             1 -> controller.books.sortedBy { it.name.lowercase() }
@@ -84,7 +94,7 @@ fun WorkListContent(
                 Surface(
                     color = MaterialTheme.colorScheme.surfaceContainerHigh,
                     shape = RoundedCornerShape(11.dp),
-                    modifier = Modifier.weight(1f).clickable { showFilterInfo = true },
+                    modifier = Modifier.weight(1f).clickable { showFilterDialog = true },
                 ) {
                     Row(
                         Modifier.padding(horizontal = 12.dp, vertical = 10.dp),
@@ -94,7 +104,11 @@ fun WorkListContent(
                         Icon(Icons.Default.FilterList, null, tint = MaterialTheme.colorScheme.primary)
                         Text("筛选", style = MaterialTheme.typography.labelLarge, fontWeight = FontWeight.Medium)
                         Spacer(Modifier.weight(1f))
-                        Text("待接入", style = MaterialTheme.typography.labelSmall, color = MaterialTheme.colorScheme.onSurfaceVariant)
+                        Text(
+                            if (selectKinds.isEmpty()) "无筛选项" else "${selectKinds.size} 项",
+                            style = MaterialTheme.typography.labelSmall,
+                            color = MaterialTheme.colorScheme.onSurfaceVariant,
+                        )
                     }
                 }
                 Box {
@@ -163,14 +177,62 @@ fun WorkListContent(
         }
     }
 
-    if (showFilterInfo) {
-        AlertDialog(
-            onDismissRequest = { showFilterInfo = false },
-            title = { Text("动态筛选") },
-            text = { Text("筛选控件需要新版书源能力声明接口提供选项、类型和依赖关系。目前保留独立入口，不对原版书源伪造筛选条件。") },
-            confirmButton = { TextButton(onClick = { showFilterInfo = false }) { Text("知道了") } },
-        )
+    if (showFilterDialog) {
+        val activeSourceUrl = filterSourceUrl
+        val activeKindsController = kindsController
+        if (activeSourceUrl != null && activeKindsController != null) {
+            WorkListFilterDialog(
+                kinds = selectKinds,
+                sourceUrl = activeSourceUrl,
+                kindsController = activeKindsController,
+                onDismiss = { showFilterDialog = false },
+            )
+        } else {
+            AlertDialog(
+                onDismissRequest = { showFilterDialog = false },
+                title = { Text("筛选") },
+                text = { Text("当前书源没有可用的筛选配置。") },
+                confirmButton = { TextButton(onClick = { showFilterDialog = false }) { Text("关闭") } },
+            )
+        }
     }
+}
+
+@Composable
+private fun WorkListFilterDialog(
+    kinds: List<ExploreKind>,
+    sourceUrl: String,
+    kindsController: ExploreKindsController,
+    onDismiss: () -> Unit,
+) {
+    AlertDialog(
+        onDismissRequest = onDismiss,
+        title = { Text("筛选条件") },
+        text = {
+            if (kinds.isEmpty()) {
+                Text("该书源没有声明下拉筛选项。")
+            } else {
+                FlexWrapLayout(
+                    modifier = Modifier
+                        .fillMaxWidth()
+                        .heightIn(max = 440.dp)
+                        .verticalScroll(rememberScrollState()),
+                    items = kinds.map { FlexWrapItemSpec(style = it.style()) },
+                    horizontalSpacing = 8.dp,
+                    verticalSpacing = 8.dp,
+                ) { index ->
+                    ExploreKindSelectField(
+                        kind = kinds[index],
+                        sourceUrl = sourceUrl,
+                        controller = kindsController,
+                    )
+                }
+            }
+        },
+        confirmButton = {
+            TextButton(onClick = onDismiss) { Text("完成") }
+        },
+    )
 }
 
 @Composable
@@ -367,6 +429,9 @@ fun WorkListScreen(
             WorkListContent(
                 controller = controller,
                 onOpenBook = actions.onOpenBook,
+                filterKinds = sourceKinds,
+                filterSourceUrl = sourceUrl,
+                kindsController = kindsController,
                 onBookLongClick = { book ->
                     selectedBook = book
                     selectedShelfState = controller.getBookShelfState(book)
