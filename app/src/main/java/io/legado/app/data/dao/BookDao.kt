@@ -462,6 +462,14 @@ interface BookDao {
     @get:Query("SELECT * FROM books where type & ${BookType.text} > 0 ORDER BY durChapterTime DESC limit 1")
     val lastReadBook: Book?
 
+    /** 最近实际阅读/播放的作品；保留临时视频记录，供发现页继续观看。 */
+    @get:Query(
+        "SELECT * FROM books WHERE durChapterTime > 0 " +
+            "AND (type & ${BookType.allBookType}) > 0 " +
+            "ORDER BY durChapterTime DESC LIMIT 20",
+    )
+    val flowRecentHistory: Flow<List<Book>>
+
     @get:Query("SELECT bookUrl FROM books")
     val allBookUrls: List<String>
 
