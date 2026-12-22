@@ -1,0 +1,42 @@
+name: Build AppMax Release Universal APK
+
+on:
+  push:
+    branches:
+      - detail-pages-v0.1
+
+concurrency:
+  group: appmax-release-${{ github.ref }}
+  cancel-in-progress: true
+
+permissions:
+  contents: read
+
+jobs:
+  build:
+    runs-on: ubuntu-latest
+    steps:
+      - name: Checkout
+        uses: actions/checkout@v4
+
+      - name: Set up JDK 17
+        uses: actions/setup-java@v4
+        with:
+          distribution: temurin
+          java-version: 17
+
+      - name: Set up Gradle
+        uses: gradle/actions/setup-gradle@v4
+
+      - name: Build AppMax Release Universal APK
+        run: |
+          chmod +x gradlew
+          ./gradlew assembleAppMaxRelease -PuniversalOnly --parallel --no-daemon
+
+      - name: Upload single APK
+        uses: actions/upload-artifact@v4
+        with:
+          name: appmax-release-universal
+          path: app/build/outputs/apk/appMax/release/*_release_universal.apk
+          if-no-files-found: error
+          retention-days: 7
