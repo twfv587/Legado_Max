@@ -84,7 +84,7 @@ class WorkListActivity : BaseComposeActivity(), GroupSelectDialog.CallBack {
         exploreName = intent.getStringExtra("exploreName") ?: getString(R.string.discovery),
         exploreUrl = intent.getStringExtra("exploreUrl") ?: "",
         // 布局与列数按书源记忆，与主界面新版发现共用同一组 key（新旧版切换互相同步）
-        layoutMode = getPrefInt("workListLayout_$sourceUrl", 0),
+        layoutMode = getPrefInt("workListLayout_$sourceUrl", 1),
         columnGrid = getPrefInt("workListColumns_$sourceUrl", 2),
         columnWaterfall = getPrefInt("workListColumns_$sourceUrl", 2),
         showCategoryTab = true,
@@ -162,6 +162,14 @@ class WorkListActivity : BaseComposeActivity(), GroupSelectDialog.CallBack {
             toastOnUi(getString(R.string.adding_books, viewModel.booksCount))
             viewModel.addAllToShelf(groupId)
         }
+    }
+
+    override fun onPause() {
+        if (isFinishing.not()) {
+            putPrefInt("workListLayout_$sourceUrl", controller.layoutMode)
+            putPrefInt("workListColumns_$sourceUrl", controller.columnGrid)
+        }
+        super.onPause()
     }
 
     override fun onDestroy() {
