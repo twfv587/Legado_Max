@@ -222,19 +222,16 @@ class ExploreFragment() :
                 }
             },
             onOpenBook = { book ->
-                if ((book.type and BookType.video) != 0) {
-                    VideoPlay.openSearchBook(requireActivity(), book, modernController.books)
-                } else {
-                    val playlistId = VideoPlay.registerVideoPlaylist(
-                        modernController.books, book.bookUrl, book.origin
-                    )
-                    startActivity<BookInfoActivity> {
-                        putExtra("name", book.name)
-                        putExtra("author", book.author)
-                        putExtra("bookUrl", book.bookUrl)
-                        putExtra("origin", book.origin)
-                        playlistId?.let { putExtra("videoPlaylistId", it) }
-                    }
+                // 视频与小说/漫画统一先进入新版作品详情，避免点击视频卡片直接跳过详情页。
+                val playlistId = VideoPlay.registerVideoPlaylist(
+                    modernController.books, book.bookUrl, book.origin
+                )
+                startActivity<BookInfoActivity> {
+                    putExtra("name", book.name)
+                    putExtra("author", book.author)
+                    putExtra("bookUrl", book.bookUrl)
+                    putExtra("origin", book.origin)
+                    playlistId?.let { putExtra("videoPlaylistId", it) }
                 }
             },
             addToShelf = { exploreShowViewModel.addToShelf(it) },
