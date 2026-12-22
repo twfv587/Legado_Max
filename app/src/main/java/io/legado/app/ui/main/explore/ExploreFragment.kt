@@ -334,7 +334,7 @@ class ExploreFragment() :
                             },
                             onSourceAction = ::handleDiscoverySourceAction,
                             onSearchAll = { query ->
-                                SearchActivity.start(requireContext(), query.orEmpty())
+                                GlobalSearchActivity.start(requireContext(), query.orEmpty())
                             },
                         )
                     } else {
