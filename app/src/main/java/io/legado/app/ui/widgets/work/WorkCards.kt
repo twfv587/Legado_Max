@@ -51,7 +51,14 @@ data class WorkCardData(
     val progress: Float? = null,
 )
 
-fun SearchBook.toWorkCardData(mediaKind: WorkMediaKind = WorkMediaKind.Other): WorkCardData = WorkCardData(\n    id = bookUrl.ifBlank { name + origin },\n    title = name,\n    coverUrl = coverUrl,\n    mediaKind = mediaKind,\n    subtitle = author.takeIf(String::isNotBlank),\n    summary = latestChapterTitle?.takeIf(String::isNotBlank) ?: intro?.takeIf(String::isNotBlank),\n)\n\nfun defaultWorkCoverAspect(kind: WorkMediaKind): Float = when (kind) {
+fun SearchBook.toWorkCardData(mediaKind: WorkMediaKind = WorkMediaKind.Other): WorkCardData = WorkCardData(
+    id = bookUrl.ifBlank { name + origin },
+    title = name,
+    coverUrl = coverUrl,
+    mediaKind = mediaKind,
+    subtitle = author.takeIf(String::isNotBlank),
+    summary = latestChapterTitle?.takeIf(String::isNotBlank) ?: intro?.takeIf(String::isNotBlank),
+)\n\nfun defaultWorkCoverAspect(kind: WorkMediaKind): Float = when (kind) {
     WorkMediaKind.Video, WorkMediaKind.Audio, WorkMediaKind.Article -> 16f / 9f
     WorkMediaKind.Novel, WorkMediaKind.Manga -> 0.72f
     WorkMediaKind.Other -> 0.9f
