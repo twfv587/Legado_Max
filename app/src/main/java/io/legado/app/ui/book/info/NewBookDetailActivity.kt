@@ -286,7 +286,7 @@ class NewBookDetailActivity : VMBaseActivity<ComposeOnlyBinding, BookInfoViewMod
             inputType = InputType.TYPE_CLASS_NUMBER
             setText(playableChapters.size.toString())
             hint = "结束章节序号"
-            singleLine = true
+            isSingleLine = true
         }
         val content = LinearLayout(this).apply {
             orientation = LinearLayout.VERTICAL
