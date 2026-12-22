@@ -280,7 +280,7 @@ class NewBookDetailActivity : VMBaseActivity<ComposeOnlyBinding, BookInfoViewMod
             inputType = InputType.TYPE_CLASS_NUMBER
             setText("1")
             hint = "起始章节序号"
-            singleLine = true
+            isSingleLine = true
         }
         val endInput = EditText(this).apply {
             inputType = InputType.TYPE_CLASS_NUMBER
