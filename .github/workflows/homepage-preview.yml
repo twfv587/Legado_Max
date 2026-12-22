@@ -5,6 +5,7 @@ on:
     branches:
       - homepage-ui-v0.1
       - discovery-ui-v0.1
+      - detail-pages-v0.1
 
 permissions:
   contents: read
