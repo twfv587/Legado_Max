@@ -1116,7 +1116,7 @@ private fun HomepageV2ModuleSection(
                     )
                     // 媒体筛选是在真实作品类型上执行的；当前页没有匹配项时，
                     // 仍允许继续请求书源下一页，避免把“本页无匹配”误显示成“没有内容”。
-                    if (state.hasMore || state.isLoadingMore) {
+                    if (state.hasMore || state.isLoadingMore || state.loadMoreError != null) {
                         TextButton(
                             enabled = !state.isLoadingMore,
                             onClick = { viewModel.loadMoreModule(module.globalId) },
@@ -1124,7 +1124,7 @@ private fun HomepageV2ModuleSection(
                             if (state.isLoadingMore) {
                                 CircularProgressIndicator(Modifier.width(16.dp), strokeWidth = 2.dp)
                             } else {
-                                Text("继续加载")
+                                Text(if (state.loadMoreError != null) "加载失败，点击重试" else "继续加载")
                             }
                         }
                     }
@@ -1132,13 +1132,14 @@ private fun HomepageV2ModuleSection(
                     val cardAspect = remember(filteredBooks) { homepageShelfAspect(filteredBooks) }
                     val cardWidth = if (cardAspect > 1f) 200.dp else 112.dp
                     val shelfListState = rememberLazyListState()
-                    LaunchedEffect(module.globalId, filteredBooks.size, state.hasMore, state.isLoadingMore) {
+                    LaunchedEffect(module.globalId, filteredBooks.size, state.hasMore, state.isLoadingMore, state.loadMoreError) {
                         snapshotFlow {
                             shelfListState.layoutInfo.visibleItemsInfo.lastOrNull()?.index ?: -1
                         }.collect { lastVisibleIndex ->
                             if (
                                 state.hasMore &&
                                 !state.isLoadingMore &&
+                                state.loadMoreError == null &&
                                 lastVisibleIndex >= (filteredBooks.size - 3).coerceAtLeast(0)
                             ) {
                                 viewModel.loadMoreModule(module.globalId)
@@ -1162,14 +1163,14 @@ private fun HomepageV2ModuleSection(
                             )
                         }
                     }
-                    if (state.hasMore || state.isLoadingMore) {
+                    if (state.hasMore || state.isLoadingMore || state.loadMoreError != null) {
                         Row(Modifier.fillMaxWidth(), horizontalArrangement = Arrangement.Center) {
                             TextButton(
                                 enabled = !state.isLoadingMore,
                                 onClick = { viewModel.loadMoreModule(module.globalId) },
                             ) {
                                 if (state.isLoadingMore) CircularProgressIndicator(Modifier.width(16.dp), strokeWidth = 2.dp)
-                                else Text("加载更多")
+                                else Text(if (state.loadMoreError != null) "重试加载" else "加载更多")
                             }
                         }
                     }
