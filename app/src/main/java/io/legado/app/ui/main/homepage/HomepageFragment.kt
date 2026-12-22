@@ -44,7 +44,12 @@ class HomepageFragment() : Fragment(), MainFragmentInterface {
             setViewCompositionStrategy(ViewCompositionStrategy.DisposeOnViewTreeLifecycleDestroyed)
             setContent {
                 LegadoTheme {
-                    HomepageV2Screen(bottomPaddingPx = bottomPaddingPx)
+                    HomepageV2Screen(
+                        bottomPaddingPx = bottomPaddingPx,
+                        onTestVideoDetail = {
+                            io.legado.app.ui.book.search.SearchActivity.start(requireContext(), "Soficbof")
+                        },
+                    )
                 }
             }
         }
