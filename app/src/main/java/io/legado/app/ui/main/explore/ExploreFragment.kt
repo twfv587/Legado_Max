@@ -34,7 +34,7 @@ import io.legado.app.help.config.AppConfig
 import io.legado.app.help.InnerBrowserHelp
 import io.legado.app.lib.dialogs.alert
 import io.legado.app.lib.theme.primaryTextColor
-import io.legado.app.ui.book.explore.ExploreShowActivity
+import io.legado.app.ui.book.explore.WorkListActivity
 import io.legado.app.ui.book.explore.ExploreShowViewModel
 import io.legado.app.ui.book.explore.compose.ExploreShowActions
 import io.legado.app.ui.book.explore.compose.ExploreShowController
@@ -705,7 +705,7 @@ class ExploreFragment() :
 
     override fun openExplore(sourceUrl: String, title: String, exploreUrl: String?) {
         if (exploreUrl.isNullOrBlank()) return
-        startActivity<ExploreShowActivity> {
+        startActivity<WorkListActivity> {
             putExtra("exploreName", title)
             putExtra("sourceUrl", sourceUrl)
             putExtra("exploreUrl", exploreUrl)

@@ -38,7 +38,7 @@ import io.legado.app.utils.toastOnUi
  * 2. ViewModel LiveData → [ExploreShowController] 的状态桥接；
  * 3. [GroupSelectDialog] 回调。
  */
-class ExploreShowActivity : BaseComposeActivity(), GroupSelectDialog.CallBack {
+class WorkListActivity : BaseComposeActivity(), GroupSelectDialog.CallBack {
 
     companion object {
         private const val REQUEST_CODE_ADD_ALL_TO_SHELF = 1001

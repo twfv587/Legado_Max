@@ -416,7 +416,7 @@
             android:launchMode="singleTop" />
         <!-- 发现界面 -->
         <activity
-            android:name=".ui.book.explore.ExploreShowActivity"
+            android:name=".ui.book.explore.WorkListActivity"
             android:launchMode="singleTop" />
         <!-- 订阅源调试 -->
         <activity
