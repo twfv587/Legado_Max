@@ -94,7 +94,7 @@ object AppConfig : SharedPreferences.OnSharedPreferenceChangeListener {
 
     /** 发现主界面显示新版（源选择行 + 分类标签 + 内容列表） */
     var exploreModernPage: Boolean
-        get() = appCtx.getPrefBoolean(PreferKey.exploreModernPage, false)
+        get() = appCtx.getPrefBoolean(PreferKey.exploreModernPage, true)
         set(value) = appCtx.putPrefBoolean(PreferKey.exploreModernPage, value)
 
     /** 订阅主界面显示新版（源选择行 + 分类标签 + 文章列表） */
