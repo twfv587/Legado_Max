@@ -191,15 +191,26 @@ class HomepageViewModel(application: Application) : BaseViewModel(application) {
     }.stateIn(viewModelScope, SharingStarted.WhileSubscribed(5000), emptyMap())
 
     private val rawModulesFlow = combine(
-        orderedModuleDefsFlow,
-        _moduleContentStates,
-        _bookSourcesCache,
-        customSetsSync,
-        // 将 _configVersion 纳入 combine，确保 hiddenSetUrls 变化时触发重算
-        combine(_layoutConfigCache, _configVersion) { cache, _ -> cache },
-        _bookSourceEnabled,
-        _rssSourceNames
-    ) { grouped, contentStates, sourcesCache, customSets, configCache, sourceEnabled, rssNames ->
+        combine(
+            orderedModuleDefsFlow,
+            _moduleContentStates,
+            _bookSourcesCache,
+        ) { grouped, contentStates, sourcesCache ->
+            Triple(grouped, contentStates, sourcesCache)
+        },
+        combine(
+            customSetsSync,
+            combine(_layoutConfigCache, _configVersion) { cache, _ -> cache },
+        ) { customSets, configCache ->
+            customSets to configCache
+        },
+        combine(_bookSourceEnabled, _rssSourceNames) { sourceEnabled, rssNames ->
+            sourceEnabled to rssNames
+        },
+    ) { moduleData, setData, sourceVisibility ->
+        val (grouped, contentStates, sourcesCache) = moduleData
+        val (customSets, configCache) = setData
+        val (sourceEnabled, rssNames) = sourceVisibility
         val setNames = customSets.associate { it.id to it.name }
         val sortedSetIds = customSets.sortedBy { it.sortOrder }.map { it.id }
         val hidden = hiddenSetUrls
@@ -212,7 +223,7 @@ class HomepageViewModel(application: Application) : BaseViewModel(application) {
             // 跳过已隐藏的集
             if (setUrl in hidden) return@flatMap emptyList()
             val mods = grouped[customSetUrl(setId)] ?: emptyList()
-            // 书源禁用或删除后隐藏其模块；订阅源模块不受书源状态表影响。
+            // 书源禁用或删除后隐藏对应模块；订阅源模块不受书源状态表影响。
             val visibleMods = if (sourceEnabled == null) mods else mods.filter { module ->
                 module.sourceUrl in rssNames || sourceEnabled[module.sourceUrl] == true
             }
