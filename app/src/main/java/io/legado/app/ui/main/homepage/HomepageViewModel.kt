@@ -34,6 +34,8 @@ import io.legado.app.utils.GSON
 import io.legado.app.utils.fromJsonArray
 import io.legado.app.utils.fromJsonObject
 import io.legado.app.utils.stackTraceStr
+import kotlinx.coroutines.CancellationException
+import kotlinx.coroutines.CoroutineStart
 import kotlinx.coroutines.Dispatchers
 import kotlinx.coroutines.ExperimentalCoroutinesApi
 import kotlinx.coroutines.Job
@@ -147,6 +149,7 @@ class HomepageViewModel(application: Application) : BaseViewModel(application) {
     val effects = _effects.asSharedFlow()
 
     private val loadJobs = ConcurrentHashMap<String, Job>()
+    private val loadMoreJobs = ConcurrentHashMap<String, Job>()
 
 
     private val _isRefreshing = MutableStateFlow(false)
@@ -520,7 +523,21 @@ class HomepageViewModel(application: Application) : BaseViewModel(application) {
                     params.preload,
                     params.visibleIds,
                 )
-                
+                val activeLoadIds = if (_isRefreshing.value) {
+                    _refreshingModuleIds.value
+                } else {
+                    shouldLoadIds
+                }
+
+                // 离开视口或站点被隐藏后，取消不再需要的首屏/分页请求。
+                // visibleIds 按模块 ID 去重；同一模块映射到多个分类时，只要还有一个实例可见就不会取消。
+                loadJobs.keys.filterNot { it in activeLoadIds }.forEach { id ->
+                    loadJobs[id]?.cancel()
+                }
+                loadMoreJobs.keys.filterNot { it in activeLoadIds }.forEach { id ->
+                    loadMoreJobs[id]?.cancel()
+                }
+
                 params.modules.forEach { ui ->
                     if (ui.state is ModuleLoadState.Loading && loadJobs[ui.globalId]?.isActive != true) {
                         // 刷新期间只加载目标集的模块，正常浏览时由预加载机制控制
@@ -571,6 +588,8 @@ class HomepageViewModel(application: Application) : BaseViewModel(application) {
         super.onCleared()
         loadJobs.values.forEach { it.cancel() }
         loadJobs.clear()
+        loadMoreJobs.values.forEach { it.cancel() }
+        loadMoreJobs.clear()
     }
 
     private suspend fun syncModulesFromSource(source: BookSource) {
@@ -684,9 +703,10 @@ class HomepageViewModel(application: Application) : BaseViewModel(application) {
                 }.onSuccess { kinds ->
                     _moduleContentStates.update { it + (module.id to ModuleLoadState.Buttons(kinds)) }
                 }.onFailure { e ->
+                    if (e is CancellationException) throw e
                     _moduleContentStates.update { it + (module.id to ModuleLoadState.Error(e.stackTraceStr)) }
                 }
-            }.also { it.invokeOnCompletion { loadJobs.remove(module.id) } }
+            }.also { job -> job.invokeOnCompletion { loadJobs.remove(module.id, job) } }
             return
         }
         // 排行榜多分类模式：args 包含多个 {t:标题, u:URL} 对象
@@ -773,9 +793,10 @@ class HomepageViewModel(application: Application) : BaseViewModel(application) {
                     ))
                 }
             }.onFailure { e ->
+                if (e is CancellationException) throw e
                 _moduleContentStates.update { it + (module.id to ModuleLoadState.Error(e.stackTraceStr)) }
             }
-        }.also { it.invokeOnCompletion { loadJobs.remove(module.id) } }
+        }.also { job -> job.invokeOnCompletion { loadJobs.remove(module.id, job) } }
     }
 
     fun loadMoreModule(globalId: String) {
@@ -785,7 +806,7 @@ class HomepageViewModel(application: Application) : BaseViewModel(application) {
         _moduleContentStates.update {
             it + (globalId to currentState.copy(isLoadingMore = true, loadMoreError = null))
         }
-        viewModelScope.launch {
+        val job = viewModelScope.launch(start = CoroutineStart.LAZY) {
             kotlin.runCatching {
                 val module = gateway.getById(globalId) ?: throw Exception("Module not found")
                 val isRanking = module.type == HomepageModuleType.Ranking.key ||
@@ -824,6 +845,7 @@ class HomepageViewModel(application: Application) : BaseViewModel(application) {
                     ))
                 }
             }.onFailure { e ->
+                if (e is CancellationException) throw e
                 _moduleContentStates.update { states ->
                     val lastState = states[globalId] as? ModuleLoadState.Loaded ?: return@update states
                     states + (globalId to lastState.copy(
@@ -834,6 +856,16 @@ class HomepageViewModel(application: Application) : BaseViewModel(application) {
                 _effects.tryEmit(HomepageEffect.ShowSnackbar("加载更多失败: ${e.message}"))
             }
         }
+        loadMoreJobs[globalId] = job
+        job.invokeOnCompletion { cause ->
+            if (loadMoreJobs.remove(globalId, job) && cause is CancellationException) {
+                _moduleContentStates.update { states ->
+                    val lastState = states[globalId] as? ModuleLoadState.Loaded ?: return@update states
+                    states + (globalId to lastState.copy(isLoadingMore = false))
+                }
+            }
+        }
+        job.start()
     }
 
     fun refreshButtonGroup(globalId: String) {
