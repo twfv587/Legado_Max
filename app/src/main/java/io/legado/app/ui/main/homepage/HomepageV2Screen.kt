@@ -1023,6 +1023,20 @@ private fun HomepageV2ModuleSection(
                         color = MaterialTheme.colorScheme.onSurfaceVariant,
                         style = MaterialTheme.typography.bodySmall,
                     )
+                    // 媒体筛选是在真实作品类型上执行的；当前页没有匹配项时，
+                    // 仍允许继续请求书源下一页，避免把“本页无匹配”误显示成“没有内容”。
+                    if (state.hasMore || state.isLoadingMore) {
+                        TextButton(
+                            enabled = !state.isLoadingMore,
+                            onClick = { viewModel.loadMoreModule(module.globalId) },
+                        ) {
+                            if (state.isLoadingMore) {
+                                CircularProgressIndicator(Modifier.width(16.dp), strokeWidth = 2.dp)
+                            } else {
+                                Text("继续加载")
+                            }
+                        }
+                    }
                 } else {
                     val cardAspect = remember(filteredBooks) { homepageShelfAspect(filteredBooks) }
                     val cardWidth = if (cardAspect > 1f) 200.dp else 112.dp
