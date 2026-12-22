@@ -25,7 +25,7 @@ import io.legado.app.utils.startActivity
  * - 作品内容由已添加到首页的书源模块通过 ExploreBooksUseCase 加载；
  * - 作品点击进入新版作品详情页；
  * - 模块标题点击进入对应书源的新版作品列表页；
- * - 模块管理、刷新、分页和书源同步由 HomepageScreen / HomepageViewModel 负责。
+ * - 模块管理、刷新、分页和书源同步由新版首页 / HomepageViewModel 负责。
  */
 class HomepageFragment() : Fragment(), MainFragmentInterface {
 
@@ -52,7 +52,7 @@ class HomepageFragment() : Fragment(), MainFragmentInterface {
             setViewCompositionStrategy(ViewCompositionStrategy.DisposeOnViewTreeLifecycleDestroyed)
             setContent {
                 LegadoTheme {
-                    HomepageScreen(
+                    HomepageV2Screen(
                         viewModel = homepageViewModel,
                         bottomPaddingPx = bottomPaddingPx,
                         onBookClick = { name, author, bookUrl, origin, coverPath, type ->
