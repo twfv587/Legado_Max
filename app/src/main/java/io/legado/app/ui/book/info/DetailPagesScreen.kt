@@ -78,6 +78,9 @@ import io.legado.app.data.entities.SearchBook
 import io.legado.app.help.book.isAudio
 import io.legado.app.help.book.isImage
 import io.legado.app.help.book.isVideo
+import io.legado.app.ui.widgets.work.WorkCardData
+import io.legado.app.ui.widgets.work.WorkListCard
+import io.legado.app.ui.widgets.work.WorkMediaKind
 
 private enum class DetailProfileType { Author, Actor }
 
@@ -383,8 +386,8 @@ private fun DetailCover(book: Book, label: String, modifier: Modifier = Modifier
     ) {
         if (!cover.isNullOrBlank()) {
             AndroidView(
-                factory = { ctx -> ImageView(ctx).apply { scaleType = ImageView.ScaleType.CENTER_CROP } },
-                update = { image -> Glide.with(context).load(cover).centerCrop().into(image) },
+                factory = { ctx -> ImageView(ctx).apply { scaleType = ImageView.ScaleType.FIT_CENTER } },
+                update = { image -> Glide.with(context).load(cover).fitCenter().into(image) },
                 modifier = Modifier.fillMaxSize(),
             )
         } else {
@@ -558,25 +561,17 @@ private fun ProfileCoverImage(url: String, modifier: Modifier, shape: androidx.c
 
 @Composable
 private fun WorkRow(work: SearchBook, onClick: (SearchBook) -> Unit) {
-    Row(Modifier.fillMaxWidth().clip(RoundedCornerShape(12.dp)).clickable { onClick(work) }.padding(vertical = 9.dp), verticalAlignment = Alignment.CenterVertically) {
-        Box(Modifier.size(width = 112.dp, height = 63.dp).clip(RoundedCornerShape(9.dp)).background(MaterialTheme.colorScheme.surfaceContainerHigh), contentAlignment = Alignment.Center) {
-            val cover = work.coverUrl?.takeIf(String::isNotBlank)
-            if (cover != null) {
-                ProfileCoverImage(cover, Modifier.fillMaxSize(), RoundedCornerShape(9.dp))
-            } else {
-                Text(work.name.take(1), color = MaterialTheme.colorScheme.onSurfaceVariant, style = MaterialTheme.typography.titleMedium)
-            }
-        }
-        Spacer(Modifier.width(12.dp))
-        Column(Modifier.weight(1f), verticalArrangement = Arrangement.spacedBy(4.dp)) {
-            Text(work.name, style = MaterialTheme.typography.bodyLarge, fontWeight = FontWeight.SemiBold, maxLines = 2, overflow = TextOverflow.Ellipsis)
-            if (work.author.isNotBlank()) Text(work.author, style = MaterialTheme.typography.bodySmall, color = MaterialTheme.colorScheme.onSurfaceVariant, maxLines = 1, overflow = TextOverflow.Ellipsis)
-            work.latestChapterTitle?.takeIf(String::isNotBlank)?.let {
-                Text(it, style = MaterialTheme.typography.labelSmall, color = MaterialTheme.colorScheme.onSurfaceVariant, maxLines = 1, overflow = TextOverflow.Ellipsis)
-            }
-        }
-        Icon(Icons.Default.ChevronRight, contentDescription = null, tint = MaterialTheme.colorScheme.onSurfaceVariant)
-    }
+    WorkListCard(
+        item = WorkCardData(
+            id = work.bookUrl,
+            title = work.name,
+            coverUrl = work.coverUrl,
+            mediaKind = WorkMediaKind.Other,
+            subtitle = work.author.takeIf(String::isNotBlank),
+            summary = work.latestChapterTitle,
+        ),
+        onClick = { onClick(work) },
+    )
 }
 
 @Composable
