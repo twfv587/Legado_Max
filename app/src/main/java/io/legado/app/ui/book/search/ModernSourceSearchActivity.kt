@@ -153,7 +153,6 @@ class ModernSourceSearchActivity : BaseComposeActivity(), SearchScopeDialog.Call
                 }
             }
         }
-        if (keyword.isNotBlank()) submitSearch(keyword)
     }
 
     private fun submitSearch(value: String) {
@@ -440,6 +439,7 @@ private fun SearchGridResults(
     onAddToShelf: (SearchBook) -> Unit,
 ) {
     val state = rememberLazyGridState()
+    var requestedAt by remember { mutableIntStateOf(-1) }
     val cards = remember(books) { books.map { it.toWorkCardData() } }
     val aspect = gridAspectFor(cards, WorkMediaKind.Other)
     LazyVerticalGrid(
@@ -457,10 +457,13 @@ private fun SearchGridResults(
             SearchLoadMoreFooter(searching, hasMore, onLoadMore)
         }
     }
-    LaunchedEffect(state, books.size, searching, hasMore) {
+    LaunchedEffect(state, books.size) {
         snapshotFlow { state.layoutInfo.visibleItemsInfo.lastOrNull()?.index ?: 0 }
             .collect { last ->
-                if (books.isNotEmpty() && last >= books.size - 4) onLoadMore()
+                if (books.isNotEmpty() && last >= books.size - 4 && requestedAt != books.size) {
+                    requestedAt = books.size
+                    onLoadMore()
+                }
             }
     }
 }
@@ -476,6 +479,7 @@ private fun SearchListResults(
     onAddToShelf: (SearchBook) -> Unit,
 ) {
     val state = rememberLazyListState()
+    var requestedAt by remember { mutableIntStateOf(-1) }
     val cards = remember(books) { books.map { it.toWorkCardData() } }
     LazyColumn(
         state = state,
@@ -492,10 +496,13 @@ private fun SearchListResults(
         }
         item { SearchLoadMoreFooter(searching, hasMore, onLoadMore) }
     }
-    LaunchedEffect(state, books.size, searching, hasMore) {
+    LaunchedEffect(state, books.size) {
         snapshotFlow { state.layoutInfo.visibleItemsInfo.lastOrNull()?.index ?: 0 }
             .collect { last ->
-                if (books.isNotEmpty() && last >= books.size - 4) onLoadMore()
+                if (books.isNotEmpty() && last >= books.size - 4 && requestedAt != books.size) {
+                    requestedAt = books.size
+                    onLoadMore()
+                }
             }
     }
 }
