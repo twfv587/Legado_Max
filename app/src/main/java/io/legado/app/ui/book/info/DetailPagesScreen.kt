@@ -398,7 +398,7 @@ private fun DetailTitleBlock(book: Book, typeLabel: String, onAuthor: () -> Unit
         )
         if (book.author.isNotBlank()) {
             TextButton(onClick = onAuthor, contentPadding = PaddingValues(0.dp)) {
-                Text("作者：\${book.author}", maxLines = 2, overflow = TextOverflow.Ellipsis)
+                Text("作者：${book.author}", maxLines = 2, overflow = TextOverflow.Ellipsis)
             }
         }
         Surface(shape = CircleShape, color = MaterialTheme.colorScheme.surfaceContainerHigh) {
