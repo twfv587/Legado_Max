@@ -19,6 +19,9 @@ import androidx.compose.foundation.layout.height
 import androidx.compose.foundation.layout.padding
 import androidx.compose.foundation.layout.size
 import androidx.compose.foundation.layout.width
+import androidx.compose.foundation.layout.WindowInsets
+import androidx.compose.foundation.layout.statusBars
+import androidx.compose.foundation.layout.windowInsetsPadding
 import androidx.compose.foundation.lazy.LazyColumn
 import androidx.compose.foundation.lazy.items
 import androidx.compose.foundation.lazy.rememberLazyListState
@@ -30,6 +33,8 @@ import androidx.compose.material.icons.filled.Bookmark
 import androidx.compose.material.icons.filled.ChevronRight
 import androidx.compose.material.icons.filled.ExpandLess
 import androidx.compose.material.icons.filled.ExpandMore
+import androidx.compose.material.icons.filled.Favorite
+import androidx.compose.material.icons.filled.FavoriteBorder
 import androidx.compose.material.icons.filled.Image
 import androidx.compose.material.icons.filled.MenuBook
 import androidx.compose.material.icons.filled.PlayArrow
@@ -139,7 +144,7 @@ internal fun DetailPagesScreen(
 
     LazyColumn(
         state = listState,
-        modifier = modifier.fillMaxSize().background(MaterialTheme.colorScheme.background),
+        modifier = modifier.fillMaxSize().windowInsetsPadding(WindowInsets.statusBars).background(MaterialTheme.colorScheme.background),
         contentPadding = PaddingValues(bottom = 32.dp),
         verticalArrangement = Arrangement.spacedBy(0.dp),
     ) {
@@ -430,7 +435,7 @@ private fun ProfileDetailPage(
 ) {
     val isActor = type == DetailProfileType.Actor
     LazyColumn(
-        modifier = modifier.fillMaxSize().background(MaterialTheme.colorScheme.background),
+        modifier = modifier.fillMaxSize().windowInsetsPadding(WindowInsets.statusBars).background(MaterialTheme.colorScheme.background),
         contentPadding = PaddingValues(start = 18.dp, end = 18.dp, top = 8.dp, bottom = 28.dp),
         verticalArrangement = Arrangement.spacedBy(16.dp),
     ) {
@@ -446,13 +451,35 @@ private fun ProfileDetailPage(
         item {
             Card(shape = RoundedCornerShape(22.dp), colors = CardDefaults.cardColors(containerColor = MaterialTheme.colorScheme.surfaceContainerLow)) {
                 Row(Modifier.fillMaxWidth().padding(18.dp), horizontalArrangement = Arrangement.spacedBy(16.dp), verticalAlignment = Alignment.CenterVertically) {
+                    val profileCover = if (!isActor) works.firstNotNullOfOrNull { it.coverUrl?.takeIf(String::isNotBlank) } else null
                     Box(Modifier.size(84.dp).clip(CircleShape).background(MaterialTheme.colorScheme.primaryContainer), contentAlignment = Alignment.Center) {
-                        Text(name.take(1).ifBlank { "?" }, style = MaterialTheme.typography.headlineMedium, color = MaterialTheme.colorScheme.onPrimaryContainer, fontWeight = FontWeight.Bold)
+                        if (profileCover != null) {
+                            ProfileCoverImage(profileCover, Modifier.fillMaxSize(), CircleShape)
+                        } else {
+                            Text(name.take(1).ifBlank { "?" }, style = MaterialTheme.typography.headlineMedium, color = MaterialTheme.colorScheme.onPrimaryContainer, fontWeight = FontWeight.Bold)
+                        }
                     }
                     Column(Modifier.weight(1f), verticalArrangement = Arrangement.spacedBy(6.dp)) {
                         Text(name, style = MaterialTheme.typography.titleLarge, fontWeight = FontWeight.Bold)
                         Text(if (isActor) "演员资料" else "作者资料", style = MaterialTheme.typography.bodyMedium, color = MaterialTheme.colorScheme.onSurfaceVariant)
                         Text(if (isActor) "演员作品将由书源人物接口提供" else works.size.toString() + " 部已获取作品", style = MaterialTheme.typography.labelMedium, color = MaterialTheme.colorScheme.primary)
+                        if (!isActor) {
+                            val context = LocalContext.current
+                            val prefs = remember(context) { context.getSharedPreferences("detail_author_favorites", android.content.Context.MODE_PRIVATE) }
+                            val favoriteKey = "author_" + name.trim().lowercase()
+                            var isFavorited by rememberSaveable(favoriteKey) { mutableStateOf(prefs.getBoolean(favoriteKey, false)) }
+                            FilledTonalButton(
+                                onClick = {
+                                    isFavorited = !isFavorited
+                                    prefs.edit().putBoolean(favoriteKey, isFavorited).apply()
+                                },
+                                contentPadding = PaddingValues(horizontal = 12.dp, vertical = 6.dp),
+                            ) {
+                                Icon(if (isFavorited) Icons.Default.Favorite else Icons.Default.FavoriteBorder, contentDescription = null, modifier = Modifier.size(18.dp))
+                                Spacer(Modifier.width(6.dp))
+                                Text(if (isFavorited) "已收藏作者" else "收藏作者")
+                            }
+                        }
                     }
                 }
             }
@@ -511,10 +538,25 @@ private fun TagChip(name: String) {
 }
 
 @Composable
+private fun ProfileCoverImage(url: String, modifier: Modifier, shape: androidx.compose.ui.graphics.Shape) {
+    val context = LocalContext.current
+    AndroidView(
+        factory = { ctx -> ImageView(ctx).apply { scaleType = ImageView.ScaleType.CENTER_CROP } },
+        update = { image -> Glide.with(context).load(url).centerCrop().into(image) },
+        modifier = modifier.clip(shape),
+    )
+}
+
+@Composable
 private fun WorkRow(work: SearchBook, onClick: (SearchBook) -> Unit) {
     Row(Modifier.fillMaxWidth().clip(RoundedCornerShape(12.dp)).clickable { onClick(work) }.padding(vertical = 9.dp), verticalAlignment = Alignment.CenterVertically) {
         Box(Modifier.size(width = 56.dp, height = 74.dp).clip(RoundedCornerShape(9.dp)).background(MaterialTheme.colorScheme.surfaceContainerHigh), contentAlignment = Alignment.Center) {
-            Text(work.name.take(1), color = MaterialTheme.colorScheme.onSurfaceVariant, style = MaterialTheme.typography.titleMedium)
+            val cover = work.coverUrl?.takeIf(String::isNotBlank)
+            if (cover != null) {
+                ProfileCoverImage(cover, Modifier.fillMaxSize(), RoundedCornerShape(9.dp))
+            } else {
+                Text(work.name.take(1), color = MaterialTheme.colorScheme.onSurfaceVariant, style = MaterialTheme.typography.titleMedium)
+            }
         }
         Spacer(Modifier.width(12.dp))
         Column(Modifier.weight(1f), verticalArrangement = Arrangement.spacedBy(4.dp)) {
