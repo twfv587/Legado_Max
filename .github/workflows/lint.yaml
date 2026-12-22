@@ -16,6 +16,7 @@ concurrency:
 jobs:
   check:
     runs-on: ubuntu-latest
+    timeout-minutes: 40
     steps:
       - name: Checkout code
         uses: actions/checkout@v5
@@ -69,6 +70,7 @@ jobs:
           ./gradlew spotlessCheck --parallel --daemon --warning-mode all
 
       - name: Android Lint
+        timeout-minutes: 25
         # 主线 flavor 单变体，避免全矩阵 lint 拖慢 CI
         run: |
           ./gradlew :app:lintAppMaxDebug --daemon --warning-mode all
