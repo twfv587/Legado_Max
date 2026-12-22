@@ -23,6 +23,7 @@ import androidx.compose.foundation.lazy.rememberLazyListState
 import androidx.compose.foundation.rememberScrollState
 import androidx.compose.foundation.shape.RoundedCornerShape
 import androidx.compose.material.icons.Icons
+import androidx.compose.material.icons.filled.ArrowBack
 import androidx.compose.material.icons.filled.MoreVert
 import androidx.compose.material.icons.filled.Refresh
 import androidx.compose.material.icons.filled.Search
@@ -61,6 +62,7 @@ import androidx.compose.ui.layout.onGloballyPositioned
 import androidx.compose.ui.text.font.FontWeight
 import androidx.compose.ui.text.style.TextOverflow
 import androidx.compose.ui.unit.dp
+import androidx.activity.compose.BackHandler
 import androidx.appcompat.app.AppCompatActivity
 import androidx.lifecycle.compose.collectAsStateWithLifecycle
 import io.legado.app.R
@@ -115,6 +117,8 @@ internal fun HomepageV2Screen(
     var selectedSetUrl by remember { mutableStateOf<String?>(null) }
     var selectedSourceGroup by remember { mutableStateOf<String?>(null) }
     var selectedCategory by remember { mutableStateOf<HomepageContentCategory?>(null) }
+    var showAllSitesPage by remember { mutableStateOf(false) }
+    var selectedSiteUrl by remember { mutableStateOf<String?>(null) }
     var showSourceCategoryPicker by remember { mutableStateOf(false) }
     var editingCategorySourceUrl by remember { mutableStateOf<String?>(null) }
     var editingSourceCategories by remember { mutableStateOf<Set<HomepageContentCategory>>(emptySet()) }
@@ -178,6 +182,7 @@ internal fun HomepageV2Screen(
         selectedSetUrl,
         selectedSourceGroup,
         selectedCategory,
+        selectedSiteUrl,
         discoveryRevision,
     ) {
         val sorted = uiState.modules.sortedBy {
@@ -192,7 +197,13 @@ internal fun HomepageV2Screen(
                 module.customSetId == selected?.sourceUrl
             }
         }
-        setFiltered.filterNot { HomepageDiscoveryConfig.isSourceHidden(it.sourceUrl) }
+        setFiltered.filter { module ->
+            if (selectedSiteUrl != null) {
+                module.sourceUrl == selectedSiteUrl
+            } else {
+                !HomepageDiscoveryConfig.isSourceHidden(module.sourceUrl)
+            }
+        }
     }
 
     // 首页以内容分类为主轴；书源分组只用于来源管理，不再作为首页推荐架分组。
@@ -230,6 +241,11 @@ internal fun HomepageV2Screen(
         }
     }
 
+    BackHandler(enabled = showAllSitesPage || selectedSiteUrl != null) {
+        if (selectedSiteUrl != null) selectedSiteUrl = null
+        else showAllSitesPage = false
+    }
+
     Scaffold(
         containerColor = MaterialTheme.colorScheme.background,
         topBar = {
@@ -244,145 +260,180 @@ internal fun HomepageV2Screen(
                     Modifier.fillMaxWidth().height(56.dp),
                     verticalAlignment = Alignment.CenterVertically,
                 ) {
+                    if (showAllSitesPage || selectedSiteUrl != null) {
+                        IconButton(
+                            onClick = {
+                                if (selectedSiteUrl != null) selectedSiteUrl = null
+                                else showAllSitesPage = false
+                            },
+                        ) {
+                            Icon(Icons.Default.ArrowBack, contentDescription = "返回发现")
+                        }
+                    }
+                    val selectedSiteName = uiState.manageState.browseSources
+                        .firstOrNull { it.sourceUrl == selectedSiteUrl }?.sourceName
                     Text(
-                        "发现",
+                        when {
+                            showAllSitesPage -> "全部站点"
+                            selectedSiteUrl != null -> selectedSiteName ?: "站点"
+                            else -> "发现"
+                        },
                         modifier = Modifier.weight(1f),
                         style = MaterialTheme.typography.headlineSmall,
                         fontWeight = FontWeight.SemiBold,
+                        maxLines = 1,
+                        overflow = TextOverflow.Ellipsis,
                     )
-                    IconButton(onClick = { GlobalSearchActivity.start(
-                            context,
-                            categoryKey = selectedCategory?.key,
-                            mediaFilterKey = mediaFilter.key,
-                        ) }) {
-                        Icon(Icons.Default.Search, contentDescription = "搜索")
+                    if (selectedSiteUrl == null && !showAllSitesPage) {
+                        IconButton(onClick = {
+                            GlobalSearchActivity.start(
+                                context,
+                                categoryKey = selectedCategory?.key,
+                                mediaFilterKey = mediaFilter.key,
+                            )
+                        }) {
+                            Icon(Icons.Default.Search, contentDescription = "搜索")
+                        }
                     }
                     IconButton(onClick = { viewModel.onRefresh() }) {
                         Icon(Icons.Default.Refresh, contentDescription = "刷新")
                     }
-                    IconButton(onClick = { showManageSheet = true }) {
-                        Icon(Icons.Default.Settings, contentDescription = "管理书源")
-                    }
-                    Box {
-                        IconButton(onClick = { showMoreMenu = true }) {
-                            Icon(Icons.Default.MoreVert, contentDescription = "更多")
+                    if (!showAllSitesPage && selectedSiteUrl == null) {
+                        IconButton(onClick = { showManageSheet = true }) {
+                            Icon(Icons.Default.Settings, contentDescription = "管理书源")
                         }
-                        DropdownMenu(expanded = showMoreMenu, onDismissRequest = { showMoreMenu = false }) {
-                            DropdownMenuItem(
-                                text = { Text(if (layoutMode == 0) "按书源分组" else "混合展示") },
-                                onClick = {
-                                    viewModel.setLayoutMode(if (layoutMode == 0) 1 else 0)
-                                    selectedSetUrl = null
-                                    selectedSourceGroup = null
-                                    selectedCategory = null
-                                    showMoreMenu = false
-                                },
-                            )
-                            if (layoutMode == 1) {
+                        Box {
+                            IconButton(onClick = { showMoreMenu = true }) {
+                                Icon(Icons.Default.MoreVert, contentDescription = "更多")
+                            }
+                            DropdownMenu(expanded = showMoreMenu, onDismissRequest = { showMoreMenu = false }) {
                                 DropdownMenuItem(
-                                    text = { Text(if (preloadMode == 0) "开启预加载" else "关闭预加载") },
+                                    text = { Text("全部站点") },
                                     onClick = {
-                                        viewModel.setPreloadMode(if (preloadMode == 0) 1 else 0)
+                                        showMoreMenu = false
+                                        showAllSitesPage = true
+                                    },
+                                )
+                                DropdownMenuItem(
+                                    text = { Text(if (layoutMode == 0) "按书源分组" else "混合展示") },
+                                    onClick = {
+                                        viewModel.setLayoutMode(if (layoutMode == 0) 1 else 0)
+                                        selectedSetUrl = null
+                                        selectedSourceGroup = null
+                                        selectedCategory = null
                                         showMoreMenu = false
                                     },
                                 )
+                                if (layoutMode == 1) {
+                                    DropdownMenuItem(
+                                        text = { Text(if (preloadMode == 0) "开启预加载" else "关闭预加载") },
+                                        onClick = {
+                                            viewModel.setPreloadMode(if (preloadMode == 0) 1 else 0)
+                                            showMoreMenu = false
+                                        },
+                                    )
+                                }
+                                DropdownMenuItem(
+                                    text = { Text(context.getString(R.string.log)) },
+                                    onClick = {
+                                        showMoreMenu = false
+                                        (context as? AppCompatActivity)?.showDialogFragment<AppLogDialog>()
+                                    },
+                                )
+                                DropdownMenuItem(
+                                    text = { Text(context.getString(R.string.homepage_help)) },
+                                    onClick = {
+                                        showMoreMenu = false
+                                        (context as? AppCompatActivity)?.showHelp("homepageHelp")
+                                    },
+                                )
                             }
-                            DropdownMenuItem(
-                                text = { Text(context.getString(R.string.log)) },
-                                onClick = {
-                                    showMoreMenu = false
-                                    (context as? AppCompatActivity)?.showDialogFragment<AppLogDialog>()
-                                },
-                            )
-                            DropdownMenuItem(
-                                text = { Text(context.getString(R.string.homepage_help)) },
-                                onClick = {
-                                    showMoreMenu = false
-                                    (context as? AppCompatActivity)?.showHelp("homepageHelp")
-                                },
-                            )
                         }
                     }
                 }
-                Surface(
-                    modifier = Modifier.fillMaxWidth(),
-                    shape = RoundedCornerShape(12.dp),
-                    color = MaterialTheme.colorScheme.surfaceContainerHigh,
-                    onClick = { GlobalSearchActivity.start(
-                            context,
-                            categoryKey = selectedCategory?.key,
-                            mediaFilterKey = mediaFilter.key,
-                        ) },
-                ) {
-                    Row(
-                        Modifier.padding(horizontal = 14.dp, vertical = 12.dp),
-                        verticalAlignment = Alignment.CenterVertically,
+                if (!showAllSitesPage && selectedSiteUrl == null) {
+                    Surface(
+                        modifier = Modifier.fillMaxWidth(),
+                        shape = RoundedCornerShape(12.dp),
+                        color = MaterialTheme.colorScheme.surfaceContainerHigh,
+                        onClick = {
+                            GlobalSearchActivity.start(
+                                context,
+                                categoryKey = selectedCategory?.key,
+                                mediaFilterKey = mediaFilter.key,
+                            )
+                        },
                     ) {
-                        Icon(Icons.Default.Search, contentDescription = null, tint = MaterialTheme.colorScheme.onSurfaceVariant)
-                        Text(
-                            "搜索作品、标签，或粘贴链接 / 车号",
-                            modifier = Modifier.padding(start = 10.dp),
-                            color = MaterialTheme.colorScheme.onSurfaceVariant,
-                            style = MaterialTheme.typography.bodyMedium,
-                        )
+                        Row(
+                            Modifier.padding(horizontal = 14.dp, vertical = 12.dp),
+                            verticalAlignment = Alignment.CenterVertically,
+                        ) {
+                            Icon(Icons.Default.Search, contentDescription = null, tint = MaterialTheme.colorScheme.onSurfaceVariant)
+                            Text(
+                                "搜索作品、标签，或粘贴链接 / 车号",
+                                modifier = Modifier.padding(start = 10.dp),
+                                color = MaterialTheme.colorScheme.onSurfaceVariant,
+                                style = MaterialTheme.typography.bodyMedium,
+                            )
+                        }
                     }
-                }
-                Text(
-                    "首页推荐 · 来自已启用的书源模块",
-                    modifier = Modifier.padding(top = 7.dp, bottom = 4.dp),
-                    style = MaterialTheme.typography.bodySmall,
-                    color = MaterialTheme.colorScheme.onSurfaceVariant,
-                )
-                Row(
-                    Modifier.fillMaxWidth().horizontalScroll(rememberScrollState()).padding(bottom = 8.dp),
-                    horizontalArrangement = Arrangement.spacedBy(8.dp),
-                ) {
-                    HomepageMediaFilter.entries.forEach { filter ->
-                        FilterChip(
-                            selected = mediaFilter == filter,
-                            onClick = { HomepageDiscoveryConfig.mediaFilter = filter },
-                            label = { Text(filter.title) },
-                        )
-                    }
-                }
-                Row(
-                    Modifier.fillMaxWidth().horizontalScroll(rememberScrollState()).padding(bottom = 8.dp),
-                    horizontalArrangement = Arrangement.spacedBy(8.dp),
-                ) {
-                    FilterChip(
-                        selected = selectedCategory == null,
-                        onClick = { selectedCategory = null },
-                        label = { Text("全部分类") },
+                    Text(
+                        "首页推荐 · 来自已启用的书源模块",
+                        modifier = Modifier.padding(top = 7.dp, bottom = 4.dp),
+                        style = MaterialTheme.typography.bodySmall,
+                        color = MaterialTheme.colorScheme.onSurfaceVariant,
                     )
-                    availableCategories.forEach { category ->
-                        FilterChip(
-                            selected = selectedCategory == category,
-                            onClick = {
-                                selectedCategory = if (selectedCategory == category) null else category
-                                selectedSetUrl = null
-                            },
-                            label = { Text(category.title) },
-                        )
-                    }
-                }
-                if (layoutMode == 1 && selectedSets.isNotEmpty()) {
                     Row(
                         Modifier.fillMaxWidth().horizontalScroll(rememberScrollState()).padding(bottom = 8.dp),
                         horizontalArrangement = Arrangement.spacedBy(8.dp),
                     ) {
-                        selectedSets.forEach { set ->
-                            val selected = selectedSetUrl == set.sourceUrl
-                            Surface(
-                                onClick = { selectedSetUrl = if (selected) null else set.sourceUrl },
-                                color = if (selected) MaterialTheme.colorScheme.secondaryContainer else MaterialTheme.colorScheme.surfaceContainerLow,
-                                shape = RoundedCornerShape(20.dp),
-                            ) {
-                                Text(
-                                    set.sourceName,
-                                    modifier = Modifier.padding(horizontal = 13.dp, vertical = 8.dp),
-                                    color = if (selected) MaterialTheme.colorScheme.onSecondaryContainer else MaterialTheme.colorScheme.onSurfaceVariant,
-                                    style = MaterialTheme.typography.labelLarge,
-                                )
+                        HomepageMediaFilter.entries.forEach { filter ->
+                            FilterChip(
+                                selected = mediaFilter == filter,
+                                onClick = { HomepageDiscoveryConfig.mediaFilter = filter },
+                                label = { Text(filter.title) },
+                            )
+                        }
+                    }
+                    Row(
+                        Modifier.fillMaxWidth().horizontalScroll(rememberScrollState()).padding(bottom = 8.dp),
+                        horizontalArrangement = Arrangement.spacedBy(8.dp),
+                    ) {
+                        FilterChip(
+                            selected = selectedCategory == null,
+                            onClick = { selectedCategory = null },
+                            label = { Text("全部分类") },
+                        )
+                        availableCategories.forEach { category ->
+                            FilterChip(
+                                selected = selectedCategory == category,
+                                onClick = {
+                                    selectedCategory = if (selectedCategory == category) null else category
+                                    selectedSetUrl = null
+                                },
+                                label = { Text(category.title) },
+                            )
+                        }
+                    }
+                    if (layoutMode == 1 && selectedSets.isNotEmpty()) {
+                        Row(
+                            Modifier.fillMaxWidth().horizontalScroll(rememberScrollState()).padding(bottom = 8.dp),
+                            horizontalArrangement = Arrangement.spacedBy(8.dp),
+                        ) {
+                            selectedSets.forEach { set ->
+                                val selected = selectedSetUrl == set.sourceUrl
+                                Surface(
+                                    onClick = { selectedSetUrl = if (selected) null else set.sourceUrl },
+                                    color = if (selected) MaterialTheme.colorScheme.secondaryContainer else MaterialTheme.colorScheme.surfaceContainerLow,
+                                    shape = RoundedCornerShape(20.dp),
+                                ) {
+                                    Text(
+                                        set.sourceName,
+                                        modifier = Modifier.padding(horizontal = 13.dp, vertical = 8.dp),
+                                        color = if (selected) MaterialTheme.colorScheme.onSecondaryContainer else MaterialTheme.colorScheme.onSurfaceVariant,
+                                        style = MaterialTheme.typography.labelLarge,
+                                    )
+                                }
                             }
                         }
                     }
@@ -400,7 +451,164 @@ internal fun HomepageV2Screen(
                 contentPadding = PaddingValues(top = 8.dp, bottom = bottomPadding + 24.dp),
                 verticalArrangement = Arrangement.spacedBy(22.dp),
             ) {
-                if (recentHistory.isNotEmpty()) {
+                if (showAllSitesPage) {
+                    val sources = uiState.manageState.browseSources.sortedBy { it.sourceName.lowercase() }
+                    val siteGroups = HomepageContentCategory.entries.mapNotNull { category ->
+                        val members = sources.filter {
+                            category in HomepageDiscoveryConfig.categoriesForSource(it.sourceUrl)
+                        }
+                        if (members.isEmpty()) null else category to members
+                    }
+                    val uncategorized = sources.filter {
+                        HomepageDiscoveryConfig.categoriesForSource(it.sourceUrl).isEmpty()
+                    }
+                    item {
+                        Text(
+                            "已启用站点 · 按内容分类浏览",
+                            modifier = Modifier.fillMaxWidth().padding(horizontal = 16.dp, vertical = 8.dp),
+                            style = MaterialTheme.typography.titleMedium,
+                            color = MaterialTheme.colorScheme.onSurfaceVariant,
+                        )
+                    }
+                    siteGroups.forEach { (category, members) ->
+                        item(key = "site-group:${category.key}") {
+                            Text(
+                                category.title,
+                                modifier = Modifier.fillMaxWidth().padding(horizontal = 16.dp, vertical = 6.dp),
+                                style = MaterialTheme.typography.titleMedium,
+                                fontWeight = FontWeight.SemiBold,
+                            )
+                        }
+                        items(members, key = { "site:${category.key}:${it.sourceUrl}" }) { source ->
+                            val hidden = HomepageDiscoveryConfig.isSourceHidden(source.sourceUrl)
+                            Row(
+                                Modifier.fillMaxWidth().padding(horizontal = 16.dp, vertical = 4.dp),
+                                verticalAlignment = Alignment.CenterVertically,
+                            ) {
+                                Column(
+                                    Modifier.weight(1f).clickable {
+                                        selectedCategory = null
+                                        selectedSetUrl = null
+                                        selectedSiteUrl = source.sourceUrl
+                                        showAllSitesPage = false
+                                    }.padding(vertical = 10.dp),
+                                    verticalArrangement = Arrangement.spacedBy(3.dp),
+                                ) {
+                                    Text(source.sourceName, style = MaterialTheme.typography.bodyLarge, fontWeight = FontWeight.Medium)
+                                    Text(
+                                        source.sourceUrl,
+                                        style = MaterialTheme.typography.labelSmall,
+                                        color = MaterialTheme.colorScheme.onSurfaceVariant,
+                                        maxLines = 1,
+                                        overflow = TextOverflow.Ellipsis,
+                                    )
+                                }
+                                TextButton(
+                                    onClick = { HomepageDiscoveryConfig.setSourceHidden(source.sourceUrl, !hidden) },
+                                ) {
+                                    Text(if (hidden) "显示" else "隐藏")
+                                }
+                            }
+                        }
+                    }
+                    if (uncategorized.isNotEmpty()) {
+                        item(key = "uncategorized-sites-title") {
+                            Text(
+                                "未分类",
+                                modifier = Modifier.fillMaxWidth().padding(horizontal = 16.dp, vertical = 6.dp),
+                                style = MaterialTheme.typography.titleMedium,
+                                fontWeight = FontWeight.SemiBold,
+                            )
+                        }
+                        items(uncategorized, key = { "site:uncategorized:${it.sourceUrl}" }) { source ->
+                            val hidden = HomepageDiscoveryConfig.isSourceHidden(source.sourceUrl)
+                            Row(
+                                Modifier.fillMaxWidth().padding(horizontal = 16.dp, vertical = 4.dp),
+                                verticalAlignment = Alignment.CenterVertically,
+                            ) {
+                                Column(
+                                    Modifier.weight(1f).clickable {
+                                        selectedCategory = null
+                                        selectedSetUrl = null
+                                        selectedSiteUrl = source.sourceUrl
+                                        showAllSitesPage = false
+                                    }.padding(vertical = 10.dp),
+                                    verticalArrangement = Arrangement.spacedBy(3.dp),
+                                ) {
+                                    Text(source.sourceName, style = MaterialTheme.typography.bodyLarge, fontWeight = FontWeight.Medium)
+                                    Text(
+                                        source.sourceUrl,
+                                        style = MaterialTheme.typography.labelSmall,
+                                        color = MaterialTheme.colorScheme.onSurfaceVariant,
+                                        maxLines = 1,
+                                        overflow = TextOverflow.Ellipsis,
+                                    )
+                                }
+                                TextButton(
+                                    onClick = { HomepageDiscoveryConfig.setSourceHidden(source.sourceUrl, !hidden) },
+                                ) {
+                                    Text(if (hidden) "显示" else "隐藏")
+                                }
+                            }
+                        }
+                    }
+                    if (sources.isEmpty()) {
+                        item {
+                            Text(
+                                "还没有可浏览的启用站点",
+                                modifier = Modifier.fillMaxWidth().padding(32.dp),
+                                color = MaterialTheme.colorScheme.onSurfaceVariant,
+                            )
+                        }
+                    }
+                } else if (selectedSiteUrl != null) {
+                    if (visibleModules.isEmpty()) {
+                        item {
+                            Column(
+                                Modifier.fillMaxWidth().padding(32.dp),
+                                verticalArrangement = Arrangement.spacedBy(8.dp),
+                                horizontalAlignment = Alignment.CenterHorizontally,
+                            ) {
+                                Text("该站点尚未添加首页推荐模块", style = MaterialTheme.typography.titleMedium)
+                                Text(
+                                    "可以在书源管理中添加该站点支持的发现模块。",
+                                    style = MaterialTheme.typography.bodySmall,
+                                    color = MaterialTheme.colorScheme.onSurfaceVariant,
+                                )
+                                TextButton(onClick = { showManageSheet = true }) { Text("管理站点模块") }
+                            }
+                        }
+                    } else {
+                        item {
+                            Text(
+                                "站点推荐",
+                                modifier = Modifier.fillMaxWidth().padding(horizontal = 16.dp, vertical = 8.dp),
+                                style = MaterialTheme.typography.titleMedium,
+                                fontWeight = FontWeight.SemiBold,
+                            )
+                        }
+                        items(visibleModules, key = { "site-module:${it.globalId}" }) { module ->
+                            HomepageV2ModuleSection(
+                                module = module,
+                                viewModel = viewModel,
+                                rankingTabSelections = rankingTabSelections,
+                                onBookClick = { item -> viewModel.onBookClick(item) },
+                                onBookLongClick = { book ->
+                                    selectedBook = book
+                                    selectedShelfState = viewModel.getCurrentBookShelfState(book)
+                                    showBookSheet = true
+                                },
+                                mediaFilter = mediaFilter,
+                                visibilityKey = "site:${selectedSiteUrl}:${module.globalId}",
+                                viewportHeightPx = viewportHeightPx,
+                                onModuleHeaderClick = { title, sourceUrlValue, exploreUrl ->
+                                    viewModel.onModuleHeaderClick(sourceUrlValue, exploreUrl, title)
+                                },
+                            )
+                        }
+                    }
+                } else {
+                    if (recentHistory.isNotEmpty()) {
                     item(key = "homepage-recent-history") {
                         Column(verticalArrangement = Arrangement.spacedBy(10.dp)) {
                             Row(
@@ -610,6 +818,7 @@ internal fun HomepageV2Screen(
                             }
                         }
                     }
+                }
                 }
             }
         }
