@@ -113,6 +113,7 @@ fun ModernExploreContent(
     selectedSourceUrl: String?,
     onSelectSource: (BookSourcePart) -> Unit,
     onSwitchLegacy: () -> Unit,
+    onBackToDiscovery: (() -> Unit)? = null,
     showBlockProgress: Boolean,
     modifier: Modifier = Modifier,
     /** 主界面底栏占用的高度（px），补进列表底部内边距，避免滑到底的内容被底栏遮挡 */
@@ -225,6 +226,7 @@ fun ModernExploreContent(
             controller = controller,
             actions = actions,
             onSwitchLegacy = onSwitchLegacy,
+            onBackToDiscovery = onBackToDiscovery,
             sources = sources,
             selectedSourceUrl = selectedSourceUrl,
             hasSettings = settingItems.isNotEmpty(),
@@ -374,6 +376,7 @@ private fun ModernExploreHeader(
     controller: ExploreShowController,
     actions: ExploreShowActions,
     onSwitchLegacy: () -> Unit,
+    onBackToDiscovery: (() -> Unit)?,
     sources: List<BookSourcePart>,
     selectedSourceUrl: String?,
     hasSettings: Boolean,
@@ -406,6 +409,16 @@ private fun ModernExploreHeader(
             .padding(horizontal = AppDimens.exploreShowTabsHorizontalPadding),
         verticalAlignment = Alignment.CenterVertically,
     ) {
+        if (onBackToDiscovery != null) {
+            Text(
+                text = "‹",
+                color = topBarColors.contentColor,
+                fontSize = 30.sp,
+                modifier = Modifier
+                    .clickable(onClick = onBackToDiscovery)
+                    .padding(end = 10.dp),
+            )
+        }
         Row(
             modifier = Modifier
                 .weight(1f)
