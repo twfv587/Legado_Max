@@ -61,9 +61,9 @@ import androidx.compose.ui.layout.boundsInRoot
 import androidx.compose.ui.layout.onGloballyPositioned
 import androidx.compose.ui.text.font.FontWeight
 import androidx.compose.ui.text.style.TextOverflow
-import androidx.compose.ui.unit.dp
 import androidx.activity.compose.BackHandler
 import androidx.appcompat.app.AppCompatActivity
+import androidx.compose.ui.unit.dp
 import androidx.lifecycle.compose.collectAsStateWithLifecycle
 import io.legado.app.R
 import io.legado.app.data.appDb
@@ -119,6 +119,7 @@ internal fun HomepageV2Screen(
     var selectedCategory by remember { mutableStateOf<HomepageContentCategory?>(null) }
     var showAllSitesPage by remember { mutableStateOf(false) }
     var selectedSiteUrl by remember { mutableStateOf<String?>(null) }
+    var returnToSitesPage by remember { mutableStateOf(false) }
     var showSourceCategoryPicker by remember { mutableStateOf(false) }
     var editingCategorySourceUrl by remember { mutableStateOf<String?>(null) }
     var editingSourceCategories by remember { mutableStateOf<Set<HomepageContentCategory>>(emptySet()) }
@@ -242,8 +243,13 @@ internal fun HomepageV2Screen(
     }
 
     BackHandler(enabled = showAllSitesPage || selectedSiteUrl != null) {
-        if (selectedSiteUrl != null) selectedSiteUrl = null
-        else showAllSitesPage = false
+        if (selectedSiteUrl != null) {
+            selectedSiteUrl = null
+            showAllSitesPage = returnToSitesPage
+            returnToSitesPage = false
+        } else {
+            showAllSitesPage = false
+        }
     }
 
     Scaffold(
@@ -263,8 +269,13 @@ internal fun HomepageV2Screen(
                     if (showAllSitesPage || selectedSiteUrl != null) {
                         IconButton(
                             onClick = {
-                                if (selectedSiteUrl != null) selectedSiteUrl = null
-                                else showAllSitesPage = false
+                                if (selectedSiteUrl != null) {
+                                    selectedSiteUrl = null
+                                    showAllSitesPage = returnToSitesPage
+                                    returnToSitesPage = false
+                                } else {
+                                    showAllSitesPage = false
+                                }
                             },
                         ) {
                             Icon(Icons.Default.ArrowBack, contentDescription = "返回发现")
@@ -489,6 +500,7 @@ internal fun HomepageV2Screen(
                                     Modifier.weight(1f).clickable {
                                         selectedCategory = null
                                         selectedSetUrl = null
+                                        returnToSitesPage = true
                                         selectedSiteUrl = source.sourceUrl
                                         showAllSitesPage = false
                                     }.padding(vertical = 10.dp),
@@ -530,6 +542,7 @@ internal fun HomepageV2Screen(
                                     Modifier.weight(1f).clickable {
                                         selectedCategory = null
                                         selectedSetUrl = null
+                                        returnToSitesPage = true
                                         selectedSiteUrl = source.sourceUrl
                                         showAllSitesPage = false
                                     }.padding(vertical = 10.dp),
