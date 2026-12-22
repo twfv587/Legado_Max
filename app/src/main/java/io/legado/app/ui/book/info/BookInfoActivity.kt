@@ -28,7 +28,7 @@ class BookInfoActivity : AppCompatActivity() {
 
     private fun forwardToNewDetail(source: Intent) {
         val target = Intent(this, NewBookDetailActivity::class.java).apply {
-            source.extras?.let(::putExtras)
+            source.extras?.let { extras -> putExtras(extras) }
             source.getStringExtra("videoPlaylistId")?.let {
                 putExtra("videoPlaylistId", it)
             }
