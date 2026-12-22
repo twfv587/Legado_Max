@@ -73,7 +73,6 @@ import io.legado.app.domain.model.BookShelfState
 import io.legado.app.domain.model.HomepageModuleType
 import io.legado.app.ui.about.AppLogDialog
 import io.legado.app.ui.book.explore.compose.NewWorkGridCard
-import io.legado.app.ui.book.explore.compose.NewWorkRowCard
 import io.legado.app.ui.book.search.GlobalSearchActivity
 import io.legado.app.ui.main.homepage.manage.HomepageModuleManageSheet
 import io.legado.app.ui.main.homepage.modules.ButtonGroupModule
@@ -131,6 +130,7 @@ internal fun HomepageV2Screen(
     val mediaFilter = remember(discoveryRevision) { HomepageDiscoveryConfig.mediaFilter }
     val rankingTabSelections = remember { mutableStateMapOf<String, Int>() }
     val bottomPadding = with(androidx.compose.ui.platform.LocalDensity.current) { bottomPaddingPx.toDp() }
+    val recentCardWidth = ((LocalConfiguration.current.screenWidthDp.dp - 32.dp) / 2).coerceIn(160.dp, 238.dp)
     val viewportHeightPx = with(LocalDensity.current) {
         LocalConfiguration.current.screenHeightDp.dp.toPx()
     }
@@ -634,59 +634,39 @@ internal fun HomepageV2Screen(
                     }
                 } else {
                     if (recentHistory.isNotEmpty() && !showCategoryPage) {
-                    item(key = "homepage-recent-history") {
-                        Column(verticalArrangement = Arrangement.spacedBy(10.dp)) {
-                            Row(
-                                Modifier.fillMaxWidth().padding(horizontal = 16.dp),
-                                verticalAlignment = Alignment.CenterVertically,
-                            ) {
+                        item(key = "homepage-recent-history") {
+                            Column(verticalArrangement = Arrangement.spacedBy(10.dp)) {
                                 Text(
-                                    "最近浏览 · 继续阅读/播放",
-                                    modifier = Modifier.weight(1f),
-                                    style = MaterialTheme.typography.titleMedium,
-                                    fontWeight = FontWeight.SemiBold,
+                                    "继续看",
+                                    modifier = Modifier.padding(horizontal = 16.dp),
+                                    style = MaterialTheme.typography.headlineSmall.copy(
+                                        fontFamily = androidx.compose.ui.text.font.FontFamily.Serif,
+                                        fontWeight = FontWeight.SemiBold,
+                                    ),
                                 )
-                                Text(
-                                    "最近 20 条",
-                                    style = MaterialTheme.typography.labelSmall,
-                                    color = MaterialTheme.colorScheme.onSurfaceVariant,
-                                )
-                            }
-                            LazyRow(
-                                horizontalArrangement = Arrangement.spacedBy(12.dp),
-                                contentPadding = PaddingValues(horizontal = 16.dp),
-                            ) {
-                                items(
-                                    recentHistory,
-                                    key = { "recent:${it.origin}:${it.bookUrl}" },
-                                ) { book ->
-                                    val searchBook = remember(book) { book.toSearchBook() }
-                                    val cardData = remember(book) {
-                                        book.toSearchBook().toWorkCardData().let { data ->
-                                            data.copy(
-                                                subtitle = book.durChapterTitle
-                                                    ?.takeIf(String::isNotBlank)
-                                                    ?.let { "继续：$it" }
-                                                    ?: data.subtitle,
-                                            )
-                                        }
+                                LazyRow(
+                                    horizontalArrangement = Arrangement.spacedBy(8.dp),
+                                    contentPadding = PaddingValues(horizontal = 16.dp),
+                                ) {
+                                    items(
+                                        recentHistory,
+                                        key = { "recent:${it.origin}:${it.bookUrl}" },
+                                    ) { book ->
+                                        HomepageContinueCard(
+                                            book = book,
+                                            width = recentCardWidth,
+                                            onClick = { context.startActivityForBook(book) },
+                                            onLongClick = {
+                                                selectedBook = book.toSearchBook()
+                                                selectedShelfState = viewModel.getCurrentBookShelfState(selectedBook!!)
+                                                showBookSheet = true
+                                            },
+                                        )
                                     }
-                                    NewWorkRowCard(
-                                        book = searchBook,
-                                        data = cardData,
-                                        modifier = Modifier.width(252.dp),
-                                        onClick = { context.startActivityForBook(book) },
-                                        onLongClick = {
-                                            selectedBook = searchBook
-                                            selectedShelfState = viewModel.getCurrentBookShelfState(searchBook)
-                                            showBookSheet = true
-                                        },
-                                    )
                                 }
                             }
                         }
                     }
-                }
                 if (categoryShelves.isEmpty()) {
                     item {
                         Column(
