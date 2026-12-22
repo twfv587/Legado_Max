@@ -657,8 +657,9 @@ internal fun HomepageV2Screen(
                                             width = recentCardWidth,
                                             onClick = { context.startActivityForBook(book) },
                                             onLongClick = {
-                                                selectedBook = book.toSearchBook()
-                                                selectedShelfState = viewModel.getCurrentBookShelfState(selectedBook!!)
+                                                val searchBook = book.toSearchBook()
+                                                selectedBook = searchBook
+                                                selectedShelfState = viewModel.getCurrentBookShelfState(searchBook)
                                                 showBookSheet = true
                                             },
                                         )
