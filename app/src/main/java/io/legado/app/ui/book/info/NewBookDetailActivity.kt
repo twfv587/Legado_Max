@@ -6,7 +6,6 @@ import android.os.Bundle
 import android.view.View
 import android.view.ViewGroup
 import android.widget.FrameLayout
-import android.widget.Toast
 import androidx.activity.result.contract.ActivityResultContracts
 import androidx.activity.viewModels
 import androidx.compose.runtime.getValue
@@ -40,7 +39,7 @@ import io.legado.app.ui.video.VideoPlayerActivity
 import io.legado.app.utils.startActivity
 import io.legado.app.utils.toastOnUi
 
-private class ComposeOnlyBinding(
+class ComposeOnlyBinding(
     private val container: FrameLayout,
 ) : ViewBinding {
     override fun getRoot(): View = container
