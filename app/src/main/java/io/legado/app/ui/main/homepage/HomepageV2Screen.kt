@@ -656,7 +656,7 @@ private fun HomepageV2ModuleSection(
     onBookClick: (SearchBook) -> Unit,
     onBookLongClick: (SearchBook) -> Unit,
     onModuleHeaderClick: (String?, String, String?) -> Unit,
- ) {
+) {
     DisposableEffect(module.globalId) {
         onDispose { viewModel.setModuleVisible(module.globalId, false) }
     }
