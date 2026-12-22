@@ -496,12 +496,13 @@ internal fun HomepageV2Screen(
                         }
                         items(members, key = { "site:${category.key}:${it.sourceUrl}" }) { source ->
                             val hidden = HomepageDiscoveryConfig.isSourceHidden(source.sourceUrl)
+                            val moduleCount = uiState.modules.count { it.sourceUrl == source.sourceUrl }
                             Row(
                                 Modifier.fillMaxWidth().padding(horizontal = 16.dp, vertical = 4.dp),
                                 verticalAlignment = Alignment.CenterVertically,
                             ) {
                                 Column(
-                                    Modifier.weight(1f).clickable {
+                                    Modifier.weight(1f).clickable(enabled = !hidden) {
                                         selectedCategory = null
                                         selectedSetUrl = null
                                         returnToSitesPage = true
@@ -517,6 +518,11 @@ internal fun HomepageV2Screen(
                                         color = MaterialTheme.colorScheme.onSurfaceVariant,
                                         maxLines = 1,
                                         overflow = TextOverflow.Ellipsis,
+                                    )
+                                    Text(
+                                        if (hidden) "已隐藏 · $moduleCount 个首页模块" else "$moduleCount 个首页模块",
+                                        style = MaterialTheme.typography.labelSmall,
+                                        color = MaterialTheme.colorScheme.onSurfaceVariant,
                                     )
                                 }
                                 TextButton(
@@ -538,12 +544,13 @@ internal fun HomepageV2Screen(
                         }
                         items(uncategorized, key = { "site:uncategorized:${it.sourceUrl}" }) { source ->
                             val hidden = HomepageDiscoveryConfig.isSourceHidden(source.sourceUrl)
+                            val moduleCount = uiState.modules.count { it.sourceUrl == source.sourceUrl }
                             Row(
                                 Modifier.fillMaxWidth().padding(horizontal = 16.dp, vertical = 4.dp),
                                 verticalAlignment = Alignment.CenterVertically,
                             ) {
                                 Column(
-                                    Modifier.weight(1f).clickable {
+                                    Modifier.weight(1f).clickable(enabled = !hidden) {
                                         selectedCategory = null
                                         selectedSetUrl = null
                                         returnToSitesPage = true
@@ -559,6 +566,11 @@ internal fun HomepageV2Screen(
                                         color = MaterialTheme.colorScheme.onSurfaceVariant,
                                         maxLines = 1,
                                         overflow = TextOverflow.Ellipsis,
+                                    )
+                                    Text(
+                                        if (hidden) "已隐藏 · $moduleCount 个首页模块" else "$moduleCount 个首页模块",
+                                        style = MaterialTheme.typography.labelSmall,
+                                        color = MaterialTheme.colorScheme.onSurfaceVariant,
                                     )
                                 }
                                 TextButton(
