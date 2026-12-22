@@ -26,6 +26,7 @@ import io.legado.app.domain.usecase.SaveSearchBooksUseCase
 import io.legado.app.help.book.BookshelfMatcher
 import io.legado.app.data.entities.rule.ExploreKind
 import io.legado.app.help.source.exploreKinds
+import io.legado.app.help.source.isOpenableExploreCategory
 import io.legado.app.help.source.sortUrls
 import io.legado.app.model.rss.Rss
 import io.legado.app.utils.GSON
@@ -540,7 +541,7 @@ class HomepageViewModel(application: Application) : BaseViewModel(application) {
         } else {
             withContext(Dispatchers.IO) {
                 source.exploreKinds()
-                    .filter { !it.url.isNullOrBlank() && !it.title.startsWith("ERROR:") }
+                    .filter { it.isOpenableExploreCategory() }
                     .map { kind ->
                         val identity = "${kind.title}|${kind.url}"
                         ModuleDef(
