@@ -340,24 +340,40 @@ internal fun HomepageV2Screen(
                 contentPadding = PaddingValues(top = 8.dp, bottom = bottomPadding + 24.dp),
                 verticalArrangement = Arrangement.spacedBy(22.dp),
             ) {
-                if (visibleModules.isEmpty()) {
+                if (categoryShelves.isEmpty()) {
                     item {
                         Column(
-                            Modifier.fillMaxWidth().padding(vertical = 48.dp),
+                            Modifier.fillMaxWidth().padding(vertical = 48.dp, horizontal = 24.dp),
                             horizontalAlignment = Alignment.CenterHorizontally,
                         ) {
                             Text(
-                                if (uiState.isRefreshing) "正在加载首页内容…" else "还没有首页内容",
+                                when {
+                                    uiState.isRefreshing -> "正在加载首页内容…"
+                                    visibleModules.isEmpty() -> "还没有首页内容"
+                                    selectedCategory != null -> "当前分类还没有配置站点"
+                                    else -> "还没有配置内容分类"
+                                },
                                 style = MaterialTheme.typography.titleMedium,
                                 fontWeight = FontWeight.SemiBold,
                             )
                             Text(
-                                "在书源管理中启用书源并添加首页模块后，这里会显示推荐作品。",
+                                when {
+                                    visibleModules.isEmpty() -> "在书源管理中启用书源并添加首页模块后，这里会显示推荐作品。"
+                                    selectedCategory != null -> "为书源分配当前分类，或切换到其他分类查看推荐内容。"
+                                    else -> "将已启用书源分配到内容分类后，首页会按分类展示各站点的推荐作品。"
+                                },
                                 modifier = Modifier.padding(top = 6.dp),
                                 style = MaterialTheme.typography.bodySmall,
                                 color = MaterialTheme.colorScheme.onSurfaceVariant,
                             )
-                            TextButton(onClick = { showManageSheet = true }) { Text("管理书源与首页模块") }
+                            TextButton(
+                                onClick = {
+                                    if (visibleModules.isEmpty()) showManageSheet = true
+                                    else showSourceCategoryPicker = true
+                                },
+                            ) {
+                                Text(if (visibleModules.isEmpty()) "管理书源与首页模块" else "配置书源分类")
+                            }
                         }
                     }
                 } else {
