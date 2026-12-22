@@ -124,6 +124,9 @@ internal fun HomepageV2Screen(
     var showSourceCategoryPicker by remember { mutableStateOf(false) }
     var editingCategorySourceUrl by remember { mutableStateOf<String?>(null) }
     var editingSourceCategories by remember { mutableStateOf<Set<HomepageContentCategory>>(emptySet()) }
+    var editingCategoryOrder by remember { mutableStateOf<HomepageContentCategory?>(null) }
+    var preferredMenuCategory by remember { mutableStateOf<HomepageContentCategory?>(null) }
+    var editingCategorySourceOrder by remember { mutableStateOf<List<String>>(emptyList()) }
     val discoveryRevision by HomepageDiscoveryConfig.revision.collectAsStateWithLifecycle()
     val mediaFilter = remember(discoveryRevision) { HomepageDiscoveryConfig.mediaFilter }
     val rankingTabSelections = remember { mutableStateMapOf<String, Int>() }
@@ -793,20 +796,44 @@ internal fun HomepageV2Screen(
                                     fontWeight = FontWeight.SemiBold,
                                 )
                                 if (orderedSources.size > 1) {
+                                    Box {
+                                        TextButton(onClick = { preferredMenuCategory = category }) {
+                                            Text("优先：${modulesBySource[preferredSource]?.firstOrNull()?.setName ?: "站点"}")
+                                        }
+                                        DropdownMenu(
+                                            expanded = preferredMenuCategory == category,
+                                            onDismissRequest = { preferredMenuCategory = null },
+                                        ) {
+                                            orderedSources.forEach { sourceUrl ->
+                                                DropdownMenuItem(
+                                                    text = {
+                                                        Text(
+                                                            modulesBySource[sourceUrl]?.firstOrNull()?.setName
+                                                                ?: sourceUrl,
+                                                            maxLines = 1,
+                                                            overflow = TextOverflow.Ellipsis,
+                                                        )
+                                                    },
+                                                    onClick = {
+                                                        HomepageDiscoveryConfig.setPreferredSource(category, sourceUrl)
+                                                        preferredMenuCategory = null
+                                                    },
+                                                )
+                                            }
+                                        }
+                                    }
                                     TextButton(
                                         onClick = {
-                                            val currentIndex = orderedSources.indexOf(preferredSource).coerceAtLeast(0)
-                                            val nextSource = orderedSources[(currentIndex + 1) % orderedSources.size]
-                                            HomepageDiscoveryConfig.setPreferredSource(category, nextSource)
-                                            HomepageDiscoveryConfig.setSourceOrder(category, orderedSources)
+                                            editingCategoryOrder = category
+                                            editingCategorySourceOrder = sourceUrls
                                         },
                                     ) {
-                                        Text("优先：${modulesBySource[preferredSource]?.firstOrNull()?.setName ?: "站点"}")
+                                        Text("排序")
                                     }
                                     TextButton(
                                         onClick = {
                                             HomepageDiscoveryConfig.setCategoryExpanded(category, !expanded)
-                                            HomepageDiscoveryConfig.setSourceOrder(category, orderedSources)
+                                            HomepageDiscoveryConfig.setSourceOrder(category, sourceUrls)
                                         },
                                     ) {
                                         Text(if (expanded) "收起" else "更多站点 ${orderedSources.size - 1}")
@@ -853,6 +880,62 @@ internal fun HomepageV2Screen(
                 }
             }
         }
+    }
+
+    editingCategoryOrder?.let { category ->
+        AlertDialog(
+            onDismissRequest = { editingCategoryOrder = null },
+            title = { Text("站点顺序：${category.title}") },
+            text = {
+                LazyColumn(modifier = Modifier.heightIn(max = 420.dp)) {
+                    items(editingCategorySourceOrder, key = { it }) { sourceUrl ->
+                        val index = editingCategorySourceOrder.indexOf(sourceUrl)
+                        val sourceName = uiState.manageState.browseSources
+                            .firstOrNull { it.sourceUrl == sourceUrl }?.sourceName ?: sourceUrl
+                        Row(
+                            Modifier.fillMaxWidth().padding(vertical = 4.dp),
+                            verticalAlignment = Alignment.CenterVertically,
+                        ) {
+                            Text(
+                                sourceName,
+                                modifier = Modifier.weight(1f),
+                                maxLines = 1,
+                                overflow = TextOverflow.Ellipsis,
+                            )
+                            TextButton(
+                                enabled = index > 0,
+                                onClick = {
+                                    val reordered = editingCategorySourceOrder.toMutableList()
+                                    val previous = reordered[index - 1]
+                                    reordered[index - 1] = reordered[index]
+                                    reordered[index] = previous
+                                    editingCategorySourceOrder = reordered
+                                },
+                            ) { Text("上移") }
+                            TextButton(
+                                enabled = index < editingCategorySourceOrder.lastIndex,
+                                onClick = {
+                                    val reordered = editingCategorySourceOrder.toMutableList()
+                                    val next = reordered[index + 1]
+                                    reordered[index + 1] = reordered[index]
+                                    reordered[index] = next
+                                    editingCategorySourceOrder = reordered
+                                },
+                            ) { Text("下移") }
+                        }
+                    }
+                }
+            },
+            confirmButton = {
+                TextButton(onClick = {
+                    HomepageDiscoveryConfig.setSourceOrder(category, editingCategorySourceOrder)
+                    editingCategoryOrder = null
+                }) { Text("保存顺序") }
+            },
+            dismissButton = {
+                TextButton(onClick = { editingCategoryOrder = null }) { Text("取消") }
+            },
+        )
     }
 
     if (showSourceCategoryPicker) {
