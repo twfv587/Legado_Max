@@ -1,6 +1,7 @@
 name: Discovery UI Preview APK
 
 on:
+  workflow_dispatch:
   push:
     branches:
       - homepage-ui-v0.1
