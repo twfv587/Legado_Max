@@ -2,6 +2,7 @@ package io.legado.app.ui.book.explore
 
 import android.os.Bundle
 import androidx.activity.viewModels
+import io.legado.app.ui.main.explore.compose.ExploreKindsController
 import androidx.compose.runtime.Composable
 import androidx.lifecycle.viewModelScope
 import androidx.lifecycle.lifecycleScope
@@ -59,6 +60,11 @@ class WorkListActivity : BaseComposeActivity(), GroupSelectDialog.CallBack {
     }
 
     private val actions: ExploreShowActions by lazy { buildActions() }
+
+    /** 复用发现主页面的书源分类 JS 执行与 java.refreshExplore() 回调机制。 */
+    private val kindsController by lazy {
+        ExploreKindsController(activity = this, scope = lifecycleScope)
+    }
 
     override fun onActivityCreated(savedInstanceState: Bundle?) {
         viewModel.booksData.observe(this) { controller.upData(it) }
@@ -164,7 +170,14 @@ class WorkListActivity : BaseComposeActivity(), GroupSelectDialog.CallBack {
         }
     }
 
+    override fun onResume() {
+        super.onResume()
+        kindsController.resumeWebViews()
+    }
+
     override fun onPause() {
+        kindsController.pauseWebViews()
+        kindsController.saveInfoMaps()
         if (isFinishing.not()) {
             putPrefInt("workListLayout_$sourceUrl", controller.layoutMode)
             putPrefInt("workListColumns_$sourceUrl", controller.columnGrid)
@@ -173,12 +186,19 @@ class WorkListActivity : BaseComposeActivity(), GroupSelectDialog.CallBack {
     }
 
     override fun onDestroy() {
+        kindsController.releaseAllWebViews()
         super.onDestroy()
         controller.clearCaches()
     }
 
     @Composable
     override fun ComposeContent() {
-        WorkListScreen(controller = controller, actions = actions, sourceName = intent.getStringExtra("exploreName") ?: "作品列表")
+        WorkListScreen(
+            controller = controller,
+            actions = actions,
+            sourceName = intent.getStringExtra("exploreName") ?: "作品列表",
+            sourceUrl = sourceUrl,
+            kindsController = kindsController,
+        )
     }
 }
