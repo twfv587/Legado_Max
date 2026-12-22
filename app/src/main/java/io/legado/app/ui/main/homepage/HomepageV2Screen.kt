@@ -117,6 +117,7 @@ internal fun HomepageV2Screen(
     var selectedSetUrl by remember { mutableStateOf<String?>(null) }
     var selectedSourceGroup by remember { mutableStateOf<String?>(null) }
     var selectedCategory by remember { mutableStateOf<HomepageContentCategory?>(null) }
+    var showCategoryPage by remember { mutableStateOf(false) }
     var showAllSitesPage by remember { mutableStateOf(false) }
     var selectedSiteUrl by remember { mutableStateOf<String?>(null) }
     var returnToSitesPage by remember { mutableStateOf(false) }
@@ -242,13 +243,18 @@ internal fun HomepageV2Screen(
         }
     }
 
-    BackHandler(enabled = showAllSitesPage || selectedSiteUrl != null) {
-        if (selectedSiteUrl != null) {
-            selectedSiteUrl = null
-            showAllSitesPage = returnToSitesPage
-            returnToSitesPage = false
-        } else {
-            showAllSitesPage = false
+    BackHandler(enabled = showAllSitesPage || selectedSiteUrl != null || showCategoryPage) {
+        when {
+            selectedSiteUrl != null -> {
+                selectedSiteUrl = null
+                showAllSitesPage = returnToSitesPage
+                returnToSitesPage = false
+            }
+            showAllSitesPage -> showAllSitesPage = false
+            showCategoryPage -> {
+                showCategoryPage = false
+                selectedCategory = null
+            }
         }
     }
 
@@ -266,15 +272,20 @@ internal fun HomepageV2Screen(
                     Modifier.fillMaxWidth().height(56.dp),
                     verticalAlignment = Alignment.CenterVertically,
                 ) {
-                    if (showAllSitesPage || selectedSiteUrl != null) {
+                    if (showAllSitesPage || selectedSiteUrl != null || showCategoryPage) {
                         IconButton(
                             onClick = {
-                                if (selectedSiteUrl != null) {
-                                    selectedSiteUrl = null
-                                    showAllSitesPage = returnToSitesPage
-                                    returnToSitesPage = false
-                                } else {
-                                    showAllSitesPage = false
+                                when {
+                                    selectedSiteUrl != null -> {
+                                        selectedSiteUrl = null
+                                        showAllSitesPage = returnToSitesPage
+                                        returnToSitesPage = false
+                                    }
+                                    showAllSitesPage -> showAllSitesPage = false
+                                    showCategoryPage -> {
+                                        showCategoryPage = false
+                                        selectedCategory = null
+                                    }
                                 }
                             },
                         ) {
@@ -287,6 +298,7 @@ internal fun HomepageV2Screen(
                         when {
                             showAllSitesPage -> "全部站点"
                             selectedSiteUrl != null -> selectedSiteName ?: "站点"
+                            showCategoryPage -> selectedCategory?.title ?: "分类"
                             else -> "发现"
                         },
                         modifier = Modifier.weight(1f),
@@ -295,17 +307,6 @@ internal fun HomepageV2Screen(
                         maxLines = 1,
                         overflow = TextOverflow.Ellipsis,
                     )
-                    if (selectedSiteUrl == null && !showAllSitesPage) {
-                        IconButton(onClick = {
-                            GlobalSearchActivity.start(
-                                context,
-                                categoryKey = selectedCategory?.key,
-                                mediaFilterKey = mediaFilter.key,
-                            )
-                        }) {
-                            Icon(Icons.Default.Search, contentDescription = "搜索")
-                        }
-                    }
                     IconButton(onClick = { viewModel.onRefresh() }) {
                         Icon(Icons.Default.Refresh, contentDescription = "刷新")
                     }
@@ -621,7 +622,7 @@ internal fun HomepageV2Screen(
                         }
                     }
                 } else {
-                    if (recentHistory.isNotEmpty()) {
+                    if (recentHistory.isNotEmpty() && !showCategoryPage) {
                     item(key = "homepage-recent-history") {
                         Column(verticalArrangement = Arrangement.spacedBy(10.dp)) {
                             Row(
@@ -712,41 +713,58 @@ internal fun HomepageV2Screen(
                         }
                     }
                 } else {
-                    item {
-                        Row(
-                            Modifier.fillMaxWidth().padding(horizontal = 16.dp).padding(top = 14.dp, bottom = 2.dp),
-                            verticalAlignment = Alignment.CenterVertically,
-                        ) {
+                    if (showCategoryPage) {
+                        item(key = "category-page-summary") {
                             Text(
-                                "全部书源",
-                                modifier = Modifier.weight(1f),
-                                style = MaterialTheme.typography.headlineSmall,
-                                fontWeight = FontWeight.SemiBold,
+                                "来自 ${categoryShelves.firstOrNull()?.second?.map { it.sourceUrl }?.distinct()?.size ?: 0} 个站点的推荐",
+                                modifier = Modifier.fillMaxWidth().padding(horizontal = 16.dp, vertical = 8.dp),
+                                style = MaterialTheme.typography.bodySmall,
+                                color = MaterialTheme.colorScheme.onSurfaceVariant,
                             )
-                            Row(verticalAlignment = Alignment.CenterVertically) {
-                                TextButton(onClick = { showSourceCategoryPicker = true }) { Text("分类配置") }
-                                TextButton(onClick = { showManageSheet = true }) { Text("管理") }
+                        }
+                    } else {
+                        item {
+                            Row(
+                                Modifier.fillMaxWidth().padding(horizontal = 16.dp).padding(top = 14.dp, bottom = 2.dp),
+                                verticalAlignment = Alignment.CenterVertically,
+                            ) {
+                                Text(
+                                    "分类推荐",
+                                    modifier = Modifier.weight(1f),
+                                    style = MaterialTheme.typography.headlineSmall,
+                                    fontWeight = FontWeight.SemiBold,
+                                )
+                                Row(verticalAlignment = Alignment.CenterVertically) {
+                                    TextButton(onClick = { showSourceCategoryPicker = true }) { Text("分类配置") }
+                                    TextButton(onClick = { showManageSheet = true }) { Text("管理") }
+                                }
                             }
                         }
-                    }
-                    item(key = "homepage-content-categories") {
-                        LazyRow(
-                            horizontalArrangement = Arrangement.spacedBy(8.dp),
-                            contentPadding = PaddingValues(horizontal = 16.dp),
-                        ) {
-                            item(key = "all-content-categories") {
-                                FilterChip(
-                                    selected = selectedCategory == null,
-                                    onClick = { selectedCategory = null },
-                                    label = { Text("全部分类") },
-                                )
-                            }
-                            items(HomepageContentCategory.entries, key = { it.key }) { category ->
-                                FilterChip(
-                                    selected = selectedCategory == category,
-                                    onClick = { selectedCategory = if (selectedCategory == category) null else category },
-                                    label = { Text(category.title) },
-                                )
+                        item(key = "homepage-content-categories") {
+                            LazyRow(
+                                horizontalArrangement = Arrangement.spacedBy(8.dp),
+                                contentPadding = PaddingValues(horizontal = 16.dp),
+                            ) {
+                                item(key = "all-content-categories") {
+                                    FilterChip(
+                                        selected = false,
+                                        onClick = {
+                                            selectedCategory = null
+                                            showCategoryPage = false
+                                        },
+                                        label = { Text("全部分类") },
+                                    )
+                                }
+                                items(availableCategories, key = { it.key }) { category ->
+                                    FilterChip(
+                                        selected = false,
+                                        onClick = {
+                                            selectedCategory = category
+                                            showCategoryPage = true
+                                        },
+                                        label = { Text(category.title) },
+                                    )
+                                }
                             }
                         }
                     }
