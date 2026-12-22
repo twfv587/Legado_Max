@@ -410,26 +410,6 @@ internal fun HomepageV2Screen(
                             )
                         }
                     }
-                    Row(
-                        Modifier.fillMaxWidth().horizontalScroll(rememberScrollState()).padding(bottom = 8.dp),
-                        horizontalArrangement = Arrangement.spacedBy(8.dp),
-                    ) {
-                        FilterChip(
-                            selected = selectedCategory == null,
-                            onClick = { selectedCategory = null },
-                            label = { Text("全部分类") },
-                        )
-                        availableCategories.forEach { category ->
-                            FilterChip(
-                                selected = selectedCategory == category,
-                                onClick = {
-                                    selectedCategory = if (selectedCategory == category) null else category
-                                    selectedSetUrl = null
-                                },
-                                label = { Text(category.title) },
-                            )
-                        }
-                    }
                     if (layoutMode == 1 && selectedSets.isNotEmpty()) {
                         Row(
                             Modifier.fillMaxWidth().horizontalScroll(rememberScrollState()).padding(bottom = 8.dp),
