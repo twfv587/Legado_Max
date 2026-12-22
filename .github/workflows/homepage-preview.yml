@@ -3,6 +3,12 @@ name: Discovery UI Preview APK
 on:
   # 仅在首页主体功能完成、准备交付预览时手动触发。
   workflow_dispatch:
+  # 允许通过专用标记文件触发一次性预览构建；普通代码提交不会触发。
+  push:
+    branches:
+      - detail-pages-v0.1
+    paths:
+      - '.github/preview-trigger'
 
 permissions:
   contents: read
