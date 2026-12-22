@@ -36,7 +36,8 @@ import androidx.compose.ui.unit.dp
 import io.legado.app.data.entities.SearchBook
 import io.legado.app.data.entities.rule.ExploreKind
 import io.legado.app.ui.main.explore.compose.ExploreKindsController
-import io.legado.app.ui.main.explore.compose.ExploreKindSelectField
+import io.legado.app.ui.main.explore.compose.charsOrDefault
+import io.legado.app.ui.main.explore.compose.rememberKindName
 import io.legado.app.domain.model.BookShelfState
 import io.legado.app.ui.widget.components.AppPageTopBar
 import io.legado.app.ui.widget.components.AppScaffold
@@ -202,64 +203,247 @@ private fun WorkListFilterSheet(
     onDismiss: () -> Unit,
 ) {
     val sheetState = rememberModalBottomSheetState(skipPartiallyExpanded = true)
+    val infoMap = remember(sourceUrl, kindsController) { kindsController.infoMap(sourceUrl) }
+    var selectedValues by remember(sourceUrl, kinds) {
+        mutableStateOf(
+            kinds.associate { kind ->
+                val options = kind.charsOrDefault()
+                val stored = infoMap[kind.title]
+                kind.title to (stored?.takeIf { it in options } ?: (kind.default ?: options.first()))
+            }
+        )
+    }
+    var query by remember(sourceUrl, kinds) { mutableStateOf("") }
+
+    val visibleKinds = remember(kinds, query) {
+        val term = query.trim()
+        kinds.mapNotNull { kind ->
+            val options = kind.charsOrDefault()
+            val filteredOptions = if (term.isBlank() || kind.title.contains(term, ignoreCase = true)) {
+                options
+            } else {
+                options.filter { it.contains(term, ignoreCase = true) }
+            }
+            if (term.isBlank() || kind.title.contains(term, ignoreCase = true) || filteredOptions.isNotEmpty()) {
+                kind to filteredOptions
+            } else {
+                null
+            }
+        }
+    }
+
+    fun resetFilters() {
+        selectedValues = kinds.associate { kind ->
+            val options = kind.charsOrDefault()
+            kind.title to (kind.default?.takeIf { it in options } ?: options.first())
+        }
+    }
+
     ModalBottomSheet(
         onDismissRequest = onDismiss,
         sheetState = sheetState,
         containerColor = MaterialTheme.colorScheme.surface,
+        contentWindowInsets = { WindowInsets.safeDrawing.only(WindowInsetsSides.Bottom) },
         dragHandle = { BottomSheetDefaults.DragHandle() },
     ) {
         Column(
-            Modifier.fillMaxWidth().heightIn(max = 680.dp)
-                .verticalScroll(rememberScrollState())
-                .padding(start = 18.dp, end = 18.dp, bottom = 28.dp),
-            verticalArrangement = Arrangement.spacedBy(16.dp),
+            Modifier
+                .fillMaxWidth()
+                .heightIn(max = 720.dp)
+                .padding(horizontal = 18.dp)
+                .padding(bottom = 24.dp),
+            verticalArrangement = Arrangement.spacedBy(12.dp),
         ) {
-            Row(verticalAlignment = Alignment.CenterVertically) {
+            Row(
+                Modifier.fillMaxWidth(),
+                verticalAlignment = Alignment.CenterVertically,
+            ) {
                 Column(Modifier.weight(1f)) {
-                    Text("筛选条件", style = MaterialTheme.typography.titleLarge, fontWeight = FontWeight.Bold)
-                    Text("选择条件以更新当前书源的作品列表",
+                    Text(
+                        "筛选条件",
+                        style = MaterialTheme.typography.titleLarge,
+                        fontWeight = FontWeight.Bold,
+                    )
+                    Text(
+                        if (kinds.isEmpty()) "当前书源没有可用筛选项" else "选择条件后统一应用到当前作品列表",
                         style = MaterialTheme.typography.bodySmall,
-                        color = MaterialTheme.colorScheme.onSurfaceVariant)
+                        color = MaterialTheme.colorScheme.onSurfaceVariant,
+                    )
                 }
-                TextButton(onClick = onDismiss) { Text("完成") }
+                TextButton(
+                    onClick = ::resetFilters,
+                    enabled = kinds.isNotEmpty(),
+                ) {
+                    Text("重置")
+                }
             }
+
+            if (!isLoading && errorMessage == null && kinds.isNotEmpty()) {
+                OutlinedTextField(
+                    value = query,
+                    onValueChange = { query = it },
+                    modifier = Modifier.fillMaxWidth(),
+                    singleLine = true,
+                    placeholder = { Text("搜索筛选项或筛选词条") },
+                    leadingIcon = { Icon(Icons.Default.Search, contentDescription = null) },
+                    trailingIcon = {
+                        if (query.isNotEmpty()) {
+                            IconButton(onClick = { query = "" }) {
+                                Icon(Icons.Default.Refresh, contentDescription = "清除搜索")
+                            }
+                        }
+                    },
+                    shape = RoundedCornerShape(14.dp),
+                )
+            }
+
             when {
                 isLoading -> {
-                    Row(Modifier.fillMaxWidth().padding(vertical = 28.dp),
-                        horizontalArrangement = Arrangement.Center, verticalAlignment = Alignment.CenterVertically) {
+                    Row(
+                        Modifier.fillMaxWidth().padding(vertical = 28.dp),
+                        horizontalArrangement = Arrangement.Center,
+                        verticalAlignment = Alignment.CenterVertically,
+                    ) {
                         CircularProgressIndicator()
                         Spacer(Modifier.width(12.dp))
                         Text("正在读取当前书源的筛选配置…")
                     }
                 }
                 errorMessage != null -> {
-                    Surface(color = MaterialTheme.colorScheme.errorContainer,
-                        shape = RoundedCornerShape(16.dp)) {
-                        Text("筛选配置读取失败：$errorMessage",
+                    Surface(
+                        color = MaterialTheme.colorScheme.errorContainer,
+                        shape = RoundedCornerShape(14.dp),
+                    ) {
+                        Text(
+                            "筛选配置读取失败：$errorMessage",
                             Modifier.fillMaxWidth().padding(16.dp),
-                            color = MaterialTheme.colorScheme.onErrorContainer)
+                            color = MaterialTheme.colorScheme.onErrorContainer,
+                        )
                     }
                 }
                 kinds.isEmpty() -> {
-                    Surface(color = MaterialTheme.colorScheme.surfaceContainerHigh,
-                        shape = RoundedCornerShape(16.dp)) {
-                        Text("当前书源没有声明可用的下拉筛选项。",
+                    Surface(
+                        color = MaterialTheme.colorScheme.surfaceContainerHigh,
+                        shape = RoundedCornerShape(14.dp),
+                    ) {
+                        Text(
+                            "当前书源没有声明可用的下拉筛选项。",
                             Modifier.fillMaxWidth().padding(18.dp),
-                            color = MaterialTheme.colorScheme.onSurfaceVariant)
+                            color = MaterialTheme.colorScheme.onSurfaceVariant,
+                        )
                     }
                 }
-                else -> kinds.forEach { kind ->
-                    Surface(
-                        modifier = Modifier.fillMaxWidth(),
-                        color = MaterialTheme.colorScheme.surfaceContainerLow,
-                        shape = RoundedCornerShape(18.dp),
+                visibleKinds.isEmpty() -> {
+                    Text(
+                        "没有找到匹配的筛选项或词条",
+                        Modifier.fillMaxWidth().padding(vertical = 24.dp),
+                        color = MaterialTheme.colorScheme.onSurfaceVariant,
+                        style = MaterialTheme.typography.bodyMedium,
+                    )
+                }
+                else -> {
+                    Column(
+                        Modifier
+                            .fillMaxWidth()
+                            .weight(1f, fill = false)
+                            .verticalScroll(rememberScrollState()),
+                        verticalArrangement = Arrangement.spacedBy(14.dp),
                     ) {
-                        ExploreKindSelectField(
-                            modifier = Modifier.padding(14.dp),
-                            kind = kind,
-                            sourceUrl = sourceUrl,
-                            controller = kindsController,
-                        )
+                        visibleKinds.forEach { (kind, options) ->
+                            val title by rememberKindName(sourceUrl, kind, kindsController)
+                            Column(
+                                Modifier.fillMaxWidth(),
+                                verticalArrangement = Arrangement.spacedBy(8.dp),
+                            ) {
+                                Row(
+                                    Modifier.fillMaxWidth(),
+                                    verticalAlignment = Alignment.CenterVertically,
+                                ) {
+                                    Text(
+                                        title,
+                                        style = MaterialTheme.typography.titleSmall,
+                                        fontWeight = FontWeight.SemiBold,
+                                        color = MaterialTheme.colorScheme.onSurface,
+                                    )
+                                    Spacer(Modifier.weight(1f))
+                                    Text(
+                                        selectedValues[kind.title].orEmpty(),
+                                        style = MaterialTheme.typography.labelSmall,
+                                        color = MaterialTheme.colorScheme.primary,
+                                        maxLines = 1,
+                                        overflow = TextOverflow.Ellipsis,
+                                    )
+                                }
+                                if (options.isEmpty()) {
+                                    Text(
+                                        "没有匹配的筛选词条",
+                                        style = MaterialTheme.typography.bodySmall,
+                                        color = MaterialTheme.colorScheme.onSurfaceVariant,
+                                    )
+                                } else {
+                                    FlexWrapLayout(
+                                        modifier = Modifier.fillMaxWidth(),
+                                        items = options.map { FlexWrapItemSpec(style = kind.style()) },
+                                        horizontalSpacing = 8.dp,
+                                        verticalSpacing = 8.dp,
+                                    ) { index ->
+                                        val option = options[index]
+                                        val selected = option == selectedValues[kind.title]
+                                        FilterChip(
+                                            selected = selected,
+                                            onClick = {
+                                                selectedValues = selectedValues + (kind.title to option)
+                                            },
+                                            label = {
+                                                Text(
+                                                    option,
+                                                    style = MaterialTheme.typography.labelLarge,
+                                                    maxLines = 1,
+                                                    overflow = TextOverflow.Ellipsis,
+                                                )
+                                            },
+                                        )
+                                    }
+                                }
+                            }
+                            HorizontalDivider(color = MaterialTheme.colorScheme.outlineVariant.copy(alpha = 0.45f))
+                        }
+                    }
+                }
+            }
+
+            if (!isLoading && errorMessage == null && kinds.isNotEmpty()) {
+                Row(
+                    Modifier.fillMaxWidth(),
+                    horizontalArrangement = Arrangement.spacedBy(10.dp),
+                    verticalAlignment = Alignment.CenterVertically,
+                ) {
+                    OutlinedButton(
+                        onClick = {
+                            resetFilters()
+                            kindsController.applySelectFilters(
+                                sourceUrl = sourceUrl,
+                                kinds = kinds,
+                                values = selectedValues,
+                            )
+                            onDismiss()
+                        },
+                        modifier = Modifier.weight(1f),
+                    ) {
+                        Text("恢复默认")
+                    }
+                    Button(
+                        onClick = {
+                            kindsController.applySelectFilters(
+                                sourceUrl = sourceUrl,
+                                kinds = kinds,
+                                values = selectedValues,
+                            )
+                            onDismiss()
+                        },
+                        modifier = Modifier.weight(1f),
+                    ) {
+                        Text("应用筛选")
                     }
                 }
             }
