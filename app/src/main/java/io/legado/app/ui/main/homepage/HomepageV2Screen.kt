@@ -196,9 +196,15 @@ internal fun HomepageV2Screen(
         selectedSiteUrl,
         discoveryRevision,
     ) {
-        val sorted = uiState.modules.sortedBy {
-            if (HomepageViewModel.isInfinite(it.type.key, null)) 1 else 0
-        }
+        // 新版发现页不展示旧首页的排行榜模块；现有书源没有统一、可靠的排行榜能力契约。
+        // 保留数据库中的旧模块数据，但不把它们作为新版首页推荐内容。
+        val sorted = uiState.modules
+            .filterNot {
+                it.type == HomepageModuleType.Ranking || it.type == HomepageModuleType.GridRanking
+            }
+            .sortedBy {
+                if (HomepageViewModel.isInfinite(it.type.key, null)) 1 else 0
+            }
         val setFiltered = if (layoutMode != 1 || selectedSetUrl == null) sorted
         else sorted.filter { module ->
             val selected = selectedSets.firstOrNull { it.sourceUrl == selectedSetUrl }
