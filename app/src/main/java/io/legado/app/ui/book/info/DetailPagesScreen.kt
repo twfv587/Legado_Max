@@ -103,6 +103,7 @@ internal fun DetailPagesScreen(
     onLoadAuthorWorks: (String) -> Unit,
     onOpenWork: (SearchBook) -> Unit,
     onSearchAuthor: (String) -> Unit,
+    onOpenProfile: (String) -> Boolean,
     modifier: Modifier = Modifier,
 ) {
     var showAuthorProfile by rememberSaveable(book.bookUrl) { mutableStateOf(false) }
@@ -139,9 +140,12 @@ internal fun DetailPagesScreen(
         else -> "小说"
     }
     val actors = remember(book.kind) {
-        Regex("(?:演员|女优|Actor)[:：]\\s*([^,，;；|]+)", RegexOption.IGNORE_CASE)
-            .findAll(book.kind.orEmpty()).map { it.groupValues[1].trim() }
-            .filter(String::isNotBlank).distinct().toList()
+        val actorText = Regex("(?:演员|女优|Actor)[:：]\\s*([^|;；]+)", RegexOption.IGNORE_CASE)
+            .find(book.kind.orEmpty())?.groupValues?.getOrNull(1).orEmpty()
+        actorText.split(',', '，', ';', '；')
+            .map(String::trim)
+            .filter(String::isNotBlank)
+            .distinct()
     }
     val tags = remember(book.kind) {
         book.kind.orEmpty().split(',', '，', ';', '；', '|').map(String::trim)
@@ -196,8 +200,11 @@ internal fun DetailPagesScreen(
                 if (book.isVideo) {
                     DetailCover(book, typeLabel, Modifier.fillMaxWidth())
                     DetailTitleBlock(book, typeLabel) {
-                        profileName = firstAuthor(book.author)
-                        showAuthorProfile = true
+                        val name = firstAuthor(book.author)
+                        if (!onOpenProfile(name)) {
+                            profileName = name
+                            showAuthorProfile = true
+                        }
                     }
                 } else {
                     Row(horizontalArrangement = Arrangement.spacedBy(16.dp), verticalAlignment = Alignment.Top) {
@@ -299,8 +306,10 @@ internal fun DetailPagesScreen(
                     Row(Modifier.horizontalScroll(rememberScrollState()), horizontalArrangement = Arrangement.spacedBy(8.dp)) {
                         actors.forEach { actor ->
                             EntityChip(actor) {
-                                profileName = actor
-                                showAuthorProfile = true
+                                if (!onOpenProfile(actor)) {
+                                    profileName = actor
+                                    showAuthorProfile = true
+                                }
                             }
                         }
                     }
