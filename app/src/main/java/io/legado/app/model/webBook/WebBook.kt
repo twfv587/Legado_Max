@@ -173,6 +173,7 @@ object WebBook {
      * @param context 协程上下文
      * @return Coroutine 包装的发现结果列表
      */
+    @JvmOverloads
     fun exploreBook(
         scope: CoroutineScope,
         bookSource: BookSource,
@@ -197,6 +198,7 @@ object WebBook {
      * @param page 页码，默认为1
      * @return 发现结果列表
      */
+    @JvmOverloads
     suspend fun exploreBookAwait(
         bookSource: BookSource,
         url: String,
