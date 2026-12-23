@@ -770,3 +770,26 @@ JSON 与 JS 最终应进入相同的业务模型和页面状态，不让 UI 感�
 涉及文件：`app/src/main/java/io/legado/app/ui/book/explore/compose/WorkListScreen.kt`。
 
 **验证状态**：代码已提交到 `docs/app-manual-and-history`；按用户要求，本轮不构建 APK。尚未运行 Kotlin 编译或真机回归，头像墙的实际显示仍需后续安装包验证。
+
+
+### 17.8 人物详情主页地址传递加固与作品分页检查（2026-12-24）
+
+本轮针对 MissAV 人物详情页出现“人物主页地址缺失”错误进行修复。问题发生在详情页调用人物资料与人物作品接口时；人物目录头像墙不是本次故障点。
+
+已修改：
+
+1. App 调用 `getProfile` 时，除完整 Profile JSON 外，额外通过独立 JS binding 传入 `profileUrl`。
+2. App 调用 `getProfileWorks` 时，同样独立传入 `profileUrl`，避免两个详情接口都只依赖 JSON 对象内的地址字段。
+3. MissAV 测试书源的 `getProfile(profile, profileUrlFallback)` 和 `getProfileWorks(profile, page, cursor, profileUrlFallback)` 增加可选地址 fallback；优先使用 Profile 对象内的 `profileUrl/url`，缺失时再使用独立参数。原有调用参数仍兼容。
+4. 人物作品接口继续按来源返回的 `nextPageUrl` 请求后续页；详情页保留 `hasNext`、当前页码和下一页 URL，并通过加载更多回调追加作品，不把人物条目转成作品。
+
+分页能力边界：
+- 本次加固修复地址参数通路，不等于已经验证 MissAV 网站所有分页页码都能正确解析。
+- 只有 MissAV 页面实际存在可识别的下一页链接，且 `findNextPage` 能提取该链接时，App 才会继续加载；无下一页信息时按结束处理。
+- 因此当前可确认的是“代码已具备连续分页调用路径”，不能在未导入运行验证前承诺已经抓取到女优全部作品。
+
+涉及文件：
+- App：`app/src/main/java/io/legado/app/model/jsSource/JsSourceBook.kt`
+- 书源：`bookSources/Uploaded/MissAV_纯JS人物能力测试.js`
+
+**验证状态**：已完成代码文本级修改；未运行 Rhino 实际执行、Kotlin 编译、GitHub Actions、APK 构建或真机验证。按用户要求，本轮不构建 APK。
