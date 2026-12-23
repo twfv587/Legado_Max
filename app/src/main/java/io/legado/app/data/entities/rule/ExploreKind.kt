@@ -1,5 +1,13 @@
 package io.legado.app.data.entities.rule
 
+/** 人物目录专用筛选项，由 JS 人物能力声明提供。 */
+data class ExploreProfileFilter(
+    val key: String,
+    val label: String,
+    val type: String,
+    val values: List<String> = emptyList(),
+)
+
 /**
  * 发现分类
  */
@@ -19,7 +27,8 @@ data class ExploreKind(
     /** 目录条目类型；默认 work，只有显式声明人物能力的 JS 目录才设为 profile。 */
     val itemType: String = "work",
     /** 人物目录在 legado.profile 声明中的稳定 ID。 */
-    val profileDirectoryId: String? = null
+    val profileDirectoryId: String? = null,
+    val profileFilters: List<ExploreProfileFilter> = emptyList()
 ) {
 
     @Suppress("ConstPropertyName")
@@ -63,6 +72,7 @@ data class ExploreKind(
                     && other.filterScope == filterScope
                     && other.itemType == itemType
                     && other.profileDirectoryId == profileDirectoryId
+                    && other.profileFilters == profileFilters
         }
         return false
     }
@@ -78,6 +88,7 @@ data class ExploreKind(
         result = 31 * result + (filterScope?.hashCode() ?: 0)
         result = 31 * result + itemType.hashCode()
         result = 31 * result + (profileDirectoryId?.hashCode() ?: 0)
+        result = 31 * result + profileFilters.hashCode()
         return result
     }
 
