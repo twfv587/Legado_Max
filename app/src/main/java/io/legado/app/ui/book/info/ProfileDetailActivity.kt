@@ -145,10 +145,13 @@ class ProfileDetailActivity : BaseComposeActivity() {
                     val source = appDb.bookSourceDao.getBookSource(sourceUrl)
                         ?: throw NoStackTraceException("找不到人物所属书源")
                     val capabilities = JsSourceBook.getProfileCapabilitiesAwait(source)
-                    val sorts = if (capabilities?.capabilities?.profileWorkSorts == true) {
+                    if (capabilities?.capabilities?.profileWorks != true) {
+                        return@runCatching emptyList<JsProfileSortOption>() to emptyList()
+                    }
+                    val sorts = if (capabilities.capabilities.profileWorkSorts) {
                         runCatching { JsSourceBook.getProfileWorkSortsAwait(source, current) }.getOrDefault(emptyList())
                     } else emptyList()
-                    val filters = if (capabilities?.capabilities?.profileWorkFilters == true) {
+                    val filters = if (capabilities.capabilities.profileWorkFilters) {
                         runCatching { JsSourceBook.getProfileWorkFiltersAwait(source, current) }.getOrDefault(emptyList())
                     } else emptyList()
                     sorts to filters
