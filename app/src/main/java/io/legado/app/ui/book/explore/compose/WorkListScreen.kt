@@ -270,6 +270,11 @@ private fun ProfileDirectoryList(
             profiles.isEmpty() && pageState.loading -> Box(Modifier.fillMaxSize(), contentAlignment = Alignment.Center) {
                 CircularProgressIndicator()
             }
+            profiles.isEmpty() && pageState.error != null -> Text(
+                pageState.error.orEmpty(),
+                Modifier.fillMaxWidth().padding(20.dp),
+                color = MaterialTheme.colorScheme.error,
+            )
             profiles.isEmpty() -> EmptyContent()
             else -> LazyColumn(
                 modifier = Modifier.fillMaxSize(),
@@ -299,6 +304,9 @@ private fun ProfileDirectoryList(
                             Text("›", style = MaterialTheme.typography.headlineSmall, color = MaterialTheme.colorScheme.onSurfaceVariant)
                         }
                     }
+                }
+                pageState.error?.let { message ->
+                    item { Text(message, Modifier.fillMaxWidth().padding(12.dp), color = MaterialTheme.colorScheme.error) }
                 }
                 if (pageState.hasNext) {
                     item {
