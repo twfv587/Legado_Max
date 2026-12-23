@@ -60,10 +60,18 @@ class ExploreKindsController(
      */
     private val infoMapVersions = mutableStateMapOf<String, Int>()
 
-    fun infoMap(sourceUrl: String): InfoMap = obtainExploreInfoMap(sourceUrl)
+    fun infoMap(sourceUrl: String, scope: String? = null): InfoMap =
+        obtainExploreInfoMap(sourceUrl, scope)
 
-    /** 当前 infoMap 版本；0 表示本次进程内还没有脚本改写过它 */
+    private fun infoMapVersionKey(sourceUrl: String, scope: String?): String =
+        if (scope.isNullOrBlank()) sourceUrl else "$sourceUrl::${scope}"
+
+    /** 当前书源级 infoMap 版本；0 表示本次进程内还没有脚本改写过它 */
     fun infoMapVersion(sourceUrl: String): Int = infoMapVersions[sourceUrl] ?: 0
+
+    /** 当前分类作用域的 infoMap 版本 */
+    fun infoMapVersion(sourceUrl: String, scope: String?): Int =
+        infoMapVersions[infoMapVersionKey(sourceUrl, scope)] ?: 0
 
     /** 写入 infoMap 并通知读取它的分类项重建显示值（infoMap 不是可观察状态，必须显式通知） */
     fun setInfoMapValue(sourceUrl: String, key: String, value: String) {
@@ -81,20 +89,28 @@ class ExploreKindsController(
         sourceUrl: String,
         kinds: List<ExploreKind>,
         values: Map<String, String>,
+    ) = applySelectFilters(sourceUrl, null, kinds, values)
+
+    /** 将筛选值写入当前分类专属 infoMap，再执行该筛选项声明的 action。 */
+    fun applySelectFilters(
+        sourceUrl: String,
+        scope: String?,
+        kinds: List<ExploreKind>,
+        values: Map<String, String>,
     ) {
         val changedKinds = kinds.filter { kind ->
             val value = values[kind.title]
-            value != null && infoMap(sourceUrl)[kind.title] != value
+            value != null && infoMap(sourceUrl, scope)[kind.title] != value
         }
         if (changedKinds.isEmpty()) return
 
-        scope.launch(IO) {
+        this.scope.launch(IO) {
             val source = bookSource(sourceUrl) ?: return@launch
-            val currentInfoMap = infoMap(sourceUrl)
+            val currentInfoMap = infoMap(sourceUrl, scope)
             changedKinds.forEach { kind ->
                 values[kind.title]?.let { currentInfoMap[kind.title] = it }
             }
-            markInfoMapChanged(sourceUrl)
+            markInfoMapChanged(sourceUrl, scope)
 
             try {
                 val java = sourceJsExtensions(sourceUrl)
@@ -114,14 +130,14 @@ class ExploreKindsController(
                         }
                     }
             } finally {
-                // action 可能会重置 infoMap 或请求重建筛选项，统一通知 UI 同步最终状态
-                markInfoMapChanged(sourceUrl)
+                markInfoMapChanged(sourceUrl, scope)
             }
         }
     }
 
-    private fun markInfoMapChanged(sourceUrl: String) {
-        infoMapVersions[sourceUrl] = (infoMapVersions[sourceUrl] ?: 0) + 1
+    private fun markInfoMapChanged(sourceUrl: String, scope: String? = null) {
+        val key = infoMapVersionKey(sourceUrl, scope)
+        infoMapVersions[key] = (infoMapVersions[key] ?: 0) + 1
     }
 
     /** 当前生效的重建信号，条目用它做重组键；0 表示从未刷新过 */
