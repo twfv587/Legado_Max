@@ -168,6 +168,94 @@ object JsSourceBook {
     }
 
     /**
+     * 读取纯 JS 书源的人物能力声明。
+     *
+     * 只有明确声明 legado.profile v1 且能力项为 true 时才启用；未声明或无效声明均视为不支持。
+     * 能力探测失败不会影响原有作品搜索/发现链路。
+     */
+    suspend fun getProfileCapabilitiesAwait(source: BookSource): JsProfileCapabilities? {
+        val context = coroutineContext
+        return runCatching {
+            val json = JsSourceEngine(source, context).callFunctionIfExists(
+                "getProfileCapabilities",
+                emptyList(),
+            ) ?: return@runCatching null
+            JsProfileMarshaller.parseCapabilities(json)
+                ?.takeIf { it.protocol == JsProfileMarshaller.PROTOCOL && it.version == JsProfileMarshaller.VERSION }
+                ?.takeIf { it.capabilities.profileList || it.capabilities.profileDetail || it.capabilities.profileWorks }
+        }.onFailure {
+            Debug.log(source.bookSourceUrl, "≡人物能力探测失败，继续使用原作品解析：${it.message}")
+            context.ensureActive()
+        }.getOrNull()
+    }
+
+    /** 获取人物目录。只允许已声明 profileList 的书源调用。 */
+    suspend fun getProfileListAwait(
+        source: BookSource,
+        url: String,
+        page: Int = 1,
+        filters: Map<String, String> = emptyMap(),
+        cursor: String? = null,
+    ): JsProfilePage<Profile> {
+        requireProfileCapability(source, "profileList")
+        val json = JsSourceEngine(source, coroutineContext).callExpression(
+            "getProfileList(url, page, JSON.parse(filtersJson), cursor)",
+            listOf(
+                "url" to url,
+                "page" to page.coerceAtLeast(1),
+                "filtersJson" to io.legado.app.utils.GSON.toJson(filters),
+                "cursor" to cursor,
+            ),
+        )
+        Debug.log(source.bookSourceUrl, json.orEmpty(), state = 10)
+        return JsProfileMarshaller.parseProfilePage(json, source)
+    }
+
+    /** 获取单个人物主页资料。 */
+    suspend fun getProfileAwait(source: BookSource, profile: Profile): Profile {
+        requireProfileCapability(source, "profileDetail")
+        val json = JsSourceEngine(source, coroutineContext).callExpression(
+            "getProfile(JSON.parse(profileJson))",
+            listOf("profileJson" to io.legado.app.utils.GSON.toJson(profile)),
+        )
+        Debug.log(source.bookSourceUrl, json.orEmpty(), state = 20)
+        return JsProfileMarshaller.parseProfile(json, source)
+            ?: throw NoStackTraceException("人物详情返回数据无效")
+    }
+
+    /** 获取人物主页作品；分页优先使用书源返回的 nextPageUrl。 */
+    suspend fun getProfileWorksAwait(
+        source: BookSource,
+        profile: Profile,
+        page: Int = 1,
+        cursor: String? = null,
+    ): JsProfilePage<SearchBook> {
+        requireProfileCapability(source, "profileWorks")
+        val json = JsSourceEngine(source, coroutineContext).callExpression(
+            "getProfileWorks(JSON.parse(profileJson), page, cursor)",
+            listOf(
+                "profileJson" to io.legado.app.utils.GSON.toJson(profile),
+                "page" to page.coerceAtLeast(1),
+                "cursor" to cursor,
+            ),
+        )
+        Debug.log(source.bookSourceUrl, json.orEmpty(), state = 10)
+        return JsProfileMarshaller.parseProfileWorksPage(json, source)
+    }
+
+    private suspend fun requireProfileCapability(source: BookSource, capability: String) {
+        val declared = getProfileCapabilitiesAwait(source)
+            ?: throw NoStackTraceException("书源未声明 legado.profile v1 人物能力")
+        val enabled = when (capability) {
+            "profileList" -> declared.capabilities.profileList
+            "profileDetail" -> declared.capabilities.profileDetail
+            "profileWorks" -> declared.capabilities.profileWorks
+            else -> false
+        }
+        if (!enabled) throw NoStackTraceException("书源未声明人物能力：$capability")
+    }
+
+    /**
      * 按当前阅读进度回填 Book 的目录摘要字段。
      *
      * 标题统一走 [BookChapter.getDisplayTitle]，与声明式书源保持同样的替换规则/简繁处理，
