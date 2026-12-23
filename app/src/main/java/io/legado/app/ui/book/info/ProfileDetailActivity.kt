@@ -83,6 +83,7 @@ class ProfileDetailActivity : BaseComposeActivity() {
         val current = profile ?: return
         if (loadingMore || !hasMore) return
         loadingMore = true
+        error = null
         lifecycleScope.launch {
             runCatching {
                 val source = withContext(Dispatchers.IO) {
@@ -122,6 +123,7 @@ class ProfileDetailActivity : BaseComposeActivity() {
             hasMore = hasMore,
             onLoadMore = ::loadMore,
             loadingMore = loadingMore,
+            backLabel = "返回人物列表",
         )
     }
 
