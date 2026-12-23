@@ -1,6 +1,5 @@
 package io.legado.app.model.jsSource
 
-import com.google.gson.JsonArray
 import com.google.gson.JsonElement
 import com.google.gson.JsonObject
 import io.legado.app.data.entities.BookSource
