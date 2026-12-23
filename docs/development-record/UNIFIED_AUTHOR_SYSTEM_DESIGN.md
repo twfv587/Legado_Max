@@ -720,9 +720,9 @@ JSON 与 JS 最终应进入相同的业务模型和页面状态，不让 UI 感�
 2. `ProfileRepository` / JSON 与 JS 统一适配器尚未建立；当前发现和人物详情入口直接调用 JS 运行层。
 3. 人物目录筛选 UI 已按声明的候选项提供选择，但还未完成 MissAV 实际筛选参数与网页响应的逐项验证。
 4. 人物列表及人物主页的分页目前以页码和返回的 `nextPageUrl`/cursor 参数衔接；仍需用真实站点验证其分页协议是否完全匹配。
-5. 现有作品详情页中从作者/演员姓名进入的旧入口，仍有普通搜索回退路径；尚未根据人物主页 URL 将其全部升级为真实 Profile 导航。
+5. 作品详情页作者和演员入口现已支持读取作品 Book.variable 中的 profileUrl:<人物名> / profileUrl，有真实主页 URL 时进入统一 ProfileDetailActivity；旧书源或未提供主页 URL 时仍回退到原姓名搜索详情页。
 6. 人物收藏目前仍是 SharedPreferences 轻量存储，只是 key 已改为来源内身份；尚未迁移到统一收藏数据库或收藏管理页。
-7. 人物资料和人物作品接口失败时的细粒度错误状态、追加分页重试体验仍需回归完善。
+7. 人物资料与人物作品接口已分别捕获错误，单项失败不会阻断另一项；追加分页重试体验仍需运行回归。
 
 ### 17.5 验证状态
 
@@ -733,3 +733,23 @@ JSON 与 JS 最终应进入相同的业务模型和页面状态，不让 UI 感�
 - 因此当前状态是“第一版代码接入完成，等待代码检查和运行验证”，不能称为已编译通过或功能验收通过。
 
 后续应先做代码级检查，修复发现的编译/逻辑问题，再由用户决定是否启动 Actions 和 APK 验证。
+### 17.6 第一轮审查问题修复记录（2026-12-24）
+
+在同一分支 docs/app-manual-and-history 修复第一轮静态审查确认的四项问题：
+
+1. **人物详情请求线程**：ProfileDetailActivity 中书源读取、人物能力探测、人物资料和人物作品请求统一放入 Dispatchers.IO；Compose 状态仍在主线程协程上下文中更新。
+2. **资料与作品错误隔离**：profileDetail 与 profileWorks 分别执行并分别捕获错误。资料接口失败时保留目录传入的初始 Profile，继续尝试人物作品；作品接口失败不清空人物资料。
+3. **人物目录分页参数**：固定将目录原始 URL 传入 url，将来源返回的 nextPageUrl 独立传入 cursor，不再把下一页地址误当作目录 URL。当前协议仍以 nextPageUrl 字段承载来源下一页 token；JS 端按 cursor 参数消费。
+4. **作品详情作者/演员入口**：作者标题、作者主页按钮和演员标签统一调用 Profile 跳转回调。存在真实主页 URL 时创建来源内 Profile 并进入 ProfileDetailActivity；没有 URL 时回退旧姓名搜索。回退页现在也会对演员姓名触发搜索并显示返回结果，不再因“演员姓名不等于作品作者”而强制清空列表。
+5. **MissAV 测试源配合**：twfv587/Legado_Sources 的 bookSources/Uploaded/MissAV_纯JS人物能力测试.js 在 getBookInfo 中提取页面演员主页链接，将链接写入 Book.variable，并将演员名写入演员标签字段。原 bookSources/Uploaded/missav.json 未修改。
+
+涉及 App 文件：
+- app/src/main/java/io/legado/app/ui/book/info/ProfileDetailActivity.kt
+- app/src/main/java/io/legado/app/ui/book/info/DetailPagesScreen.kt
+- app/src/main/java/io/legado/app/ui/book/info/NewBookDetailActivity.kt
+- app/src/main/java/io/legado/app/ui/book/explore/ExploreShowViewModel.kt
+
+测试书源文件：
+- twfv587/Legado_Sources:bookSources/Uploaded/MissAV_纯JS人物能力测试.js
+
+**验证边界**：以上是代码层修复记录。尚未运行 Kotlin 编译、Lint、Actions、APK 构建或真机测试；MissAV 真实页面选择器、作者链接提取、人物资料及分页仍需导入 App 后验证。旧 JSON / 未声明人物能力的书源仍不启用人物主页接口。
