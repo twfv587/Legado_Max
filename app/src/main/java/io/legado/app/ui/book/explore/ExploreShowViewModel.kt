@@ -27,7 +27,9 @@ import kotlinx.coroutines.withContext
 import io.legado.app.ui.book.explore.exploreKindsWithProfiles
 import io.legado.app.help.source.obtainExploreInfoMap
 import io.legado.app.data.entities.rule.ExploreKind
+import io.legado.app.model.jsSource.JsSourceBook
 import io.legado.app.model.jsSource.Profile
+import io.legado.app.model.jsSource.isJsSource
 import java.util.concurrent.ConcurrentHashMap
 
 
