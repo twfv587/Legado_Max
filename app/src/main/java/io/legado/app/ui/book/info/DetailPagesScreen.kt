@@ -451,6 +451,7 @@ internal fun ProfileDetailPage(
     profile: Profile? = null,
     hasMore: Boolean = false,
     onLoadMore: (() -> Unit)? = null,
+    loadingMore: Boolean = false,
 ) {
     LazyColumn(
         modifier = modifier.fillMaxSize().windowInsetsPadding(WindowInsets.statusBars).background(MaterialTheme.colorScheme.background),
@@ -480,11 +481,17 @@ internal fun ProfileDetailPage(
                     }
                     Column(Modifier.weight(1f), verticalArrangement = Arrangement.spacedBy(6.dp)) {
                         Text(name, style = MaterialTheme.typography.titleLarge, fontWeight = FontWeight.Bold)
-                        Text("人物主页", style = MaterialTheme.typography.bodyMedium, color = MaterialTheme.colorScheme.onSurfaceVariant)
-                        Text(((profile?.workCount ?: works.size).toString()) + " 部作品", style = MaterialTheme.typography.labelMedium, color = MaterialTheme.colorScheme.primary)
+                        Text(if (profile == null) "作者资料" else "人物主页", style = MaterialTheme.typography.bodyMedium, color = MaterialTheme.colorScheme.onSurfaceVariant)
+                        Text(
+                            if (profile == null) "${works.size} 部已获取作品" else "${(profile.workCount ?: works.size)} 部作品",
+                            style = MaterialTheme.typography.labelMedium,
+                            color = MaterialTheme.colorScheme.primary,
+                        )
                         val context = LocalContext.current
                             val prefs = remember(context) { context.getSharedPreferences("detail_author_favorites", android.content.Context.MODE_PRIVATE) }
-                            val favoriteKey = "author_" + name.trim().lowercase()
+                            val favoriteKey = profile?.let {
+                                "profile_${it.sourceUrl}_${it.sourceProfileId ?: it.profileUrl}".lowercase()
+                            } ?: ("author_" + name.trim().lowercase())
                             var isFavorited by rememberSaveable(favoriteKey) { mutableStateOf(prefs.getBoolean(favoriteKey, false)) }
                             FilledTonalButton(
                                 onClick = {
@@ -530,8 +537,8 @@ internal fun ProfileDetailPage(
         }
         if (hasMore && onLoadMore != null) {
             item {
-                OutlinedButton(onClick = onLoadMore, modifier = Modifier.fillMaxWidth()) {
-                    Text("加载更多作品")
+                OutlinedButton(onClick = onLoadMore, enabled = !loadingMore, modifier = Modifier.fillMaxWidth()) {
+                    Text(if (loadingMore) "正在加载…" else "加载更多作品")
                 }
             }
         }
