@@ -141,6 +141,12 @@ class ExploreShowViewModel(application: Application) : BaseViewModel(application
             pageLiveData.postValue(page)
             // 加载所有发现分类（用于Tab显示）
             loadExploreKinds()
+            currentFilterScope = withContext(IO) {
+                bookSource?.exploreKinds()
+                    ?.firstOrNull { it.type == ExploreKind.Type.url && it.url == newExploreUrl }
+                    ?.takeIf { it.filters != null }
+                    ?.let { it.filterScope?.takeIf(String::isNotBlank) ?: it.url }
+            }
             explore()
         } else {
             val kinds = runCatching {
@@ -151,7 +157,10 @@ class ExploreShowViewModel(application: Application) : BaseViewModel(application
             exploreKindsData.postValue(kinds)
             // 初始分类必须是可直接访问的 url 类：select/button 类的 url 是模板/脚本，
             // 依赖 infoMap 求值，不能直接当 exploreUrl 加载
-            val firstUrl = kinds.firstOrNull { it.type == ExploreKind.Type.url }?.url
+            val firstKind = kinds.firstOrNull { it.type == ExploreKind.Type.url }
+            val firstUrl = firstKind?.url
+            currentFilterScope = firstKind?.takeIf { it.filters != null }
+                ?.let { it.filterScope?.takeIf(String::isNotBlank) ?: it.url }
             exploreUrl = firstUrl
             currentKindBaseUrl = firstUrl
             page = parsePageFromUrl(firstUrl)
@@ -167,6 +176,9 @@ class ExploreShowViewModel(application: Application) : BaseViewModel(application
 
     /** 当前分类的基准 URL（未经页码改写）：刷新用它，避免页码漂移 */
     private var currentKindBaseUrl: String? = null
+
+    /** 仅对显式声明了 filters 的分类使用独立 infoMap；旧分类继续共用书源级 infoMap。 */
+    private var currentFilterScope: String? = null
 
     /**
      * 加载书源的所有发现分类
@@ -196,7 +208,7 @@ class ExploreShowViewModel(application: Application) : BaseViewModel(application
         val url = buildExploreUrl(page)
         if (source == null || url == null) return
         val generation = loadGeneration
-        WebBook.exploreBook(viewModelScope, source, url, page, infoMap = obtainExploreInfoMap(source.bookSourceUrl, currentKindBaseUrl))
+        WebBook.exploreBook(viewModelScope, source, url, page, infoMap = currentFilterScope?.let { obtainExploreInfoMap(source.bookSourceUrl, it) })
             .timeout(if (BuildConfig.DEBUG) 0L else 60000L)
             .onSuccess(IO) { searchBooks ->
                 if (generation != loadGeneration) return@onSuccess
@@ -244,7 +256,7 @@ class ExploreShowViewModel(application: Application) : BaseViewModel(application
         val url = buildExploreUrl(requestPage)
         if (source == null || url == null) return
         val generation = loadGeneration
-        WebBook.exploreBook(viewModelScope, source, url, requestPage, infoMap = obtainExploreInfoMap(source.bookSourceUrl, currentKindBaseUrl))
+        WebBook.exploreBook(viewModelScope, source, url, requestPage, infoMap = currentFilterScope?.let { obtainExploreInfoMap(source.bookSourceUrl, it) })
             .timeout(if (BuildConfig.DEBUG) 0L else 60000L)
             .onSuccess(IO) { searchBooks ->
                 if (generation != loadGeneration) return@onSuccess
@@ -363,9 +375,11 @@ class ExploreShowViewModel(application: Application) : BaseViewModel(application
         newUrl: String,
         exploreName: String? = null,
         preload: Boolean = false,
-        allKinds: List<ExploreKind>? = null
+        allKinds: List<ExploreKind>? = null,
+        filterScope: String? = null
     ) {
         execute {
+            currentFilterScope = filterScope
             loadGeneration++
             // 检查是否有预加载缓存
             val cachedData = preloadCache[newUrl]
@@ -447,7 +461,12 @@ class ExploreShowViewModel(application: Application) : BaseViewModel(application
                     val preloadPage = parsePageFromUrl(url)
                     val preloadUrl = buildExploreUrlFromBase(url, preloadPage)
                     if (preloadUrl != null) {
-                        WebBook.exploreBookAwait(source, preloadUrl, preloadPage, obtainExploreInfoMap(source.bookSourceUrl, url))
+                        val preloadScope = kind.takeIf { it.filters != null }
+                            ?.let { it.filterScope?.takeIf(String::isNotBlank) ?: url }
+                        WebBook.exploreBookAwait(
+                            source, preloadUrl, preloadPage,
+                            preloadScope?.let { obtainExploreInfoMap(source.bookSourceUrl, it) }
+                        )
                     } else {
                         null
                     }
