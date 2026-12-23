@@ -19,6 +19,9 @@ import io.legado.app.ui.book.explore.compose.ExploreShowInitArgs
 import io.legado.app.ui.book.explore.compose.WorkListScreen
 import io.legado.app.ui.book.group.GroupSelectDialog
 import io.legado.app.ui.book.info.NewBookDetailActivity
+import io.legado.app.ui.book.info.ProfileDetailActivity
+import io.legado.app.model.jsSource.Profile
+import io.legado.app.utils.GSON
 import io.legado.app.ui.book.search.SearchActivity
 import io.legado.app.model.VideoPlay
 import io.legado.app.ui.blockrule.BlockRuleConfigDialog
@@ -72,6 +75,8 @@ class WorkListActivity : BaseComposeActivity(), GroupSelectDialog.CallBack {
         viewModel.blockRulesRefreshData.observe(this) { controller.refreshAfterBlock(it) }
         viewModel.blockedCountData.observe(this) { controller.onBlockedCountChanged(it) }
         viewModel.exploreKindsData.observe(this) { controller.onKindsLoaded(it) }
+        viewModel.profileItemsData.observe(this) { controller.onProfilesLoaded(it) }
+        viewModel.profilePageStateData.observe(this) { controller.onProfilePageStateChanged(it) }
         viewModel.errorLiveData.observe(this) { controller.onFooterError(it) }
         viewModel.errorTopLiveData.observe(this) { controller.onTopFooterError(it) }
         viewModel.upAdapterLiveData.observe(this) { controller.onShelfStateChanged() }
@@ -122,6 +127,7 @@ class WorkListActivity : BaseComposeActivity(), GroupSelectDialog.CallBack {
         onShowBlockRuleClick = { showBlockRuleConfig() },
         onShowBookInfo = { book -> showBookInfo(book) },
         onOpenBook = { book -> showBookInfo(book) },
+        onOpenProfile = { profile -> openProfile(profile) },
         onSearchClick = {
             appDb.bookSourceDao.getBookSource(sourceUrl)?.let { SearchActivity.start(this, it) }
         },
@@ -137,6 +143,13 @@ class WorkListActivity : BaseComposeActivity(), GroupSelectDialog.CallBack {
         persistPreloadMode = { putPrefInt("${PreferKey.exploreShowPreload}_$sourceUrl", it) },
         persistShowBlockProgress = { putPrefBoolean(PreferKey.blockRuleShowProgress, it) }
     )
+
+
+    private fun openProfile(profile: Profile) {
+        startActivity<ProfileDetailActivity> {
+            putExtra(ProfileDetailActivity.EXTRA_PROFILE, GSON.toJson(profile))
+        }
+    }
 
     private fun showBookInfo(book: SearchBook) {
         val playlistId = VideoPlay.registerVideoPlaylist(controller.books, book.bookUrl, book.origin)
