@@ -6,6 +6,7 @@ import io.legado.app.data.entities.Book
 import io.legado.app.data.entities.BookChapter
 import io.legado.app.data.entities.BookSource
 import io.legado.app.data.entities.SearchBook
+import io.legado.app.utils.InfoMap
 import io.legado.app.exception.ContentEmptyException
 import io.legado.app.exception.NoStackTraceException
 import io.legado.app.exception.TocEmptyException
@@ -58,10 +59,16 @@ object JsSourceBook {
         source: BookSource,
         url: String,
         page: Int? = 1,
+        infoMap: InfoMap? = null,
     ): ArrayList<SearchBook> {
+        val args = mutableListOf<Pair<String, Any?>>(
+            "url" to url,
+            "page" to (page ?: 1),
+        )
+        infoMap?.let { args.add("infoMap" to it) }
         val json = JsSourceEngine(source, coroutineContext).callFunction(
             "explore",
-            listOf("url" to url, "page" to (page ?: 1)),
+            args,
         )
         Debug.log(source.bookSourceUrl, json.orEmpty(), state = 10)
         val books = JsSourceMarshaller.parseSearchBooks(json, source)
