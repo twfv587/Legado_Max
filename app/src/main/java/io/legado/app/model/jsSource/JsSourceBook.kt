@@ -61,14 +61,15 @@ object JsSourceBook {
         page: Int? = 1,
         infoMap: InfoMap? = null,
     ): ArrayList<SearchBook> {
-        val args = mutableListOf<Pair<String, Any?>>(
+        val args = listOf(
             "url" to url,
             "page" to (page ?: 1),
         )
-        infoMap?.let { args.add("infoMap" to it) }
+        val bindings = infoMap?.let { listOf("infoMap" to (it as Any?)) }.orEmpty()
         val json = JsSourceEngine(source, coroutineContext).callFunction(
             "explore",
             args,
+            bindings,
         )
         Debug.log(source.bookSourceUrl, json.orEmpty(), state = 10)
         val books = JsSourceMarshaller.parseSearchBooks(json, source)
