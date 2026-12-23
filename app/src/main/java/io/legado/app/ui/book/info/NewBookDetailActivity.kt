@@ -128,7 +128,7 @@ class NewBookDetailActivity : VMBaseActivity<ComposeOnlyBinding, BookInfoViewMod
                             onDownload = { detailBook?.let(::showDownloadDialog) },
                             onMore = { detailBook?.let(::showMoreActions) },
                             onRefresh = { detailBook?.let(viewModel::refreshBook) },
-                            onLoadAuthorWorks = { viewModel.searchAuthorOtherWorks() },
+                            onLoadAuthorWorks = { authorName -> viewModel.searchAuthorOtherWorks(authorName) },
                             onOpenWork = ::openRelatedWork,
                             onSearchAuthor = { query ->
                                 io.legado.app.ui.book.search.SearchActivity.start(this@NewBookDetailActivity, query)
