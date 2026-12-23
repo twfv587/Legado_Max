@@ -54,6 +54,7 @@ class ExploreShowActions(
     val onShowBookInfo: (SearchBook) -> Unit,
     /** 单击列表作品：视频直接播放，非视频打开信息页。 */
     val onOpenBook: (SearchBook) -> Unit = onShowBookInfo,
+    val onOpenProfile: (Profile) -> Unit = {},
     val addToShelf: (SearchBook) -> Unit,
     /** 分类区书源规则求值失败时弹出错误详情（仅新版发现的分类区使用） */
     val onShowError: (String) -> Unit = {},
@@ -267,6 +268,17 @@ class ExploreShowController(
     fun loadNextProfilePage() {
         if (!isProfileDirectory || profilePageState.loading || !profilePageState.hasNext) return
         viewModel.explore(profilePageState.page + 1)
+    }
+
+    fun applyProfileFilters(filters: Map<String, String>) {
+        if (!isProfileDirectory) return
+        profiles = emptyList()
+        profilePageState = ExploreShowViewModel.ProfilePageState(1, false, loading = true)
+        viewModel.setProfileDirectoryFilters(filters)
+    }
+
+    fun openProfile(profile: Profile) {
+        actions.onOpenProfile(profile)
     }
 
     fun onPageChanged(page: Int) {
