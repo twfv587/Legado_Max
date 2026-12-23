@@ -205,7 +205,7 @@ object WebBook {
     ): ArrayList<SearchBook> {
         FlowLogRecorder.setOperation(bookSource.bookSourceUrl, "发现")
         if (bookSource.isJsSource()) {
-            return JsSourceBook.exploreAwait(bookSource, url, page)
+            return JsSourceBook.exploreAwait(bookSource, url, page, infoMap)
         }
         val ruleData = RuleData()
         val sourceUrl = bookSource.bookSourceUrl
