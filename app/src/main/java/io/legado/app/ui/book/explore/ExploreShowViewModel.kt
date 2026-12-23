@@ -473,12 +473,13 @@ class ExploreShowViewModel(application: Application) : BaseViewModel(application
         exploreName: String? = null,
         preload: Boolean = false,
         allKinds: List<ExploreKind>? = null,
-        filterScope: String? = null
+        filterScope: String? = null,
+        selectedKind: ExploreKind? = null
     ) {
         execute {
             currentFilterScope = filterScope
             currentKindBaseUrl = newUrl
-            activeExploreKind = exploreKindsData.value?.firstOrNull { it.url == newUrl }
+            activeExploreKind = selectedKind ?: exploreKindsData.value?.firstOrNull { it.url == newUrl }
             profileItems.clear()
             profileNextPageUrl = null
             profileHasNext = false
