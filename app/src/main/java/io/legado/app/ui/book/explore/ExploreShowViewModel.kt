@@ -27,6 +27,7 @@ import kotlinx.coroutines.withContext
 import io.legado.app.help.source.exploreKinds
 import io.legado.app.help.source.obtainExploreInfoMap
 import io.legado.app.data.entities.rule.ExploreKind
+import io.legado.app.data.entities.rule.ExploreProfileFilter
 import io.legado.app.model.jsSource.JsProfileDirectory
 import io.legado.app.model.jsSource.JsSourceBook
 import io.legado.app.model.jsSource.Profile
@@ -69,6 +70,7 @@ class ExploreShowViewModel(application: Application) : BaseViewModel(application
     private var profileItems = linkedSetOf<Profile>()
     private var profileNextPageUrl: String? = null
     private var profileHasNext = false
+    private var profileFilters: Map<String, String> = emptyMap()
     private var books = linkedSetOf<SearchBook>()
     /** 原始未过滤的书籍列表，用于屏蔽规则变化时重新过滤 */
     private var allBooks = linkedSetOf<SearchBook>()
@@ -220,6 +222,7 @@ class ExploreShowViewModel(application: Application) : BaseViewModel(application
         type = ExploreKind.Type.url,
         itemType = "profile",
         profileDirectoryId = id,
+        profileFilters = filters.map { ExploreProfileFilter(it.key, it.label, it.type, it.values) },
     )
 
     /**
@@ -335,6 +338,17 @@ class ExploreShowViewModel(application: Application) : BaseViewModel(application
 
 
     /** 人物目录专用加载链路；结果始终是 Profile，不进入作品屏蔽、书架和 SearchBook 缓存。 */
+    fun setProfileDirectoryFilters(filters: Map<String, String>) {
+        if (filters == profileFilters) return
+        profileFilters = filters
+        profileItems.clear()
+        profileNextPageUrl = null
+        profileHasNext = false
+        profileItemsData.postValue(emptyList())
+        loadGeneration++
+        loadProfileDirectoryPage(1)
+    }
+
     private fun loadProfileDirectoryPage(requestPage: Int) {
         val source = bookSource ?: return
         val kind = currentProfileKind() ?: return
@@ -344,7 +358,7 @@ class ExploreShowViewModel(application: Application) : BaseViewModel(application
         profilePageStateData.postValue(ProfilePageState(requestPage, profileHasNext, loading = true))
         viewModelScope.launch(IO) {
             runCatching {
-                JsSourceBook.getProfileListAwait(source, directoryUrl.orEmpty(), requestPage)
+                JsSourceBook.getProfileListAwait(source, directoryUrl.orEmpty(), requestPage, profileFilters)
             }.onSuccess { result ->
                 if (generation != loadGeneration) return@onSuccess
                 if (requestPage <= 1) profileItems.clear()
@@ -468,6 +482,7 @@ class ExploreShowViewModel(application: Application) : BaseViewModel(application
             profileItems.clear()
             profileNextPageUrl = null
             profileHasNext = false
+            profileFilters = emptyMap()
             profileItemsData.postValue(emptyList())
             loadGeneration++
             // 检查是否有预加载缓存
