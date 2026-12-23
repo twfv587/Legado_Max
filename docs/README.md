@@ -11,6 +11,7 @@
 
 - [App 开发路线图](roadmap/APP_ROADMAP.md)：跨模块待办、优先级、暂缓事项、范围排除和完成标准；实际开发前仍需确认目标分支与任务范围。
 - [项目状态与开发约定](development-record/PROJECT_STATUS.md)：当前分支、功能状态口径、兼容原则、验证要求。
+- [分支与 main 差异盘点（2026-12-24）](development-record/BRANCH_AUDIT_2026-12-24.md)：main 最新基线、开发分支关系、PR 合并边界和文档分支合并风险。
 - [历史改造记录](development-record/CHANGE_HISTORY.md)：按功能领域汇总可从 Git 历史确认的改动，并标注证据与未核实事项。
 - [页面盘点：发现页](development-record/PAGE_AUDIT_DISCOVERY.md)：发现 Tab、新旧版发现、分类、筛选与数据导航的代码审查记录。
 - [页面盘点：搜索页](development-record/PAGE_AUDIT_SEARCH.md)：全局搜索、站内搜索、正文搜索、分页与筛选能力边界。
