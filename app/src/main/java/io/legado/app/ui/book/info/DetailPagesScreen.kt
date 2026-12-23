@@ -452,6 +452,7 @@ internal fun ProfileDetailPage(
     hasMore: Boolean = false,
     onLoadMore: (() -> Unit)? = null,
     loadingMore: Boolean = false,
+    backLabel: String = "返回作品",
 ) {
     LazyColumn(
         modifier = modifier.fillMaxSize().windowInsetsPadding(WindowInsets.statusBars).background(MaterialTheme.colorScheme.background),
@@ -461,7 +462,7 @@ internal fun ProfileDetailPage(
         stickyHeader {
             Surface(color = MaterialTheme.colorScheme.background, tonalElevation = 2.dp) {
                 Row(Modifier.fillMaxWidth().height(56.dp).padding(horizontal = 12.dp), verticalAlignment = Alignment.CenterVertically) {
-                    TextButton(onClick = onBack) { Text("‹ 返回作品") }
+                    TextButton(onClick = onBack) { Text("‹ $backLabel") }
                     Text(name, modifier = Modifier.weight(1f), style = MaterialTheme.typography.titleMedium, fontWeight = FontWeight.SemiBold, maxLines = 1, overflow = TextOverflow.Ellipsis)
                     IconButton(onClick = onRefresh) { Icon(Icons.Default.Refresh, contentDescription = "刷新") }
                 }
