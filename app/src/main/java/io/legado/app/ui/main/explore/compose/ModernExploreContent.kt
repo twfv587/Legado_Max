@@ -279,8 +279,14 @@ fun ModernExploreContent(
                 onShowBlockRuleClick = actions.onShowBlockRuleClick,
                 bottomPaddingPx = bottomPaddingPx,
                 showBlockProgress = false,
-                filterKinds = kindsState.kinds,
+                filterKinds = kindsState.kinds.firstOrNull {
+                    it.type == ExploreKind.Type.url && it.url == controller.currentExploreUrl
+                }?.filters ?: kindsState.kinds,
                 filterSourceUrl = selectedSourceUrl.orEmpty(),
+                filterScope = kindsState.kinds.firstOrNull {
+                    it.type == ExploreKind.Type.url && it.url == controller.currentExploreUrl
+                }?.let { it.filterScope?.takeIf(String::isNotBlank) ?: it.url.orEmpty() }
+                    ?: controller.currentExploreUrl.orEmpty(),
                 kindsController = kindsController,
             )
             if (showBlockProgress && controller.blockedCount > 0) {
