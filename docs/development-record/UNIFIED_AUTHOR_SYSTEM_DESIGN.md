@@ -588,12 +588,12 @@ JSON 与 JS 最终应进入相同的业务模型和页面状态，不让 UI 感�
 | 人物目录、人物资料、人物作品规则拆分 | 已确认设计方向 |
 | ProfileRepository / 来源适配器分层 | 已确认设计方向 |
 | 来源真实分页，不伪造页码 | 已确认设计方向 |
-| 具体 Kotlin 包名、类名和函数签名 | 待实现前代码评审 |
+| 具体 Kotlin 包名、类名和函数签名 | JS 人物运行层及发现页接入已形成第一版实现；仍需代码审查与协议定稿 |
 | JSON 新规则字段与编辑器配置方式 | 待协议评审 |
-| JS 函数最终名称与返回协议 | 待协议评审 |
+| JS 函数名称与返回协议 | 已按 `getProfileCapabilities/getProfileList/getProfile/getProfileWorks` 和 `legado.profile v1` 实现第一版；尚未作为稳定公共协议发布 |
 | 普通搜索回退页数与停止策略 | 待评审 |
 | Profile 缓存、收藏数据库结构与迁移 | 待评审 |
-| 代码实现、构建和真机验收 | 尚未进行 |
+| 代码实现 | 部分完成：JS 人物运行层、人物目录注入、独立 Profile 列表和人物详情页已落代码 |\n| 构建和真机验收 | 尚未进行；本阶段未启动 Actions、未构建 APK、未真机验证 |
 
 **本节最终约束：人物是独立实体，作品是独立实体；书源提供什么能力，App 就展示什么能力；所有来源最终汇入同一人物模型，但不强迫不同来源使用相同的网页规则。**
 
@@ -670,3 +670,66 @@ JSON 与 JS 最终应进入相同的业务模型和页面状态，不让 UI 感�
 | 新能力对应的 App 实现和版本适用范围 | 按后续实际实现记录 |
 
 **本节核心约束：先由 App 定义并实现能力，再由书源按正式契约声明和使用能力；档案负责保持两者一致。**
+
+
+## 17. 2026-12-24 第一版 JS 人物目录接入记录
+
+本节记录统一人物系统的第一轮实际代码变更。它更新第 15 节的实施状态；未列出的 JSON 人物规则、收藏数据库、缓存和完整验收仍属于后续工作。
+
+### 17.1 本轮实现范围
+
+目标分支：`docs/app-manual-and-history`。未创建新分支。
+
+已实现：
+
+1. `ExploreKind` 增加目录条目类型 `itemType`、人物目录 ID `profileDirectoryId` 和人物目录筛选配置 `profileFilters`。旧构造调用默认 `itemType = "work"`，现有作品分类语义不变。
+2. 发现分类装载时，只有 JS 书源且明确返回 `legado.profile` v1、并声明 `profileList = true`，才将 `directories` 中 `itemType = "profile"` 的目录注入发现分类。
+3. 人物目录加载调用 `JsSourceBook.getProfileListAwait`，结果保存在独立 `Profile` 列表状态中，不进入 `SearchBook`、作品屏蔽规则、书架、作品详情或作品预加载链路。
+4. 人物目录支持独立分页状态和来源返回的 `nextPageUrl`；人物筛选值按声明的 key 作为 Map 传给 JS `getProfileList`。
+5. 发现页为人物目录提供独立列表 UI、声明筛选项和加载更多入口；作品目录仍使用原有作品列表 UI。
+6. 人物列表点击后进入新增的 `ProfileDetailActivity`。该页面复用统一的 `ProfileDetailPage`，按能力声明分别请求人物资料和人物作品，显示头像、简介、扩展资料、作品数量和作品列表。
+7. 人物作品继续使用 `SearchBook` 并打开现有作品详情页；人物本身始终保持 `Profile`，不会转换为作品。
+8. 新人物收藏 key 使用来源 URL 与人物 ID/主页 URL 组合，避免仅以姓名区分不同来源的同名人物。
+9. 人物目录模式下隐藏加入书架、作品屏蔽和作品页码等不适用操作；作品目录保留原有操作。
+
+### 17.2 兼容边界
+
+- 传统 JSON 书源不调用 JS 人物能力探测，不注入人物目录。
+- 未声明 `legado.profile v1` 的纯 JS 书源不注入人物目录，原有作品发现链路保留。
+- 声明协议但未开启 `profileList` 的书源不注入人物目录。
+- 人物目录只接受显式 `itemType = "profile"` 的声明；不会根据标题或网页内容猜测。
+- 人物目录预加载已从作品预加载中排除，避免将人物结果误送入作品解析器。
+- 人物资料、人物作品能力分别判断；缺少其中一项时不调用对应函数。
+
+### 17.3 当前实现文件
+
+| 文件 | 本轮职责 |
+|---|---|
+| `app/src/main/java/io/legado/app/data/entities/rule/ExploreKind.kt` | 目录类型与人物筛选元数据 |
+| `app/src/main/java/io/legado/app/ui/book/explore/ExploreShowViewModel.kt` | 能力探测、动态目录注入、人物列表和分页加载 |
+| `app/src/main/java/io/legado/app/ui/book/explore/compose/ExploreShowController.kt` | 人物目录状态、筛选、分页和点击动作 |
+| `app/src/main/java/io/legado/app/ui/book/explore/compose/WorkListScreen.kt` | 人物目录独立列表和筛选 UI |
+| `app/src/main/java/io/legado/app/ui/book/explore/WorkListActivity.kt` | Profile 页面跳转与 LiveData 状态桥接 |
+| `app/src/main/java/io/legado/app/ui/book/info/ProfileDetailActivity.kt` | 来源人物资料与人物作品加载 |
+| `app/src/main/java/io/legado/app/ui/book/info/DetailPagesScreen.kt` | 复用统一人物详情 UI、显示 Profile 字段与分页入口 |
+| `app/src/main/AndroidManifest.xml` | 注册 ProfileDetailActivity |
+
+### 17.4 尚未完成与风险提示
+
+1. 本轮只接入纯 JS 人物协议；传统 JSON 人物规则仍未实现。
+2. `ProfileRepository` / JSON 与 JS 统一适配器尚未建立；当前发现和人物详情入口直接调用 JS 运行层。
+3. 人物目录筛选 UI 已按声明的候选项提供选择，但还未完成 MissAV 实际筛选参数与网页响应的逐项验证。
+4. 人物列表及人物主页的分页目前以页码和返回的 `nextPageUrl`/cursor 参数衔接；仍需用真实站点验证其分页协议是否完全匹配。
+5. 现有作品详情页中从作者/演员姓名进入的旧入口，仍有普通搜索回退路径；尚未根据人物主页 URL 将其全部升级为真实 Profile 导航。
+6. 人物收藏目前仍是 SharedPreferences 轻量存储，只是 key 已改为来源内身份；尚未迁移到统一收藏数据库或收藏管理页。
+7. 人物资料和人物作品接口失败时的细粒度错误状态、追加分页重试体验仍需回归完善。
+
+### 17.5 验证状态
+
+- 本轮代码通过 GitHub Contents API 顺序写入分支；未启动 GitHub Actions。
+- 未运行 Kotlin 编译、Android Lint 或格式检查。
+- 未构建 APK，未进行真机验证。
+- MissAV 纯 JS 测试书源尚未在 App 中实测人物目录、筛选、人物主页和分页。
+- 因此当前状态是“第一版代码接入完成，等待代码检查和运行验证”，不能称为已编译通过或功能验收通过。
+
+后续应先做代码级检查，修复发现的编译/逻辑问题，再由用户决定是否启动 Actions 和 APK 验证。
