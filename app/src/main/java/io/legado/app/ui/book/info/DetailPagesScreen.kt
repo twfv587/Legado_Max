@@ -75,6 +75,7 @@ import com.bumptech.glide.Glide
 import io.legado.app.data.entities.Book
 import io.legado.app.data.entities.BookChapter
 import io.legado.app.data.entities.SearchBook
+import io.legado.app.model.jsSource.Profile
 import io.legado.app.help.book.isAudio
 import io.legado.app.help.book.isImage
 import io.legado.app.help.book.isVideo
@@ -437,7 +438,7 @@ private fun DetailTitleBlock(book: Book, typeLabel: String, onAuthor: () -> Unit
 }
 
 @Composable
-private fun ProfileDetailPage(
+internal fun ProfileDetailPage(
     name: String,
     works: List<SearchBook>,
     loading: Boolean,
@@ -447,6 +448,9 @@ private fun ProfileDetailPage(
     onOpenWork: (SearchBook) -> Unit,
     onSearch: () -> Unit,
     modifier: Modifier = Modifier,
+    profile: Profile? = null,
+    hasMore: Boolean = false,
+    onLoadMore: (() -> Unit)? = null,
 ) {
     LazyColumn(
         modifier = modifier.fillMaxSize().windowInsetsPadding(WindowInsets.statusBars).background(MaterialTheme.colorScheme.background),
@@ -465,7 +469,8 @@ private fun ProfileDetailPage(
         item {
             Card(shape = RoundedCornerShape(22.dp), colors = CardDefaults.cardColors(containerColor = MaterialTheme.colorScheme.surfaceContainerLow)) {
                 Row(Modifier.fillMaxWidth().padding(18.dp), horizontalArrangement = Arrangement.spacedBy(16.dp), verticalAlignment = Alignment.CenterVertically) {
-                    val profileCover = works.firstNotNullOfOrNull { work -> resolveWorkCoverUrl(work.coverUrl, work.bookUrl) }
+                    val profileCover = profile?.avatarUrl?.takeIf(String::isNotBlank)
+                        ?: works.firstNotNullOfOrNull { work -> resolveWorkCoverUrl(work.coverUrl, work.bookUrl) }
                     Box(Modifier.width(132.dp).aspectRatio(16f / 9f).clip(RoundedCornerShape(12.dp)).background(MaterialTheme.colorScheme.surfaceContainerHigh), contentAlignment = Alignment.Center) {
                         if (profileCover != null) {
                             ProfileCoverImage(profileCover, Modifier.fillMaxSize(), RoundedCornerShape(12.dp))
@@ -475,8 +480,8 @@ private fun ProfileDetailPage(
                     }
                     Column(Modifier.weight(1f), verticalArrangement = Arrangement.spacedBy(6.dp)) {
                         Text(name, style = MaterialTheme.typography.titleLarge, fontWeight = FontWeight.Bold)
-                        Text("作者资料", style = MaterialTheme.typography.bodyMedium, color = MaterialTheme.colorScheme.onSurfaceVariant)
-                        Text(works.size.toString() + " 部已获取作品", style = MaterialTheme.typography.labelMedium, color = MaterialTheme.colorScheme.primary)
+                        Text("人物主页", style = MaterialTheme.typography.bodyMedium, color = MaterialTheme.colorScheme.onSurfaceVariant)
+                        Text(((profile?.workCount ?: works.size).toString()) + " 部作品", style = MaterialTheme.typography.labelMedium, color = MaterialTheme.colorScheme.primary)
                         val context = LocalContext.current
                             val prefs = remember(context) { context.getSharedPreferences("detail_author_favorites", android.content.Context.MODE_PRIVATE) }
                             val favoriteKey = "author_" + name.trim().lowercase()
@@ -496,6 +501,20 @@ private fun ProfileDetailPage(
                 }
             }
         }
+        profile?.intro?.takeIf(String::isNotBlank)?.let { introText ->
+            item {
+                Text(introText, style = MaterialTheme.typography.bodyMedium, color = MaterialTheme.colorScheme.onSurfaceVariant)
+            }
+        }
+        profile?.extraInfo?.takeIf { it.isNotEmpty() }?.let { extra ->
+            item {
+                Card(colors = CardDefaults.cardColors(containerColor = MaterialTheme.colorScheme.surfaceContainerLow)) {
+                    Column(Modifier.fillMaxWidth().padding(14.dp), verticalArrangement = Arrangement.spacedBy(8.dp)) {
+                        extra.forEach { (label, value) -> InfoLine(label, value) }
+                    }
+                }
+            }
+        }
         item {
             Row(horizontalArrangement = Arrangement.spacedBy(10.dp)) {
                 Button(onClick = onSearch, modifier = Modifier.weight(1f)) { Text("搜索相关作品") }
@@ -508,6 +527,13 @@ private fun ProfileDetailPage(
             error != null -> item { Text(error, color = MaterialTheme.colorScheme.error) }
             works.isEmpty() -> item { EmptyProfileState("暂时没有获取到其他作品") }
             else -> items(works, key = { it.bookUrl.ifBlank { it.name + it.author } }) { WorkRow(it, onOpenWork) }
+        }
+        if (hasMore && onLoadMore != null) {
+            item {
+                OutlinedButton(onClick = onLoadMore, modifier = Modifier.fillMaxWidth()) {
+                    Text("加载更多作品")
+                }
+            }
         }
     }
 }
