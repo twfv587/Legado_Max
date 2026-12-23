@@ -183,7 +183,7 @@ class ExploreShowViewModel(application: Application) : BaseViewModel(application
             currentKindBaseUrl = firstUrl
             page = parsePageFromUrl(firstUrl)
             pageLiveData.postValue(page)
-            explore()
+            if (currentProfileKind() != null) loadProfileDirectoryPage(page) else explore()
         }
     }
 
