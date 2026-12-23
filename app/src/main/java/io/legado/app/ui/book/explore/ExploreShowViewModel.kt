@@ -557,6 +557,7 @@ class ExploreShowViewModel(application: Application) : BaseViewModel(application
             val generation = loadGeneration
             indicesToPreload.forEach { index ->
                 val kind = allKinds[index]
+                if (kind.itemType == "profile") return@forEach
                 val url = kind.url ?: return@forEach
                 // 检查是否已缓存
                 if (preloadCache.containsKey(url)) return@forEach
