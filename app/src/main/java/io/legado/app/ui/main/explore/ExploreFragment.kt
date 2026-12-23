@@ -43,7 +43,6 @@ import io.legado.app.ui.book.explore.compose.EXPLORE_LAYOUT_GRID
 import io.legado.app.ui.book.explore.compose.EXPLORE_LAYOUT_WATERFALL
 import io.legado.app.ui.book.info.NewBookDetailActivity
 import io.legado.app.ui.book.info.ProfileDetailActivity
-import io.legado.app.model.jsSource.Profile
 import io.legado.app.model.VideoPlay
 import io.legado.app.ui.book.group.GroupSelectDialog
 import io.legado.app.ui.book.search.GlobalSearchActivity
