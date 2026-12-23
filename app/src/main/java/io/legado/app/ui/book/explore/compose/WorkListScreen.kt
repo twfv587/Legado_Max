@@ -176,6 +176,7 @@ fun WorkListContent(
             if (controller.isProfileDirectory) {
                 ProfileDirectoryList(
                     profiles = controller.profiles,
+                    directoryUrl = controller.currentExploreUrl.orEmpty(),
                     filters = controller.kinds.getOrNull(controller.currentCategoryIndex)?.profileFilters.orEmpty(),
                     pageState = controller.profilePageState,
                     onOpenProfile = onOpenProfile,
@@ -188,7 +189,7 @@ fun WorkListContent(
                 else -> NewWorkRowsContent(controller, sortedBooks, cards, onOpenBook, onBookLongClick, bottomInset, false)
             }
             if (!controller.isProfileDirectory && controller.books.isEmpty() && !controller.footer.isLoading && !controller.footer.isError) EmptyContent()
-            if (showBlockProgress && controller.showBlockProgress && controller.blockedCount > 0) {
+            if (!controller.isProfileDirectory && showBlockProgress && controller.showBlockProgress && controller.blockedCount > 0) {
                 BlockProgressChip(blockedCount = controller.blockedCount, onClick = onShowBlockRuleClick, modifier = Modifier.align(Alignment.TopEnd).padding(8.dp))
             }
         }
@@ -211,13 +212,14 @@ fun WorkListContent(
 @Composable
 private fun ProfileDirectoryList(
     profiles: List<Profile>,
+    directoryUrl: String,
     filters: List<io.legado.app.data.entities.rule.ExploreProfileFilter>,
     pageState: io.legado.app.ui.book.explore.ExploreShowViewModel.ProfilePageState,
     onOpenProfile: (Profile) -> Unit,
     onApplyFilters: (Map<String, String>) -> Unit,
     onLoadMore: () -> Unit,
 ) {
-    var selected by remember(filters) { mutableStateOf(emptyMap<String, String>()) }
+    var selected by remember(directoryUrl, filters) { mutableStateOf(emptyMap<String, String>()) }
     Column(Modifier.fillMaxSize()) {
         if (filters.isNotEmpty()) {
             Column(
@@ -740,8 +742,10 @@ fun WorkListScreen(
                         if (!controller.isProfileDirectory) {
                             DropdownMenuItem(text = { Text("添加当前页全部作品到书架") }, onClick = { showMore = false; actions.onAddAllToShelfClick() })
                         }
-                        DropdownMenuItem(text = { Text("切换布局") }, onClick = { showMore = false; controller.switchLayout() })
-                        if (controller.layoutMode == EXPLORE_LAYOUT_GRID) {
+                        if (!controller.isProfileDirectory) {
+                            DropdownMenuItem(text = { Text("切换布局") }, onClick = { showMore = false; controller.switchLayout() })
+                        }
+                        if (!controller.isProfileDirectory && controller.layoutMode == EXPLORE_LAYOUT_GRID) {
                             DropdownMenuItem(text = { Text("调整网格列数") }, onClick = {
                                 showMore = false
                                 actions.onColumnPick(controller.columnGrid) { controller.selectColumnCount(it) }
