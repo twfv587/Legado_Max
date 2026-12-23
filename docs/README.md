@@ -9,6 +9,7 @@
 
 ## 开发与维护
 
+- [App 开发路线图](roadmap/APP_ROADMAP.md)：跨模块待办、优先级、暂缓事项、范围排除和完成标准；实际开发前仍需确认目标分支与任务范围。
 - [项目状态与开发约定](development-record/PROJECT_STATUS.md)：当前分支、功能状态口径、兼容原则、验证要求。
 - [历史改造记录](development-record/CHANGE_HISTORY.md)：按功能领域汇总可从 Git 历史确认的改动，并标注证据与未核实事项。
 - [页面盘点：发现页](development-record/PAGE_AUDIT_DISCOVERY.md)：发现 Tab、新旧版发现、分类、筛选与数据导航的代码审查记录。
@@ -18,7 +19,6 @@
 - [页面盘点：视频播放器](development-record/PAGE_AUDIT_VIDEO_PLAYER.md)：播放器结构、控制能力、播放列表、缓存、重试与真机回归风险。
 - [架构文档索引](architecture/README.md)
 - [项目开发规范索引](project-rules/README.md)
-- [路线图](roadmap/)
 
 ## 文档状态约定
 
@@ -35,6 +35,6 @@
 
 1. 不把聊天中的设想写成已实现功能。
 2. 不把编译通过写成真机验证通过。
-3. 不把某个开发分支的功能误写成 main 已包含。
+3. 不把某个开发分支的功能误写成 main 已有。
 4. 普通旧书源必须保持兼容；新增书源能力应尽量可选。
 5. 文档和代码不一致时，以当前目标分支代码为准，并修正文档。
