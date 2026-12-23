@@ -23,6 +23,8 @@ data class ExploreKind(
         const val button = "button"
         const val toggle = "toggle"
         const val select = "select"
+        /** 多选筛选项；infoMap 中以逗号分隔保存已选 chars。 */
+        const val multiSelect = "multiselect"
 
     }
 
