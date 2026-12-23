@@ -121,6 +121,7 @@ class ProfileDetailActivity : BaseComposeActivity() {
             profile = current,
             hasMore = hasMore,
             onLoadMore = ::loadMore,
+            loadingMore = loadingMore,
         )
     }
 
