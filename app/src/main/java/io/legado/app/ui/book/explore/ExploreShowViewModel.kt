@@ -371,6 +371,7 @@ class ExploreShowViewModel(application: Application) : BaseViewModel(application
      * @param preload 是否预加载相邻分类
      * @param allKinds 所有分类列表（用于预加载相邻分类）
      */
+    @JvmOverloads
     fun switchCategory(
         newUrl: String,
         exploreName: String? = null,
