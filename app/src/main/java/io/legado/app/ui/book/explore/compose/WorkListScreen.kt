@@ -720,14 +720,18 @@ fun WorkListScreen(
             onBackClick = actions.onBackClick,
             actions = {
                 IconButton(onClick = actions.onSearchClick) { Icon(Icons.Default.Search, contentDescription = "搜索") }
-                TextButton(onClick = { actions.onPagePick(controller.currentPage) { controller.skipPageTo(it) } }) {
-                    Text("${controller.currentPage} 页")
+                if (!controller.isProfileDirectory) {
+                    TextButton(onClick = { actions.onPagePick(controller.currentPage) { controller.skipPageTo(it) } }) {
+                        Text("${controller.currentPage} 页")
+                    }
                 }
                 IconButton(onClick = { controller.refreshCurrent() }) { Icon(Icons.Default.Refresh, contentDescription = "刷新") }
                 Box {
                     IconButton(onClick = { showMore = true }) { Text("⋮") }
                     DropdownMenu(expanded = showMore, onDismissRequest = { showMore = false }) {
-                        DropdownMenuItem(text = { Text("添加当前页全部作品到书架") }, onClick = { showMore = false; actions.onAddAllToShelfClick() })
+                        if (!controller.isProfileDirectory) {
+                            DropdownMenuItem(text = { Text("添加当前页全部作品到书架") }, onClick = { showMore = false; actions.onAddAllToShelfClick() })
+                        }
                         DropdownMenuItem(text = { Text("切换布局") }, onClick = { showMore = false; controller.switchLayout() })
                         if (controller.layoutMode == EXPLORE_LAYOUT_GRID) {
                             DropdownMenuItem(text = { Text("调整网格列数") }, onClick = {
@@ -735,7 +739,9 @@ fun WorkListScreen(
                                 actions.onColumnPick(controller.columnGrid) { controller.selectColumnCount(it) }
                             })
                         }
-                        DropdownMenuItem(text = { Text("屏蔽规则") }, onClick = { showMore = false; actions.onShowBlockRuleClick() })
+                        if (!controller.isProfileDirectory) {
+                            DropdownMenuItem(text = { Text("屏蔽规则") }, onClick = { showMore = false; actions.onShowBlockRuleClick() })
+                        }
                     }
                 }
             },
