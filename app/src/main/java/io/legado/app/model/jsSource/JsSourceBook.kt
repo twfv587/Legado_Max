@@ -215,8 +215,11 @@ object JsSourceBook {
     suspend fun getProfileAwait(source: BookSource, profile: Profile): Profile {
         requireProfileCapability(source, "profileDetail")
         val json = JsSourceEngine(source, coroutineContext).callExpression(
-            "getProfile(JSON.parse(profileJson))",
-            listOf("profileJson" to io.legado.app.utils.GSON.toJson(profile)),
+            "getProfile(JSON.parse(profileJson), profileUrl)",
+            listOf(
+                "profileJson" to io.legado.app.utils.GSON.toJson(profile),
+                "profileUrl" to profile.profileUrl,
+            ),
         )
         Debug.log(source.bookSourceUrl, json.orEmpty(), state = 20)
         return JsProfileMarshaller.parseProfile(json, source)
@@ -232,11 +235,12 @@ object JsSourceBook {
     ): JsProfilePage<SearchBook> {
         requireProfileCapability(source, "profileWorks")
         val json = JsSourceEngine(source, coroutineContext).callExpression(
-            "getProfileWorks(JSON.parse(profileJson), page, cursor)",
+            "getProfileWorks(JSON.parse(profileJson), page, cursor, profileUrl)",
             listOf(
                 "profileJson" to io.legado.app.utils.GSON.toJson(profile),
                 "page" to page.coerceAtLeast(1),
                 "cursor" to cursor,
+                "profileUrl" to profile.profileUrl,
             ),
         )
         Debug.log(source.bookSourceUrl, json.orEmpty(), state = 10)
