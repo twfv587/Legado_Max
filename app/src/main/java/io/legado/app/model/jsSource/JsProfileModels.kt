@@ -19,6 +19,14 @@ data class JsProfileCapabilityFlags(
     val profileList: Boolean = false,
     val profileDetail: Boolean = false,
     val profileWorks: Boolean = false,
+    val profileWorkSorts: Boolean = false,
+    val profileWorkFilters: Boolean = false,
+)
+
+data class JsProfileSortOption(
+    val key: String,
+    val label: String,
+    val isDefault: Boolean = false,
 )
 
 data class JsProfileDirectory(
@@ -78,6 +86,8 @@ object JsProfileMarshaller {
                 profileList = flags.boolean("profileList"),
                 profileDetail = flags.boolean("profileDetail"),
                 profileWorks = flags.boolean("profileWorks"),
+                profileWorkSorts = flags.boolean("profileWorkSorts"),
+                profileWorkFilters = flags.boolean("profileWorkFilters"),
             ),
             directories = directories,
         )
@@ -134,21 +144,41 @@ object JsProfileMarshaller {
         )
     }
 
+    fun parseProfileWorkSorts(json: String?): List<JsProfileSortOption> {
+        if (json.isNullOrBlank()) return emptyList()
+        val array = runCatching { GSON.fromJson(json, com.google.gson.JsonArray::class.java) }.getOrNull()
+            ?: return emptyList()
+        return array.mapNotNull { item ->
+            val option = item as? JsonObject ?: return@mapNotNull null
+            val key = option.string("key")?.takeIf(String::isNotBlank) ?: return@mapNotNull null
+            val label = option.string("label")?.takeIf(String::isNotBlank) ?: return@mapNotNull null
+            JsProfileSortOption(key, label, option.boolean("default"))
+        }
+    }
+
+    fun parseProfileWorkFilters(json: String?): List<JsProfileFilter> {
+        if (json.isNullOrBlank()) return emptyList()
+        val array = runCatching { GSON.fromJson(json, com.google.gson.JsonArray::class.java) }.getOrNull()
+            ?: return emptyList()
+        return array.mapNotNull { parseFilter(it as? JsonObject) }
+    }
+
+    private fun parseFilter(filter: JsonObject?): JsProfileFilter? {
+        filter ?: return null
+        val key = filter.string("key")?.takeIf(String::isNotBlank) ?: return null
+        val label = filter.string("label")?.takeIf(String::isNotBlank) ?: return null
+        val type = filter.string("type")?.takeIf(String::isNotBlank) ?: return null
+        val values = filter.getAsJsonArray("values")?.mapNotNull { it.asSafeString() }.orEmpty()
+        return JsProfileFilter(key, label, type, values)
+    }
+
     private fun parseDirectory(element: JsonObject?): JsProfileDirectory? {
         element ?: return null
         val id = element.string("id")?.takeIf(String::isNotBlank) ?: return null
         val title = element.string("title")?.takeIf(String::isNotBlank) ?: return null
         val url = element.string("url")?.takeIf(String::isNotBlank) ?: return null
         val filters = element.getAsJsonArray("filters")
-            ?.mapNotNull { item ->
-                val filter = item as? JsonObject ?: return@mapNotNull null
-                val key = filter.string("key") ?: return@mapNotNull null
-                val label = filter.string("label") ?: return@mapNotNull null
-                val type = filter.string("type") ?: return@mapNotNull null
-                val values = filter.getAsJsonArray("values")
-                    ?.mapNotNull { it.asSafeString() }.orEmpty()
-                JsProfileFilter(key, label, type, values)
-            }.orEmpty()
+            ?.mapNotNull { parseFilter(it as? JsonObject) }.orEmpty()
         return JsProfileDirectory(
             id = id,
             title = title,
