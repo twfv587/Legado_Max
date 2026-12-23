@@ -24,7 +24,6 @@ import kotlinx.coroutines.Dispatchers.IO
 import kotlinx.coroutines.ExperimentalCoroutinesApi
 import kotlinx.coroutines.launch
 import kotlinx.coroutines.withContext
-import io.legado.app.help.source.exploreKinds
 import io.legado.app.ui.book.explore.exploreKindsWithProfiles
 import io.legado.app.help.source.obtainExploreInfoMap
 import io.legado.app.data.entities.rule.ExploreKind
