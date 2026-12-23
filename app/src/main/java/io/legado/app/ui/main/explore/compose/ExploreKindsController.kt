@@ -60,7 +60,9 @@ class ExploreKindsController(
      */
     private val infoMapVersions = mutableStateMapOf<String, Int>()
 
-    fun infoMap(sourceUrl: String, scope: String? = null): InfoMap =
+    fun infoMap(sourceUrl: String): InfoMap = obtainExploreInfoMap(sourceUrl)
+
+    fun infoMap(sourceUrl: String, scope: String?): InfoMap =
         obtainExploreInfoMap(sourceUrl, scope)
 
     private fun infoMapVersionKey(sourceUrl: String, scope: String?): String =
