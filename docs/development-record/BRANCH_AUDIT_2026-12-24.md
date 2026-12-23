@@ -113,12 +113,12 @@ PR #3 合并后，main 又新增了两项清理提交：
 
 ## 6. 文档分支的特殊风险
 
-`docs/app-manual-and-history` 相对 `explore-category-filter-dev` 领先 26 个提交，差异文件主要是：
+`docs/app-manual-and-history` 相对 `explore-category-filter-dev` 领先 30 个提交，差异文件主要是：
 
 - 新增/整理的 `docs/` 文档；
 - 删除 App 仓库内的旧书源副本和 `VT直播.json`。
 
-但相对 main，文档分支仍领先 280 个提交、落后 2 个提交。它包含整个 explore 功能分支的代码改动，而不只是文档。
+但相对 main，文档分支当前领先 284 个提交、落后 2 个提交。它包含整个 explore 功能分支的代码改动，而不只是文档。
 
 **不要直接创建 `docs/app-manual-and-history → main` 的 PR。** 这样会把新版发现、搜索、详情、筛选等大量 App 代码一起带入 main。以后若只想合并文档，应从最新 main 建立干净文档分支，再只移植文档提交/文件；移植前还要处理文档中引用的代码基准和路径。
 
