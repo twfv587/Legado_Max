@@ -211,14 +211,18 @@ class ExploreKindsController(
      * 返回 `Result` 而不是可空值：调用方要区分"求值失败（显示 err）"与"求值为空（显示 null）"，
      * 这与原实现 `onSuccess { 空 → null } / onError { err }` 的兜底口径一致。
      */
-    suspend fun evalName(sourceUrl: String, jsStr: String): Result<String?> {
+    suspend fun evalName(
+        sourceUrl: String,
+        jsStr: String,
+        scope: String? = null,
+    ): Result<String?> {
         val source = bookSource(sourceUrl)
             ?: return Result.success(null)
         return withContext(IO) {
             runCatching {
                 runScriptWithContext {
                     source.evalJS(jsStr) {
-                        put("infoMap", infoMap(sourceUrl))
+                        put("infoMap", infoMap(sourceUrl, scope))
                     }.toString()
                 }
             }.onFailure {
