@@ -8,6 +8,7 @@ import androidx.compose.runtime.setValue
 import io.legado.app.R
 import io.legado.app.data.entities.SearchBook
 import io.legado.app.data.entities.rule.ExploreKind
+import io.legado.app.model.jsSource.Profile
 import io.legado.app.ui.book.explore.ExploreShowViewModel
 import kotlinx.coroutines.CoroutineScope
 import kotlinx.coroutines.delay
@@ -142,6 +143,12 @@ class ExploreShowController(
     var bookKeys by mutableStateOf<List<String>>(emptyList())
         private set
     var kinds by mutableStateOf<List<ExploreKind>>(emptyList())
+    var profiles by mutableStateOf<List<Profile>>(emptyList())
+        private set
+    var profilePageState by mutableStateOf(ExploreShowViewModel.ProfilePageState(1, false))
+        private set
+    var isProfileDirectory by mutableStateOf(false)
+        private set
         private set
     var currentCategoryIndex by mutableIntStateOf(0)
         private set
@@ -246,6 +253,20 @@ class ExploreShowController(
             // 供新版发现的头部标签条显示选中态
             currentExploreUrl = loaded.firstOrNull { it.type == ExploreKind.Type.url }?.url
         }
+        isProfileDirectory = kinds.getOrNull(currentCategoryIndex)?.itemType == "profile"
+    }
+
+    fun onProfilesLoaded(loaded: List<Profile>) {
+        profiles = loaded
+    }
+
+    fun onProfilePageStateChanged(state: ExploreShowViewModel.ProfilePageState) {
+        profilePageState = state
+    }
+
+    fun loadNextProfilePage() {
+        if (!isProfileDirectory || profilePageState.loading || !profilePageState.hasNext) return
+        viewModel.explore(profilePageState.page + 1)
     }
 
     fun onPageChanged(page: Int) {
@@ -485,6 +506,9 @@ class ExploreShowController(
         if (position == currentCategoryIndex) return null
         val kind = kinds[position]
         val url = kind.url ?: return null
+        isProfileDirectory = kind.itemType == "profile"
+        profiles = emptyList()
+        profilePageState = ExploreShowViewModel.ProfilePageState(1, false)
         saveCurrentScrollPosition()
         currentCategoryIndex = position
         updateBooks(emptyList())
@@ -530,6 +554,9 @@ class ExploreShowController(
         currentExploreUrl = url
         viewModel.clearPreloadCache()
         currentCategoryIndex = kinds.indexOfFirst { it.url == url }.coerceAtLeast(0)
+        isProfileDirectory = kinds.getOrNull(currentCategoryIndex)?.itemType == "profile"
+        profiles = emptyList()
+        profilePageState = ExploreShowViewModel.ProfilePageState(1, false)
         books = emptyList()
         footer = ExploreLoadMoreState(isLoading = true)
         topFooter = ExploreLoadMoreState(visible = false)
