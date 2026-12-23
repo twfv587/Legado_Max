@@ -199,7 +199,7 @@ class ExploreShowViewModel(application: Application) : BaseViewModel(application
     /** 仅对显式声明了 filters 的分类使用独立 infoMap；旧分类继续共用书源级 infoMap。 */
     private var currentFilterScope: String? = null
 
-    data class ProfilePageState(val page: Int, val hasNext: Boolean, val loading: Boolean = false)
+    data class ProfilePageState(val page: Int, val hasNext: Boolean, val loading: Boolean = false, val error: String? = null)
 
     private fun currentProfileKind(): ExploreKind? =
         activeExploreKind?.takeIf { it.url == currentKindBaseUrl && it.itemType == "profile" }
@@ -355,7 +355,7 @@ class ExploreShowViewModel(application: Application) : BaseViewModel(application
         if (!source.isJsSource()) return
         val directoryUrl = if (requestPage > 1) profileNextPageUrl ?: kind.url else kind.url
         val generation = loadGeneration
-        profilePageStateData.postValue(ProfilePageState(requestPage, profileHasNext, loading = true))
+        profilePageStateData.postValue(ProfilePageState(requestPage, profileHasNext, loading = true, error = null))
         viewModelScope.launch(IO) {
             runCatching {
                 JsSourceBook.getProfileListAwait(source, directoryUrl.orEmpty(), requestPage, profileFilters)
@@ -367,11 +367,11 @@ class ExploreShowViewModel(application: Application) : BaseViewModel(application
                 profileHasNext = result.hasNext
                 page = requestPage + 1
                 profileItemsData.postValue(profileItems.toList())
-                profilePageStateData.postValue(ProfilePageState(result.page, result.hasNext, loading = false))
+                profilePageStateData.postValue(ProfilePageState(result.page, result.hasNext, loading = false, error = null))
                 pageLiveData.postValue(result.page)
             }.onFailure { error ->
                 if (generation != loadGeneration) return@onFailure
-                profilePageStateData.postValue(ProfilePageState(requestPage, profileHasNext, loading = false))
+                profilePageStateData.postValue(ProfilePageState(requestPage, profileHasNext, loading = false, error = error.localizedMessage ?: error.javaClass.simpleName))
                 errorLiveData.postValue(error.stackTraceStr)
             }
         }
