@@ -75,7 +75,7 @@ fun WorkListContent(
     var showSortMenu by remember { mutableStateOf(false) }
     var showFilterSheet by remember { mutableStateOf(false) }
     val selectKinds = remember(filterKinds) {
-        filterKinds.filter { it.type == ExploreKind.Type.select }
+        filterKinds.filter { it.type == ExploreKind.Type.select || it.type == ExploreKind.Type.multiSelect }
     }
     val sortedBooks = remember(controller.books, sortMode) {
         when (sortMode) {
@@ -209,15 +209,27 @@ private fun WorkListFilterSheet(
     val defaultValues = remember(kinds) {
         kinds.associate { kind ->
             val options = kind.charsOrDefault()
-            kind.title to (kind.default?.takeIf { it in options } ?: options.first())
+            val fallback = kind.default?.takeIf { it in options } ?: options.first()
+            kind.title to if (kind.type == ExploreKind.Type.multiSelect) {
+                kind.default.orEmpty().split(',').map(String::trim).filter { it in options }.distinct().joinToString(",")
+                    .ifEmpty { fallback.takeIf { kind.default != null }.orEmpty() }
+            } else {
+                fallback
+            }
         }
     }
     var selectedValues by remember(sourceUrl, kinds) {
         mutableStateOf(
             kinds.associate { kind ->
                 val options = kind.charsOrDefault()
-                val stored = infoMap[kind.title]
-                kind.title to (stored?.takeIf { it in options } ?: defaultValues.getValue(kind.title))
+                val stored = infoMap[kind.title].orEmpty()
+                val value = if (kind.type == ExploreKind.Type.multiSelect) {
+                    stored.split(',').map(String::trim).filter { it in options }.distinct().joinToString(",")
+                        .ifEmpty { defaultValues.getValue(kind.title) }
+                } else {
+                    stored.takeIf { it in options } ?: defaultValues.getValue(kind.title)
+                }
+                kind.title to value
             }
         )
     }
@@ -360,6 +372,9 @@ private fun WorkListFilterSheet(
                                     fontWeight = FontWeight.SemiBold,
                                     color = MaterialTheme.colorScheme.onSurface,
                                 )
+                                val multiSelect = kind.type == ExploreKind.Type.multiSelect
+                                val selectedSet = selectedValues[kind.title].orEmpty()
+                                    .split(',').map(String::trim).filter(String::isNotEmpty).toSet()
                                 FlexWrapLayout(
                                     modifier = Modifier.fillMaxWidth(),
                                     items = options.map { FlexWrapItemSpec(style = kind.style()) },
@@ -368,9 +383,23 @@ private fun WorkListFilterSheet(
                                 ) { index ->
                                     val option = options[index]
                                     FilterChip(
-                                        selected = option == selectedValues[kind.title],
+                                        selected = if (multiSelect) option in selectedSet
+                                            else option == selectedValues[kind.title],
                                         onClick = {
-                                            selectedValues = selectedValues + (kind.title to option)
+                                            val nextValue = if (multiSelect) {
+                                                val next = selectedSet.toMutableSet()
+                                                if (option in next) {
+                                                    next.remove(option)
+                                                } else {
+                                                    val defaultOption = kind.default?.takeIf { it in options }
+                                                    if (option != defaultOption) defaultOption?.let(next::remove)
+                                                    next.add(option)
+                                                }
+                                                options.filter { it in next }.joinToString(",")
+                                            } else {
+                                                option
+                                            }
+                                            selectedValues = selectedValues + (kind.title to nextValue)
                                         },
                                         label = { Text(option, style = MaterialTheme.typography.labelLarge) },
                                     )
