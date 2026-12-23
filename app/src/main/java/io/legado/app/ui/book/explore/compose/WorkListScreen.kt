@@ -67,6 +67,7 @@ fun WorkListContent(
     showBlockProgress: Boolean = true,
     filterKinds: List<ExploreKind>,
     filterSourceUrl: String,
+    filterScope: String = filterSourceUrl,
     kindsController: ExploreKindsController,
     filterKindsLoading: Boolean = false,
     filterKindsError: String? = null,
@@ -186,6 +187,7 @@ fun WorkListContent(
         WorkListFilterSheet(
             kinds = selectKinds,
             sourceUrl = filterSourceUrl,
+            scope = filterScope,
             kindsController = kindsController,
             isLoading = filterKindsLoading,
             errorMessage = filterKindsError,
@@ -199,13 +201,14 @@ fun WorkListContent(
 private fun WorkListFilterSheet(
     kinds: List<ExploreKind>,
     sourceUrl: String,
+    scope: String,
     kindsController: ExploreKindsController,
     isLoading: Boolean,
     errorMessage: String?,
     onDismiss: () -> Unit,
 ) {
     val sheetState = rememberModalBottomSheetState(skipPartiallyExpanded = true)
-    val infoMap = remember(sourceUrl, kindsController) { kindsController.infoMap(sourceUrl) }
+    val infoMap = remember(sourceUrl, scope, kindsController) { kindsController.infoMap(sourceUrl, scope) }
     val defaultValues = remember(kinds) {
         kinds.associate { kind ->
             val options = kind.charsOrDefault()
@@ -218,7 +221,7 @@ private fun WorkListFilterSheet(
             }
         }
     }
-    var selectedValues by remember(sourceUrl, kinds) {
+    var selectedValues by remember(sourceUrl, scope, kinds) {
         mutableStateOf(
             kinds.associate { kind ->
                 val options = kind.charsOrDefault()
@@ -233,7 +236,7 @@ private fun WorkListFilterSheet(
             }
         )
     }
-    var query by remember(sourceUrl, kinds) { mutableStateOf("") }
+    var query by remember(sourceUrl, scope, kinds) { mutableStateOf("") }
 
     val visibleKinds = remember(kinds, query) {
         val term = query.trim()
@@ -282,7 +285,7 @@ private fun WorkListFilterSheet(
                         fontWeight = FontWeight.Bold,
                     )
                     Text(
-                        if (kinds.isEmpty()) "当前书源没有可用筛选项" else "选择条件后统一应用到当前作品列表",
+                        if (kinds.isEmpty()) "当前分类没有可用筛选项" else "选择条件后统一应用到当前作品列表",
                         style = MaterialTheme.typography.bodySmall,
                         color = MaterialTheme.colorScheme.onSurfaceVariant,
                     )
@@ -338,7 +341,7 @@ private fun WorkListFilterSheet(
                         shape = RoundedCornerShape(14.dp),
                     ) {
                         Text(
-                            "当前书源没有声明可用的筛选项。",
+                            "当前分类没有声明可用的筛选项。",
                             Modifier.fillMaxWidth().padding(18.dp),
                             color = MaterialTheme.colorScheme.onSurfaceVariant,
                         )
@@ -433,6 +436,7 @@ private fun WorkListFilterSheet(
                         onClick = {
                             kindsController.applySelectFilters(
                                 sourceUrl = sourceUrl,
+                                scope = scope,
                                 kinds = kinds,
                                 values = selectedValues,
                             )
