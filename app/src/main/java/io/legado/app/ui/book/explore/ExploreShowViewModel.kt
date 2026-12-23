@@ -148,21 +148,21 @@ class ExploreShowViewModel(application: Application) : BaseViewModel(application
         // 后台异步预下载 jsLib URL，避免首次 useweb 渲染时主线程 runBlocking 卡住
         SharedJsScope.prefetch(bookSource?.jsLib)
         if (newExploreUrl != null) {
+            val loadedKinds = withContext(IO) {
+                bookSource?.let { getExploreKindsWithProfiles(it) }.orEmpty()
+            }
+            exploreKindsData.postValue(loadedKinds)
+            activeExploreKind = loadedKinds.firstOrNull { it.url == newExploreUrl }
             exploreUrl = newExploreUrl
             // 记住分类的基准 URL：explore() 会把 exploreUrl 原地改写成带页码的请求地址，
             // 刷新必须回到未改写的基准，否则字面 ?page=N 的源会从第 N 页起载
             currentKindBaseUrl = newExploreUrl
             page = parsePageFromUrl(newExploreUrl)
             pageLiveData.postValue(page)
-            // 加载所有发现分类（用于Tab显示）
-            loadExploreKinds()
-            currentFilterScope = withContext(IO) {
-                bookSource?.exploreKinds()
-                    ?.firstOrNull { it.type == ExploreKind.Type.url && it.url == newExploreUrl }
-                    ?.takeIf { it.filters != null }
-                    ?.let { it.filterScope?.takeIf(String::isNotBlank) ?: it.url }
-            }
-            explore()
+            currentFilterScope = activeExploreKind
+                ?.takeIf { it.filters != null }
+                ?.let { it.filterScope?.takeIf(String::isNotBlank) ?: it.url }
+            if (currentProfileKind() != null) loadProfileDirectoryPage(page) else explore()
         } else {
             val kinds = runCatching {
                 withContext(IO) {
@@ -173,6 +173,7 @@ class ExploreShowViewModel(application: Application) : BaseViewModel(application
             // 初始分类必须是可直接访问的 url 类：select/button 类的 url 是模板/脚本，
             // 依赖 infoMap 求值，不能直接当 exploreUrl 加载
             val firstKind = kinds.firstOrNull { it.type == ExploreKind.Type.url }
+            activeExploreKind = firstKind
             val firstUrl = firstKind?.url
             currentFilterScope = firstKind?.takeIf { it.filters != null }
                 ?.let { it.filterScope?.takeIf(String::isNotBlank) ?: it.url }
@@ -191,6 +192,7 @@ class ExploreShowViewModel(application: Application) : BaseViewModel(application
 
     /** 当前分类的基准 URL（未经页码改写）：刷新用它，避免页码漂移 */
     private var currentKindBaseUrl: String? = null
+    private var activeExploreKind: ExploreKind? = null
 
     /** 仅对显式声明了 filters 的分类使用独立 infoMap；旧分类继续共用书源级 infoMap。 */
     private var currentFilterScope: String? = null
@@ -198,7 +200,7 @@ class ExploreShowViewModel(application: Application) : BaseViewModel(application
     data class ProfilePageState(val page: Int, val hasNext: Boolean, val loading: Boolean = false)
 
     private fun currentProfileKind(): ExploreKind? =
-        exploreKindsData.value?.firstOrNull { it.url == currentKindBaseUrl && it.itemType == "profile" }
+        activeExploreKind?.takeIf { it.url == currentKindBaseUrl && it.itemType == "profile" }
 
     /** 仅 JS 书源可声明人物目录；旧 JSON / 未声明能力的 JS 源原样返回旧分类。 */
     private suspend fun getExploreKindsWithProfiles(source: BookSource): List<ExploreKind> {
@@ -462,6 +464,7 @@ class ExploreShowViewModel(application: Application) : BaseViewModel(application
         execute {
             currentFilterScope = filterScope
             currentKindBaseUrl = newUrl
+            activeExploreKind = exploreKindsData.value?.firstOrNull { it.url == newUrl }
             profileItems.clear()
             profileNextPageUrl = null
             profileHasNext = false
