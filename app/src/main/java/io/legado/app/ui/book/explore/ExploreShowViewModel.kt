@@ -353,12 +353,17 @@ class ExploreShowViewModel(application: Application) : BaseViewModel(application
         val source = bookSource ?: return
         val kind = currentProfileKind() ?: return
         if (!source.isJsSource()) return
-        val directoryUrl = if (requestPage > 1) profileNextPageUrl ?: kind.url else kind.url
         val generation = loadGeneration
         profilePageStateData.postValue(ProfilePageState(requestPage, profileHasNext, loading = true, error = null))
         viewModelScope.launch(IO) {
             runCatching {
-                JsSourceBook.getProfileListAwait(source, directoryUrl.orEmpty(), requestPage, profileFilters)
+                JsSourceBook.getProfileListAwait(
+                    source = source,
+                    url = kind.url.orEmpty(),
+                    page = requestPage,
+                    filters = profileFilters,
+                    cursor = profileNextPageUrl,
+                )
             }.onSuccess { result ->
                 if (generation != loadGeneration) return@onSuccess
                 if (requestPage <= 1) profileItems.clear()
