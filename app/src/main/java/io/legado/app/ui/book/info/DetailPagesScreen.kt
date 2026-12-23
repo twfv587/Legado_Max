@@ -477,8 +477,7 @@ private fun ProfileDetailPage(
                         Text(name, style = MaterialTheme.typography.titleLarge, fontWeight = FontWeight.Bold)
                         Text("作者资料", style = MaterialTheme.typography.bodyMedium, color = MaterialTheme.colorScheme.onSurfaceVariant)
                         Text(works.size.toString() + " 部已获取作品", style = MaterialTheme.typography.labelMedium, color = MaterialTheme.colorScheme.primary)
-                        {
-                            val context = LocalContext.current
+                        val context = LocalContext.current
                             val prefs = remember(context) { context.getSharedPreferences("detail_author_favorites", android.content.Context.MODE_PRIVATE) }
                             val favoriteKey = "author_" + name.trim().lowercase()
                             var isFavorited by rememberSaveable(favoriteKey) { mutableStateOf(prefs.getBoolean(favoriteKey, false)) }
@@ -493,7 +492,6 @@ private fun ProfileDetailPage(
                                 Spacer(Modifier.width(6.dp))
                                 Text(if (isFavorited) "已收藏作者" else "收藏作者")
                             }
-                        }
                     }
                 }
             }
