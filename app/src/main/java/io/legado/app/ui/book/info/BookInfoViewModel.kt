@@ -66,6 +66,7 @@ import io.legado.app.domain.model.BookShelfState
 @OptIn(ExperimentalCoroutinesApi::class)
 class BookInfoViewModel(application: Application) : BaseViewModel(application) {
     val bookData = MutableLiveData<Book>()
+    val detailLoadError = MutableLiveData<String?>()
     val chapterListData = MutableLiveData<List<BookChapter>>()
     val authorOtherWorksData = MutableLiveData<AuthorOtherWorksState>(AuthorOtherWorksState.Idle)
     val recommendedVideosData = MutableLiveData<RecommendedVideosState>(RecommendedVideosState.Idle)
@@ -83,6 +84,7 @@ class BookInfoViewModel(application: Application) : BaseViewModel(application) {
     val tocLoading = MutableLiveData<Boolean>()
 
     fun initData(intent: Intent) {
+        detailLoadError.postValue(null)
         execute {
             inBookshelf = false
             hasCustomBtn = false
@@ -149,8 +151,10 @@ class BookInfoViewModel(application: Application) : BaseViewModel(application) {
 
             throw NoStackTraceException("未找到书籍")
         }.onError {
-            AppLog.put(it.localizedMessage, it)
-            context.toastOnUi(it.localizedMessage)
+            val message = it.localizedMessage?.takeIf(String::isNotBlank) ?: "无法加载作品信息"
+            AppLog.put("作品详情初始化失败: $message", it)
+            detailLoadError.postValue(message)
+            context.toastOnUi(message)
         }
     }
 
@@ -184,6 +188,7 @@ class BookInfoViewModel(application: Application) : BaseViewModel(application) {
                     "latestChapterTitle='${book.latestChapterTitle}', " +
                     "inBookshelf=$inBookshelf, isLocal=${book.isLocal}",
             )
+            detailLoadError.postValue(null)
             bookData.postValue(book)
             upCoverByRule(book)
             if (book.tocUrl.isEmpty() && !book.isLocal) {
@@ -200,6 +205,11 @@ class BookInfoViewModel(application: Application) : BaseViewModel(application) {
                     loadChapter(book, isFromBookInfo = true)
                 }
             }
+        }.onError {
+            val message = it.localizedMessage?.takeIf(String::isNotBlank) ?: "作品数据初始化失败"
+            AppLog.put("作品详情数据加载失败: $message", it)
+            detailLoadError.postValue(message)
+            context.toastOnUi(message)
         }
     }
 

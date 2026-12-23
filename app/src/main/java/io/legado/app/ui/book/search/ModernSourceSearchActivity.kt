@@ -1,0 +1,534 @@
+package io.legado.app.ui.book.search
+
+import android.content.Context
+import android.content.Intent
+import android.os.Bundle
+import androidx.activity.viewModels
+import androidx.compose.foundation.layout.Arrangement
+import androidx.compose.foundation.layout.Box
+import androidx.compose.foundation.layout.Column
+import androidx.compose.foundation.layout.PaddingValues
+import androidx.compose.foundation.layout.Row
+import androidx.compose.foundation.layout.Spacer
+import androidx.compose.foundation.layout.fillMaxSize
+import androidx.compose.foundation.layout.fillMaxWidth
+import androidx.compose.foundation.layout.padding
+import androidx.compose.foundation.lazy.LazyColumn
+import androidx.compose.foundation.lazy.itemsIndexed
+import androidx.compose.foundation.lazy.rememberLazyListState
+import androidx.compose.foundation.lazy.grid.GridCells
+import androidx.compose.foundation.lazy.grid.GridItemSpan
+import androidx.compose.foundation.lazy.grid.LazyVerticalGrid
+import androidx.compose.foundation.lazy.grid.itemsIndexed
+import androidx.compose.foundation.lazy.grid.rememberLazyGridState
+import androidx.compose.material.icons.Icons
+import androidx.compose.material.icons.automirrored.filled.ArrowBack
+import androidx.compose.material.icons.filled.Clear
+import androidx.compose.material.icons.filled.FilterList
+import androidx.compose.material.icons.filled.GridView
+import androidx.compose.material.icons.filled.Search
+import androidx.compose.material.icons.filled.Sort
+import androidx.compose.material.icons.filled.Stop
+import androidx.compose.material.icons.filled.TextFields
+import androidx.compose.material.icons.filled.ViewList
+import androidx.compose.material3.AlertDialog
+import androidx.compose.material3.DropdownMenu
+import androidx.compose.material3.DropdownMenuItem
+import androidx.compose.material3.ExperimentalMaterial3Api
+import androidx.compose.material3.Icon
+import androidx.compose.material3.IconButton
+import androidx.compose.material3.MaterialTheme
+import androidx.compose.material3.OutlinedTextField
+import androidx.compose.material3.Scaffold
+import androidx.compose.material3.Surface
+import androidx.compose.material3.Text
+import androidx.compose.material3.TextButton
+import androidx.compose.material3.TopAppBar
+import androidx.compose.runtime.Composable
+import androidx.compose.runtime.LaunchedEffect
+import androidx.compose.runtime.getValue
+import androidx.compose.runtime.mutableIntStateOf
+import androidx.compose.runtime.mutableStateOf
+import androidx.compose.runtime.setValue
+import androidx.compose.runtime.remember
+import androidx.compose.runtime.snapshotFlow
+import androidx.compose.ui.Alignment
+import androidx.compose.ui.Modifier
+import androidx.compose.ui.text.font.FontWeight
+import androidx.compose.ui.text.style.TextOverflow
+import androidx.compose.ui.unit.dp
+import androidx.lifecycle.Lifecycle
+import androidx.lifecycle.lifecycleScope
+import androidx.lifecycle.repeatOnLifecycle
+import androidx.lifecycle.viewModelScope
+import io.legado.app.base.BaseComposeActivity
+import io.legado.app.constant.PreferKey
+import io.legado.app.data.appDb
+import io.legado.app.data.entities.BookSource
+import io.legado.app.data.entities.BookSourcePart
+import io.legado.app.data.entities.SearchBook
+import io.legado.app.data.entities.SearchKeyword
+import io.legado.app.domain.model.BookShelfState
+import io.legado.app.model.VideoPlay
+import io.legado.app.model.blockrule.BlockRuleStore
+import io.legado.app.ui.book.info.NewBookDetailActivity
+import io.legado.app.ui.widgets.work.WorkGridCard
+import io.legado.app.ui.widgets.work.WorkListCard
+import io.legado.app.ui.widgets.work.WorkMediaKind
+import io.legado.app.ui.widgets.work.WorkTextCard
+import io.legado.app.ui.widgets.work.gridAspectFor
+import io.legado.app.ui.widgets.work.toWorkCardData
+import io.legado.app.utils.getPrefBoolean
+import io.legado.app.utils.putPrefBoolean
+import io.legado.app.utils.showDialogFragment
+import io.legado.app.utils.startActivity
+import kotlinx.coroutines.awaitCancellation
+import kotlinx.coroutines.flow.catch
+import kotlinx.coroutines.flow.conflate
+import kotlinx.coroutines.launch
+
+/**
+ * 新版站内搜索页。搜索请求、书源范围、历史和分页仍由 Legado 原有 SearchViewModel 处理。
+ */
+class ModernSourceSearchActivity : BaseComposeActivity(), SearchScopeDialog.Callback {
+
+    private val viewModel by viewModels<SearchViewModel>()
+
+    private var keyword by mutableStateOf("")
+    private var books by mutableStateOf<List<SearchBook>>(emptyList())
+    private var history by mutableStateOf<List<SearchKeyword>>(emptyList())
+    private var searching by mutableStateOf(false)
+    private var hasMore by mutableStateOf(true)
+    private var scopeLabel by mutableStateOf("全部书源")
+    private var progressLabel by mutableStateOf("")
+    private var layoutMode by mutableIntStateOf(0)
+    private var sortMode by mutableIntStateOf(0)
+    private var showMoreMenu by mutableStateOf(false)
+    private var precisionSearch by mutableStateOf(false)
+    private var showFilterNotice by mutableStateOf(false)
+
+    override fun onActivityCreated(savedInstanceState: Bundle?) {
+        super.onActivityCreated(savedInstanceState)
+        intent.getStringExtra(EXTRA_SCOPE)?.let {
+            viewModel.searchScope.update(it, postValue = false, save = false)
+        }
+        keyword = intent.getStringExtra(EXTRA_KEYWORD).orEmpty()
+        precisionSearch = getPrefBoolean(PreferKey.precisionSearch)
+        scopeLabel = viewModel.searchScope.display
+        viewModel.searchBookLiveData.observe(this) { result ->
+            books = BlockRuleStore.filterSearchBooks(this, result)
+            hasMore = viewModel.hasMore
+        }
+        viewModel.isSearchLiveData.observe(this) { searching = it == true }
+        viewModel.searchFinishLiveData.observe(this) { hasMore = viewModel.hasMore }
+        viewModel.searchScope.stateLiveData.observe(this) {
+            scopeLabel = viewModel.searchScope.display
+            if (keyword.isNotBlank()) submitSearch(keyword)
+        }
+        viewModel.sourceRecordsLiveData.observe(this) { records ->
+            val done = records.count { record ->
+                record.status == io.legado.app.model.webBook.SourceSearchRecord.Status.SUCCESS ||
+                    record.status == io.legado.app.model.webBook.SourceSearchRecord.Status.EMPTY ||
+                    record.status == io.legado.app.model.webBook.SourceSearchRecord.Status.FAILED
+            }
+            val failed = records.count {
+                it.status == io.legado.app.model.webBook.SourceSearchRecord.Status.FAILED
+            }
+            progressLabel = buildString {
+                append("结果 ${books.size} · 进度 $done/${records.size}")
+                if (failed > 0) append(" · 失败 $failed")
+            }
+        }
+        lifecycleScope.launch {
+            appDb.searchKeywordDao.flowByTime().conflate().catch { }.collect { history = it.take(20) }
+        }
+        lifecycleScope.launch {
+            repeatOnLifecycle(Lifecycle.State.RESUMED) {
+                viewModel.resume()
+                try {
+                    awaitCancellation()
+                } finally {
+                    viewModel.pause()
+                }
+            }
+        }
+        if (savedInstanceState == null && keyword.isNotBlank()) {
+            submitSearch(keyword)
+        }
+    }
+
+    private fun submitSearch(value: String) {
+        val key = value.trim()
+        if (key.isBlank()) return
+        keyword = key
+        viewModel.saveSearchKey(key)
+        viewModel.searchKey = ""
+        viewModel.search(key)
+    }
+
+    private fun loadMore() {
+        if (!searching && hasMore && viewModel.searchKey.isNotBlank()) {
+            viewModel.search("")
+        }
+    }
+
+    override fun onSearchScopeOk(searchScope: SearchScope) {
+        viewModel.searchScope.update(searchScope.toString())
+    }
+
+    private fun openScopeDialog() {
+        showDialogFragment(SearchScopeDialog())
+    }
+
+    private fun openBook(book: SearchBook) {
+        val playlistId = VideoPlay.registerVideoPlaylist(books, book.bookUrl, book.origin)
+        startActivity<NewBookDetailActivity> {
+            putExtra("name", book.name)
+            putExtra("author", book.author)
+            putExtra("bookUrl", book.bookUrl)
+            putExtra("origin", book.origin)
+            playlistId?.let { putExtra("videoPlaylistId", it) }
+        }
+    }
+
+    private fun togglePrecision() {
+        precisionSearch = !precisionSearch
+        putPrefBoolean(PreferKey.precisionSearch, precisionSearch)
+        if (keyword.isNotBlank()) submitSearch(keyword)
+    }
+
+    @Composable
+    override fun ComposeContent() {
+        ModernSourceSearchScreen(
+            keyword = keyword,
+            books = books,
+            history = history,
+            searching = searching,
+            hasMore = hasMore,
+            scopeLabel = scopeLabel,
+            progressLabel = progressLabel,
+            layoutMode = layoutMode,
+            sortMode = sortMode,
+            showMoreMenu = showMoreMenu,
+            precisionSearch = precisionSearch,
+            onBack = { finish() },
+            onKeywordChange = { keyword = it },
+            onSearch = { submitSearch(keyword) },
+            onHistoryClick = { submitSearch(it) },
+            onDeleteHistory = { viewModel.deleteHistory(it) },
+            onClearHistory = { viewModel.clearHistory() },
+            onScopeClick = ::openScopeDialog,
+            onLayoutChange = { layoutMode = (layoutMode + 1) % 3 },
+            onSortChange = { sortMode = it },
+            onMoreMenu = { showMoreMenu = it },
+            onPrecisionToggle = ::togglePrecision,
+            onFilterInfo = { showFilterNotice = true },
+            onStop = { viewModel.stop(); searching = false },
+            onLoadMore = ::loadMore,
+            onOpenBook = ::openBook,
+            onAddToShelf = { viewModel.addToBookshelf(it) },
+        )
+        if (showFilterNotice) {
+            AlertDialog(
+                onDismissRequest = { showFilterNotice = false },
+                title = { Text("搜索筛选") },
+                text = { Text("动态筛选和级联筛选将在新版书源能力接口接入后启用。当前搜索使用书源原有搜索规则，不会伪造筛选结果。") },
+                confirmButton = {
+                    TextButton(onClick = { showFilterNotice = false }) { Text("知道了") }
+                },
+            )
+        }
+    }
+
+    companion object {
+        private const val EXTRA_KEYWORD = "key"
+        private const val EXTRA_SCOPE = "searchScope"
+
+        fun start(context: Context, key: String?, searchScope: String? = null) {
+            context.startActivity(
+                Intent(context, ModernSourceSearchActivity::class.java)
+                    .putExtra(EXTRA_KEYWORD, key)
+                    .putExtra(EXTRA_SCOPE, searchScope)
+            )
+        }
+
+        fun start(context: Context, source: BookSource, key: String? = null) {
+            start(context, key, SearchScope(source).toString())
+        }
+
+        fun start(context: Context, source: BookSourcePart, key: String? = null) {
+            start(context, key, SearchScope(source).toString())
+        }
+    }
+}
+
+@OptIn(ExperimentalMaterial3Api::class)
+@Composable
+private fun ModernSourceSearchScreen(
+    keyword: String,
+    books: List<SearchBook>,
+    history: List<SearchKeyword>,
+    searching: Boolean,
+    hasMore: Boolean,
+    scopeLabel: String,
+    progressLabel: String,
+    layoutMode: Int,
+    sortMode: Int,
+    showMoreMenu: Boolean,
+    precisionSearch: Boolean,
+    onBack: () -> Unit,
+    onKeywordChange: (String) -> Unit,
+    onSearch: () -> Unit,
+    onHistoryClick: (String) -> Unit,
+    onDeleteHistory: (SearchKeyword) -> Unit,
+    onClearHistory: () -> Unit,
+    onScopeClick: () -> Unit,
+    onLayoutChange: () -> Unit,
+    onSortChange: (Int) -> Unit,
+    onMoreMenu: (Boolean) -> Unit,
+    onPrecisionToggle: () -> Unit,
+    onFilterInfo: () -> Unit,
+    onStop: () -> Unit,
+    onLoadMore: () -> Unit,
+    onOpenBook: (SearchBook) -> Unit,
+    onAddToShelf: (SearchBook) -> Unit,
+) {
+    val sortedBooks = remember(books, sortMode) {
+        when (sortMode) {
+            1 -> books.sortedBy { it.name.lowercase() }
+            2 -> books.sortedBy { it.author.lowercase() }
+            3 -> books.sortedByDescending { it.name.lowercase() }
+            else -> books
+        }
+    }
+    Scaffold(
+        topBar = {
+            TopAppBar(
+                title = { Text("站内搜索") },
+                navigationIcon = {
+                    IconButton(onClick = onBack) {
+                        Icon(Icons.AutoMirrored.Filled.ArrowBack, contentDescription = "返回")
+                    }
+                },
+                actions = {
+                    Box {
+                        IconButton(onClick = { onMoreMenu(true) }) {
+                            Icon(Icons.Default.FilterList, contentDescription = "更多搜索设置")
+                        }
+                        DropdownMenu(expanded = showMoreMenu, onDismissRequest = { onMoreMenu(false) }) {
+                            DropdownMenuItem(
+                                text = { Text(if (precisionSearch) "关闭精准搜索" else "开启精准搜索") },
+                                onClick = { onPrecisionToggle(); onMoreMenu(false) },
+                            )
+                            DropdownMenuItem(
+                                text = { Text("筛选说明") },
+                                onClick = { onFilterInfo(); onMoreMenu(false) },
+                            )
+                        }
+                    }
+                },
+            )
+        },
+    ) { padding ->
+        Column(
+            Modifier.fillMaxSize().padding(padding).padding(horizontal = 12.dp),
+            verticalArrangement = Arrangement.spacedBy(8.dp),
+        ) {
+            OutlinedTextField(
+                value = keyword,
+                onValueChange = onKeywordChange,
+                modifier = Modifier.fillMaxWidth(),
+                singleLine = true,
+                placeholder = { Text("搜索当前书源的作品") },
+                trailingIcon = {
+                    Row(verticalAlignment = Alignment.CenterVertically) {
+                        if (keyword.isNotEmpty()) {
+                            IconButton(onClick = { onKeywordChange("") }) {
+                                Icon(Icons.Default.Clear, contentDescription = "清空")
+                            }
+                        }
+                        IconButton(onClick = onSearch, enabled = keyword.isNotBlank() && !searching) {
+                            Icon(Icons.Default.Search, contentDescription = "搜索")
+                        }
+                    }
+                },
+            )
+            Row(verticalAlignment = Alignment.CenterVertically) {
+                TextButton(onClick = onScopeClick) {
+                    Icon(Icons.Default.FilterList, contentDescription = null)
+                    Text(scopeLabel, maxLines = 1, overflow = TextOverflow.Ellipsis)
+                }
+                Spacer(Modifier.weight(1f))
+                if (searching) {
+                    TextButton(onClick = onStop) {
+                        Icon(Icons.Default.Stop, contentDescription = null)
+                        Text("停止")
+                    }
+                }
+            }
+            if (progressLabel.isNotBlank()) {
+                Surface(
+                    color = MaterialTheme.colorScheme.surfaceContainerHigh,
+                    shape = MaterialTheme.shapes.large,
+                ) {
+                    Text(progressLabel, Modifier.fillMaxWidth().padding(horizontal = 12.dp, vertical = 8.dp), style = MaterialTheme.typography.labelSmall)
+                }
+            }
+            if (keyword.isBlank() && books.isEmpty()) {
+                SearchHistorySection(history, onHistoryClick, onDeleteHistory, onClearHistory)
+            } else {
+                Row(verticalAlignment = Alignment.CenterVertically) {
+                    Text("${sortedBooks.size} 个结果", style = MaterialTheme.typography.labelLarge)
+                    Spacer(Modifier.weight(1f))
+                    TextButton(onClick = { onSortChange((sortMode + 1) % 4) }) {
+                        Icon(Icons.Default.Sort, contentDescription = null)
+                        Text(listOf("默认", "标题", "作者", "倒序")[sortMode])
+                    }
+                    TextButton(onClick = onLayoutChange) {
+                        Icon(
+                            when (layoutMode) {
+                                0 -> Icons.Default.GridView
+                                1 -> Icons.Default.ViewList
+                                else -> Icons.Default.TextFields
+                            },
+                            contentDescription = null,
+                        )
+                        Text(listOf("网格", "图文", "文字")[layoutMode])
+                    }
+                }
+                if (sortedBooks.isEmpty() && !searching) {
+                    Box(Modifier.weight(1f).fillMaxWidth(), contentAlignment = Alignment.Center) {
+                        Text(
+                            if (keyword.isBlank()) "输入关键词开始搜索" else "当前搜索范围没有找到结果",
+                            color = MaterialTheme.colorScheme.onSurfaceVariant,
+                        )
+                    }
+                } else {
+                    when (layoutMode) {
+                        0 -> SearchGridResults(sortedBooks, searching, hasMore, onLoadMore, onOpenBook, onAddToShelf)
+                        else -> SearchListResults(sortedBooks, searching, hasMore, layoutMode == 2, onLoadMore, onOpenBook, onAddToShelf)
+                    }
+                }
+            }
+        }
+    }
+}
+
+@Composable
+private fun SearchHistorySection(
+    history: List<SearchKeyword>,
+    onHistoryClick: (String) -> Unit,
+    onDeleteHistory: (SearchKeyword) -> Unit,
+    onClearHistory: () -> Unit,
+) {
+    Column(verticalArrangement = Arrangement.spacedBy(6.dp)) {
+        Row(verticalAlignment = Alignment.CenterVertically) {
+            Text("搜索历史", style = MaterialTheme.typography.titleSmall, fontWeight = FontWeight.SemiBold)
+            Spacer(Modifier.weight(1f))
+            TextButton(onClick = onClearHistory) { Text("清空") }
+        }
+        LazyColumn(verticalArrangement = Arrangement.spacedBy(2.dp)) {
+            itemsIndexed(history, key = { _, item -> item.word }) { _, item ->
+                Row(Modifier.fillMaxWidth(), verticalAlignment = Alignment.CenterVertically) {
+                    TextButton(onClick = { onHistoryClick(item.word) }, modifier = Modifier.weight(1f)) {
+                        Text(item.word, maxLines = 1, overflow = TextOverflow.Ellipsis)
+                    }
+                    TextButton(onClick = { onDeleteHistory(item) }) { Text("删除") }
+                }
+            }
+        }
+    }
+}
+
+@Composable
+private fun SearchGridResults(
+    books: List<SearchBook>,
+    searching: Boolean,
+    hasMore: Boolean,
+    onLoadMore: () -> Unit,
+    onOpenBook: (SearchBook) -> Unit,
+    onAddToShelf: (SearchBook) -> Unit,
+) {
+    val state = rememberLazyGridState()
+    var requestedAt by remember { mutableIntStateOf(-1) }
+    val cards = remember(books) { books.map { it.toWorkCardData() } }
+    val aspect = gridAspectFor(cards, WorkMediaKind.Other)
+    LazyVerticalGrid(
+        columns = GridCells.Adaptive(minSize = 148.dp),
+        state = state,
+        modifier = Modifier.fillMaxSize(),
+        contentPadding = PaddingValues(bottom = 20.dp),
+        horizontalArrangement = Arrangement.spacedBy(10.dp),
+        verticalArrangement = Arrangement.spacedBy(12.dp),
+    ) {
+        itemsIndexed(books, key = { index, book -> "${book.origin}_${book.bookUrl}_$index" }) { index, book ->
+            WorkGridCard(cards[index], aspectRatio = aspect, onClick = { onOpenBook(book) }, onLongClick = { onAddToShelf(book) })
+        }
+        item(span = { GridItemSpan(maxLineSpan) }) {
+            SearchLoadMoreFooter(searching, hasMore, onLoadMore)
+        }
+    }
+    LaunchedEffect(state, books.size) {
+        snapshotFlow { state.layoutInfo.visibleItemsInfo.lastOrNull()?.index ?: 0 }
+            .collect { last ->
+                if (books.isNotEmpty() && last >= books.size - 4 && requestedAt != books.size) {
+                    requestedAt = books.size
+                    onLoadMore()
+                }
+            }
+    }
+}
+
+@Composable
+private fun SearchListResults(
+    books: List<SearchBook>,
+    searching: Boolean,
+    hasMore: Boolean,
+    textOnly: Boolean,
+    onLoadMore: () -> Unit,
+    onOpenBook: (SearchBook) -> Unit,
+    onAddToShelf: (SearchBook) -> Unit,
+) {
+    val state = rememberLazyListState()
+    var requestedAt by remember { mutableIntStateOf(-1) }
+    val cards = remember(books) { books.map { it.toWorkCardData() } }
+    LazyColumn(
+        state = state,
+        modifier = Modifier.fillMaxSize(),
+        contentPadding = PaddingValues(bottom = 20.dp),
+        verticalArrangement = Arrangement.spacedBy(4.dp),
+    ) {
+        itemsIndexed(books, key = { index, book -> "${book.origin}_${book.bookUrl}_$index" }) { index, book ->
+            if (textOnly) {
+                WorkTextCard(cards[index], Modifier.fillMaxWidth(), onClick = { onOpenBook(book) }, onLongClick = { onAddToShelf(book) })
+            } else {
+                WorkListCard(cards[index], Modifier.fillMaxWidth(), onClick = { onOpenBook(book) }, onLongClick = { onAddToShelf(book) })
+            }
+        }
+        item { SearchLoadMoreFooter(searching, hasMore, onLoadMore) }
+    }
+    LaunchedEffect(state, books.size) {
+        snapshotFlow { state.layoutInfo.visibleItemsInfo.lastOrNull()?.index ?: 0 }
+            .collect { last ->
+                if (books.isNotEmpty() && last >= books.size - 4 && requestedAt != books.size) {
+                    requestedAt = books.size
+                    onLoadMore()
+                }
+            }
+    }
+}
+
+@Composable
+private fun SearchLoadMoreFooter(searching: Boolean, hasMore: Boolean, onLoadMore: () -> Unit) {
+    Row(
+        Modifier.fillMaxWidth().padding(16.dp),
+        horizontalArrangement = Arrangement.Center,
+        verticalAlignment = Alignment.CenterVertically,
+    ) {
+        when {
+            searching -> Text("正在搜索…", color = MaterialTheme.colorScheme.onSurfaceVariant)
+            hasMore -> TextButton(onClick = onLoadMore) { Text("加载更多") }
+            else -> Text("已经到底了", color = MaterialTheme.colorScheme.onSurfaceVariant)
+        }
+    }
+}

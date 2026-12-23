@@ -21,6 +21,7 @@ interface HomepageModulesGateway {
     suspend fun delete(id: String)
     suspend fun deleteBySourceAndKey(sourceUrl: String, moduleKey: String)
     suspend fun deleteStale(sourceUrl: String, currentIds: List<String>)
+    suspend fun deleteAutoBySource(sourceUrl: String)
 
     // Custom set queries
     fun flowCustomSets(): Flow<List<CustomSetItem>>

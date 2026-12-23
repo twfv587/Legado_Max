@@ -1,0 +1,369 @@
+package io.legado.app.ui.book.info
+
+import android.app.Activity
+import android.app.AlertDialog
+import android.content.ClipData
+import android.content.ClipboardManager
+import android.content.Context
+import android.net.Uri
+import android.text.InputType
+import android.widget.EditText
+import android.widget.LinearLayout
+import android.content.Intent
+import android.os.Bundle
+import android.view.View
+import android.view.ViewGroup
+import android.widget.FrameLayout
+import android.widget.Toast
+import androidx.activity.result.contract.ActivityResultContracts
+import androidx.activity.viewModels
+import androidx.compose.runtime.getValue
+import androidx.compose.runtime.mutableStateOf
+import androidx.compose.runtime.setValue
+import androidx.viewbinding.ViewBinding
+import androidx.compose.ui.platform.ComposeView
+import androidx.compose.ui.platform.ViewCompositionStrategy
+import io.legado.app.base.VMBaseActivity
+import io.legado.app.constant.BookType
+import io.legado.app.constant.Theme
+import io.legado.app.data.appDb
+import io.legado.app.data.entities.Book
+import io.legado.app.data.entities.BookChapter
+import io.legado.app.data.entities.SearchBook
+import io.legado.app.help.book.isAudio
+import io.legado.app.help.book.isImage
+import io.legado.app.help.book.isLocal
+import io.legado.app.help.book.isVideo
+import io.legado.app.help.book.addType
+import io.legado.app.help.book.isWebFile
+import io.legado.app.help.config.AppConfig
+import io.legado.app.model.VideoPlay
+import io.legado.app.model.CacheBook
+import io.legado.app.ui.book.audio.AudioPlayActivity
+import io.legado.app.ui.book.manga.ReadMangaActivity
+import io.legado.app.ui.book.read.ReadBookActivity
+import io.legado.app.ui.book.read.ReadBookActivity.Companion.RESULT_DELETED
+import io.legado.app.ui.book.toc.TocActivityResult
+import io.legado.app.ui.theme.LegadoTheme
+import io.legado.app.ui.video.VideoPlayerActivity
+import io.legado.app.utils.startActivity
+import io.legado.app.utils.toastOnUi
+
+class ComposeOnlyBinding(
+    private val container: FrameLayout,
+) : ViewBinding {
+    override fun getRoot(): View = container
+}
+
+/**
+ * 独立的新版作品详情页。
+ *
+ * 不加载 activity_book_info.xml，不依赖旧版详情页 ViewBinding；
+ * 只复用书籍数据 ViewModel、阅读/播放页面和目录结果协议。
+ */
+class NewBookDetailActivity : VMBaseActivity<ComposeOnlyBinding, BookInfoViewModel>(
+    toolBarTheme = Theme.Dark,
+    imageBg = false,
+    showOpenMenuIcon = false,
+) {
+    override val binding: ComposeOnlyBinding by lazy {
+        ComposeOnlyBinding(FrameLayout(this))
+    }
+
+    override val viewModel: BookInfoViewModel by viewModels()
+
+    private var detailBook by mutableStateOf<Book?>(null)
+    private var detailChapters by mutableStateOf<List<BookChapter>>(emptyList())
+    private var authorWorks by mutableStateOf<List<SearchBook>>(emptyList())
+    private var authorWorksLoading by mutableStateOf(false)
+    private var authorWorksError by mutableStateOf<String?>(null)
+    private var loading by mutableStateOf(true)
+    private var loadError by mutableStateOf<String?>(null)
+
+    private val readResult = registerForActivityResult(
+        ActivityResultContracts.StartActivityForResult(),
+    ) { result ->
+        viewModel.upBook(intent)
+        when (result.resultCode) {
+            Activity.RESULT_OK -> viewModel.inBookshelf = true
+            RESULT_DELETED -> {
+                setResult(Activity.RESULT_OK)
+                finish()
+            }
+        }
+    }
+
+    private val tocResult = registerForActivityResult(TocActivityResult()) { result ->
+        result?.let {
+            val book = viewModel.getBook(false) ?: return@registerForActivityResult
+            book.durChapterIndex = it[0] as Int
+            book.durChapterPos = it[1] as Int
+            book.durVolumeIndex = it[3] as Int
+            book.chapterInVolumeIndex = it[4] as Int
+            viewModel.saveBook(book) {
+                openReader(book)
+            }
+        }
+    }
+
+    override fun onActivityCreated(savedInstanceState: Bundle?) {
+        val composeView = ComposeView(this).apply {
+            layoutParams = FrameLayout.LayoutParams(
+                ViewGroup.LayoutParams.MATCH_PARENT,
+                ViewGroup.LayoutParams.MATCH_PARENT,
+            )
+            setViewCompositionStrategy(ViewCompositionStrategy.DisposeOnViewTreeLifecycleDestroyed)
+            setContent {
+                LegadoTheme {
+                    when {
+                        detailBook != null -> DetailPagesScreen(
+                            book = detailBook!!,
+                            chapters = detailChapters,
+                            authorWorks = authorWorks,
+                            authorWorksLoading = authorWorksLoading,
+                            authorWorksError = authorWorksError,
+                            onRead = { detailBook?.let(::readBook) },
+                            onOpenToc = { detailBook?.let(::openToc) },
+                            onShelf = { detailBook?.let(::toggleShelf) },
+                            onDownload = { detailBook?.let(::showDownloadDialog) },
+                            onMore = { detailBook?.let(::showMoreActions) },
+                            onRefresh = { detailBook?.let(viewModel::refreshBook) },
+                            onLoadAuthorWorks = { viewModel.searchAuthorOtherWorks() },
+                            onOpenWork = ::openRelatedWork,
+                            onSearchAuthor = { query ->
+                                io.legado.app.ui.book.search.SearchActivity.start(this@NewBookDetailActivity, query)
+                            },
+                        )
+                        loadError != null -> DetailPageErrorState(
+                            message = loadError.orEmpty(),
+                            onRetry = {
+                                loading = true
+                                loadError = null
+                                viewModel.initData(intent)
+                            },
+                        )
+                        loading -> DetailPageLoadingState()
+                        else -> DetailPageErrorState(
+                            message = "没有获取到作品数据，请检查书源或作品地址。",
+                            onRetry = {
+                                loading = true
+                                viewModel.initData(intent)
+                            },
+                        )
+                    }
+                }
+            }
+        }
+        (binding.root as FrameLayout).addView(composeView)
+        viewModel.bookData.observe(this) { book ->
+            detailBook = book
+            loading = false
+            loadError = null
+            viewModel.prepareAuthorOtherWorks(book)
+        }
+        viewModel.chapterListData.observe(this) { chapters ->
+            detailChapters = chapters
+        }
+        viewModel.detailLoadError.observe(this) { message ->
+            if (detailBook == null && !message.isNullOrBlank()) {
+                loading = false
+                loadError = message
+            }
+        }
+        viewModel.authorOtherWorksData.observe(this) { state ->
+            when (state) {
+                is BookInfoViewModel.AuthorOtherWorksState.Success -> {
+                    authorWorks = state.books
+                    authorWorksLoading = false
+                    authorWorksError = null
+                }
+                is BookInfoViewModel.AuthorOtherWorksState.Loading -> {
+                    authorWorksLoading = true
+                    authorWorksError = null
+                }
+                is BookInfoViewModel.AuthorOtherWorksState.Error -> {
+                    authorWorksLoading = false
+                    authorWorksError = state.message
+                    authorWorks = emptyList()
+                }
+                BookInfoViewModel.AuthorOtherWorksState.Empty,
+                BookInfoViewModel.AuthorOtherWorksState.Idle -> {
+                    authorWorksLoading = false
+                    authorWorksError = null
+                    authorWorks = emptyList()
+                }
+            }
+        }
+        viewModel.initData(intent)
+    }
+
+    override fun onNewIntent(intent: Intent) {
+        super.onNewIntent(intent)
+        setIntent(intent)
+        detailBook = null
+        detailChapters = emptyList()
+        authorWorks = emptyList()
+        loading = true
+        loadError = null
+        viewModel.initData(intent)
+    }
+
+    private fun readBook(book: Book) {
+        if (book.isWebFile) {
+            toastOnUi("该网络文件需要先完成下载或导入")
+            return
+        }
+        if (!viewModel.inBookshelf) {
+            book.addType(BookType.notShelf)
+        }
+        viewModel.saveBook(book) {
+            viewModel.saveChapterList {
+                openReader(book)
+            }
+        }
+    }
+
+    private fun openReader(book: Book) {
+        if (book.isVideo && appDb.bookChapterDao.getChapterList(book.bookUrl)
+                .none { !it.isVolume && it.url.isNotBlank() }) {
+            toastOnUi("该作品没有可播放目录章节，无法进入播放页")
+            return
+        }
+        val target = when {
+            book.isAudio -> Intent(this, AudioPlayActivity::class.java)
+            book.isVideo -> Intent(this, VideoPlayerActivity::class.java)
+            !book.isLocal && book.isImage && AppConfig.showMangaUi ->
+                Intent(this, ReadMangaActivity::class.java)
+            else -> Intent(this, ReadBookActivity::class.java)
+        }.putExtra("bookUrl", book.bookUrl)
+            .putExtra("inBookshelf", viewModel.inBookshelf)
+        if (book.isVideo) {
+            intent.getStringExtra("videoPlaylistId")?.let {
+                target.putExtra("videoPlaylistId", it)
+            }
+        }
+        readResult.launch(target)
+    }
+
+    private fun openToc(book: Book) {
+        val open = { tocResult.launch(book.bookUrl) }
+        if (!viewModel.inBookshelf) {
+            book.addType(BookType.notShelf)
+            viewModel.saveBook(book) {
+                viewModel.saveChapterList(open)
+            }
+        } else {
+            open()
+        }
+    }
+
+    private fun toggleShelf(book: Book) {
+        if (viewModel.inBookshelf) {
+            viewModel.delBook(success = {
+                setResult(Activity.RESULT_OK)
+                finish()
+            })
+        } else {
+            viewModel.addToBookshelf(success = {
+                toastOnUi("已加入书架")
+            })
+        }
+    }
+
+    private fun showDownloadDialog(book: Book) {
+        val playableChapters = detailChapters.filterNot { it.isVolume }
+        if (book.isLocal || playableChapters.isEmpty()) {
+            toastOnUi(if (book.isLocal) "本地作品不支持此下载方式" else "没有可下载的章节")
+            return
+        }
+        val startInput = EditText(this).apply {
+            inputType = InputType.TYPE_CLASS_NUMBER
+            setText("1")
+            hint = "起始章节序号"
+            isSingleLine = true
+        }
+        val endInput = EditText(this).apply {
+            inputType = InputType.TYPE_CLASS_NUMBER
+            setText(playableChapters.size.toString())
+            hint = "结束章节序号"
+            isSingleLine = true
+        }
+        val content = LinearLayout(this).apply {
+            orientation = LinearLayout.VERTICAL
+            setPadding(48, 8, 48, 0)
+            addView(startInput, LinearLayout.LayoutParams(
+                LinearLayout.LayoutParams.MATCH_PARENT,
+                LinearLayout.LayoutParams.WRAP_CONTENT,
+            ))
+            addView(endInput, LinearLayout.LayoutParams(
+                LinearLayout.LayoutParams.MATCH_PARENT,
+                LinearLayout.LayoutParams.WRAP_CONTENT,
+            ))
+        }
+        AlertDialog.Builder(this)
+            .setTitle("下载章节")
+            .setMessage("共 ${playableChapters.size} 个章节，输入要缓存的起止序号。")
+            .setView(content)
+            .setNegativeButton("取消", null)
+            .setPositiveButton("开始下载") { _, _ ->
+                val start = startInput.text.toString().toIntOrNull()
+                val end = endInput.text.toString().toIntOrNull()
+                if (start == null || end == null || start !in 1..playableChapters.size ||
+                    end !in 1..playableChapters.size || start > end
+                ) {
+                    toastOnUi("章节范围无效")
+                    return@setPositiveButton
+                }
+                if (!viewModel.inBookshelf) book.addType(BookType.notShelf)
+                viewModel.saveBook(book) {
+                    viewModel.saveChapterList {
+                        CacheBook.start(
+                            this,
+                            book,
+                            playableChapters[start - 1].index,
+                            playableChapters[end - 1].index,
+                        )
+                        toastOnUi("已加入下载队列")
+                    }
+                }
+            }
+            .show()
+    }
+
+    private fun showMoreActions(book: Book) {
+        val actions = arrayOf("复制作品名称", "复制作品地址", "在浏览器中打开", "刷新详情")
+        AlertDialog.Builder(this)
+            .setTitle("更多操作")
+            .setItems(actions) { _, which ->
+                when (which) {
+                    0 -> copyText("作品名称", book.name)
+                    1 -> copyText("作品地址", book.bookUrl)
+                    2 -> runCatching {
+                        startActivity(Intent(Intent.ACTION_VIEW, Uri.parse(book.bookUrl)))
+                    }.onFailure {
+                        toastOnUi("无法打开作品地址")
+                    }
+                    3 -> viewModel.refreshBook(book)
+                }
+            }
+            .show()
+    }
+
+    private fun copyText(label: String, value: String) {
+        val clipboard = getSystemService(Context.CLIPBOARD_SERVICE) as ClipboardManager
+        clipboard.setPrimaryClip(ClipData.newPlainText(label, value))
+        Toast.makeText(this, "已复制$label", Toast.LENGTH_SHORT).show()
+    }
+
+    private fun openRelatedWork(work: SearchBook) {
+        val playlistId = VideoPlay.registerVideoPlaylist(authorWorks, work.bookUrl, work.origin)
+        startActivity<NewBookDetailActivity> {
+            putExtra("name", work.name)
+            putExtra("author", work.author)
+            putExtra("bookUrl", work.bookUrl)
+            putExtra("origin", work.origin)
+            putExtra("videoPlaylistId", playlistId)
+            putExtra("fromAuthorOtherWorks", true)
+        }
+    }
+}

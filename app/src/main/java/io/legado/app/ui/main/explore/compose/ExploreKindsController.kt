@@ -62,8 +62,18 @@ class ExploreKindsController(
 
     fun infoMap(sourceUrl: String): InfoMap = obtainExploreInfoMap(sourceUrl)
 
-    /** 当前 infoMap 版本；0 表示本次进程内还没有脚本改写过它 */
+    fun infoMap(sourceUrl: String, scope: String?): InfoMap =
+        obtainExploreInfoMap(sourceUrl, scope)
+
+    private fun infoMapVersionKey(sourceUrl: String, scope: String?): String =
+        if (scope.isNullOrBlank()) sourceUrl else "$sourceUrl::${scope}"
+
+    /** 当前书源级 infoMap 版本；0 表示本次进程内还没有脚本改写过它 */
     fun infoMapVersion(sourceUrl: String): Int = infoMapVersions[sourceUrl] ?: 0
+
+    /** 当前分类作用域的 infoMap 版本 */
+    fun infoMapVersion(sourceUrl: String, scope: String?): Int =
+        infoMapVersions[infoMapVersionKey(sourceUrl, scope)] ?: 0
 
     /** 写入 infoMap 并通知读取它的分类项重建显示值（infoMap 不是可观察状态，必须显式通知） */
     fun setInfoMapValue(sourceUrl: String, key: String, value: String) {
@@ -71,8 +81,65 @@ class ExploreKindsController(
         markInfoMapChanged(sourceUrl)
     }
 
-    private fun markInfoMapChanged(sourceUrl: String) {
-        infoMapVersions[sourceUrl] = (infoMapVersions[sourceUrl] ?: 0) + 1
+    /**
+     * 批量应用新版作品列表筛选面板暂存的 select / multiselect 值。
+     *
+     * 多选值以逗号分隔写入 infoMap；先一次性写入所有选项，再执行 action，
+     * 避免 action 读取到半更新的 infoMap。旧 select 仍保持原来的单字符串格式。
+     */
+    fun applySelectFilters(
+        sourceUrl: String,
+        kinds: List<ExploreKind>,
+        values: Map<String, String>,
+    ) = applySelectFilters(sourceUrl, null, kinds, values)
+
+    /** 将筛选值写入当前分类专属 infoMap，再执行该筛选项声明的 action。 */
+    fun applySelectFilters(
+        sourceUrl: String,
+        scope: String?,
+        kinds: List<ExploreKind>,
+        values: Map<String, String>,
+    ) {
+        val changedKinds = kinds.filter { kind ->
+            val value = values[kind.title]
+            value != null && infoMap(sourceUrl, scope)[kind.title] != value
+        }
+        if (changedKinds.isEmpty()) return
+
+        this.scope.launch(IO) {
+            val source = bookSource(sourceUrl) ?: return@launch
+            val currentInfoMap = infoMap(sourceUrl, scope)
+            changedKinds.forEach { kind ->
+                values[kind.title]?.let { currentInfoMap[kind.title] = it }
+            }
+            markInfoMapChanged(sourceUrl, scope)
+
+            try {
+                val java = sourceJsExtensions(sourceUrl)
+                changedKinds
+                    .mapNotNull { kind -> kind.action?.takeIf { it.isNotBlank() }?.let { action -> kind to action } }
+                    .distinctBy { (_, action) -> action }
+                    .forEach { (kind, action) ->
+                        runCatching {
+                            runScriptWithContext {
+                                source.evalJS(action) {
+                                    put("java", java)
+                                    put("infoMap", currentInfoMap)
+                                }
+                            }
+                        }.onFailure {
+                            AppLog.put("ExploreUI Select ${kind.title} JavaScript error", it)
+                        }
+                    }
+            } finally {
+                markInfoMapChanged(sourceUrl, scope)
+            }
+        }
+    }
+
+    private fun markInfoMapChanged(sourceUrl: String, scope: String? = null) {
+        val key = infoMapVersionKey(sourceUrl, scope)
+        infoMapVersions[key] = (infoMapVersions[key] ?: 0) + 1
     }
 
     /** 当前生效的重建信号，条目用它做重组键；0 表示从未刷新过 */
@@ -146,14 +213,18 @@ class ExploreKindsController(
      * 返回 `Result` 而不是可空值：调用方要区分"求值失败（显示 err）"与"求值为空（显示 null）"，
      * 这与原实现 `onSuccess { 空 → null } / onError { err }` 的兜底口径一致。
      */
-    suspend fun evalName(sourceUrl: String, jsStr: String): Result<String?> {
+    suspend fun evalName(
+        sourceUrl: String,
+        jsStr: String,
+        scope: String? = null,
+    ): Result<String?> {
         val source = bookSource(sourceUrl)
             ?: return Result.success(null)
         return withContext(IO) {
             runCatching {
                 runScriptWithContext {
                     source.evalJS(jsStr) {
-                        put("infoMap", infoMap(sourceUrl))
+                        put("infoMap", infoMap(sourceUrl, scope))
                     }.toString()
                 }
             }.onFailure {

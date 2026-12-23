@@ -34,16 +34,17 @@ import io.legado.app.help.config.AppConfig
 import io.legado.app.help.InnerBrowserHelp
 import io.legado.app.lib.dialogs.alert
 import io.legado.app.lib.theme.primaryTextColor
-import io.legado.app.ui.book.explore.ExploreShowActivity
+import io.legado.app.ui.book.explore.WorkListActivity
 import io.legado.app.ui.book.explore.ExploreShowViewModel
 import io.legado.app.ui.book.explore.compose.ExploreShowActions
 import io.legado.app.ui.book.explore.compose.ExploreShowController
 import io.legado.app.ui.book.explore.compose.ExploreShowInitArgs
 import io.legado.app.ui.book.explore.compose.EXPLORE_LAYOUT_GRID
 import io.legado.app.ui.book.explore.compose.EXPLORE_LAYOUT_WATERFALL
-import io.legado.app.ui.book.info.BookInfoActivity
+import io.legado.app.ui.book.info.NewBookDetailActivity
 import io.legado.app.model.VideoPlay
 import io.legado.app.ui.book.group.GroupSelectDialog
+import io.legado.app.ui.book.search.GlobalSearchActivity
 import io.legado.app.ui.book.search.SearchActivity
 import io.legado.app.ui.book.source.edit.BookSourceEditLauncher
 import io.legado.app.ui.book.source.manage.BookSourceSort
@@ -52,6 +53,8 @@ import io.legado.app.ui.login.SourceLoginActivity
 import io.legado.app.ui.main.MainActivity
 import io.legado.app.ui.main.MainFragmentInterface
 import io.legado.app.ui.main.explore.compose.ExploreKindsController
+import io.legado.app.ui.main.explore.compose.DiscoveryHomePage
+import io.legado.app.ui.main.explore.compose.DiscoverySourceAction
 import io.legado.app.ui.main.explore.compose.ExploreSourceActions
 import io.legado.app.ui.main.explore.compose.ExploreSourceItem
 import io.legado.app.ui.main.explore.compose.ExploreSourceList
@@ -155,6 +158,9 @@ class ExploreFragment() :
     private var modernExplore by mutableStateOf(AppConfig.exploreModernPage)
     private var modernExploreInited = false
     private var modernExploreSourceUrl by mutableStateOf(AppConfig.modernExploreSourceUrl)
+    /** 新版发现的书源目录页 / 单源浏览页切换状态 */
+    private var showDiscoveryHome by mutableStateOf(true)
+    private var discoveryRecentSourceUrls by mutableStateOf<List<String>>(emptyList())
 
     /** 构造期不能读 Fragment 扩展 prefs（未 attach），onFragmentCreated 里回填 */
     private var modernShowBlockProgress by mutableStateOf(false)
@@ -170,9 +176,9 @@ class ExploreFragment() :
                 exploreName = getString(R.string.discovery),
                 exploreUrl = "",
                 // 布局与列数按书源记忆，与旧版发现列表页共用同一组 key
-                layoutMode = getPrefInt("${PreferKey.exploreGridMode}_$modernExploreSourceUrl", 0),
-                columnGrid = getPrefInt("${PreferKey.exploreShowColumn}_$modernExploreSourceUrl", 2),
-                columnWaterfall = getPrefInt("${PreferKey.exploreShowColumnWaterfall}_$modernExploreSourceUrl", 2),
+                layoutMode = getPrefInt("workListLayout_$modernExploreSourceUrl", 1),
+                columnGrid = getPrefInt("workListColumns_$modernExploreSourceUrl", 2),
+                columnWaterfall = getPrefInt("workListColumns_$modernExploreSourceUrl", 2),
                 showCategoryTab = true,
                 preloadMode = 0,
                 showBlockProgress = modernShowBlockProgress,
@@ -208,7 +214,7 @@ class ExploreFragment() :
                 val playlistId = VideoPlay.registerVideoPlaylist(
                     modernController.books, book.bookUrl, book.origin
                 )
-                startActivity<BookInfoActivity> {
+                startActivity<NewBookDetailActivity> {
                     putExtra("name", book.name)
                     putExtra("author", book.author)
                     putExtra("bookUrl", book.bookUrl)
@@ -217,28 +223,25 @@ class ExploreFragment() :
                 }
             },
             onOpenBook = { book ->
-                if ((book.type and BookType.video) != 0) {
-                    VideoPlay.openSearchBook(requireActivity(), book, modernController.books)
-                } else {
-                    val playlistId = VideoPlay.registerVideoPlaylist(
-                        modernController.books, book.bookUrl, book.origin
-                    )
-                    startActivity<BookInfoActivity> {
-                        putExtra("name", book.name)
-                        putExtra("author", book.author)
-                        putExtra("bookUrl", book.bookUrl)
-                        putExtra("origin", book.origin)
-                        playlistId?.let { putExtra("videoPlaylistId", it) }
-                    }
+                // 视频与小说/漫画统一先进入新版作品详情，避免点击视频卡片直接跳过详情页。
+                val playlistId = VideoPlay.registerVideoPlaylist(
+                    modernController.books, book.bookUrl, book.origin
+                )
+                startActivity<NewBookDetailActivity> {
+                    putExtra("name", book.name)
+                    putExtra("author", book.author)
+                    putExtra("bookUrl", book.bookUrl)
+                    putExtra("origin", book.origin)
+                    playlistId?.let { putExtra("videoPlaylistId", it) }
                 }
             },
             addToShelf = { exploreShowViewModel.addToShelf(it) },
             onShowError = { message -> showDialogFragment(TextDialog("ERROR", message)) },
             onShowPhoto = { url, sourceUrl -> showDialogFragment(PhotoDialog(url, sourceUrl)) },
-            persistLayoutMode = { putPrefInt("${PreferKey.exploreGridMode}_$modernExploreSourceUrl", it) },
-            persistColumnGrid = { putPrefInt("${PreferKey.exploreShowColumn}_$modernExploreSourceUrl", it) },
+            persistLayoutMode = { putPrefInt("workListLayout_$modernExploreSourceUrl", it) },
+            persistColumnGrid = { putPrefInt("workListColumns_$modernExploreSourceUrl", it) },
             persistColumnWaterfall = {
-                putPrefInt("${PreferKey.exploreShowColumnWaterfall}_$modernExploreSourceUrl", it)
+                putPrefInt("workListColumns_$modernExploreSourceUrl", it)
             },
             persistShowCategoryTab = {},
             persistPreloadMode = {},
@@ -320,31 +323,49 @@ class ExploreFragment() :
         binding.composeSourceList.setContent {
             LegadoTheme {
                 if (modernExplore) {
-                    ModernExploreContent(
-                        controller = modernController,
-                        actions = modernExploreActions,
-                        kindsController = kindsController,
-                        sources = sourceItems,
-                        selectedSourceUrl = modernExploreSourceUrl,
-                        onSelectSource = ::selectModernExploreSource,
-                        onSwitchLegacy = { applyModernExplore(false) },
-                        showBlockProgress = modernShowBlockProgress,
-                        bottomPaddingPx = bottomPaddingPx,
-                        onRefreshSource = ::refreshModernExploreSource,
-                        onLogin = ::loginModernExploreSource,
-                        onEditSource = { currentModernSourceUrl()?.let(::editSource) },
-                        onSearchSource = { currentModernSource()?.let(::searchBook) },
-                        onViewCurrentAddress = {
-                            val source = currentModernSource()
-                            val url = modernController.currentExploreUrl ?: source?.bookSourceUrl
-                            if (source != null && !url.isNullOrBlank()) {
-                                InnerBrowserHelp.open(
-                                    requireContext(), url, source.bookSourceName,
-                                    source.bookSourceUrl, source.bookSourceName
-                                )
-                            }
-                        },
-                    )
+                    if (showDiscoveryHome) {
+                        DiscoveryHomePage(
+                            sources = sourceItems,
+                            selectedSourceUrl = modernExploreSourceUrl,
+                            recentSourceUrls = discoveryRecentSourceUrls,
+                            bottomPaddingPx = bottomPaddingPx,
+                            onOpenSource = { source ->
+                                showDiscoveryHome = false
+                                selectModernExploreSource(source)
+                            },
+                            onSourceAction = ::handleDiscoverySourceAction,
+                            onSearchAll = { query ->
+                                GlobalSearchActivity.start(requireContext(), query.orEmpty())
+                            },
+                        )
+                    } else {
+                        ModernExploreContent(
+                            controller = modernController,
+                            actions = modernExploreActions,
+                            kindsController = kindsController,
+                            sources = sourceItems,
+                            selectedSourceUrl = modernExploreSourceUrl,
+                            onSelectSource = ::selectModernExploreSource,
+                            onSwitchLegacy = { applyModernExplore(false) },
+                            onBackToDiscovery = { showDiscoveryHome = true },
+                            showBlockProgress = modernShowBlockProgress,
+                            bottomPaddingPx = bottomPaddingPx,
+                            onRefreshSource = ::refreshModernExploreSource,
+                            onLogin = ::loginModernExploreSource,
+                            onEditSource = { currentModernSourceUrl()?.let(::editSource) },
+                            onSearchSource = { currentModernSource()?.let(::searchBook) },
+                            onViewCurrentAddress = {
+                                val source = currentModernSource()
+                                val url = modernController.currentExploreUrl ?: source?.bookSourceUrl
+                                if (source != null && !url.isNullOrBlank()) {
+                                    InnerBrowserHelp.open(
+                                        requireContext(), url, source.bookSourceName,
+                                        source.bookSourceUrl, source.bookSourceName
+                                    )
+                                }
+                            },
+                        )
+                    }
                 } else {
                     ExploreSourceList(
                         sourceItems = displayItems,
@@ -538,9 +559,9 @@ class ExploreFragment() :
         // 旧版列表页可能改过当前源的布局/列数（同一组按源 key），回来时同步进控制器
         if (modernExplore) {
             modernController.applyPerSourceLayout(
-                layoutMode = getPrefInt("${PreferKey.exploreGridMode}_$modernExploreSourceUrl", 0),
-                columnGrid = getPrefInt("${PreferKey.exploreShowColumn}_$modernExploreSourceUrl", 2),
-                columnWaterfall = getPrefInt("${PreferKey.exploreShowColumnWaterfall}_$modernExploreSourceUrl", 2),
+                layoutMode = getPrefInt("workListLayout_$modernExploreSourceUrl", 1),
+                columnGrid = getPrefInt("workListColumns_$modernExploreSourceUrl", 2),
+                columnWaterfall = getPrefInt("workListColumns_$modernExploreSourceUrl", 2),
             )
         }
     }
@@ -647,6 +668,24 @@ class ExploreFragment() :
         }
     }
 
+    /** 新版发现目录页的书源操作，复用原有书源管理入口。 */
+    private fun handleDiscoverySourceAction(source: BookSourcePart, action: DiscoverySourceAction) {
+        when (action) {
+            DiscoverySourceAction.Login -> startActivity<SourceLoginActivity> {
+                putExtra("type", "bookSource")
+                putExtra("key", source.bookSourceUrl)
+            }
+            DiscoverySourceAction.Edit -> editSource(source.bookSourceUrl)
+            DiscoverySourceAction.Search -> searchBook(source)
+            DiscoverySourceAction.Refresh -> {
+                selectModernExploreSource(source)
+                showDiscoveryHome = false
+                refreshModernExploreSource()
+            }
+            DiscoverySourceAction.Delete -> deleteSource(source)
+        }
+    }
+
     private fun openCurrentExploreAddress() {
         val sourceUrl = expandedSourceUrl
             ?: sourceItems.firstOrNull()?.bookSourceUrl
@@ -667,7 +706,7 @@ class ExploreFragment() :
 
     override fun openExplore(sourceUrl: String, title: String, exploreUrl: String?) {
         if (exploreUrl.isNullOrBlank()) return
-        startActivity<ExploreShowActivity> {
+        startActivity<WorkListActivity> {
             putExtra("exploreName", title)
             putExtra("sourceUrl", sourceUrl)
             putExtra("exploreUrl", exploreUrl)
@@ -718,14 +757,17 @@ class ExploreFragment() :
 
     /** 切换新版发现的书源：复位列表状态后经 ViewModel 重新加载分类与首屏 */
     private fun selectModernExploreSource(source: BookSourcePart) {
+        discoveryRecentSourceUrls = (listOf(source.bookSourceUrl) + discoveryRecentSourceUrls.filterNot {
+            it == source.bookSourceUrl
+        }).take(8)
         modernExploreSourceUrl = source.bookSourceUrl
         AppConfig.modernExploreSourceUrl = source.bookSourceUrl
         modernController.resetForNewSource()
         // 布局与列数按源记忆：切源后同步为新源的值
         modernController.applyPerSourceLayout(
-            layoutMode = getPrefInt("${PreferKey.exploreGridMode}_${source.bookSourceUrl}", 0),
-            columnGrid = getPrefInt("${PreferKey.exploreShowColumn}_${source.bookSourceUrl}", 2),
-            columnWaterfall = getPrefInt("${PreferKey.exploreShowColumnWaterfall}_${source.bookSourceUrl}", 2),
+            layoutMode = getPrefInt("workListLayout_${source.bookSourceUrl}", 1),
+            columnGrid = getPrefInt("workListColumns_${source.bookSourceUrl}", 2),
+            columnWaterfall = getPrefInt("workListColumns_${source.bookSourceUrl}", 2),
         )
         exploreShowViewModel.initData(source.bookSourceUrl, null)
     }
@@ -824,6 +866,7 @@ class ExploreFragment() :
 
     private fun applyModernExplore(value: Boolean) {
         modernExplore = value
+        if (value) showDiscoveryHome = true
         AppConfig.exploreModernPage = value
         upModernVisibility()
         if (value) {

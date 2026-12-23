@@ -16,6 +16,7 @@ concurrency:
 jobs:
   check:
     runs-on: ubuntu-latest
+    timeout-minutes: 40
     steps:
       - name: Checkout code
         uses: actions/checkout@v5
@@ -69,9 +70,21 @@ jobs:
           ./gradlew spotlessCheck --parallel --daemon --warning-mode all
 
       - name: Android Lint
+        timeout-minutes: 25
         # 主线 flavor 单变体，避免全矩阵 lint 拖慢 CI
         run: |
           ./gradlew :app:lintAppMaxDebug --daemon --warning-mode all
+
+      - name: Upload Android Lint report
+        if: always()
+        uses: actions/upload-artifact@v4
+        with:
+          name: android-lint-report
+          path: |
+            app/build/reports/lint-results-appMaxDebug.html
+            app/build/reports/lint-results-appMaxDebug.xml
+          if-no-files-found: warn
+          retention-days: 7
 
       - name: Help Doc Map Verify
         # 校验 docs/help-doc-sync/map.json 的映射仍有效（本地 pre-commit 的 CI 兜底）

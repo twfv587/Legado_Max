@@ -17,7 +17,7 @@ import io.legado.app.constant.BookType
 import io.legado.app.data.entities.SearchBook
 import io.legado.app.model.VideoPlay
 import io.legado.app.ui.book.info.BookInfoActivity
-import io.legado.app.ui.book.explore.ExploreShowActivity
+import io.legado.app.ui.book.explore.WorkListActivity
 import io.legado.app.ui.main.MainActivity
 import io.legado.app.ui.main.MainFragmentInterface
 import io.legado.app.ui.rss.article.RssSortActivity
@@ -119,7 +119,7 @@ class HomepageFragment() : Fragment(), MainFragmentInterface {
                             }
                             // 书源模块 → 跳转发现页
                             if (exploreUrl.isNullOrBlank()) return@HomepageScreen
-                            val intent = Intent(context, ExploreShowActivity::class.java).apply {
+                            val intent = Intent(context, WorkListActivity::class.java).apply {
                                 putExtra("exploreName", title ?: "")
                                 putExtra("sourceUrl", sourceUrl)
                                 putExtra("exploreUrl", exploreUrl)

@@ -47,6 +47,8 @@ class HomepageModulesRepository(
         moduleDao.deleteBySourceAndKey(sourceUrl, moduleKey)
     override suspend fun deleteStale(sourceUrl: String, currentIds: List<String>) =
         moduleDao.deleteStale(sourceUrl, currentIds)
+    override suspend fun deleteAutoBySource(sourceUrl: String) =
+        moduleDao.deleteAutoBySource(sourceUrl)
 
     override fun flowCustomSets(): Flow<List<CustomSetItem>> =
         customSetDao.flowAll().map { list -> list.map { it.toCustomSetItem() } }

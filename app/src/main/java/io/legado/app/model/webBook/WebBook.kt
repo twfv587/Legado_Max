@@ -22,6 +22,7 @@ import io.legado.app.model.analyzeRule.AnalyzeRule.Companion.setCoroutineContext
 import io.legado.app.model.analyzeRule.AnalyzeRule.Companion.setToastRuleType
 import io.legado.app.model.analyzeRule.AnalyzeUrl
 import io.legado.app.model.analyzeRule.RuleData
+import io.legado.app.utils.InfoMap
 import kotlinx.coroutines.CoroutineScope
 import kotlinx.coroutines.CoroutineStart
 import kotlinx.coroutines.Dispatchers
@@ -172,15 +173,17 @@ object WebBook {
      * @param context 协程上下文
      * @return Coroutine 包装的发现结果列表
      */
+    @JvmOverloads
     fun exploreBook(
         scope: CoroutineScope,
         bookSource: BookSource,
         url: String,
         page: Int? = 1,
         context: CoroutineContext = Dispatchers.IO,
+        infoMap: InfoMap? = null,
     ): Coroutine<List<SearchBook>> {
         return Coroutine.async(scope, context) {
-            exploreBookAwait(bookSource, url, page)
+            exploreBookAwait(bookSource, url, page, infoMap)
         }
     }
 
@@ -195,18 +198,20 @@ object WebBook {
      * @param page 页码，默认为1
      * @return 发现结果列表
      */
+    @JvmOverloads
     suspend fun exploreBookAwait(
         bookSource: BookSource,
         url: String,
         page: Int? = 1,
+        infoMap: InfoMap? = null,
     ): ArrayList<SearchBook> {
         FlowLogRecorder.setOperation(bookSource.bookSourceUrl, "发现")
         if (bookSource.isJsSource()) {
-            return JsSourceBook.exploreAwait(bookSource, url, page)
+            return JsSourceBook.exploreAwait(bookSource, url, page, infoMap)
         }
         val ruleData = RuleData()
         val sourceUrl = bookSource.bookSourceUrl
-        val exploreInfoMap = exploreInfoMapList[sourceUrl]
+        val exploreInfoMap = infoMap ?: exploreInfoMapList[sourceUrl]
         val analyzeUrl = AnalyzeUrl(
             mUrl = url,
             page = page,

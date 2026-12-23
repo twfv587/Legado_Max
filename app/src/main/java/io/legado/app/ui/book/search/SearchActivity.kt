@@ -47,7 +47,7 @@ import io.legado.app.ui.about.AppLogDialog
 import io.legado.app.model.blockrule.BlockRuleStore
 import io.legado.app.model.VideoPlay
 import io.legado.app.ui.blockrule.BlockRuleConfigDialog
-import io.legado.app.ui.book.info.BookInfoActivity
+import io.legado.app.ui.book.info.NewBookDetailActivity
 import io.legado.app.ui.book.source.manage.BookSourceActivity
 import io.legado.app.ui.theme.LegadoTheme
 import io.legado.app.ui.widget.components.BookBottomSheet
@@ -685,20 +685,14 @@ class SearchActivity :
      * 显示书籍详情
      */
     override fun showBookInfo(name: String, author: String, bookUrl: String, origin: String) {
-        val item = filteredSearchBooks.firstOrNull {
-            it.bookUrl == bookUrl && (origin.isBlank() || it.origin == origin)
-        }
-        if (item != null && (item.type and BookType.video) != 0) {
-            VideoPlay.openSearchBook(this, item, filteredSearchBooks)
-            return
-        }
+        // 所有资源类型统一先进入作品详情；视频播放由详情页主操作按钮触发。
         openBookInfoPage(name, author, bookUrl, origin)
     }
 
     /** 信息弹窗中的"查看详情"仍进入作品信息页，不触发直接播放。 */
     private fun openBookInfoPage(name: String, author: String, bookUrl: String, origin: String) {
         val playlistId = VideoPlay.registerVideoPlaylist(filteredSearchBooks, bookUrl, origin)
-        startActivity<BookInfoActivity> {
+        startActivity<NewBookDetailActivity> {
             putExtra("name", name)
             putExtra("author", author)
             putExtra("bookUrl", bookUrl)
@@ -915,24 +909,15 @@ class SearchActivity :
         private const val ID_MENU_MORE = 99999
 
         fun start(context: Context, key: String?, searchScope: String? = null) {
-            context.startActivity<SearchActivity> {
-                putExtra("key", key)
-                putExtra("searchScope", searchScope)
-            }
+            ModernSourceSearchActivity.start(context, key, searchScope)
         }
 
         fun start(context: Context, source: BookSource, key: String? = null) {
-            context.startActivity<SearchActivity> {
-                putExtra("key", key)
-                putExtra("searchScope", SearchScope(source).toString())
-            }
+            ModernSourceSearchActivity.start(context, source, key)
         }
 
         fun start(context: Context, source: BookSourcePart, key: String? = null) {
-            context.startActivity<SearchActivity> {
-                putExtra("key", key)
-                putExtra("searchScope", SearchScope(source).toString())
-            }
+            ModernSourceSearchActivity.start(context, source, key)
         }
     }
 }

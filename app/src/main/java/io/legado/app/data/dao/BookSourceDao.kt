@@ -11,6 +11,7 @@ import io.legado.app.constant.AppPattern
 import io.legado.app.data.entities.BookSource
 import io.legado.app.data.entities.BookSourceExploreLite
 import io.legado.app.data.entities.BookSourcePart
+import io.legado.app.data.entities.BookSourceStatusLite
 import io.legado.app.help.config.SourceConfig
 import io.legado.app.utils.cnCompare
 import io.legado.app.utils.splitNotBlank
@@ -414,6 +415,18 @@ interface BookSourceDao {
     @Query("select * from book_sources where enabled = 1 and exploreUrl is not null and exploreUrl != '' order by customOrder asc")
     fun flowExploreSources(): Flow<List<BookSource>>
 
-    @Query("SELECT bookSourceUrl, bookSourceName, bookSourceGroup, exploreUrl, homepageModules FROM book_sources WHERE enabled = 1 AND exploreUrl IS NOT NULL AND exploreUrl != '' ORDER BY customOrder ASC")
+    @Query("SELECT bookSourceUrl, enabled FROM book_sources ORDER BY customOrder ASC")
+    fun flowSourceStatusLite(): Flow<List<BookSourceStatusLite>>
+
+    @Query(
+        """SELECT bookSourceUrl, bookSourceName, bookSourceGroup, exploreUrl, homepageModules
+        FROM book_sources
+        WHERE enabled = 1
+        AND (
+            (exploreUrl IS NOT NULL AND trim(exploreUrl) != '')
+            OR (homepageModules IS NOT NULL AND trim(homepageModules) != '')
+        )
+        ORDER BY customOrder ASC"""
+    )
     fun flowExploreSourcesLite(): Flow<List<BookSourceExploreLite>>
 }

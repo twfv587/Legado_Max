@@ -57,6 +57,9 @@ interface HomepageModuleDao {
     @Query("DELETE FROM homepage_modules WHERE sourceUrl = :sourceUrl AND isUserCreated = 0 AND id NOT IN (:currentIds)")
     suspend fun deleteStale(sourceUrl: String, currentIds: List<String>)
 
+    @Query("DELETE FROM homepage_modules WHERE sourceUrl = :sourceUrl AND isUserCreated = 0")
+    suspend fun deleteAutoBySource(sourceUrl: String)
+
     @Query("SELECT * FROM homepage_modules ORDER BY sortOrder ASC")
     fun flowAll(): Flow<List<HomepageModule>>
 

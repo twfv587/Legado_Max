@@ -1,0 +1,47 @@
+name: Discovery UI Preview APK
+
+on:
+  # 仅在首页主体功能完成、准备交付预览时手动触发。
+  workflow_dispatch:
+  # 允许通过专用标记文件触发一次性预览构建；普通代码提交不会触发。
+  push:
+    branches:
+      - detail-pages-v0.1
+    paths:
+      - '.github/preview-trigger'
+
+permissions:
+  contents: read
+
+concurrency:
+  group: discovery-ui-preview-${{ github.ref }}
+  cancel-in-progress: true
+
+jobs:
+  build:
+    runs-on: ubuntu-latest
+    steps:
+      - name: Checkout
+        uses: actions/checkout@v5
+
+      - name: Set up JDK 17
+        uses: actions/setup-java@v5
+        with:
+          distribution: temurin
+          java-version: 17
+
+      - name: Set up Gradle
+        uses: gradle/actions/setup-gradle@v5
+
+      - name: Build installable APK
+        run: |
+          chmod +x gradlew
+          ./gradlew assembleAppMaxRelease -PuniversalOnly --no-daemon --stacktrace
+
+      - name: Upload APK
+        uses: actions/upload-artifact@v7
+        with:
+          name: discovery-ui-preview-apk
+          path: app/build/outputs/apk/appMax/release/*.apk
+          if-no-files-found: error
+          retention-days: 7

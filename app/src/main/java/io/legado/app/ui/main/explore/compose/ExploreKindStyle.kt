@@ -49,6 +49,7 @@ internal fun rememberKindName(
     sourceUrl: String,
     kind: ExploreKind,
     controller: ExploreKindsController,
+    scope: String? = null,
 ): State<String> {
     val title = kind.staticTitle()
     if (!title.needsJs) {
@@ -58,8 +59,9 @@ internal fun rememberKindName(
         initialValue = title.text,
         key1 = sourceUrl,
         key2 = kind.viewName,
+        key3 = scope,
     ) {
-        value = controller.evalName(sourceUrl, kind.viewName.orEmpty()).fold(
+        value = controller.evalName(sourceUrl, kind.viewName.orEmpty(), scope).fold(
             onSuccess = { result -> result?.takeIf { it.isNotEmpty() } ?: "null" },
             onFailure = { "err" },
         )
