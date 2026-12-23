@@ -150,7 +150,6 @@ class ExploreShowController(
         private set
     var isProfileDirectory by mutableStateOf(false)
         private set
-        private set
     var currentCategoryIndex by mutableIntStateOf(0)
         private set
     var pageTitle by mutableStateOf(initialArgs.exploreName)
@@ -495,6 +494,9 @@ class ExploreShowController(
         // 新源的标签条就选不中第一个分类；置 null 后 Compose 侧
         // LaunchedEffect(controller.currentExploreUrl) 也会重启等待新值
         currentExploreUrl = null
+        isProfileDirectory = false
+        profiles = emptyList()
+        profilePageState = ExploreShowViewModel.ProfilePageState(1, false)
         restorePendingUrl = null
         clearAllPending = false
         scrollPositionCache.clear()
@@ -547,6 +549,7 @@ class ExploreShowController(
         val selectedUrl = currentExploreUrl
         kinds = urlKinds
         val selectedIndex = selectedUrl?.let { url -> urlKinds.indexOfFirst { it.url == url } } ?: -1
+        isProfileDirectory = urlKinds.getOrNull(selectedIndex)?.itemType == "profile"
         if (selectedIndex >= 0) {
             currentCategoryIndex = selectedIndex
             refreshCurrent()
