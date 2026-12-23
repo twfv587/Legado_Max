@@ -1032,13 +1032,13 @@ class BookInfoViewModel(application: Application) : BaseViewModel(application) {
         }
     }
 
-    fun searchAuthorOtherWorks() {
+    fun searchAuthorOtherWorks(authorName: String) {
         val book = bookData.value ?: return
         val source = bookSource ?: let {
             authorOtherWorksData.value = AuthorOtherWorksState.Error(context.getString(R.string.error_no_source))
             return
         }
-        val author = normalizeAuthor(book.author)
+        val author = normalizeAuthor(authorName)
         if (author.isBlank()) {
             authorOtherWorksData.value = AuthorOtherWorksState.Empty
             return
@@ -1054,7 +1054,7 @@ class BookInfoViewModel(application: Application) : BaseViewModel(application) {
                 },
             ).onEach {
                 it.releaseHtmlData()
-            }.let { filterAuthorOtherWorks(book, it) }
+            }.let { filterAuthorOtherWorks(book, it, author) }
             if (items.isNotEmpty()) {
                 appDb.searchBookDao.insert(*items.toTypedArray())
             }
@@ -1071,11 +1071,12 @@ class BookInfoViewModel(application: Application) : BaseViewModel(application) {
         }
     }
 
-    private fun filterAuthorOtherWorks(book: Book, books: List<SearchBook>): List<SearchBook> {
-        val author = normalizeAuthor(book.author)
+    private fun filterAuthorOtherWorks(book: Book, books: List<SearchBook>, authorName: String): List<SearchBook> {
+        val author = normalizeAuthor(authorName)
         val currentName = book.name.trim()
         return books.filter {
-            normalizeAuthor(it.author) == author && it.name.trim() != currentName
+            normalizeAuthor(it.author) == author &&
+                !(author == normalizeAuthor(book.author) && it.name.trim() == currentName)
         }.distinctBy {
             "${it.name.trim()}-${it.author.trim()}"
         }
