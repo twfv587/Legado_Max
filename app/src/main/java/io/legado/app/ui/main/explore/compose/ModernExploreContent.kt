@@ -271,6 +271,7 @@ fun ModernExploreContent(
             WorkListContent(
                 controller = controller,
                 onOpenBook = actions.onOpenBook,
+                onOpenProfile = actions.onOpenProfile,
                 onBookLongClick = { book ->
                     sheetBook = book
                     sheetShelfState = controller.getBookShelfState(book)
