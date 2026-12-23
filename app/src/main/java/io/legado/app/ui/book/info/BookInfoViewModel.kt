@@ -1022,7 +1022,7 @@ class BookInfoViewModel(application: Application) : BaseViewModel(application) {
             if (cachedBooks.isEmpty()) {
                 return@execute emptyList<SearchBook>()
             }
-            filterAuthorOtherWorks(book, cachedBooks)
+            filterAuthorOtherWorks(book, cachedBooks, author)
         }.onSuccess { items ->
             if (items.isNotEmpty()) {
                 authorOtherWorksData.postValue(AuthorOtherWorksState.Success(items))
