@@ -211,7 +211,7 @@ private fun WorkListFilterSheet(
             val options = kind.charsOrDefault()
             val fallback = kind.default?.takeIf { it in options } ?: options.first()
             kind.title to if (kind.type == ExploreKind.Type.multiSelect) {
-                kind.default.orEmpty().split(',').map(String::trim).filter { it in options }.distinct().joinToString(",")
+                kind.default.orEmpty().split(',').map { it.trim() }.filter { it in options }.distinct().joinToString(",")
                     .ifEmpty { fallback.takeIf { kind.default != null }.orEmpty() }
             } else {
                 fallback
@@ -374,7 +374,7 @@ private fun WorkListFilterSheet(
                                 )
                                 val multiSelect = kind.type == ExploreKind.Type.multiSelect
                                 val selectedSet = selectedValues[kind.title].orEmpty()
-                                    .split(',').map(String::trim).filter(String::isNotEmpty).toSet()
+                                    .split(',').map(String::trim).filter { it.isNotEmpty() }.toSet()
                                 FlexWrapLayout(
                                     modifier = Modifier.fillMaxWidth(),
                                     items = options.map { FlexWrapItemSpec(style = kind.style()) },
