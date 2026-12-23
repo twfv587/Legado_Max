@@ -19,6 +19,7 @@ val exploreInfoMapList = LruCache<String, InfoMap>(99)
  *
  * 容量上限由 [exploreInfoMapList] 兜底，调用方不需要自己判断是否已存在。
  */
+@JvmOverloads
 fun obtainExploreInfoMap(sourceUrl: String, scope: String? = null): InfoMap {
     val cacheKey = if (scope.isNullOrBlank()) sourceUrl else "${sourceUrl}::${scope}"
     return exploreInfoMapList[cacheKey] ?: InfoMap(sourceUrl, scope).also {
