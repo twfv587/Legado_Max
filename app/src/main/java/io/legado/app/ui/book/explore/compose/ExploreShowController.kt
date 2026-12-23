@@ -538,7 +538,8 @@ class ExploreShowController(
             preload = preloadMode == 1,
             allKinds = kinds,
             filterScope = kind.takeIf { it.filters != null }
-                ?.let { it.filterScope?.takeIf(String::isNotBlank) ?: url }
+                ?.let { it.filterScope?.takeIf(String::isNotBlank) ?: url },
+            selectedKind = kind
         )
         pageTitle = kind.title
         return kind
@@ -585,7 +586,8 @@ class ExploreShowController(
             preload = preloadMode == 1,
             allKinds = kinds,
             filterScope = selectedKind?.takeIf { it.filters != null }
-                ?.let { it.filterScope?.takeIf(String::isNotBlank) ?: url }
+                ?.let { it.filterScope?.takeIf(String::isNotBlank) ?: url },
+            selectedKind = selectedKind
         )
         pageTitle = title
     }
