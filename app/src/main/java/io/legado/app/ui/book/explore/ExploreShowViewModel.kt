@@ -25,13 +25,10 @@ import kotlinx.coroutines.ExperimentalCoroutinesApi
 import kotlinx.coroutines.launch
 import kotlinx.coroutines.withContext
 import io.legado.app.help.source.exploreKinds
+import io.legado.app.ui.book.explore.exploreKindsWithProfiles
 import io.legado.app.help.source.obtainExploreInfoMap
 import io.legado.app.data.entities.rule.ExploreKind
-import io.legado.app.data.entities.rule.ExploreProfileFilter
-import io.legado.app.model.jsSource.JsProfileDirectory
-import io.legado.app.model.jsSource.JsSourceBook
 import io.legado.app.model.jsSource.Profile
-import io.legado.app.model.jsSource.isJsSource
 import java.util.concurrent.ConcurrentHashMap
 
 
@@ -204,26 +201,9 @@ class ExploreShowViewModel(application: Application) : BaseViewModel(application
     private fun currentProfileKind(): ExploreKind? =
         activeExploreKind?.takeIf { it.url == currentKindBaseUrl && it.itemType == "profile" }
 
-    /** 仅 JS 书源可声明人物目录；旧 JSON / 未声明能力的 JS 源原样返回旧分类。 */
-    private suspend fun getExploreKindsWithProfiles(source: BookSource): List<ExploreKind> {
-        val kinds = source.exploreKinds().filter { !it.url.isNullOrBlank() }
-        if (!source.isJsSource()) return kinds
-        val capabilities = JsSourceBook.getProfileCapabilitiesAwait(source) ?: return kinds
-        if (!capabilities.capabilities.profileList) return kinds
-        val profileKinds = capabilities.directories
-            .filter { it.itemType == "profile" && it.url.isNotBlank() }
-            .map { it.toExploreKind() }
-        return kinds + profileKinds.filterNot { profile -> kinds.any { it.url == profile.url } }
-    }
-
-    private fun JsProfileDirectory.toExploreKind() = ExploreKind(
-        title = title,
-        url = url,
-        type = ExploreKind.Type.url,
-        itemType = "profile",
-        profileDirectoryId = id,
-        profileFilters = filters.map { ExploreProfileFilter(it.key, it.label, it.type, it.values) },
-    )
+    /** 人物目录合并逻辑与旧版发现分类控制器共用，确保所有发现入口一致。 */
+    private suspend fun getExploreKindsWithProfiles(source: BookSource): List<ExploreKind> =
+        source.exploreKindsWithProfiles()
 
     /**
      * 加载书源的所有发现分类
