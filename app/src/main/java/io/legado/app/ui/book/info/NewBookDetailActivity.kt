@@ -39,6 +39,7 @@ import io.legado.app.help.book.isWebFile
 import io.legado.app.help.config.AppConfig
 import io.legado.app.model.VideoPlay
 import io.legado.app.model.CacheBook
+import io.legado.app.model.jsSource.Profile
 import io.legado.app.ui.book.audio.AudioPlayActivity
 import io.legado.app.ui.book.manga.ReadMangaActivity
 import io.legado.app.ui.book.read.ReadBookActivity
@@ -46,6 +47,7 @@ import io.legado.app.ui.book.read.ReadBookActivity.Companion.RESULT_DELETED
 import io.legado.app.ui.book.toc.TocActivityResult
 import io.legado.app.ui.theme.LegadoTheme
 import io.legado.app.ui.video.VideoPlayerActivity
+import io.legado.app.utils.GSON
 import io.legado.app.utils.startActivity
 import io.legado.app.utils.toastOnUi
 
@@ -132,6 +134,9 @@ class NewBookDetailActivity : VMBaseActivity<ComposeOnlyBinding, BookInfoViewMod
                             onOpenWork = ::openRelatedWork,
                             onSearchAuthor = { query ->
                                 io.legado.app.ui.book.search.SearchActivity.start(this@NewBookDetailActivity, query)
+                            },
+                            onOpenProfile = { profileName ->
+                                detailBook?.let { openProfile(it, profileName) } ?: false
                             },
                         )
                         loadError != null -> DetailPageErrorState(
@@ -353,6 +358,32 @@ class NewBookDetailActivity : VMBaseActivity<ComposeOnlyBinding, BookInfoViewMod
         val clipboard = getSystemService(Context.CLIPBOARD_SERVICE) as ClipboardManager
         clipboard.setPrimaryClip(ClipData.newPlainText(label, value))
         Toast.makeText(this, "已复制$label", Toast.LENGTH_SHORT).show()
+    }
+
+    /**
+     * 仅当作品详情规则明确提供了人物主页 URL 时，才进入真实人物主页。
+     * 没有主页 URL 的旧书源继续由详情页执行原有姓名搜索回退。
+     */
+    private fun openProfile(book: Book, profileName: String): Boolean {
+        val name = profileName.trim()
+        if (name.isBlank() || book.origin.isBlank()) return false
+        val profileUrl = book.variableMap["profileUrl:$name"]
+            ?: book.variableMap["profileUrl"]?.takeIf {
+                name.equals(book.author.trim(), ignoreCase = true)
+            }
+            ?: return false
+        if (profileUrl.isBlank()) return false
+
+        val profile = Profile(
+            sourceUrl = book.origin,
+            sourceProfileId = Uri.parse(profileUrl).lastPathSegment?.takeIf(String::isNotBlank),
+            name = name,
+            profileUrl = profileUrl,
+        )
+        startActivity<ProfileDetailActivity> {
+            putExtra(ProfileDetailActivity.EXTRA_PROFILE, GSON.toJson(profile))
+        }
+        return true
     }
 
     private fun openRelatedWork(work: SearchBook) {
