@@ -371,7 +371,7 @@ class ExploreShowViewModel(application: Application) : BaseViewModel(application
                 pageLiveData.postValue(result.page)
             }.onFailure { error ->
                 if (generation != loadGeneration) return@onFailure
-                profilePageStateData.postValue(ProfilePageState(requestPage, profileHasNext, loading = false, error = error.localizedMessage ?: error.javaClass.simpleName))
+                profilePageStateData.postValue(ProfilePageState((requestPage - 1).coerceAtLeast(0), profileHasNext, loading = false, error = error.localizedMessage ?: error.javaClass.simpleName))
                 errorLiveData.postValue(error.stackTraceStr)
             }
         }
