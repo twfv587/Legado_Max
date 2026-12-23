@@ -37,6 +37,7 @@ import androidx.compose.ui.unit.Dp
 import androidx.compose.ui.unit.dp
 import io.legado.app.data.entities.SearchBook
 import io.legado.app.data.entities.rule.ExploreKind
+import io.legado.app.model.jsSource.Profile
 import io.legado.app.ui.main.explore.compose.ExploreKindsController
 import io.legado.app.ui.main.explore.compose.charsOrDefault
 import io.legado.app.ui.main.explore.compose.rememberKindName
@@ -59,6 +60,7 @@ import kotlinx.coroutines.flow.distinctUntilChanged
 fun WorkListContent(
     controller: ExploreShowController,
     onOpenBook: (SearchBook) -> Unit,
+    onOpenProfile: (Profile) -> Unit = {},
     onBookLongClick: (SearchBook) -> Unit,
     onShowBlockRuleClick: () -> Unit = {},
     modifier: Modifier = Modifier,
@@ -91,7 +93,7 @@ fun WorkListContent(
     val bottomInset = maxOf(navigationBarBottomInset, extraBottomPadding)
 
     Column(modifier.fillMaxSize().background(MaterialTheme.colorScheme.background)) {
-        if (showToolbar) {
+        if (showToolbar && !controller.isProfileDirectory) {
             Row(
                 Modifier.fillMaxWidth().padding(horizontal = 14.dp, vertical = 9.dp),
                 verticalAlignment = Alignment.CenterVertically,
@@ -171,12 +173,21 @@ fun WorkListContent(
         }
 
         Box(Modifier.fillMaxSize()) {
-            when (controller.layoutMode) {
+            if (controller.isProfileDirectory) {
+                ProfileDirectoryList(
+                    profiles = controller.profiles,
+                    filters = controller.kinds.getOrNull(controller.currentCategoryIndex)?.profileFilters.orEmpty(),
+                    pageState = controller.profilePageState,
+                    onOpenProfile = onOpenProfile,
+                    onApplyFilters = controller::applyProfileFilters,
+                    onLoadMore = controller::loadNextProfilePage,
+                )
+            } else when (controller.layoutMode) {
                 EXPLORE_LAYOUT_GRID -> NewWorkGridContent(controller, sortedBooks, cards, onOpenBook, onBookLongClick, bottomInset)
                 EXPLORE_LAYOUT_TEXT -> NewWorkRowsContent(controller, sortedBooks, cards, onOpenBook, onBookLongClick, bottomInset, true)
                 else -> NewWorkRowsContent(controller, sortedBooks, cards, onOpenBook, onBookLongClick, bottomInset, false)
             }
-            if (controller.books.isEmpty() && !controller.footer.isLoading && !controller.footer.isError) EmptyContent()
+            if (!controller.isProfileDirectory && controller.books.isEmpty() && !controller.footer.isLoading && !controller.footer.isError) EmptyContent()
             if (showBlockProgress && controller.showBlockProgress && controller.blockedCount > 0) {
                 BlockProgressChip(blockedCount = controller.blockedCount, onClick = onShowBlockRuleClick, modifier = Modifier.align(Alignment.TopEnd).padding(8.dp))
             }
@@ -193,6 +204,113 @@ fun WorkListContent(
             errorMessage = filterKindsError,
             onDismiss = { showFilterSheet = false },
         )
+    }
+}
+
+
+@Composable
+private fun ProfileDirectoryList(
+    profiles: List<Profile>,
+    filters: List<io.legado.app.data.entities.rule.ExploreProfileFilter>,
+    pageState: io.legado.app.ui.book.explore.ExploreShowViewModel.ProfilePageState,
+    onOpenProfile: (Profile) -> Unit,
+    onApplyFilters: (Map<String, String>) -> Unit,
+    onLoadMore: () -> Unit,
+) {
+    var selected by remember(filters) { mutableStateOf(emptyMap<String, String>()) }
+    Column(Modifier.fillMaxSize()) {
+        if (filters.isNotEmpty()) {
+            Column(
+                Modifier.fillMaxWidth().padding(horizontal = 14.dp, vertical = 8.dp),
+                verticalArrangement = Arrangement.spacedBy(9.dp),
+            ) {
+                filters.forEach { filter ->
+                    Column(verticalArrangement = Arrangement.spacedBy(5.dp)) {
+                        Text(filter.label, style = MaterialTheme.typography.labelLarge, fontWeight = FontWeight.SemiBold)
+                        Row(
+                            Modifier.fillMaxWidth().horizontalScroll(rememberScrollState()),
+                            horizontalArrangement = Arrangement.spacedBy(7.dp),
+                        ) {
+                            filter.values.forEach { value ->
+                                val multi = filter.type.equals("multiselect", true) || filter.type.equals("multi", true)
+                                val selectedValues = selected[filter.key].orEmpty().split(',').filter(String::isNotBlank).toSet()
+                                FilterChip(
+                                    selected = value in selectedValues,
+                                    onClick = {
+                                        val next = if (multi) {
+                                            val values = selectedValues.toMutableSet()
+                                            if (value in values) values.remove(value) else values.add(value)
+                                            values.joinToString(",")
+                                        } else {
+                                            if (selected[filter.key] == value) "" else value
+                                        }
+                                        val updated = selected.toMutableMap()
+                                        if (next.isBlank()) updated.remove(filter.key) else updated[filter.key] = next
+                                        selected = updated
+                                        onApplyFilters(updated)
+                                    },
+                                    label = { Text(value) },
+                                )
+                            }
+                        }
+                    }
+                }
+            }
+            HorizontalDivider()
+        }
+        Row(
+            Modifier.fillMaxWidth().padding(horizontal = 16.dp, vertical = 8.dp),
+            verticalAlignment = Alignment.CenterVertically,
+        ) {
+            Text("人物", style = MaterialTheme.typography.titleSmall, fontWeight = FontWeight.SemiBold)
+            Spacer(Modifier.weight(1f))
+            Text("已加载 ${profiles.size} 位", style = MaterialTheme.typography.labelSmall, color = MaterialTheme.colorScheme.onSurfaceVariant)
+        }
+        when {
+            profiles.isEmpty() && pageState.loading -> Box(Modifier.fillMaxSize(), contentAlignment = Alignment.Center) {
+                CircularProgressIndicator()
+            }
+            profiles.isEmpty() -> EmptyContent()
+            else -> LazyColumn(
+                modifier = Modifier.fillMaxSize(),
+                contentPadding = PaddingValues(horizontal = 14.dp, vertical = 6.dp),
+                verticalArrangement = Arrangement.spacedBy(9.dp),
+            ) {
+                itemsIndexed(profiles, key = { index, item -> item.sourceProfileId ?: item.profileUrl.ifBlank { "${item.name}_$index" } }) { _, profile ->
+                    Card(
+                        modifier = Modifier.fillMaxWidth().clickable { onOpenProfile(profile) },
+                        shape = RoundedCornerShape(14.dp),
+                        colors = CardDefaults.cardColors(containerColor = MaterialTheme.colorScheme.surfaceContainerLow),
+                    ) {
+                        Row(
+                            Modifier.fillMaxWidth().padding(15.dp),
+                            verticalAlignment = Alignment.CenterVertically,
+                            horizontalArrangement = Arrangement.spacedBy(12.dp),
+                        ) {
+                            Column(Modifier.weight(1f), verticalArrangement = Arrangement.spacedBy(4.dp)) {
+                                Text(profile.name, style = MaterialTheme.typography.titleMedium, fontWeight = FontWeight.SemiBold)
+                                profile.intro?.takeIf(String::isNotBlank)?.let {
+                                    Text(it, style = MaterialTheme.typography.bodySmall, color = MaterialTheme.colorScheme.onSurfaceVariant, maxLines = 2, overflow = TextOverflow.Ellipsis)
+                                }
+                                profile.workCount?.let {
+                                    Text("$it 部作品", style = MaterialTheme.typography.labelSmall, color = MaterialTheme.colorScheme.primary)
+                                }
+                            }
+                            Text("›", style = MaterialTheme.typography.headlineSmall, color = MaterialTheme.colorScheme.onSurfaceVariant)
+                        }
+                    }
+                }
+                if (pageState.hasNext) {
+                    item {
+                        OutlinedButton(
+                            onClick = onLoadMore,
+                            enabled = !pageState.loading,
+                            modifier = Modifier.fillMaxWidth(),
+                        ) { Text(if (pageState.loading) "正在加载…" else "加载更多人物") }
+                    }
+                }
+            }
+        }
     }
 }
 
@@ -655,6 +773,7 @@ fun WorkListScreen(
             WorkListContent(
                 controller = controller,
                 onOpenBook = actions.onOpenBook,
+                onOpenProfile = actions.onOpenProfile,
                 filterKinds = sourceKinds,
                 filterSourceUrl = sourceUrl,
                 kindsController = kindsController,
