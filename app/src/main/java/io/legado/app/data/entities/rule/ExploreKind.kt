@@ -12,7 +12,7 @@ data class ExploreKind(
     val default: String? = null,
     var viewName: String? = null,
     val style: FlexChildStyle? = null,
-    /** 当前 URL 分类专属的作品列表筛选配置；null 表示沿用书源级旧筛选配置。 */
+    /** 当前 URL 分类专属的作品列表筛选配置；其中 select/multiselect 的 action 在分类作用域内执行。null 表示沿用书源级旧筛选配置。 */
     val filters: List<ExploreKind>? = null,
     /** 分类筛选状态作用域；为空时使用该分类 URL。 */
     val filterScope: String? = null
