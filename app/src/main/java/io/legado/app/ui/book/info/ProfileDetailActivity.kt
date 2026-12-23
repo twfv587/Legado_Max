@@ -26,6 +26,7 @@ class ProfileDetailActivity : BaseComposeActivity() {
     private var loading by mutableStateOf(true)
     private var hasMore by mutableStateOf(false)
     private var page by mutableStateOf(1)
+    private var nextWorksPageUrl: String? = null
     private var error by mutableStateOf<String?>(null)
     private var loadingMore by mutableStateOf(false)
 
@@ -50,6 +51,7 @@ class ProfileDetailActivity : BaseComposeActivity() {
         error = null
         works = emptyList()
         page = 1
+        nextWorksPageUrl = null
         hasMore = false
         lifecycleScope.launch {
             runCatching {
@@ -71,6 +73,7 @@ class ProfileDetailActivity : BaseComposeActivity() {
                 works = firstPage?.items.orEmpty()
                 page = firstPage?.page ?: 1
                 hasMore = firstPage?.hasNext == true
+                nextWorksPageUrl = firstPage?.nextPageUrl
                 loading = false
             }.onFailure {
                 error = it.localizedMessage ?: it.javaClass.simpleName
@@ -89,11 +92,12 @@ class ProfileDetailActivity : BaseComposeActivity() {
                 val source = withContext(Dispatchers.IO) {
                     appDb.bookSourceDao.getBookSource(sourceUrl)
                 } ?: throw NoStackTraceException("找不到人物所属书源")
-                JsSourceBook.getProfileWorksAwait(source, current, page + 1)
+                JsSourceBook.getProfileWorksAwait(source, current, page + 1, nextWorksPageUrl)
             }.onSuccess {
                 works = works + it.items
                 page = it.page
                 hasMore = it.hasNext
+                nextWorksPageUrl = it.nextPageUrl
                 loadingMore = false
             }.onFailure {
                 loadingMore = false
