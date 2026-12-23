@@ -497,7 +497,9 @@ class ExploreShowController(
             newUrl = url,
             exploreName = kind.title,
             preload = preloadMode == 1,
-            allKinds = kinds
+            allKinds = kinds,
+            filterScope = kind.takeIf { it.filters != null }
+                ?.let { it.filterScope?.takeIf(String::isNotBlank) ?: url }
         )
         pageTitle = kind.title
         return kind
@@ -533,11 +535,14 @@ class ExploreShowController(
         topFooter = ExploreLoadMoreState(visible = false)
         oldPage = -1
         restorePendingUrl = url
+        val selectedKind = kinds.firstOrNull { it.url == url }
         viewModel.switchCategory(
             newUrl = url,
             exploreName = title,
             preload = preloadMode == 1,
-            allKinds = kinds
+            allKinds = kinds,
+            filterScope = selectedKind?.takeIf { it.filters != null }
+                ?.let { it.filterScope?.takeIf(String::isNotBlank) ?: url }
         )
         pageTitle = title
     }
