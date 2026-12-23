@@ -227,108 +227,167 @@ private fun ProfileDirectoryList(
     onLoadMore: () -> Unit,
 ) {
     var selected by remember(directoryUrl, filters) { mutableStateOf(emptyMap<String, String>()) }
-    Column(Modifier.fillMaxSize()) {
+    var filtersExpanded by remember(directoryUrl) { mutableStateOf(true) }
+
+    // 筛选区、人物标题、头像网格和分页入口共用一个 LazyVerticalGrid，
+    // 避免筛选区固定在顶部而人物网格单独滚动。
+    LazyVerticalGrid(
+        columns = GridCells.Adaptive(minSize = 92.dp),
+        modifier = Modifier.fillMaxSize(),
+        contentPadding = PaddingValues(horizontal = 12.dp, vertical = 8.dp),
+        horizontalArrangement = Arrangement.spacedBy(8.dp),
+        verticalArrangement = Arrangement.spacedBy(16.dp),
+    ) {
         if (filters.isNotEmpty()) {
-            Column(
-                Modifier.fillMaxWidth().padding(horizontal = 14.dp, vertical = 8.dp),
-                verticalArrangement = Arrangement.spacedBy(9.dp),
-            ) {
-                filters.forEach { filter ->
-                    Column(verticalArrangement = Arrangement.spacedBy(5.dp)) {
-                        Text(filter.label, style = MaterialTheme.typography.labelLarge, fontWeight = FontWeight.SemiBold)
-                        Row(
-                            Modifier.fillMaxWidth().horizontalScroll(rememberScrollState()),
-                            horizontalArrangement = Arrangement.spacedBy(7.dp),
-                        ) {
-                            filter.values.forEach { value ->
-                                val multi = filter.type.equals("multiselect", true) || filter.type.equals("multi", true)
-                                val selectedValues = selected[filter.key].orEmpty().split(',').filter(String::isNotBlank).toSet()
-                                FilterChip(
-                                    selected = value in selectedValues,
-                                    onClick = {
-                                        val next = if (multi) {
-                                            val values = selectedValues.toMutableSet()
-                                            if (value in values) values.remove(value) else values.add(value)
-                                            values.joinToString(",")
-                                        } else {
-                                            if (selected[filter.key] == value) "" else value
+            item(span = { GridItemSpan(maxLineSpan) }, key = "profile_filters") {
+                Column(
+                    Modifier.fillMaxWidth(),
+                    verticalArrangement = Arrangement.spacedBy(8.dp),
+                ) {
+                    Row(
+                        Modifier.fillMaxWidth(),
+                        verticalAlignment = Alignment.CenterVertically,
+                    ) {
+                        Text(
+                            "筛选条件",
+                            style = MaterialTheme.typography.labelLarge,
+                            fontWeight = FontWeight.SemiBold,
+                        )
+                        Spacer(Modifier.weight(1f))
+                        TextButton(onClick = { filtersExpanded = !filtersExpanded }) {
+                            Text(if (filtersExpanded) "收起筛选 －" else "展开筛选 ＋")
+                        }
+                    }
+                    if (filtersExpanded) {
+                        Column(verticalArrangement = Arrangement.spacedBy(9.dp)) {
+                            filters.forEach { filter ->
+                                Column(verticalArrangement = Arrangement.spacedBy(5.dp)) {
+                                    Text(
+                                        filter.label,
+                                        style = MaterialTheme.typography.labelLarge,
+                                        fontWeight = FontWeight.SemiBold,
+                                    )
+                                    Row(
+                                        Modifier.fillMaxWidth().horizontalScroll(rememberScrollState()),
+                                        horizontalArrangement = Arrangement.spacedBy(7.dp),
+                                    ) {
+                                        filter.values.forEach { value ->
+                                            val multi = filter.type.equals("multiselect", true) ||
+                                                filter.type.equals("multi", true)
+                                            val selectedValues = selected[filter.key]
+                                                .orEmpty()
+                                                .split(',')
+                                                .filter(String::isNotBlank)
+                                                .toSet()
+                                            FilterChip(
+                                                selected = value in selectedValues,
+                                                onClick = {
+                                                    val next = if (multi) {
+                                                        val values = selectedValues.toMutableSet()
+                                                        if (value in values) values.remove(value) else values.add(value)
+                                                        values.joinToString(",")
+                                                    } else {
+                                                        if (selected[filter.key] == value) "" else value
+                                                    }
+                                                    val updated = selected.toMutableMap()
+                                                    if (next.isBlank()) updated.remove(filter.key)
+                                                    else updated[filter.key] = next
+                                                    selected = updated
+                                                    onApplyFilters(updated)
+                                                },
+                                                label = { Text(value) },
+                                            )
                                         }
-                                        val updated = selected.toMutableMap()
-                                        if (next.isBlank()) updated.remove(filter.key) else updated[filter.key] = next
-                                        selected = updated
-                                        onApplyFilters(updated)
-                                    },
-                                    label = { Text(value) },
-                                )
+                                    }
+                                }
                             }
                         }
                     }
+                    HorizontalDivider()
                 }
             }
-            HorizontalDivider()
         }
-        Row(
-            Modifier.fillMaxWidth().padding(horizontal = 16.dp, vertical = 8.dp),
-            verticalAlignment = Alignment.CenterVertically,
-        ) {
-            Text("人物", style = MaterialTheme.typography.titleSmall, fontWeight = FontWeight.SemiBold)
-            Spacer(Modifier.weight(1f))
-            Text("已加载 ${profiles.size} 位", style = MaterialTheme.typography.labelSmall, color = MaterialTheme.colorScheme.onSurfaceVariant)
-        }
-        when {
-            profiles.isEmpty() && pageState.loading -> Box(Modifier.fillMaxSize(), contentAlignment = Alignment.Center) {
-                CircularProgressIndicator()
-            }
-            profiles.isEmpty() && pageState.error != null -> Text(
-                pageState.error.orEmpty(),
-                Modifier.fillMaxWidth().padding(20.dp),
-                color = MaterialTheme.colorScheme.error,
-            )
-            profiles.isEmpty() -> EmptyContent()
-            else -> LazyVerticalGrid(
-                columns = GridCells.Adaptive(minSize = 92.dp),
-                modifier = Modifier.fillMaxSize(),
-                contentPadding = PaddingValues(horizontal = 12.dp, vertical = 8.dp),
-                horizontalArrangement = Arrangement.spacedBy(8.dp),
-                verticalArrangement = Arrangement.spacedBy(16.dp),
+
+        item(span = { GridItemSpan(maxLineSpan) }, key = "profile_directory_header") {
+            Row(
+                Modifier.fillMaxWidth().padding(top = 2.dp),
+                verticalAlignment = Alignment.CenterVertically,
             ) {
-                itemsIndexed(
-                    profiles,
-                    key = { index, item -> item.sourceProfileId ?: item.profileUrl.ifBlank { "${item.name}_$index" } },
-                ) { _, profile ->
-                    Column(
-                        modifier = Modifier.fillMaxWidth().clickable { onOpenProfile(profile) }.padding(horizontal = 2.dp),
-                        horizontalAlignment = Alignment.CenterHorizontally,
-                        verticalArrangement = Arrangement.spacedBy(7.dp),
-                    ) {
-                        ProfileDirectoryAvatar(
-                            imageUrl = profile.avatarUrl,
-                            modifier = Modifier.size(76.dp),
+                Text("人物", style = MaterialTheme.typography.titleSmall, fontWeight = FontWeight.SemiBold)
+                Spacer(Modifier.weight(1f))
+                Text(
+                    "已加载 ${profiles.size} 位",
+                    style = MaterialTheme.typography.labelSmall,
+                    color = MaterialTheme.colorScheme.onSurfaceVariant,
+                )
+            }
+        }
+
+        if (profiles.isEmpty()) {
+            item(span = { GridItemSpan(maxLineSpan) }, key = "profile_directory_empty") {
+                Box(
+                    Modifier.fillMaxWidth().padding(vertical = 24.dp),
+                    contentAlignment = Alignment.Center,
+                ) {
+                    when {
+                        pageState.loading -> CircularProgressIndicator()
+                        pageState.error != null -> Text(
+                            pageState.error.orEmpty(),
+                            color = MaterialTheme.colorScheme.error,
                         )
-                        Text(
-                            text = profile.name,
-                            modifier = Modifier.fillMaxWidth(),
-                            style = MaterialTheme.typography.labelMedium,
-                            color = MaterialTheme.colorScheme.onSurface,
-                            maxLines = 2,
-                            overflow = TextOverflow.Ellipsis,
-                            textAlign = androidx.compose.ui.text.style.TextAlign.Center,
-                        )
+                        else -> EmptyContent()
                     }
                 }
-                pageState.error?.let { message ->
-                    item(span = { GridItemSpan(maxLineSpan) }) {
-                        Text(message, Modifier.fillMaxWidth().padding(12.dp), color = MaterialTheme.colorScheme.error)
-                    }
+            }
+        } else {
+            itemsIndexed(
+                profiles,
+                key = { index, item ->
+                    item.sourceProfileId ?: item.profileUrl.ifBlank { "${item.name}_$index" }
+                },
+            ) { _, profile ->
+                Column(
+                    modifier = Modifier.fillMaxWidth()
+                        .clickable { onOpenProfile(profile) }
+                        .padding(horizontal = 2.dp),
+                    horizontalAlignment = Alignment.CenterHorizontally,
+                    verticalArrangement = Arrangement.spacedBy(7.dp),
+                ) {
+                    ProfileDirectoryAvatar(
+                        imageUrl = profile.avatarUrl,
+                        modifier = Modifier.size(76.dp),
+                    )
+                    Text(
+                        text = profile.name,
+                        modifier = Modifier.fillMaxWidth(),
+                        style = MaterialTheme.typography.labelMedium,
+                        color = MaterialTheme.colorScheme.onSurface,
+                        maxLines = 2,
+                        overflow = TextOverflow.Ellipsis,
+                        textAlign = androidx.compose.ui.text.style.TextAlign.Center,
+                    )
                 }
-                if (pageState.hasNext) {
-                    item(span = { GridItemSpan(maxLineSpan) }) {
-                        OutlinedButton(
-                            onClick = onLoadMore,
-                            enabled = !pageState.loading,
-                            modifier = Modifier.fillMaxWidth(),
-                        ) { Text(if (pageState.loading) "正在加载…" else "加载更多人物") }
-                    }
+            }
+        }
+
+        pageState.error?.takeIf { profiles.isNotEmpty() }?.let { message ->
+            item(span = { GridItemSpan(maxLineSpan) }, key = "profile_directory_error") {
+                Text(
+                    message,
+                    Modifier.fillMaxWidth().padding(12.dp),
+                    color = MaterialTheme.colorScheme.error,
+                )
+            }
+        }
+
+        if (pageState.hasNext) {
+            item(span = { GridItemSpan(maxLineSpan) }, key = "profile_directory_load_more") {
+                OutlinedButton(
+                    onClick = onLoadMore,
+                    enabled = !pageState.loading,
+                    modifier = Modifier.fillMaxWidth(),
+                ) {
+                    Text(if (pageState.loading) "正在加载…" else "加载更多人物")
                 }
             }
         }
