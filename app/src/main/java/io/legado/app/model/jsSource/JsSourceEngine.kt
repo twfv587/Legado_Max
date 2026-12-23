@@ -141,10 +141,13 @@ class JsSourceEngine(
         return stream.use { it.readBytes().toString(Charsets.UTF_8) }
     }
 
+    fun callFunction(name: String, args: List<Pair<String, Any?>>): String? =
+        callFunction(name, args, emptyList())
+
     fun callFunction(
         name: String,
         args: List<Pair<String, Any?>>,
-        bindings: List<Pair<String, Any?>> = emptyList(),
+        bindings: List<Pair<String, Any?>>,
     ): String? {
         val scope = buildScope(args + bindings)
         if (ScriptableObject.getProperty(scope, name) !is Function) {
