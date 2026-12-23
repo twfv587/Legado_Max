@@ -811,3 +811,37 @@ JSON 与 JS 最终应进入相同的业务模型和页面状态，不让 UI 感�
 - `app/src/main/java/io/legado/app/ui/book/explore/compose/WorkListScreen.kt`
 
 **验证状态**：本次完成代码修改并提交；尚未运行 Kotlin 编译、Android Lint、APK 构建或真机回归。需要后续构建并在设备上验证折叠状态、筛选选择保留、滚动及加载更多行为。
+
+
+### 17.10 作者详情页作品列表布局、排序与过滤接口（2026-12-24）
+
+本轮在统一人物详情页的“全部作品”区域增加布局切换，并扩展纯 JS 人物书源协议，使排序与过滤由来源网站实际执行。
+
+#### 已实现的代码结构
+
+1. **列表 / 网格布局**：作者详情页“全部作品”增加列表与网格切换。列表继续使用既有 \`WorkListCard\`；网格使用既有 \`WorkGridCard\`。只改变展示方式，不改变 \`SearchBook\` 数据、作品点击目标或分页数据。
+2. **排序能力声明**：\`legado.profile\` v1 的 \`capabilities\` 增加可选 \`profileWorkSorts\`。书源声明为 true 时，App 调用 \`getProfileWorkSorts(profile, profileUrl)\` 获取排序项，返回 \`{key, label, default?}\` 数组。
+3. **过滤能力声明**：增加可选 \`profileWorkFilters\`。书源声明为 true 时，App 调用 \`getProfileWorkFilters(profile, profileUrl)\` 获取过滤项，返回 \`{key, label, type, values}\` 数组。
+4. **实际查询参数**：扩展 \`getProfileWorks(profile, page, cursor, profileUrl, sortKey, filters)\`。App 在排序或过滤变化时从第 1 页重新请求；分页时继续传递当前排序与过滤条件。过滤条件以 \`{过滤项key: 选中值}\` 对象传入。
+5. **旧接口兼容**：原有 \`getProfileWorks\` 前四个参数及顺序保持不变，新增参数追加在末尾；旧 JS 函数可忽略额外参数。传统 JSON 书源、未声明新能力的 JS 书源不显示排序/过滤控件，不触发新接口。
+6. **模板说明**：\`app/src/main/assets/js_source_template.js\` 已加入可选接口说明、返回结构及网站真实查询要求。
+
+#### 书源实现要求
+
+- \`getProfileWorkSorts\` / \`getProfileWorkFilters\` 只返回该人物主页真实可用的选项。
+- 书源必须在 \`getProfileWorks\` 中把 \`sortKey\` 和 \`filters\` 转换成网站请求参数，再重新请求网站并解析返回作品。
+- 不得只对已抓取的作品数组做本地排序或过滤。
+- 不支持某项能力时，不声明对应 flag；App 隐藏相应控件。
+- 当前 UI 的过滤控件按每个过滤项提供单选值及“全部 / 清除”操作；多选过滤协议尚未实现。
+
+#### 涉及文件
+
+- \`app/src/main/java/io/legado/app/model/jsSource/JsProfileModels.kt\`
+- \`app/src/main/java/io/legado/app/model/jsSource/JsSourceBook.kt\`
+- \`app/src/main/java/io/legado/app/ui/book/info/ProfileDetailActivity.kt\`
+- \`app/src/main/java/io/legado/app/ui/book/info/DetailPagesScreen.kt\`
+- \`app/src/main/assets/js_source_template.js\`
+
+#### 验证状态
+
+代码已写入 \`docs/app-manual-and-history\` 分支，但尚未运行 Kotlin 编译、单元测试、Rhino 书源执行、GitHub Actions、APK 构建或真机测试。MissAV 等具体书源尚未实现这两个可选函数，因此不能声称现有站点已提供排序或过滤；本轮完成的是 App 接口和 UI 接入，仍需书源逐站适配并验证网站返回结果。
