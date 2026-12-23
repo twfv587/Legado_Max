@@ -35,6 +35,8 @@ import androidx.compose.material.icons.filled.ExpandLess
 import androidx.compose.material.icons.filled.ExpandMore
 import androidx.compose.material.icons.filled.Favorite
 import androidx.compose.material.icons.filled.FavoriteBorder
+import androidx.compose.material.icons.filled.GridView
+import androidx.compose.material.icons.filled.ViewList
 import androidx.compose.material.icons.filled.Image
 import androidx.compose.material.icons.filled.MenuBook
 import androidx.compose.material.icons.filled.Download
@@ -42,7 +44,10 @@ import androidx.compose.material.icons.filled.MoreHoriz
 import androidx.compose.material.icons.filled.PlayArrow
 import androidx.compose.material.icons.filled.Refresh
 import androidx.compose.material.icons.filled.VideoLibrary
+import androidx.compose.material3.AlertDialog
 import androidx.compose.material3.Button
+import androidx.compose.material3.DropdownMenu
+import androidx.compose.material3.DropdownMenuItem
 import androidx.compose.material3.Card
 import androidx.compose.material3.CardDefaults
 import androidx.compose.material3.CircularProgressIndicator
@@ -76,11 +81,14 @@ import io.legado.app.data.entities.Book
 import io.legado.app.data.entities.BookChapter
 import io.legado.app.data.entities.SearchBook
 import io.legado.app.model.jsSource.Profile
+import io.legado.app.model.jsSource.JsProfileFilter
+import io.legado.app.model.jsSource.JsProfileSortOption
 import io.legado.app.help.book.isAudio
 import io.legado.app.help.book.isImage
 import io.legado.app.help.book.isVideo
 import io.legado.app.ui.widgets.work.WorkCardData
 import io.legado.app.ui.widgets.work.WorkListCard
+import io.legado.app.ui.widgets.work.WorkGridCard
 import io.legado.app.ui.widgets.work.WorkCover
 import io.legado.app.ui.widgets.work.WorkMediaKind
 import io.legado.app.ui.widgets.work.resolveWorkCoverUrl
@@ -459,7 +467,39 @@ internal fun ProfileDetailPage(
     onLoadMore: (() -> Unit)? = null,
     loadingMore: Boolean = false,
     backLabel: String = "返回作品",
+    sortOptions: List<JsProfileSortOption> = emptyList(),
+    filterOptions: List<JsProfileFilter> = emptyList(),
+    selectedSortKey: String? = null,
+    selectedFilters: Map<String, String> = emptyMap(),
+    onWorkQueryChanged: (String?, Map<String, String>) -> Unit = { _, _ -> },
 ) {
+    var worksLayout by rememberSaveable(profile?.sourceUrl + profile?.sourceProfileId + name) { mutableStateOf("list") }
+    var sortMenuExpanded by remember { mutableStateOf(false) }
+    var activeFilterKey by remember { mutableStateOf<String?>(null) }
+    val activeFilter = filterOptions.firstOrNull { it.key == activeFilterKey }
+    if (activeFilter != null) {
+        AlertDialog(
+            onDismissRequest = { activeFilterKey = null },
+            title = { Text(activeFilter.label) },
+            text = {
+                Column(verticalArrangement = Arrangement.spacedBy(4.dp)) {
+                    TextButton(onClick = {
+                        onWorkQueryChanged(selectedSortKey, selectedFilters - activeFilter.key)
+                        activeFilterKey = null
+                    }) { Text("全部 / 清除") }
+                    activeFilter.values.forEach { value ->
+                        TextButton(onClick = {
+                            onWorkQueryChanged(selectedSortKey, selectedFilters + (activeFilter.key to value))
+                            activeFilterKey = null
+                        }) {
+                            Text(if (selectedFilters[activeFilter.key] == value) "✓ $value" else value)
+                        }
+                    }
+                }
+            },
+            confirmButton = { TextButton(onClick = { activeFilterKey = null }) { Text("关闭") } },
+        )
+    }
     LazyColumn(
         modifier = modifier.fillMaxSize().windowInsetsPadding(WindowInsets.statusBars).background(MaterialTheme.colorScheme.background),
         contentPadding = PaddingValues(start = 18.dp, end = 18.dp, top = 8.dp, bottom = 28.dp),
@@ -535,11 +575,76 @@ internal fun ProfileDetailPage(
                 OutlinedButton(onClick = onRefresh, modifier = Modifier.weight(1f)) { Text("刷新资料") }
             }
         }
-        item { Text("全部作品", style = MaterialTheme.typography.titleLarge, fontWeight = FontWeight.Bold) }
+        item {
+            Row(verticalAlignment = Alignment.CenterVertically) {
+                Text("全部作品", modifier = Modifier.weight(1f), style = MaterialTheme.typography.titleLarge, fontWeight = FontWeight.Bold)
+                if (sortOptions.isNotEmpty()) {
+                    Box {
+                        TextButton(onClick = { sortMenuExpanded = true }) {
+                            Text("排序：${sortOptions.firstOrNull { it.key == selectedSortKey }?.label ?: "默认"}")
+                        }
+                        DropdownMenu(expanded = sortMenuExpanded, onDismissRequest = { sortMenuExpanded = false }) {
+                            DropdownMenuItem(
+                                text = { Text("网站默认") },
+                                onClick = {
+                                    sortMenuExpanded = false
+                                    onWorkQueryChanged(null, selectedFilters)
+                                },
+                            )
+                            sortOptions.forEach { option ->
+                                DropdownMenuItem(
+                                    text = { Text(option.label) },
+                                    onClick = {
+                                        sortMenuExpanded = false
+                                        onWorkQueryChanged(option.key, selectedFilters)
+                                    },
+                                )
+                            }
+                        }
+                    }
+                }
+                IconButton(onClick = { worksLayout = "list" }, enabled = worksLayout != "list") {
+                    Icon(Icons.Default.ViewList, contentDescription = "列表布局")
+                }
+                IconButton(onClick = { worksLayout = "grid" }, enabled = worksLayout != "grid") {
+                    Icon(Icons.Default.GridView, contentDescription = "网格布局")
+                }
+            }
+        }
+        if (filterOptions.isNotEmpty()) {
+            item {
+                Row(
+                    Modifier.fillMaxWidth().horizontalScroll(rememberScrollState()),
+                    horizontalArrangement = Arrangement.spacedBy(6.dp),
+                ) {
+                    filterOptions.forEach { filter ->
+                        val value = selectedFilters[filter.key]
+                        TextButton(onClick = { activeFilterKey = filter.key }) {
+                            Text("${filter.label}：${value ?: "全部"}")
+                        }
+                    }
+                }
+            }
+        }
         when {
             loading && works.isEmpty() -> item { Box(Modifier.fillMaxWidth().padding(28.dp), contentAlignment = Alignment.Center) { CircularProgressIndicator() } }
             works.isEmpty() && error != null -> item { Text(error, color = MaterialTheme.colorScheme.error) }
             works.isEmpty() -> item { EmptyProfileState("暂时没有获取到其他作品") }
+            worksLayout == "grid" -> items(
+                works.chunked(2),
+                key = { row -> row.joinToString("|") { it.bookUrl.ifBlank { it.name + it.author } } },
+            ) { row ->
+                Row(Modifier.fillMaxWidth(), horizontalArrangement = Arrangement.spacedBy(10.dp)) {
+                    row.forEach { work ->
+                        WorkGridCard(
+                            item = work.toWorkCardData(),
+                            modifier = Modifier.weight(1f),
+                            onClick = { onOpenWork(work) },
+                        )
+                    }
+                    if (row.size == 1) Spacer(Modifier.weight(1f))
+                }
+            }
             else -> items(works, key = { it.bookUrl.ifBlank { it.name + it.author } }) { WorkRow(it, onOpenWork) }
         }
         if (works.isNotEmpty() && error != null) {
