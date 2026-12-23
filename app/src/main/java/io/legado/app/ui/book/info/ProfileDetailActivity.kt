@@ -10,6 +10,7 @@ import io.legado.app.base.BaseComposeActivity
 import io.legado.app.data.appDb
 import io.legado.app.data.entities.SearchBook
 import io.legado.app.exception.NoStackTraceException
+import io.legado.app.model.jsSource.JsProfilePage
 import io.legado.app.model.jsSource.JsSourceBook
 import io.legado.app.model.jsSource.Profile
 import io.legado.app.ui.book.search.SearchActivity
@@ -55,25 +56,44 @@ class ProfileDetailActivity : BaseComposeActivity() {
         hasMore = false
         lifecycleScope.launch {
             runCatching {
-                val source = withContext(Dispatchers.IO) {
-                    appDb.bookSourceDao.getBookSource(sourceUrl)
-                } ?: throw NoStackTraceException("找不到人物所属书源")
-                val capabilities = JsSourceBook.getProfileCapabilitiesAwait(source)
-                    ?: throw NoStackTraceException("书源未声明人物能力")
-                var resolved = initial
-                if (capabilities.capabilities.profileDetail) {
-                    resolved = JsSourceBook.getProfileAwait(source, initial)
+                withContext(Dispatchers.IO) {
+                    val source = appDb.bookSourceDao.getBookSource(sourceUrl)
+                        ?: throw NoStackTraceException("找不到人物所属书源")
+                    val capabilities = JsSourceBook.getProfileCapabilitiesAwait(source)
+                        ?: throw NoStackTraceException("书源未声明人物能力")
+
+                    // 资料与作品是独立能力：任一接口失败都不能阻断另一项。
+                    val detailResult = if (capabilities.capabilities.profileDetail) {
+                        runCatching { JsSourceBook.getProfileAwait(source, initial) }
+                    } else {
+                        Result.success(initial)
+                    }
+                    val resolved = detailResult.getOrDefault(initial)
+
+                    val worksResult: Result<JsProfilePage<SearchBook>?> =
+                        if (capabilities.capabilities.profileWorks) {
+                            runCatching { JsSourceBook.getProfileWorksAwait(source, resolved, 1) }
+                        } else {
+                            Result.success(null)
+                        }
+
+                    val errors = listOfNotNull(
+                        detailResult.exceptionOrNull()?.let {
+                            "人物资料加载失败：${it.localizedMessage ?: it.javaClass.simpleName}"
+                        },
+                        worksResult.exceptionOrNull()?.let {
+                            "人物作品加载失败：${it.localizedMessage ?: it.javaClass.simpleName}"
+                        },
+                    )
+                    Triple(resolved, worksResult.getOrNull(), errors)
                 }
-                val firstPage = if (capabilities.capabilities.profileWorks) {
-                    JsSourceBook.getProfileWorksAwait(source, resolved, 1)
-                } else null
-                resolved to firstPage
-            }.onSuccess { (resolved, firstPage) ->
+            }.onSuccess { (resolved, firstPage, errors) ->
                 profile = resolved
                 works = firstPage?.items.orEmpty()
                 page = firstPage?.page ?: 1
                 hasMore = firstPage?.hasNext == true
                 nextWorksPageUrl = firstPage?.nextPageUrl
+                error = errors.takeIf { it.isNotEmpty() }?.joinToString("；")
                 loading = false
             }.onFailure {
                 error = it.localizedMessage ?: it.javaClass.simpleName
@@ -89,10 +109,11 @@ class ProfileDetailActivity : BaseComposeActivity() {
         error = null
         lifecycleScope.launch {
             runCatching {
-                val source = withContext(Dispatchers.IO) {
-                    appDb.bookSourceDao.getBookSource(sourceUrl)
-                } ?: throw NoStackTraceException("找不到人物所属书源")
-                JsSourceBook.getProfileWorksAwait(source, current, page + 1, nextWorksPageUrl)
+                withContext(Dispatchers.IO) {
+                    val source = appDb.bookSourceDao.getBookSource(sourceUrl)
+                        ?: throw NoStackTraceException("找不到人物所属书源")
+                    JsSourceBook.getProfileWorksAwait(source, current, page + 1, nextWorksPageUrl)
+                }
             }.onSuccess {
                 works = works + it.items
                 page = it.page
