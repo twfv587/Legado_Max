@@ -8,7 +8,7 @@ import io.legado.app.help.CacheManager
  */
 @Keep
 class InfoMap(val sourceUrl: String, scope: String? = null) : MutableMap<String, String> {
-    private val cacheKey = if (scope.isNullOrBlank()) cacheKey
+    private val cacheKey = if (scope.isNullOrBlank()) "infoMap_$sourceUrl"
         else "infoMap_${sourceUrl}_${MD5Utils.md5Encode(scope)}"
     private var actualMap: MutableMap<String, String>
     var needSave = false
