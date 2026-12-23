@@ -42,6 +42,8 @@ import io.legado.app.ui.book.explore.compose.ExploreShowInitArgs
 import io.legado.app.ui.book.explore.compose.EXPLORE_LAYOUT_GRID
 import io.legado.app.ui.book.explore.compose.EXPLORE_LAYOUT_WATERFALL
 import io.legado.app.ui.book.info.NewBookDetailActivity
+import io.legado.app.ui.book.info.ProfileDetailActivity
+import io.legado.app.model.jsSource.Profile
 import io.legado.app.model.VideoPlay
 import io.legado.app.ui.book.group.GroupSelectDialog
 import io.legado.app.ui.book.search.GlobalSearchActivity
@@ -70,6 +72,7 @@ import io.legado.app.utils.cnCompare
 import io.legado.app.utils.flowWithLifecycleAndDatabaseChange
 import io.legado.app.utils.getPrefBoolean
 import io.legado.app.utils.getPrefInt
+import io.legado.app.utils.GSON
 import io.legado.app.utils.putPrefBoolean
 import io.legado.app.utils.putPrefInt
 import io.legado.app.utils.showDialogFragment
@@ -235,6 +238,11 @@ class ExploreFragment() :
                     playlistId?.let { putExtra("videoPlaylistId", it) }
                 }
             },
+            onOpenProfile = { profile ->
+                startActivity<ProfileDetailActivity> {
+                    putExtra(ProfileDetailActivity.EXTRA_PROFILE, GSON.toJson(profile))
+                }
+            },
             addToShelf = { exploreShowViewModel.addToShelf(it) },
             onShowError = { message -> showDialogFragment(TextDialog("ERROR", message)) },
             onShowPhoto = { url, sourceUrl -> showDialogFragment(PhotoDialog(url, sourceUrl)) },
@@ -303,6 +311,12 @@ class ExploreFragment() :
             modernController.onBlockedCountChanged(it)
         }
         exploreShowViewModel.exploreKindsData.observe(this) { modernController.onKindsLoaded(it) }
+        exploreShowViewModel.profileItemsData.observe(this) {
+            modernController.onProfilesLoaded(it)
+        }
+        exploreShowViewModel.profilePageStateData.observe(this) {
+            modernController.onProfilePageStateChanged(it)
+        }
         exploreShowViewModel.errorLiveData.observe(this) { modernController.onFooterError(it) }
         exploreShowViewModel.errorTopLiveData.observe(this) { modernController.onTopFooterError(it) }
         exploreShowViewModel.upAdapterLiveData.observe(this) { modernController.onShelfStateChanged() }
