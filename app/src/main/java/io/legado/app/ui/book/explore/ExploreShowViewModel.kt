@@ -25,6 +25,7 @@ import kotlinx.coroutines.ExperimentalCoroutinesApi
 import kotlinx.coroutines.launch
 import kotlinx.coroutines.withContext
 import io.legado.app.help.source.exploreKinds
+import io.legado.app.help.source.obtainExploreInfoMap
 import io.legado.app.data.entities.rule.ExploreKind
 import java.util.concurrent.ConcurrentHashMap
 
@@ -195,7 +196,7 @@ class ExploreShowViewModel(application: Application) : BaseViewModel(application
         val url = buildExploreUrl(page)
         if (source == null || url == null) return
         val generation = loadGeneration
-        WebBook.exploreBook(viewModelScope, source, url, page)
+        WebBook.exploreBook(viewModelScope, source, url, page, infoMap = obtainExploreInfoMap(source.bookSourceUrl, currentKindBaseUrl))
             .timeout(if (BuildConfig.DEBUG) 0L else 60000L)
             .onSuccess(IO) { searchBooks ->
                 if (generation != loadGeneration) return@onSuccess
@@ -243,7 +244,7 @@ class ExploreShowViewModel(application: Application) : BaseViewModel(application
         val url = buildExploreUrl(requestPage)
         if (source == null || url == null) return
         val generation = loadGeneration
-        WebBook.exploreBook(viewModelScope, source, url, requestPage)
+        WebBook.exploreBook(viewModelScope, source, url, requestPage, infoMap = obtainExploreInfoMap(source.bookSourceUrl, currentKindBaseUrl))
             .timeout(if (BuildConfig.DEBUG) 0L else 60000L)
             .onSuccess(IO) { searchBooks ->
                 if (generation != loadGeneration) return@onSuccess
@@ -446,7 +447,7 @@ class ExploreShowViewModel(application: Application) : BaseViewModel(application
                     val preloadPage = parsePageFromUrl(url)
                     val preloadUrl = buildExploreUrlFromBase(url, preloadPage)
                     if (preloadUrl != null) {
-                        WebBook.exploreBookAwait(source, preloadUrl, preloadPage)
+                        WebBook.exploreBookAwait(source, preloadUrl, preloadPage, obtainExploreInfoMap(source.bookSourceUrl, url))
                     } else {
                         null
                     }
