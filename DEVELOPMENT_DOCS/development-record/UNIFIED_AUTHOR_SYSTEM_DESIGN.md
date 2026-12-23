@@ -1,8 +1,8 @@
 # 统一作者系统设计规格（提案）
 
-> 状态：设计整理中，尚未实施。  
+> 状态：第一版 JS 人物目录与统一人物详情入口已接入；仍待 Kotlin 编译、Android Lint、Release S APK 和真机验收。传统 JSON 人物规则、统一 Repository/Adapter 与完整收藏管理仍未完成。  
 > 文档日期：2026-12-24。  
-> 代码审查基准：`explore-category-filter-dev`，HEAD `865a051e9077155a191033ea96932faf5ce3397b`。  
+> 当前实现分支：`docs/app-manual-and-history`；第一版接入与审查修复记录见第 17 节。  
 > 关联审查：[作品详情与作者/演员资料页盘点](PAGE_AUDIT_WORK_AND_AUTHOR.md)、[发现页盘点](PAGE_AUDIT_DISCOVERY.md)、[搜索页盘点](PAGE_AUDIT_SEARCH.md)。  
 > 本文用于把已确认的产品方向转成可评审的技术规格。除“用户已确认”部分外，其余均为建议方案，不代表已获准修改代码。
 
