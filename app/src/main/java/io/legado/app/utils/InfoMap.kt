@@ -7,7 +7,7 @@ import io.legado.app.help.CacheManager
  * 发现按钮信息
  */
 @Keep
-class InfoMap(val sourceUrl: String, scope: String? = null) : MutableMap<String, String> {
+class InfoMap @JvmOverloads constructor(val sourceUrl: String, scope: String? = null) : MutableMap<String, String> {
     private val cacheKey = if (scope.isNullOrBlank()) "infoMap_$sourceUrl"
         else "infoMap_${sourceUrl}_${MD5Utils.md5Encode(scope)}"
     private var actualMap: MutableMap<String, String>
