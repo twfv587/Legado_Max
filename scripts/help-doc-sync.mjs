@@ -21,7 +21,7 @@ import url from 'node:url';
 const __dirname = path.dirname(url.fileURLToPath(import.meta.url));
 const repoRoot = path.resolve(__dirname, '..');
 
-const MAP_FILE = path.join(repoRoot, 'docs', 'help-doc-sync', 'map.json');
+const MAP_FILE = path.join(repoRoot, 'DEVELOPMENT_DOCS', 'help-doc-sync', 'map.json');
 const HELP_MD_DIR = path.join(
   repoRoot,
   'app',
