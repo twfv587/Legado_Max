@@ -85,8 +85,6 @@ import io.legado.app.ui.widgets.work.WorkMediaKind
 import io.legado.app.ui.widgets.work.resolveWorkCoverUrl
 import io.legado.app.ui.widgets.work.toWorkCardData
 
-private enum class DetailProfileType { Author, Actor }
-
 /** Hentai-Park-inspired information hierarchy, rendered with Legado's Material 3 theme. */
 @Composable
 internal fun DetailPagesScreen(
@@ -101,24 +99,24 @@ internal fun DetailPagesScreen(
     onDownload: () -> Unit,
     onMore: () -> Unit,
     onRefresh: () -> Unit,
-    onLoadAuthorWorks: () -> Unit,
+    onLoadAuthorWorks: (String) -> Unit,
     onOpenWork: (SearchBook) -> Unit,
     onSearchAuthor: (String) -> Unit,
     modifier: Modifier = Modifier,
 ) {
-    var profileType by rememberSaveable(book.bookUrl) { mutableStateOf<DetailProfileType?>(null) }
+    var showAuthorProfile by rememberSaveable(book.bookUrl) { mutableStateOf(false) }
     var profileName by rememberSaveable(book.bookUrl) { mutableStateOf("") }
-    BackHandler(enabled = profileType != null) { profileType = null }
+    BackHandler(enabled = showAuthorProfile) { showAuthorProfile = false }
 
-    if (profileType != null) {
+    if (showAuthorProfile) {
+        val isCurrentBookAuthor = profileName.trim() == firstAuthor(book.author).trim()
         ProfileDetailPage(
-            type = profileType!!,
             name = profileName,
-            works = if (profileType == DetailProfileType.Author) authorWorks else emptyList(),
-            loading = if (profileType == DetailProfileType.Author) authorWorksLoading else false,
-            error = if (profileType == DetailProfileType.Author) authorWorksError else null,
-            onBack = { profileType = null },
-            onRefresh = { if (profileType == DetailProfileType.Author) onLoadAuthorWorks() },
+            works = if (isCurrentBookAuthor) authorWorks else emptyList(),
+            loading = if (isCurrentBookAuthor) authorWorksLoading else false,
+            error = if (isCurrentBookAuthor) authorWorksError else null,
+            onBack = { showAuthorProfile = false },
+            onRefresh = { onLoadAuthorWorks(profileName) },
             onOpenWork = onOpenWork,
             onSearch = { onSearchAuthor(profileName) },
             modifier = modifier,
@@ -198,8 +196,7 @@ internal fun DetailPagesScreen(
                     DetailCover(book, typeLabel, Modifier.fillMaxWidth())
                     DetailTitleBlock(book, typeLabel) {
                         profileName = firstAuthor(book.author)
-                        profileType = DetailProfileType.Author
-                        onLoadAuthorWorks()
+                        showAuthorProfile = true
                     }
                 } else {
                     Row(horizontalArrangement = Arrangement.spacedBy(16.dp), verticalAlignment = Alignment.Top) {
@@ -207,8 +204,7 @@ internal fun DetailPagesScreen(
                         Column(Modifier.weight(1f), verticalArrangement = Arrangement.spacedBy(10.dp)) {
                             DetailTitleBlock(book, typeLabel) {
                                 profileName = firstAuthor(book.author)
-                                profileType = DetailProfileType.Author
-                                onLoadAuthorWorks()
+                                showAuthorProfile = true
                             }
                         }
                     }
@@ -303,7 +299,7 @@ internal fun DetailPagesScreen(
                         actors.forEach { actor ->
                             EntityChip(actor) {
                                 profileName = actor
-                                profileType = DetailProfileType.Actor
+                                showAuthorProfile = true
                             }
                         }
                     }
@@ -358,8 +354,7 @@ internal fun DetailPagesScreen(
                     action = "作者主页",
                     onAction = {
                         profileName = firstAuthor(book.author)
-                        profileType = DetailProfileType.Author
-                        onLoadAuthorWorks()
+                        showAuthorProfile = true
                     },
                 ) {
                     when {
@@ -443,7 +438,6 @@ private fun DetailTitleBlock(book: Book, typeLabel: String, onAuthor: () -> Unit
 
 @Composable
 private fun ProfileDetailPage(
-    type: DetailProfileType,
     name: String,
     works: List<SearchBook>,
     loading: Boolean,
@@ -454,7 +448,6 @@ private fun ProfileDetailPage(
     onSearch: () -> Unit,
     modifier: Modifier = Modifier,
 ) {
-    val isActor = type == DetailProfileType.Actor
     LazyColumn(
         modifier = modifier.fillMaxSize().windowInsetsPadding(WindowInsets.statusBars).background(MaterialTheme.colorScheme.background),
         contentPadding = PaddingValues(start = 18.dp, end = 18.dp, top = 8.dp, bottom = 28.dp),
@@ -472,7 +465,7 @@ private fun ProfileDetailPage(
         item {
             Card(shape = RoundedCornerShape(22.dp), colors = CardDefaults.cardColors(containerColor = MaterialTheme.colorScheme.surfaceContainerLow)) {
                 Row(Modifier.fillMaxWidth().padding(18.dp), horizontalArrangement = Arrangement.spacedBy(16.dp), verticalAlignment = Alignment.CenterVertically) {
-                    val profileCover = if (!isActor) works.firstNotNullOfOrNull { work -> resolveWorkCoverUrl(work.coverUrl, work.bookUrl) } else null
+                    val profileCover = works.firstNotNullOfOrNull { work -> resolveWorkCoverUrl(work.coverUrl, work.bookUrl) } else null
                     Box(Modifier.width(132.dp).aspectRatio(16f / 9f).clip(RoundedCornerShape(12.dp)).background(MaterialTheme.colorScheme.surfaceContainerHigh), contentAlignment = Alignment.Center) {
                         if (profileCover != null) {
                             ProfileCoverImage(profileCover, Modifier.fillMaxSize(), RoundedCornerShape(12.dp))
@@ -482,9 +475,9 @@ private fun ProfileDetailPage(
                     }
                     Column(Modifier.weight(1f), verticalArrangement = Arrangement.spacedBy(6.dp)) {
                         Text(name, style = MaterialTheme.typography.titleLarge, fontWeight = FontWeight.Bold)
-                        Text(if (isActor) "演员资料" else "作者资料", style = MaterialTheme.typography.bodyMedium, color = MaterialTheme.colorScheme.onSurfaceVariant)
-                        Text(if (isActor) "演员作品将由书源人物接口提供" else works.size.toString() + " 部已获取作品", style = MaterialTheme.typography.labelMedium, color = MaterialTheme.colorScheme.primary)
-                        if (!isActor) {
+                        Text("作者资料", style = MaterialTheme.typography.bodyMedium, color = MaterialTheme.colorScheme.onSurfaceVariant)
+                        Text(works.size.toString() + " 部已获取作品", style = MaterialTheme.typography.labelMedium, color = MaterialTheme.colorScheme.primary)
+                        {
                             val context = LocalContext.current
                             val prefs = remember(context) { context.getSharedPreferences("detail_author_favorites", android.content.Context.MODE_PRIVATE) }
                             val favoriteKey = "author_" + name.trim().lowercase()
@@ -512,9 +505,7 @@ private fun ProfileDetailPage(
             }
         }
         item { Text(if (isActor) "出演作品" else "全部作品", style = MaterialTheme.typography.titleLarge, fontWeight = FontWeight.Bold) }
-        if (isActor) {
-            item { EmptyProfileState("当前书源尚未提供演员作品数据接口") }
-        } else when {
+        when {
             loading -> item { Box(Modifier.fillMaxWidth().padding(28.dp), contentAlignment = Alignment.Center) { CircularProgressIndicator() } }
             error != null -> item { Text(error, color = MaterialTheme.colorScheme.error) }
             works.isEmpty() -> item { EmptyProfileState("暂时没有获取到其他作品") }
