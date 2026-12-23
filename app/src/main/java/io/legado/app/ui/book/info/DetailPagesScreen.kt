@@ -531,10 +531,13 @@ internal fun ProfileDetailPage(
         }
         item { Text("全部作品", style = MaterialTheme.typography.titleLarge, fontWeight = FontWeight.Bold) }
         when {
-            loading -> item { Box(Modifier.fillMaxWidth().padding(28.dp), contentAlignment = Alignment.Center) { CircularProgressIndicator() } }
-            error != null -> item { Text(error, color = MaterialTheme.colorScheme.error) }
+            loading && works.isEmpty() -> item { Box(Modifier.fillMaxWidth().padding(28.dp), contentAlignment = Alignment.Center) { CircularProgressIndicator() } }
+            works.isEmpty() && error != null -> item { Text(error, color = MaterialTheme.colorScheme.error) }
             works.isEmpty() -> item { EmptyProfileState("暂时没有获取到其他作品") }
             else -> items(works, key = { it.bookUrl.ifBlank { it.name + it.author } }) { WorkRow(it, onOpenWork) }
+        }
+        if (works.isNotEmpty() && error != null) {
+            item { Text(error, color = MaterialTheme.colorScheme.error) }
         }
         if (hasMore && onLoadMore != null) {
             item {
