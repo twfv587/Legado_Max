@@ -360,12 +360,15 @@ private fun ProfileDirectoryAvatar(
                     ImageView(ctx).apply { scaleType = ImageView.ScaleType.CENTER_CROP }
                 },
                 update = { image ->
-                    Glide.with(context)
-                        .load(imageUrl)
-                        .circleCrop()
-                        .placeholder(android.R.drawable.ic_menu_myplaces)
-                        .error(android.R.drawable.ic_menu_myplaces)
-                        .into(image)
+                    if (image.tag != imageUrl) {
+                        image.tag = imageUrl
+                        Glide.with(context)
+                            .load(imageUrl)
+                            .circleCrop()
+                            .placeholder(android.R.drawable.ic_menu_myplaces)
+                            .error(android.R.drawable.ic_menu_myplaces)
+                            .into(image)
+                    }
                 },
                 modifier = Modifier.fillMaxSize(),
             )
