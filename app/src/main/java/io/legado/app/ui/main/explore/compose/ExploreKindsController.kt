@@ -9,7 +9,6 @@ import io.legado.app.data.entities.BookSource
 import io.legado.app.data.entities.rule.ExploreKind
 import io.legado.app.help.source.clearExploreKindsCache
 import io.legado.app.help.source.exploreInfoMapList
-import io.legado.app.help.source.exploreKinds
 import io.legado.app.help.source.obtainExploreInfoMap
 import io.legado.app.help.webView.PooledWebView
 import io.legado.app.help.webView.WebJsExtensions.Companion.nameCache
