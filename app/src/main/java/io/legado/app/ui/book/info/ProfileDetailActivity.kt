@@ -11,6 +11,8 @@ import io.legado.app.data.appDb
 import io.legado.app.data.entities.SearchBook
 import io.legado.app.exception.NoStackTraceException
 import io.legado.app.model.jsSource.JsProfilePage
+import io.legado.app.model.jsSource.JsProfileFilter
+import io.legado.app.model.jsSource.JsProfileSortOption
 import io.legado.app.model.jsSource.JsSourceBook
 import io.legado.app.model.jsSource.Profile
 import io.legado.app.ui.book.search.SearchActivity
@@ -30,6 +32,10 @@ class ProfileDetailActivity : BaseComposeActivity() {
     private var nextWorksPageUrl: String? = null
     private var error by mutableStateOf<String?>(null)
     private var loadingMore by mutableStateOf(false)
+    private var workSortOptions by mutableStateOf<List<JsProfileSortOption>>(emptyList())
+    private var workFilterOptions by mutableStateOf<List<JsProfileFilter>>(emptyList())
+    private var selectedWorkSort by mutableStateOf<String?>(null)
+    private var selectedWorkFilters by mutableStateOf<Map<String, String>>(emptyMap())
 
     private var sourceUrl: String = ""
 
@@ -54,6 +60,10 @@ class ProfileDetailActivity : BaseComposeActivity() {
         page = 1
         nextWorksPageUrl = null
         hasMore = false
+        workSortOptions = emptyList()
+        workFilterOptions = emptyList()
+        selectedWorkSort = null
+        selectedWorkFilters = emptyMap()
         lifecycleScope.launch {
             runCatching {
                 withContext(Dispatchers.IO) {
@@ -95,6 +105,7 @@ class ProfileDetailActivity : BaseComposeActivity() {
                 nextWorksPageUrl = firstPage?.nextPageUrl
                 error = errors.takeIf { it.isNotEmpty() }?.joinToString("；")
                 loading = false
+                loadProfileWorkOptions(resolved)
             }.onFailure {
                 error = it.localizedMessage ?: it.javaClass.simpleName
                 loading = false
@@ -112,7 +123,7 @@ class ProfileDetailActivity : BaseComposeActivity() {
                 withContext(Dispatchers.IO) {
                     val source = appDb.bookSourceDao.getBookSource(sourceUrl)
                         ?: throw NoStackTraceException("找不到人物所属书源")
-                    JsSourceBook.getProfileWorksAwait(source, current, page + 1, nextWorksPageUrl)
+                    JsSourceBook.getProfileWorksAwait(source, current, page + 1, nextWorksPageUrl, selectedWorkSort, selectedWorkFilters)
                 }
             }.onSuccess {
                 works = works + it.items
@@ -123,6 +134,65 @@ class ProfileDetailActivity : BaseComposeActivity() {
             }.onFailure {
                 loadingMore = false
                 error = it.localizedMessage ?: it.javaClass.simpleName
+            }
+        }
+    }
+
+    private fun loadProfileWorkOptions(current: Profile) {
+        lifecycleScope.launch {
+            val options = withContext(Dispatchers.IO) {
+                runCatching {
+                    val source = appDb.bookSourceDao.getBookSource(sourceUrl)
+                        ?: throw NoStackTraceException("找不到人物所属书源")
+                    val capabilities = JsSourceBook.getProfileCapabilitiesAwait(source)
+                    val sorts = if (capabilities?.capabilities?.profileWorkSorts == true) {
+                        runCatching { JsSourceBook.getProfileWorkSortsAwait(source, current) }.getOrDefault(emptyList())
+                    } else emptyList()
+                    val filters = if (capabilities?.capabilities?.profileWorkFilters == true) {
+                        runCatching { JsSourceBook.getProfileWorkFiltersAwait(source, current) }.getOrDefault(emptyList())
+                    } else emptyList()
+                    sorts to filters
+                }.getOrDefault(emptyList<JsProfileSortOption>() to emptyList())
+            }
+            workSortOptions = options.first
+            workFilterOptions = options.second
+        }
+    }
+
+    private fun applyWorkQuery(sortKey: String?, filters: Map<String, String>) {
+        selectedWorkSort = sortKey
+        selectedWorkFilters = filters
+        val current = profile ?: return
+        loading = true
+        loadingMore = false
+        works = emptyList()
+        page = 1
+        nextWorksPageUrl = null
+        hasMore = false
+        error = null
+        lifecycleScope.launch {
+            runCatching {
+                withContext(Dispatchers.IO) {
+                    val source = appDb.bookSourceDao.getBookSource(sourceUrl)
+                        ?: throw NoStackTraceException("找不到人物所属书源")
+                    JsSourceBook.getProfileWorksAwait(
+                        source = source,
+                        profile = current,
+                        page = 1,
+                        cursor = null,
+                        sortKey = sortKey,
+                        filters = filters,
+                    )
+                }
+            }.onSuccess {
+                works = it.items
+                page = it.page
+                hasMore = it.hasNext
+                nextWorksPageUrl = it.nextPageUrl
+                loading = false
+            }.onFailure {
+                error = it.localizedMessage ?: it.javaClass.simpleName
+                loading = false
             }
         }
     }
@@ -149,6 +219,11 @@ class ProfileDetailActivity : BaseComposeActivity() {
             onLoadMore = ::loadMore,
             loadingMore = loadingMore,
             backLabel = "返回人物列表",
+            sortOptions = workSortOptions,
+            filterOptions = workFilterOptions,
+            selectedSortKey = selectedWorkSort,
+            selectedFilters = selectedWorkFilters,
+            onWorkQueryChanged = ::applyWorkQuery,
         )
     }
 
