@@ -46,6 +46,8 @@ import io.legado.app.ui.widget.components.AppScaffold
 import io.legado.app.ui.widget.components.BlockProgressChip
 import io.legado.app.ui.widget.components.BookBottomSheet
 import io.legado.app.ui.widget.components.EmptyContent
+import io.legado.app.ui.widget.components.FlexWrapItemSpec
+import io.legado.app.ui.widget.components.FlexWrapLayout
 import io.legado.app.ui.widget.components.LoadMoreFooter
 import io.legado.app.ui.widget.components.navigationBarBottomInset
 import io.legado.app.ui.widgets.work.WorkCardData
@@ -324,7 +326,7 @@ private fun WorkListFilterSheet(
                         shape = RoundedCornerShape(14.dp),
                     ) {
                         Text(
-                            "当前书源没有声明可用的下拉筛选项。",
+                            "当前书源没有声明可用的筛选项。",
                             Modifier.fillMaxWidth().padding(18.dp),
                             color = MaterialTheme.colorScheme.onSurfaceVariant,
                         )
@@ -348,17 +350,9 @@ private fun WorkListFilterSheet(
                     ) {
                         visibleKinds.forEach { (kind, options) ->
                             val title by rememberKindName(sourceUrl, kind, kindsController)
-                            var expanded by remember(kind.title) { mutableStateOf(false) }
-                            var optionQuery by remember(kind.title) { mutableStateOf("") }
-                            val filteredOptions = remember(options, optionQuery) {
-                                val term = optionQuery.trim()
-                                if (term.isBlank()) options
-                                else options.filter { it.contains(term, ignoreCase = true) }
-                            }
-
                             Column(
                                 Modifier.fillMaxWidth(),
-                                verticalArrangement = Arrangement.spacedBy(7.dp),
+                                verticalArrangement = Arrangement.spacedBy(9.dp),
                             ) {
                                 Text(
                                     title,
@@ -366,87 +360,20 @@ private fun WorkListFilterSheet(
                                     fontWeight = FontWeight.SemiBold,
                                     color = MaterialTheme.colorScheme.onSurface,
                                 )
-                                Box(Modifier.fillMaxWidth()) {
-                                    OutlinedTextField(
-                                        value = selectedValues[kind.title].orEmpty(),
-                                        onValueChange = {},
-                                        modifier = Modifier
-                                            .fillMaxWidth()
-                                            .clickable { expanded = true },
-                                        readOnly = true,
-                                        singleLine = true,
-                                        trailingIcon = {
-                                            Icon(Icons.Default.ArrowDropDown, contentDescription = "展开选项")
+                                FlexWrapLayout(
+                                    modifier = Modifier.fillMaxWidth(),
+                                    items = options.map { FlexWrapItemSpec() },
+                                    horizontalSpacing = 8.dp,
+                                    verticalSpacing = 8.dp,
+                                ) { index ->
+                                    val option = options[index]
+                                    FilterChip(
+                                        selected = option == selectedValues[kind.title],
+                                        onClick = {
+                                            selectedValues = selectedValues + (kind.title to option)
                                         },
-                                        shape = RoundedCornerShape(12.dp),
+                                        label = { Text(option, style = MaterialTheme.typography.labelLarge) },
                                     )
-                                    DropdownMenu(
-                                        expanded = expanded,
-                                        onDismissRequest = {
-                                            expanded = false
-                                            optionQuery = ""
-                                        },
-                                        modifier = Modifier
-                                            .widthIn(min = 260.dp, max = 320.dp)
-                                            .heightIn(max = 380.dp),
-                                    ) {
-                                        OutlinedTextField(
-                                            value = optionQuery,
-                                            onValueChange = { optionQuery = it },
-                                            modifier = Modifier
-                                                .fillMaxWidth()
-                                                .padding(horizontal = 8.dp, vertical = 4.dp),
-                                            singleLine = true,
-                                            placeholder = { Text("搜索$title") },
-                                            leadingIcon = {
-                                                Icon(Icons.Default.Search, contentDescription = null)
-                                            },
-                                            trailingIcon = {
-                                                if (optionQuery.isNotEmpty()) {
-                                                    IconButton(onClick = { optionQuery = "" }) {
-                                                        Icon(Icons.Default.Close, contentDescription = "清除搜索")
-                                                    }
-                                                }
-                                            },
-                                            shape = RoundedCornerShape(10.dp),
-                                        )
-                                        HorizontalDivider(
-                                            color = MaterialTheme.colorScheme.outlineVariant.copy(alpha = 0.45f)
-                                        )
-                                        Column(
-                                            Modifier
-                                                .heightIn(max = 280.dp)
-                                                .verticalScroll(rememberScrollState()),
-                                        ) {
-                                            filteredOptions.forEach { option ->
-                                                DropdownMenuItem(
-                                                    text = {
-                                                        Text(
-                                                            option,
-                                                            fontWeight = if (option == selectedValues[kind.title]) {
-                                                                FontWeight.SemiBold
-                                                            } else {
-                                                                FontWeight.Normal
-                                                            },
-                                                        )
-                                                    },
-                                                    onClick = {
-                                                        selectedValues = selectedValues + (kind.title to option)
-                                                        expanded = false
-                                                        optionQuery = ""
-                                                    },
-                                                )
-                                            }
-                                            if (filteredOptions.isEmpty()) {
-                                                Text(
-                                                    "没有匹配的筛选词条",
-                                                    Modifier.padding(16.dp),
-                                                    color = MaterialTheme.colorScheme.onSurfaceVariant,
-                                                    style = MaterialTheme.typography.bodySmall,
-                                                )
-                                            }
-                                        }
-                                    }
                                 }
                             }
                             HorizontalDivider(
