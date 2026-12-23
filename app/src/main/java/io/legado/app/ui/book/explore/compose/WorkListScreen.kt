@@ -388,11 +388,15 @@ private fun WorkListFilterSheet(
                                         onClick = {
                                             val nextValue = if (multiSelect) {
                                                 val next = selectedSet.toMutableSet()
-                                                if (option in next) {
+                                                val defaultOption = kind.default?.takeIf { it in options }
+                                                if (option == defaultOption) {
+                                                    next.clear()
+                                                    next.add(option)
+                                                } else if (option in next) {
                                                     next.remove(option)
+                                                    if (next.isEmpty()) defaultOption?.let(next::add)
                                                 } else {
-                                                    val defaultOption = kind.default?.takeIf { it in options }
-                                                    if (option != defaultOption) defaultOption?.let(next::remove)
+                                                    defaultOption?.let(next::remove)
                                                     next.add(option)
                                                 }
                                                 options.filter { it in next }.joinToString(",")
