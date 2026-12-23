@@ -109,14 +109,20 @@ internal fun DetailPagesScreen(
     var showAuthorProfile by rememberSaveable(book.bookUrl) { mutableStateOf(false) }
     var profileName by rememberSaveable(book.bookUrl) { mutableStateOf("") }
     BackHandler(enabled = showAuthorProfile) { showAuthorProfile = false }
+    val openProfileOrFallback: (String) -> Unit = { name ->
+        if (!onOpenProfile(name)) {
+            profileName = name
+            showAuthorProfile = true
+            onLoadAuthorWorks(name)
+        }
+    }
 
     if (showAuthorProfile) {
-        val isCurrentBookAuthor = profileName.trim() == firstAuthor(book.author).trim()
         ProfileDetailPage(
             name = profileName,
-            works = if (isCurrentBookAuthor) authorWorks else emptyList(),
-            loading = if (isCurrentBookAuthor) authorWorksLoading else false,
-            error = if (isCurrentBookAuthor) authorWorksError else null,
+            works = authorWorks,
+            loading = authorWorksLoading,
+            error = authorWorksError,
             onBack = { showAuthorProfile = false },
             onRefresh = { onLoadAuthorWorks(profileName) },
             onOpenWork = onOpenWork,
@@ -200,19 +206,14 @@ internal fun DetailPagesScreen(
                 if (book.isVideo) {
                     DetailCover(book, typeLabel, Modifier.fillMaxWidth())
                     DetailTitleBlock(book, typeLabel) {
-                        val name = firstAuthor(book.author)
-                        if (!onOpenProfile(name)) {
-                            profileName = name
-                            showAuthorProfile = true
-                        }
+                        openProfileOrFallback(firstAuthor(book.author))
                     }
                 } else {
                     Row(horizontalArrangement = Arrangement.spacedBy(16.dp), verticalAlignment = Alignment.Top) {
                         DetailCover(book, typeLabel, Modifier.width(112.dp))
                         Column(Modifier.weight(1f), verticalArrangement = Arrangement.spacedBy(10.dp)) {
                             DetailTitleBlock(book, typeLabel) {
-                                profileName = firstAuthor(book.author)
-                                showAuthorProfile = true
+                                openProfileOrFallback(firstAuthor(book.author))
                             }
                         }
                     }
@@ -306,10 +307,7 @@ internal fun DetailPagesScreen(
                     Row(Modifier.horizontalScroll(rememberScrollState()), horizontalArrangement = Arrangement.spacedBy(8.dp)) {
                         actors.forEach { actor ->
                             EntityChip(actor) {
-                                if (!onOpenProfile(actor)) {
-                                    profileName = actor
-                                    showAuthorProfile = true
-                                }
+                                openProfileOrFallback(actor)
                             }
                         }
                     }
@@ -363,8 +361,7 @@ internal fun DetailPagesScreen(
                     title = "作者其他作品",
                     action = "作者主页",
                     onAction = {
-                        profileName = firstAuthor(book.author)
-                        showAuthorProfile = true
+                        openProfileOrFallback(firstAuthor(book.author))
                     },
                 ) {
                     when {
