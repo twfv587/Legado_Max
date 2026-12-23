@@ -15,7 +15,11 @@ data class ExploreKind(
     /** 当前 URL 分类专属的作品列表筛选配置；其中 select/multiselect 的 action 在分类作用域内执行。null 表示沿用书源级旧筛选配置。 */
     val filters: List<ExploreKind>? = null,
     /** 分类筛选状态作用域；为空时使用该分类 URL。 */
-    val filterScope: String? = null
+    val filterScope: String? = null,
+    /** 目录条目类型；默认 work，只有显式声明人物能力的 JS 目录才设为 profile。 */
+    val itemType: String = "work",
+    /** 人物目录在 legado.profile 声明中的稳定 ID。 */
+    val profileDirectoryId: String? = null
 ) {
 
     @Suppress("ConstPropertyName")
@@ -57,6 +61,8 @@ data class ExploreKind(
                     && other.style == style
                     && other.filters == filters
                     && other.filterScope == filterScope
+                    && other.itemType == itemType
+                    && other.profileDirectoryId == profileDirectoryId
         }
         return false
     }
@@ -70,6 +76,8 @@ data class ExploreKind(
         result = 31 * result + (style?.hashCode() ?: 0)
         result = 31 * result + (filters?.hashCode() ?: 0)
         result = 31 * result + (filterScope?.hashCode() ?: 0)
+        result = 31 * result + itemType.hashCode()
+        result = 31 * result + (profileDirectoryId?.hashCode() ?: 0)
         return result
     }
 
