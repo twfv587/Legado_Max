@@ -362,7 +362,7 @@ private fun WorkListFilterSheet(
                                 )
                                 FlexWrapLayout(
                                     modifier = Modifier.fillMaxWidth(),
-                                    items = options.map { FlexWrapItemSpec() },
+                                    items = options.map { FlexWrapItemSpec(style = kind.style()) },
                                     horizontalSpacing = 8.dp,
                                     verticalSpacing = 8.dp,
                                 ) { index ->
