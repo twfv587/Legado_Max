@@ -525,6 +525,7 @@ class ExploreShowController(
         profilePageState = ExploreShowViewModel.ProfilePageState(1, false)
         saveCurrentScrollPosition()
         currentCategoryIndex = position
+        currentExploreUrl = url
         updateBooks(emptyList())
         footer = ExploreLoadMoreState(isLoading = true)
         // VM 已把页码重置为新分类基准页，向上翻页状态同步归零
