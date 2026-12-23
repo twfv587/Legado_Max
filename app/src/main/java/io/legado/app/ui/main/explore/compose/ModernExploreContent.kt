@@ -285,8 +285,8 @@ fun ModernExploreContent(
                 filterSourceUrl = selectedSourceUrl.orEmpty(),
                 filterScope = kindsState.kinds.firstOrNull {
                     it.type == ExploreKind.Type.url && it.url == controller.currentExploreUrl
-                }?.let { it.filterScope?.takeIf(String::isNotBlank) ?: it.url.orEmpty() }
-                    ?: controller.currentExploreUrl.orEmpty(),
+                }?.takeIf { it.filters != null }
+                    ?.let { it.filterScope?.takeIf(String::isNotBlank) ?: it.url },
                 kindsController = kindsController,
             )
             if (showBlockProgress && controller.blockedCount > 0) {
