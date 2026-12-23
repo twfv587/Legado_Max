@@ -13,6 +13,7 @@
 - [历史改造记录](development-record/CHANGE_HISTORY.md)：按功能领域汇总可从 Git 历史确认的改动，并标注证据与未核实事项。
 - [页面盘点：发现页](development-record/PAGE_AUDIT_DISCOVERY.md)：发现 Tab、新旧版发现、分类、筛选与数据导航的代码审查记录。
 - [页面盘点：搜索页](development-record/PAGE_AUDIT_SEARCH.md)：全局搜索、站内搜索、正文搜索、分页与筛选能力边界。
+- [页面盘点：作品详情与作者/演员资料页](development-record/PAGE_AUDIT_WORK_AND_AUTHOR.md)：作品详情入口、作者作品获取、收藏与演员/作者双模型差距。
 - [架构文档索引](architecture/README.md)
 - [项目开发规范索引](project-rules/README.md)
 - [路线图](roadmap/)
