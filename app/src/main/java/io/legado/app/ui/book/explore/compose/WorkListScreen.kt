@@ -1,5 +1,12 @@
 package io.legado.app.ui.book.explore.compose
 
+import androidx.compose.material.icons.filled.Person
+import com.bumptech.glide.Glide
+import androidx.compose.ui.viewinterop.AndroidView
+import androidx.compose.ui.platform.LocalContext
+import androidx.compose.ui.draw.clip
+import androidx.compose.foundation.shape.CircleShape
+import android.widget.ImageView
 import androidx.compose.foundation.background
 import androidx.compose.foundation.clickable
 import androidx.compose.foundation.horizontalScroll
@@ -278,40 +285,44 @@ private fun ProfileDirectoryList(
                 color = MaterialTheme.colorScheme.error,
             )
             profiles.isEmpty() -> EmptyContent()
-            else -> LazyColumn(
+            else -> LazyVerticalGrid(
+                columns = GridCells.Adaptive(minSize = 92.dp),
                 modifier = Modifier.fillMaxSize(),
-                contentPadding = PaddingValues(horizontal = 14.dp, vertical = 6.dp),
-                verticalArrangement = Arrangement.spacedBy(9.dp),
+                contentPadding = PaddingValues(horizontal = 12.dp, vertical = 8.dp),
+                horizontalArrangement = Arrangement.spacedBy(8.dp),
+                verticalArrangement = Arrangement.spacedBy(16.dp),
             ) {
-                itemsIndexed(profiles, key = { index, item -> item.sourceProfileId ?: item.profileUrl.ifBlank { "${item.name}_$index" } }) { _, profile ->
-                    Card(
-                        modifier = Modifier.fillMaxWidth().clickable { onOpenProfile(profile) },
-                        shape = RoundedCornerShape(14.dp),
-                        colors = CardDefaults.cardColors(containerColor = MaterialTheme.colorScheme.surfaceContainerLow),
+                itemsIndexed(
+                    profiles,
+                    key = { index, item -> item.sourceProfileId ?: item.profileUrl.ifBlank { "${item.name}_$index" } },
+                ) { _, profile ->
+                    Column(
+                        modifier = Modifier.fillMaxWidth().clickable { onOpenProfile(profile) }.padding(horizontal = 2.dp),
+                        horizontalAlignment = Alignment.CenterHorizontally,
+                        verticalArrangement = Arrangement.spacedBy(7.dp),
                     ) {
-                        Row(
-                            Modifier.fillMaxWidth().padding(15.dp),
-                            verticalAlignment = Alignment.CenterVertically,
-                            horizontalArrangement = Arrangement.spacedBy(12.dp),
-                        ) {
-                            Column(Modifier.weight(1f), verticalArrangement = Arrangement.spacedBy(4.dp)) {
-                                Text(profile.name, style = MaterialTheme.typography.titleMedium, fontWeight = FontWeight.SemiBold)
-                                profile.intro?.takeIf(String::isNotBlank)?.let {
-                                    Text(it, style = MaterialTheme.typography.bodySmall, color = MaterialTheme.colorScheme.onSurfaceVariant, maxLines = 2, overflow = TextOverflow.Ellipsis)
-                                }
-                                profile.workCount?.let {
-                                    Text("$it 部作品", style = MaterialTheme.typography.labelSmall, color = MaterialTheme.colorScheme.primary)
-                                }
-                            }
-                            Text("›", style = MaterialTheme.typography.headlineSmall, color = MaterialTheme.colorScheme.onSurfaceVariant)
-                        }
+                        ProfileDirectoryAvatar(
+                            imageUrl = profile.avatarUrl,
+                            modifier = Modifier.size(76.dp),
+                        )
+                        Text(
+                            text = profile.name,
+                            modifier = Modifier.fillMaxWidth(),
+                            style = MaterialTheme.typography.labelMedium,
+                            color = MaterialTheme.colorScheme.onSurface,
+                            maxLines = 2,
+                            overflow = TextOverflow.Ellipsis,
+                            textAlign = androidx.compose.ui.text.style.TextAlign.Center,
+                        )
                     }
                 }
                 pageState.error?.let { message ->
-                    item { Text(message, Modifier.fillMaxWidth().padding(12.dp), color = MaterialTheme.colorScheme.error) }
+                    item(span = { GridItemSpan(maxLineSpan) }) {
+                        Text(message, Modifier.fillMaxWidth().padding(12.dp), color = MaterialTheme.colorScheme.error)
+                    }
                 }
                 if (pageState.hasNext) {
-                    item {
+                    item(span = { GridItemSpan(maxLineSpan) }) {
                         OutlinedButton(
                             onClick = onLoadMore,
                             enabled = !pageState.loading,
@@ -320,6 +331,44 @@ private fun ProfileDirectoryList(
                     }
                 }
             }
+        }
+    }
+}
+
+@Composable
+private fun ProfileDirectoryAvatar(
+    imageUrl: String?,
+    modifier: Modifier = Modifier,
+) {
+    val context = LocalContext.current
+    Box(
+        modifier = modifier
+            .clip(CircleShape)
+            .background(MaterialTheme.colorScheme.surfaceContainerHigh),
+        contentAlignment = Alignment.Center,
+    ) {
+        if (imageUrl.isNullOrBlank()) {
+            Icon(
+                imageVector = Icons.Default.Person,
+                contentDescription = null,
+                modifier = Modifier.size(34.dp),
+                tint = MaterialTheme.colorScheme.onSurfaceVariant,
+            )
+        } else {
+            AndroidView(
+                factory = { ctx ->
+                    ImageView(ctx).apply { scaleType = ImageView.ScaleType.CENTER_CROP }
+                },
+                update = { image ->
+                    Glide.with(context)
+                        .load(imageUrl)
+                        .circleCrop()
+                        .placeholder(android.R.drawable.ic_menu_myplaces)
+                        .error(android.R.drawable.ic_menu_myplaces)
+                        .into(image)
+                },
+                modifier = Modifier.fillMaxSize(),
+            )
         }
     }
 }
