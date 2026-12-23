@@ -67,7 +67,7 @@ fun WorkListContent(
     showBlockProgress: Boolean = true,
     filterKinds: List<ExploreKind>,
     filterSourceUrl: String,
-    filterScope: String = filterSourceUrl,
+    filterScope: String? = null,
     kindsController: ExploreKindsController,
     filterKindsLoading: Boolean = false,
     filterKindsError: String? = null,
@@ -201,7 +201,7 @@ fun WorkListContent(
 private fun WorkListFilterSheet(
     kinds: List<ExploreKind>,
     sourceUrl: String,
-    scope: String,
+    scope: String?,
     kindsController: ExploreKindsController,
     isLoading: Boolean,
     errorMessage: String?,
@@ -364,7 +364,7 @@ private fun WorkListFilterSheet(
                         verticalArrangement = Arrangement.spacedBy(14.dp),
                     ) {
                         visibleKinds.forEach { (kind, options) ->
-                            val title by rememberKindName(sourceUrl, kind, kindsController)
+                            val title by rememberKindName(sourceUrl, kind, kindsController, scope)
                             Column(
                                 Modifier.fillMaxWidth(),
                                 verticalArrangement = Arrangement.spacedBy(9.dp),
