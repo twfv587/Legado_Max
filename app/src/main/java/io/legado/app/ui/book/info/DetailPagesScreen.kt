@@ -825,7 +825,7 @@ internal fun ProfileDetailPage(
                     onClick = { showColumnDialog = true },
                     contentPadding = PaddingValues(horizontal = 8.dp, vertical = 6.dp),
                 ) {
-                    Icon(Icons.Default.ViewColumn, contentDescription = null, modifier = Modifier.size(15.dp), tint = androidx.compose.ui.graphics.Color(0xFF5B7BA8))
+                    Icon(Icons.Default.ViewColumn, contentDescription = null, modifier = Modifier.size(17.dp), tint = androidx.compose.ui.graphics.Color(0xFF5B7BA8))
                     Spacer(Modifier.width(4.dp))
                     Text("$workColumnCount 列", color = androidx.compose.ui.graphics.Color(0xFF2D3643))
                 }
