@@ -919,7 +919,7 @@ fun WorkListScreen(
                             DropdownMenuItem(text = { Text("添加当前页全部作品到书架") }, onClick = { showMore = false; actions.onAddAllToShelfClick() })
                         }
                         DropdownMenuItem(
-                            text = { Text("内置浏览器打开当前列表地址") },
+                            text = { Text("跳转当前URL") },
                             onClick = { showMore = false; onOpenCurrentAddress() },
                         )
                         if (!controller.isProfileDirectory) {
