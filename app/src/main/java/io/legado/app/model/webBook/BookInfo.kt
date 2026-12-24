@@ -152,6 +152,9 @@ object BookInfo {
             if (it.isNotEmpty() && (mCanReName || book.author.isEmpty())) {
                 book.author = it
             }
+            if (book.author.isNotBlank() && book.author != originalAuthor) {
+                onAuthorParsed?.invoke(book.copy())
+            }
             Debug.log(bookSource.bookSourceUrl, "└${it}")
             
             FlowLogRecorder.logExtract(
