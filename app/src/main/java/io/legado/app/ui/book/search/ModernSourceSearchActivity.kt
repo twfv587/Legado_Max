@@ -73,6 +73,8 @@ import io.legado.app.data.entities.BookSource
 import io.legado.app.data.entities.BookSourcePart
 import io.legado.app.data.entities.SearchBook
 import io.legado.app.data.entities.SearchKeyword
+import io.legado.app.model.jsSource.JsProfileFilter
+import io.legado.app.model.jsSource.JsProfileSortOption
 import io.legado.app.domain.model.BookShelfState
 import io.legado.app.model.VideoPlay
 import io.legado.app.model.blockrule.BlockRuleStore
@@ -111,6 +113,10 @@ class ModernSourceSearchActivity : BaseComposeActivity(), SearchScopeDialog.Call
     private var showMoreMenu by mutableStateOf(false)
     private var precisionSearch by mutableStateOf(false)
     private var singleSourceMode by mutableStateOf(false)
+    private var searchSortOptions by mutableStateOf<List<JsProfileSortOption>>(emptyList())
+    private var searchFilterOptions by mutableStateOf<List<JsProfileFilter>>(emptyList())
+    private var selectedSearchSortKey by mutableStateOf<String?>(null)
+    private var selectedSearchFilters by mutableStateOf<Map<String, String>>(emptyMap())
 
     override fun onActivityCreated(savedInstanceState: Bundle?) {
         super.onActivityCreated(savedInstanceState)
@@ -121,6 +127,8 @@ class ModernSourceSearchActivity : BaseComposeActivity(), SearchScopeDialog.Call
         singleSourceMode = intent.getBooleanExtra(EXTRA_SINGLE_SOURCE, false)
         precisionSearch = getPrefBoolean(PreferKey.precisionSearch)
         scopeLabel = viewModel.searchScope.display
+        viewModel.searchSortOptionsLiveData.observe(this) { searchSortOptions = it }
+        viewModel.searchFilterOptionsLiveData.observe(this) { searchFilterOptions = it }
         viewModel.searchBookLiveData.observe(this) { result ->
             books = BlockRuleStore.filterSearchBooks(this, result)
             hasMore = viewModel.hasMore
@@ -169,7 +177,24 @@ class ModernSourceSearchActivity : BaseComposeActivity(), SearchScopeDialog.Call
         keyword = key
         viewModel.saveSearchKey(key)
         viewModel.searchKey = ""
-        viewModel.search(key)
+        selectedSearchSortKey = null
+        selectedSearchFilters = emptyMap()
+        searchSortOptions = emptyList()
+        searchFilterOptions = emptyList()
+        lifecycleScope.launch {
+            if (singleSourceMode) viewModel.loadSearchOptions(key)
+            viewModel.searchWithOptions(key, selectedSearchSortKey, selectedSearchFilters)
+        }
+    }
+
+    private fun applySearchSort(sortKey: String?) {
+        selectedSearchSortKey = sortKey
+        if (keyword.isNotBlank()) viewModel.searchWithOptions(keyword, selectedSearchSortKey, selectedSearchFilters)
+    }
+
+    private fun applySearchFilters(filters: Map<String, String>) {
+        selectedSearchFilters = filters
+        if (keyword.isNotBlank()) viewModel.searchWithOptions(keyword, selectedSearchSortKey, selectedSearchFilters)
     }
 
     private fun loadMore() {
@@ -216,6 +241,12 @@ class ModernSourceSearchActivity : BaseComposeActivity(), SearchScopeDialog.Call
             progressLabel = progressLabel,
             layoutMode = layoutMode,
             sortMode = sortMode,
+            searchSortOptions = searchSortOptions,
+            searchFilterOptions = searchFilterOptions,
+            selectedSearchSortKey = selectedSearchSortKey,
+            selectedSearchFilters = selectedSearchFilters,
+            onSearchSortChange = ::applySearchSort,
+            onSearchFiltersChange = ::applySearchFilters,
             showMoreMenu = showMoreMenu,
             precisionSearch = precisionSearch,
             onBack = { finish() },
@@ -283,6 +314,12 @@ private fun ModernSourceSearchScreen(
     progressLabel: String,
     layoutMode: Int,
     sortMode: Int,
+    searchSortOptions: List<JsProfileSortOption>,
+    searchFilterOptions: List<JsProfileFilter>,
+    selectedSearchSortKey: String?,
+    selectedSearchFilters: Map<String, String>,
+    onSearchSortChange: (String?) -> Unit,
+    onSearchFiltersChange: (Map<String, String>) -> Unit,
     showMoreMenu: Boolean,
     precisionSearch: Boolean,
     onBack: () -> Unit,
@@ -311,16 +348,16 @@ private fun ModernSourceSearchScreen(
                 .filter(String::isNotBlank)
         }.distinct().sorted()
     }
-    val filteredBooks = remember(books, selectedKind) {
-        selectedKind?.let { selected ->
+    val filteredBooks = remember(books, selectedKind, searchFilterOptions) {
+        if (searchFilterOptions.isNotEmpty()) books else selectedKind?.let { selected ->
             books.filter { book ->
                 book.kind.orEmpty().split(',', '，', ';', '；', '|')
                     .map(String::trim).any { it == selected }
             }
         } ?: books
     }
-    val sortedBooks = remember(filteredBooks, sortMode) {
-        when (sortMode) {
+    val sortedBooks = remember(filteredBooks, sortMode, searchSortOptions) {
+        if (searchSortOptions.isNotEmpty()) filteredBooks else when (sortMode) {
             1 -> filteredBooks.sortedBy { it.name.lowercase() }
             2 -> filteredBooks.sortedBy { it.author.lowercase() }
             3 -> filteredBooks.sortedByDescending { it.name.lowercase() }
@@ -332,16 +369,24 @@ private fun ModernSourceSearchScreen(
             onDismissRequest = { showSortDialog = false },
             title = { Text("作品排序") },
             text = {
-                Column(verticalArrangement = Arrangement.spacedBy(4.dp)) {
-                    listOf("默认", "标题 A-Z", "作者 A-Z", "标题 Z-A").forEachIndexed { index, label ->
-                        TextButton(
-                            onClick = {
-                                onSortChange(index)
-                                showSortDialog = false
-                            },
-                            modifier = Modifier.fillMaxWidth(),
-                        ) {
-                            Text(if (sortMode == index) "✓ $label" else label)
+                Column(
+                    modifier = Modifier.heightIn(max = 420.dp).verticalScroll(rememberScrollState()),
+                    verticalArrangement = Arrangement.spacedBy(4.dp),
+                ) {
+                    if (searchSortOptions.isNotEmpty()) {
+                        TextButton(onClick = { onSearchSortChange(null); showSortDialog = false }, modifier = Modifier.fillMaxWidth()) {
+                            Text(if (selectedSearchSortKey == null) "✓ 网站默认" else "网站默认")
+                        }
+                        searchSortOptions.forEach { option ->
+                            TextButton(onClick = { onSearchSortChange(option.key); showSortDialog = false }, modifier = Modifier.fillMaxWidth()) {
+                                Text(if (selectedSearchSortKey == option.key) "✓ " + option.label else option.label)
+                            }
+                        }
+                    } else {
+                        listOf("默认", "标题 A-Z", "作者 A-Z", "标题 Z-A").forEachIndexed { index, label ->
+                            TextButton(onClick = { onSortChange(index); showSortDialog = false }, modifier = Modifier.fillMaxWidth()) {
+                                Text(if (sortMode == index) "✓ " + label else label)
+                            }
                         }
                     }
                 }
@@ -360,18 +405,48 @@ private fun ModernSourceSearchScreen(
                     modifier = Modifier.heightIn(max = 420.dp).verticalScroll(rememberScrollState()),
                     verticalArrangement = Arrangement.spacedBy(4.dp),
                 ) {
-                    TextButton(
-                        onClick = { selectedKind = null; showFilterDialog = false },
-                        modifier = Modifier.fillMaxWidth(),
-                    ) {
-                        Text(if (selectedKind == null) "✓ 全部" else "全部")
-                    }
-                    kindOptions.forEach { kind ->
-                        TextButton(
-                            onClick = { selectedKind = kind; showFilterDialog = false },
-                            modifier = Modifier.fillMaxWidth(),
-                        ) {
-                            Text(if (selectedKind == kind) "✓ $kind" else kind)
+                    if (searchFilterOptions.isNotEmpty()) {
+                        var draftFilters by remember(selectedSearchFilters) { mutableStateOf(selectedSearchFilters) }
+                        searchFilterOptions.forEach { filter ->
+                            val multi = filter.type.equals("multi", true) ||
+                                filter.type.equals("multiSelect", true) || filter.type.equals("multiselect", true)
+                            val selected = draftFilters[filter.key].orEmpty().split(',').filter(String::isNotBlank).toSet()
+                            Text(filter.label, style = MaterialTheme.typography.labelLarge, color = MaterialTheme.colorScheme.onSurfaceVariant)
+                            filter.values.forEach { value ->
+                                val checked = value in selected || (selected.isEmpty() && (value == "所有" || value == "全部"))
+                                TextButton(
+                                    onClick = {
+                                        if (multi) {
+                                            val next = selected.toMutableSet()
+                                            if (value == "所有" || value == "全部") next.clear()
+                                            else if (!next.add(value)) next.remove(value)
+                                            draftFilters = if (next.isEmpty()) draftFilters - filter.key
+                                                else draftFilters + (filter.key to filter.values.filter { it in next }.joinToString(","))
+                                        } else {
+                                            val updated = if (value == "所有" || value == "全部") draftFilters - filter.key
+                                                else draftFilters + (filter.key to value)
+                                            onSearchFiltersChange(updated)
+                                            showFilterDialog = false
+                                        }
+                                    },
+                                    modifier = Modifier.fillMaxWidth(),
+                                ) { Text(if (checked) "✓ " + value else value) }
+                            }
+                        }
+                        if (searchFilterOptions.any { it.type.equals("multi", true) || it.type.equals("multiSelect", true) || it.type.equals("multiselect", true) }) {
+                            TextButton(onClick = { onSearchFiltersChange(draftFilters); showFilterDialog = false }, modifier = Modifier.fillMaxWidth()) {
+                                Text("应用筛选")
+                            }
+                        }
+                        TextButton(onClick = { onSearchFiltersChange(emptyMap()); showFilterDialog = false }, modifier = Modifier.fillMaxWidth()) { Text("清除全部筛选") }
+                    } else {
+                        TextButton(onClick = { selectedKind = null; showFilterDialog = false }, modifier = Modifier.fillMaxWidth()) {
+                            Text(if (selectedKind == null) "✓ 全部" else "全部")
+                        }
+                        kindOptions.forEach { kind ->
+                            TextButton(onClick = { selectedKind = kind; showFilterDialog = false }, modifier = Modifier.fillMaxWidth()) {
+                                Text(if (selectedKind == kind) "✓ " + kind else kind)
+                            }
                         }
                     }
                 }
@@ -471,7 +546,11 @@ private fun ModernSourceSearchScreen(
                             horizontalArrangement = Arrangement.spacedBy(5.dp),
                         ) {
                             Icon(Icons.Default.Sort, contentDescription = null, tint = MaterialTheme.colorScheme.primary)
-                            Text(listOf("默认", "标题", "作者", "倒序")[sortMode], style = MaterialTheme.typography.labelLarge)
+                            Text(
+                                if (searchSortOptions.isNotEmpty()) searchSortOptions.firstOrNull { it.key == selectedSearchSortKey }?.label ?: "排序"
+                                else listOf("默认", "标题", "作者", "倒序")[sortMode],
+                                style = MaterialTheme.typography.labelLarge
+                            )
                         }
                     }
                     Surface(
@@ -485,7 +564,9 @@ private fun ModernSourceSearchScreen(
                             horizontalArrangement = Arrangement.spacedBy(5.dp),
                         ) {
                             Icon(Icons.Default.FilterList, contentDescription = null, tint = MaterialTheme.colorScheme.primary)
-                            Text("筛选", style = MaterialTheme.typography.labelLarge)
+                            Text(if (searchFilterOptions.isNotEmpty()) {
+                                if (selectedSearchFilters.isEmpty()) "筛选" else "已筛选"
+                            } else "筛选", style = MaterialTheme.typography.labelLarge)
                         }
                     }
                     TextButton(onClick = onLayoutChange) {
