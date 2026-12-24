@@ -207,6 +207,7 @@ class ExploreFragment() :
                     .setMaxValue(10)
                     .setMinValue(1)
                     .setValue(current)
+                    .setRoundedCorners()
                     .show(onPicked)
             },
             onAddAllToShelfClick = {
