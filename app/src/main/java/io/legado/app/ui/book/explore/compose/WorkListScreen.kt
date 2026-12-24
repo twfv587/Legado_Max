@@ -898,6 +898,8 @@ fun WorkListScreen(
         sourceKindsLoading = false
     }
     var showMore by remember { mutableStateOf(false) }
+    var showColumnSheet by remember { mutableStateOf(false) }
+    var columnDraft by remember(controller.columnGrid) { mutableIntStateOf(controller.columnGrid) }
     var showBookSheet by remember { mutableStateOf(false) }
     var selectedBook by remember { mutableStateOf<SearchBook?>(null) }
     var selectedShelfState by remember { mutableStateOf(BookShelfState.NOT_IN_SHELF) }
@@ -988,7 +990,8 @@ fun WorkListScreen(
                             if (!controller.isProfileDirectory && controller.layoutMode == EXPLORE_LAYOUT_GRID) {
                                 DropdownMenuItem(text = { Text("调整网格列数") }, onClick = {
                                     showMore = false
-                                    actions.onColumnPick(controller.columnGrid) { controller.selectColumnCount(it) }
+                                    columnDraft = controller.columnGrid
+                                    showColumnSheet = true
                                 })
                             }
                             if (!controller.isProfileDirectory) {
@@ -1031,6 +1034,51 @@ fun WorkListScreen(
                     onShowBlockRuleClick = actions.onShowBlockRuleClick,
                     modifier = Modifier.weight(1f),
                 )
+            }
+        }
+    }
+
+    if (showColumnSheet) {
+        ModalBottomSheet(
+            onDismissRequest = { showColumnSheet = false },
+            sheetState = rememberModalBottomSheetState(skipPartiallyExpanded = true),
+            containerColor = MaterialTheme.colorScheme.surface,
+            dragHandle = { BottomSheetDefaults.DragHandle() },
+        ) {
+            Column(
+                Modifier.fillMaxWidth().navigationBarsPadding()
+                    .padding(horizontal = 20.dp).padding(bottom = 24.dp),
+                verticalArrangement = Arrangement.spacedBy(14.dp),
+            ) {
+                Text("调整列数", style = MaterialTheme.typography.titleLarge, fontWeight = FontWeight.Bold)
+                Text(
+                    "选择作品网格每行显示的列数。",
+                    style = MaterialTheme.typography.bodySmall,
+                    color = MaterialTheme.colorScheme.onSurfaceVariant,
+                )
+                FlowRow(
+                    modifier = Modifier.fillMaxWidth(),
+                    horizontalArrangement = Arrangement.spacedBy(8.dp),
+                    verticalArrangement = Arrangement.spacedBy(8.dp),
+                ) {
+                    (1..10).forEach { count ->
+                        FilterChip(
+                            selected = columnDraft == count,
+                            onClick = { columnDraft = count },
+                            label = { Text("${count}列") },
+                        )
+                    }
+                }
+                Row(
+                    Modifier.fillMaxWidth(),
+                    horizontalArrangement = Arrangement.End,
+                ) {
+                    TextButton(onClick = { showColumnSheet = false }) { Text("取消") }
+                    Button(onClick = {
+                        controller.selectColumnCount(columnDraft)
+                        showColumnSheet = false
+                    }) { Text("应用") }
+                }
             }
         }
     }
