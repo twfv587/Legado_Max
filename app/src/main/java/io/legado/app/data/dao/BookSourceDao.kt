@@ -412,7 +412,15 @@ interface BookSourceDao {
     @Query("select * from book_sources where enabled = 1 and homepageModules is not null and homepageModules != '' order by customOrder asc")
     fun flowHomepageSources(): Flow<List<BookSource>>
 
-    @Query("""select * from book_sources where enabled = 1 and (\n        (exploreUrl is not null and trim(exploreUrl) <> '')\n        or instr(ifnull(mainJs, ''), 'getExploreCategories') > 0\n    ) order by customOrder asc""")
+    @Query(
+        """select * from book_sources
+        where enabled = 1
+        and (
+            (exploreUrl is not null and trim(exploreUrl) <> '')
+            or instr(ifnull(mainJs, ''), 'getExploreCategories') > 0
+        )
+        order by customOrder asc"""
+    )
     fun flowExploreSources(): Flow<List<BookSource>>
 
     @Query("SELECT bookSourceUrl, enabled FROM book_sources ORDER BY customOrder ASC")
