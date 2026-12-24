@@ -260,6 +260,7 @@ class BookInfoViewModel(application: Application) : BaseViewModel(application) {
                 }
             } else {
                 // 刷新时重新从数据库解析书源，避免依赖 upBook() 的异步初始化状态。
+                bookSource = null
                 bookSource = appDb.bookSourceDao.getBookSource(book.origin)
                     ?: throw NoStackTraceException("找不到作品对应的书源")
                 if (book.originName != bookSource?.bookSourceName) {
