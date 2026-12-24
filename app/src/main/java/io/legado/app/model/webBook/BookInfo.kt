@@ -61,6 +61,7 @@ object BookInfo {
         redirectUrl: String,
         body: String?,
         canReName: Boolean,
+        onAuthorParsed: ((Book) -> Unit)? = null,
     ) {
         body ?: throw NoStackTraceException(
             appCtx.getString(R.string.error_get_web_content, baseUrl)
