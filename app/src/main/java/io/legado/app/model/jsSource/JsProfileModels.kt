@@ -57,6 +57,8 @@ data class Profile(
     val intro: String? = null,
     val workCount: Int? = null,
     val extraInfo: Map<String, String> = emptyMap(),
+    /** 人物类型，用于区分同一书源中的作者与演员。 */
+    val profileType: String = "author",
 )
 
 /** 人物列表或人物作品列表的来源分页结果。 */
@@ -141,6 +143,8 @@ object JsProfileMarshaller {
                 ?.mapNotNull { (key, value) ->
                     value.asSafeString()?.takeIf(String::isNotBlank)?.let { key to it }
                 }?.toMap().orEmpty(),
+            profileType = (element.string("profileType") ?: element.string("type"))
+                ?.takeIf(String::isNotBlank)?.lowercase() ?: "author",
         )
     }
 
