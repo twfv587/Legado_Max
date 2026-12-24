@@ -148,8 +148,8 @@ class WorkListActivity : BaseComposeActivity(), GroupSelectDialog.CallBack {
         persistColumnGrid = { categoryUrl, count ->
             putPrefInt(workListColumnKey(categoryUrl), count)
         },
-        persistColumnWaterfall = { count ->
-            putPrefInt(workListColumnKey(controller.currentExploreUrl), count)
+        persistColumnWaterfall = { categoryUrl, count ->
+            putPrefInt(workListColumnKey(categoryUrl), count)
         },
         persistShowCategoryTab = {
             Unit
