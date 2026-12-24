@@ -103,9 +103,8 @@ import io.legado.app.help.book.isAudio
 import io.legado.app.help.book.isImage
 import io.legado.app.help.book.isVideo
 import io.legado.app.ui.widgets.work.WorkCardData
-import io.legado.app.ui.widgets.work.WorkListCard
-import io.legado.app.ui.widgets.work.WorkGridCard
-import io.legado.app.ui.widgets.work.WorkCover
+import io.legado.app.ui.book.explore.compose.NewWorkGridCard
+import io.legado.app.ui.book.explore.compose.NewWorkRowCard
 import io.legado.app.ui.widgets.work.WorkMediaKind
 import io.legado.app.ui.widgets.work.resolveWorkCoverUrl
 import io.legado.app.ui.widgets.work.toWorkCardData
@@ -757,16 +756,26 @@ internal fun ProfileDetailPage(
             ) { row ->
                 Row(Modifier.fillMaxWidth(), horizontalArrangement = Arrangement.spacedBy(10.dp)) {
                     row.forEach { work ->
-                        WorkGridCard(
-                            item = work.toWorkCardData(),
+                        NewWorkGridCard(
+                            book = work,
+                            data = work.toWorkCardData(),
                             modifier = Modifier.weight(1f),
                             onClick = { onOpenWork(work) },
+                            onLongClick = {},
                         )
                     }
                     if (row.size == 1) Spacer(Modifier.weight(1f))
                 }
             }
-            else -> items(works, key = { it.bookUrl.ifBlank { it.name + it.author } }) { WorkRow(it, onOpenWork) }
+            else -> items(works, key = { it.bookUrl.ifBlank { it.name + it.author } }) { work ->
+                NewWorkRowCard(
+                    book = work,
+                    data = work.toWorkCardData(),
+                    modifier = Modifier.fillMaxWidth(),
+                    onClick = { onOpenWork(work) },
+                    onLongClick = {},
+                )
+            }
         }
         if (works.isNotEmpty() && error != null) {
             item { Text(error, color = MaterialTheme.colorScheme.error) }
@@ -826,14 +835,6 @@ private fun ProfileCoverImage(url: String, modifier: Modifier, shape: androidx.c
         factory = { ctx -> ImageView(ctx).apply { scaleType = ImageView.ScaleType.FIT_CENTER } },
         update = { image -> Glide.with(context).load(url).fitCenter().into(image) },
         modifier = modifier.clip(shape),
-    )
-}
-
-@Composable
-private fun WorkRow(work: SearchBook, onClick: (SearchBook) -> Unit) {
-    WorkListCard(
-        item = work.toWorkCardData(),
-        onClick = { onClick(work) },
     )
 }
 
