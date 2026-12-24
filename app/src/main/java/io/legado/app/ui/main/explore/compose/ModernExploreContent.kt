@@ -587,7 +587,7 @@ private fun ModernExploreHeader(
                 DropdownMenuItem(text = { Text(stringResource(R.string.refresh)) }, onClick = {
                     showMoreMenu = false; onRefreshSource()
                 })
-                DropdownMenuItem(text = { Text("内置浏览器打开当前列表地址") }, onClick = {
+                DropdownMenuItem(text = { Text("跳转当前URL") }, onClick = {
                     showMoreMenu = false; onViewCurrentAddress()
                 })
                 if (hasLoginUrl) DropdownMenuItem(text = { Text(stringResource(R.string.login)) }, onClick = {
