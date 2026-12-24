@@ -316,6 +316,12 @@ class ExploreFragment() :
         exploreShowViewModel.profilePageStateData.observe(this) {
             modernController.onProfilePageStateChanged(it)
         }
+        exploreShowViewModel.exploreSortOptionsData.observe(this) {
+            modernController.onExploreSortOptionsLoaded(it)
+        }
+        exploreShowViewModel.exploreFilterOptionsData.observe(this) {
+            modernController.onExploreFilterOptionsLoaded(it)
+        }
         exploreShowViewModel.errorLiveData.observe(this) { modernController.onFooterError(it) }
         exploreShowViewModel.errorTopLiveData.observe(this) { modernController.onTopFooterError(it) }
         exploreShowViewModel.upAdapterLiveData.observe(this) { modernController.onShelfStateChanged() }
