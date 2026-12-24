@@ -5,6 +5,7 @@ import io.legado.app.lib.theme.eInkGrayscale
 import androidx.compose.foundation.clickable
 import androidx.compose.foundation.layout.Box
 import androidx.compose.foundation.layout.Column
+import androidx.compose.foundation.layout.FlowRow
 import androidx.compose.foundation.layout.Row
 import androidx.compose.foundation.layout.fillMaxSize
 import androidx.compose.foundation.layout.fillMaxWidth
@@ -15,10 +16,13 @@ import androidx.compose.foundation.layout.size
 import androidx.compose.foundation.rememberScrollState
 import androidx.compose.foundation.verticalScroll
 import androidx.compose.material3.AlertDialog
+import androidx.compose.material.icons.Icons
+import androidx.compose.material.icons.filled.Menu
 import androidx.compose.material3.DropdownMenu
 import androidx.compose.material3.DropdownMenuItem
 import androidx.compose.material3.Icon
 import androidx.compose.material3.IconButton
+import androidx.compose.material3.FilterChip
 import androidx.compose.material3.Text
 import androidx.compose.material3.TextButton
 import androidx.compose.runtime.Composable
@@ -50,9 +54,7 @@ import io.legado.app.ui.book.explore.compose.WorkListContent
 import io.legado.app.ui.theme.AppDimens
 import io.legado.app.ui.theme.pageTopBarBackground
 import io.legado.app.ui.theme.pageTopBarColors
-import io.legado.app.ui.widget.components.ModernTagBar
 import io.legado.app.ui.widget.components.dialog.AppSearchableChoiceDialog
-import io.legado.app.ui.widget.components.dialog.AppTagGridDialog
 import io.legado.app.ui.widget.components.BlockProgressChip
 import io.legado.app.ui.widget.components.BookBottomSheet
 import io.legado.app.ui.widget.components.FlexWrapItemSpec
@@ -82,7 +84,6 @@ private class ModernTagModel(
 )
 
 /** 标签/分组展开弹窗的数量阈值（对齐参考分支 ExpandableTagSelector.EXPAND_THRESHOLD） */
-private const val TAG_EXPAND_THRESHOLD = 12
 
 /**
  * 新版发现：在发现主 Tab 内直接显示"源切换 + 分类标签 + 内容列表"，
@@ -133,8 +134,7 @@ fun ModernExploreContent(
     var sheetBook by remember { mutableStateOf<SearchBook?>(null) }
     var sheetShelfState by remember { mutableStateOf(BookShelfState.NOT_IN_SHELF) }
     var showSettingsSheet by remember { mutableStateOf(false) }
-    var showTagPicker by remember { mutableStateOf(false) }
-    var showGroupPicker by remember { mutableStateOf(false) }
+    var showCategoryDialog by remember { mutableStateOf(false) }
 
     // 分类区状态：随选中源重建；书源规则刷新信号（长按刷新/登录/筛选回调）变化时重建
     val kindsState = remember(selectedSourceUrl) { ExploreKindsState() }
@@ -142,8 +142,6 @@ fun ModernExploreContent(
     var handledRefreshTick by remember(selectedSourceUrl) { mutableStateOf(0) }
     // 当前选中的标签 URL（筛选重建后据此恢复）
     var selectedTagUrl by remember(selectedSourceUrl) { mutableStateOf<String?>(null) }
-    // 当前大分组（随选中源重置）
-    var currentGroup by remember(selectedSourceUrl) { mutableStateOf<String?>(null) }
 
     val allLabel = stringResource(R.string.all)
     val otherLabel = stringResource(R.string.other)
@@ -181,52 +179,18 @@ fun ModernExploreContent(
         buildModernTagItems(kindsState.kinds, allLabel, otherLabel)
     }
     val allItems = tagModel.items
-    // 分组条同样只列有可加载分类的分组：select/text/button/toggle 只进「发现页管理」表单，
-    // 它们在第一个分组标题之前也会带上「其它」，但那个「其它」切进去什么都没有（哔哩哔哩源
-    // 前面 4 项就是搜索类型/搜索关键词/搜索按钮），不该因此凭空多出一个空分组
-    val groups = remember(allItems) {
-        allItems.filter { it.isLoadableTag() }.mapNotNull { it.group }.distinct()
-    }
-    val currentGroupValue = groups.firstOrNull { it == currentGroup } ?: groups.firstOrNull()
-    val tagItems = remember(allItems, currentGroupValue) {
-        allItems.filter {
-            it.isLoadableTag() && (currentGroupValue == null || it.group == currentGroupValue)
-        }
+    val categoryGroups = remember(allItems, otherLabel) {
+        allItems.filter { it.isLoadableTag() }
+            .groupBy { it.group ?: otherLabel }
+            .toList()
     }
     val settingItems = remember(allItems) { buildModernSettingItems(allItems) }
-    // 展开弹窗按书源 style 的 flex 声明排布（与分类区、发现页管理表单同一套口径）
-    val groupSpecs = remember(groups, tagModel) {
-        buildModernGroupSpecs(groups, tagModel.groupHeaders)
-    }
-    val tagSpecs = remember(tagItems) {
-        tagItems.map { FlexWrapItemSpec(style = it.kind.style()) }
-    }
-
-    // 切换大分组（对齐参考分支 rvDiscoverSelects 点击 → applyDiscoverTagFilterAndSelect）：
-    // 当前选中标签不属于新分组时，自动选中并加载新分组的第一个 url 类标签，
-    // 否则只切分组条、内容区还停在旧分组（起点按钮筛选这类多分组源上必现）
-    fun selectGroup(group: String?) {
-        currentGroup = group
-        val groupTags = allItems.filter { it.group == group && it.isLoadableTag() }
-        if (groupTags.none { it.url == selectedTagUrl }) {
-            val target = groupTags.firstOrNull()
-            selectedTagUrl = target?.url
-            if (target != null) {
-                controller.loadExploreUrl(target.url.orEmpty(), target.text)
-            } else {
-                // 分组下没有可选分类（如按钮筛选组）：清空内容区显示空态，
-                // 不保留上一个分组的内容（对齐参考分支 clearDiscoverBooksToEmpty）
-                controller.clearBooksToEmpty()
-            }
-        }
-    }
-
     Column(modifier.fillMaxSize()) {
         ModernExploreHeader(
             controller = controller,
             actions = actions,
             onSwitchLegacy = onSwitchLegacy,
-            onBackToDiscovery = onBackToDiscovery,
+            onOpenCategories = { showCategoryDialog = true },
             sources = sources,
             selectedSourceUrl = selectedSourceUrl,
             hasSettings = settingItems.isNotEmpty(),
@@ -238,30 +202,6 @@ fun ModernExploreContent(
             onSearchSource = onSearchSource,
             onViewCurrentAddress = onViewCurrentAddress,
             modifier = Modifier.fillMaxWidth(),
-        )
-        // 大分组条：仅当书源声明了整行分组项时显示
-        if (currentGroupValue != null) {
-            ModernTagBar(
-                items = groups,
-                selectedIndex = groups.indexOf(currentGroupValue),
-                onSelect = { index -> selectGroup(groups.getOrNull(index)) },
-                onExpand = { showGroupPicker = true },
-                showExpand = groups.size >= TAG_EXPAND_THRESHOLD,
-            )
-        }
-        // 当前分组的 url 类标签条
-        ModernTagBar(
-            items = tagItems.map { it.text },
-            selectedIndex = tagItems.indexOfFirst { it.url == selectedTagUrl },
-            onSelect = { index ->
-                val item = tagItems.getOrNull(index) ?: return@ModernTagBar
-                item.url?.let {
-                    selectedTagUrl = it
-                    controller.loadExploreUrl(it, item.text)
-                }
-            },
-            onExpand = { showTagPicker = true },
-            showExpand = tagItems.size >= TAG_EXPAND_THRESHOLD,
         )
         Box(
             Modifier
@@ -289,6 +229,14 @@ fun ModernExploreContent(
                 }?.takeIf { it.filters != null }
                     ?.let { it.filterScope?.takeIf(String::isNotBlank) ?: it.url },
                 kindsController = kindsController,
+                onPagePick = {
+                    actions.onPagePick(controller.currentPage) { controller.skipPageTo(it) }
+                },
+                onColumnPick = {
+                    actions.onColumnPick(controller.effectiveColumnCount()) {
+                        controller.selectColumnCount(it)
+                    }
+                },
             )
             if (showBlockProgress && controller.blockedCount > 0) {
                 BlockProgressChip(
@@ -319,36 +267,55 @@ fun ModernExploreContent(
         )
     }
 
-    if (showTagPicker) {
-        AppTagGridDialog(
-            title = stringResource(R.string.select),
-            options = tagItems.map { it.text },
-            selectedIndex = tagItems.indexOfFirst { it.url == selectedTagUrl },
-            onSelect = { index ->
-                showTagPicker = false
-                tagItems.getOrNull(index)?.let { item ->
-                    item.url?.let {
-                        selectedTagUrl = it
-                        controller.loadExploreUrl(it, item.text)
+    if (showCategoryDialog) {
+        AlertDialog(
+            modifier = Modifier.eInkGrayscale(),
+            onDismissRequest = { showCategoryDialog = false },
+            title = { Text("选择分类") },
+            text = {
+                Column(
+                    modifier = Modifier
+                        .heightIn(max = 480.dp)
+                        .verticalScroll(rememberScrollState()),
+                    verticalArrangement = androidx.compose.foundation.layout.Arrangement.spacedBy(12.dp),
+                ) {
+                    if (categoryGroups.isEmpty()) {
+                        Text("当前书源没有可用的发现分类")
+                    } else {
+                        categoryGroups.forEach { (groupName, items) ->
+                            if (categoryGroups.size > 1 || groupName != otherLabel) {
+                                Text(
+                                    groupName,
+                                    fontWeight = FontWeight.SemiBold,
+                                    color = androidx.compose.material3.MaterialTheme.colorScheme.onSurfaceVariant,
+                                )
+                            }
+                            FlowRow(
+                                modifier = Modifier.fillMaxWidth(),
+                                horizontalArrangement = androidx.compose.foundation.layout.Arrangement.spacedBy(7.dp),
+                                verticalArrangement = androidx.compose.foundation.layout.Arrangement.spacedBy(6.dp),
+                            ) {
+                                items.forEach { item ->
+                                    FilterChip(
+                                        selected = item.url == selectedTagUrl,
+                                        onClick = {
+                                            showCategoryDialog = false
+                                            item.url?.let { url ->
+                                                selectedTagUrl = url
+                                                controller.loadExploreUrl(url, item.text)
+                                            }
+                                        },
+                                        label = { Text(item.text, maxLines = 1, overflow = TextOverflow.Ellipsis) },
+                                    )
+                                }
+                            }
+                        }
                     }
                 }
             },
-            onDismissRequest = { showTagPicker = false },
-            itemSpecs = tagSpecs,
-        )
-    }
-
-    if (showGroupPicker) {
-        AppTagGridDialog(
-            title = stringResource(R.string.select),
-            options = groups,
-            selectedIndex = groups.indexOf(currentGroupValue),
-            onSelect = { index ->
-                showGroupPicker = false
-                selectGroup(groups.getOrNull(index))
+            confirmButton = {
+                TextButton(onClick = { showCategoryDialog = false }) { Text("关闭") }
             },
-            onDismissRequest = { showGroupPicker = false },
-            itemSpecs = groupSpecs,
         )
     }
 
@@ -388,11 +355,11 @@ private fun ModernExploreHeader(
     controller: ExploreShowController,
     actions: ExploreShowActions,
     onSwitchLegacy: () -> Unit,
-    onBackToDiscovery: (() -> Unit)?,
     sources: List<BookSourcePart>,
     selectedSourceUrl: String?,
     hasSettings: Boolean,
     onPickSource: () -> Unit,
+    onOpenCategories: () -> Unit,
     onOpenSettings: () -> Unit,
     onRefreshSource: () -> Unit,
     onLogin: () -> Unit,
@@ -405,70 +372,63 @@ private fun ModernExploreHeader(
     val currentName = currentSource?.bookSourceName
         ?: sources.firstOrNull()?.bookSourceName
         ?: stringResource(R.string.discovery)
-    // 对齐旧版书源条目的长按菜单：没有登录地址的书源不显示「登录」
     val hasLoginUrl = currentSource?.hasLoginUrl == true
     var showMoreMenu by remember { mutableStateOf(false) }
-    // 头部行顶替旧版 TitleBar，配色必须继续走 TopBarConfig 统一体系
     val topBarColors = pageTopBarColors()
 
     Row(
         modifier = modifier
-            // 背景先于 statusBarsPadding：覆盖状态栏 + 顶栏区域，与旧版 TitleBar 一致
             .pageTopBarBackground(topBarColors)
             .statusBarsPadding()
-            // 自占旧版 TitleBar 的高度（状态栏 inset + 56dp toolbar），内容垂直居中
             .height(AppDimens.topBarHeight)
             .padding(horizontal = AppDimens.exploreShowTabsHorizontalPadding),
         verticalAlignment = Alignment.CenterVertically,
     ) {
-        if (onBackToDiscovery != null) {
-            Text(
-                text = "‹",
-                color = topBarColors.contentColor,
-                fontSize = 30.sp,
-                modifier = Modifier
-                    .clickable(onClick = onBackToDiscovery)
-                    .padding(end = 10.dp),
+        // 左侧：网站分类菜单入口，分类内容在弹窗中显示。
+        IconButton(onClick = onOpenCategories) {
+            Icon(
+                imageVector = Icons.Default.Menu,
+                contentDescription = "打开分类菜单",
+                tint = topBarColors.contentColor,
             )
         }
-        Row(
+
+        // 中间：书源名称居中，点击仍可切换书源。
+        Box(
             modifier = Modifier
                 .weight(1f)
-                .clickable(onClick = onPickSource),
-            verticalAlignment = Alignment.CenterVertically,
+                .height(AppDimens.topBarHeight),
+            contentAlignment = Alignment.Center,
         ) {
-            Text(
-                text = currentName,
-                color = topBarColors.contentColor,
-                fontSize = 20.sp,
-                fontWeight = FontWeight.Bold,
-                maxLines = 1,
-                overflow = TextOverflow.Ellipsis,
-                modifier = Modifier.weight(1f, fill = false),
-            )
-            Icon(
-                painter = painterResource(R.drawable.ic_arrow_drop_down),
-                contentDescription = stringResource(R.string.discovery),
-                tint = topBarColors.contentColor,
-                modifier = Modifier.size(28.dp),
-            )
+            Row(
+                modifier = Modifier
+                    .clickable(onClick = onPickSource)
+                    .padding(horizontal = 4.dp),
+                verticalAlignment = Alignment.CenterVertically,
+            ) {
+                Text(
+                    text = currentName,
+                    color = topBarColors.contentColor,
+                    fontSize = 18.sp,
+                    fontWeight = FontWeight.Bold,
+                    maxLines = 1,
+                    overflow = TextOverflow.Ellipsis,
+                )
+                Icon(
+                    painter = painterResource(R.drawable.ic_arrow_drop_down),
+                    contentDescription = stringResource(R.string.discovery),
+                    tint = topBarColors.contentColor,
+                    modifier = Modifier.size(24.dp),
+                )
+            }
         }
-        // 搜索书籍：图标入口，放在「发现页管理」左侧（此前收在三点菜单里）
+
+        // 右侧保留原有操作入口；设置按钮固定在最右侧。
         if (currentSource != null) {
             IconButton(onClick = onSearchSource) {
                 Icon(
                     painter = painterResource(R.drawable.ic_search),
                     contentDescription = stringResource(R.string.search),
-                    tint = topBarColors.contentColor,
-                )
-            }
-        }
-        if (hasSettings) {
-            IconButton(onClick = onOpenSettings) {
-                Icon(
-                    // 发现页管理=筛选/调节参数表单：用调节滑杆，比通用齿轮更贴语义
-                    painter = painterResource(R.drawable.ic_tune),
-                    contentDescription = stringResource(R.string.setting),
                     tint = topBarColors.contentColor,
                 )
             }
@@ -537,7 +497,6 @@ private fun ModernExploreHeader(
                         controller.switchLayout()
                     },
                 )
-                // 列表布局没有列数概念，不显示选列入口
                 if (controller.layoutMode == EXPLORE_LAYOUT_GRID) {
                     DropdownMenuItem(
                         text = { Text(text = stringResource(R.string.select_column_count)) },
@@ -556,7 +515,6 @@ private fun ModernExploreHeader(
                         actions.onShowBlockRuleClick()
                     },
                 )
-                // 与旧版长按书源菜单里的「编辑」同一动作，作用于当前选中的书源
                 DropdownMenuItem(
                     text = { Text(text = stringResource(R.string.edit)) },
                     onClick = {
@@ -570,6 +528,15 @@ private fun ModernExploreHeader(
                         showMoreMenu = false
                         onSwitchLegacy()
                     },
+                )
+            }
+        }
+        if (hasSettings) {
+            IconButton(onClick = onOpenSettings) {
+                Icon(
+                    painter = painterResource(R.drawable.ic_tune),
+                    contentDescription = stringResource(R.string.setting),
+                    tint = topBarColors.contentColor,
                 )
             }
         }
