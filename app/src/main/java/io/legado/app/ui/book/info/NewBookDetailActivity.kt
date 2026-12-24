@@ -415,6 +415,7 @@ class NewBookDetailActivity : VMBaseActivity<ComposeOnlyBinding, BookInfoViewMod
             putExtra("author", work.author)
             putExtra("bookUrl", work.bookUrl)
             putExtra("origin", work.origin)
+            putExtra("coverUrl", work.coverUrl)
             putExtra("videoPlaylistId", playlistId)
             putExtra("fromAuthorOtherWorks", true)
         }
