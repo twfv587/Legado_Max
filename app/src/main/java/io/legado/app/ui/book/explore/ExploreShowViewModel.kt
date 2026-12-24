@@ -345,18 +345,18 @@ class ExploreShowViewModel(application: Application) : BaseViewModel(application
 
     /** 普通 JS 作品列表的排序/筛选声明是可选函数；旧 JS 与声明式书源保持原行为。 */
     private suspend fun loadExploreQueryOptions(url: String) {
+        val generation = loadGeneration
         exploreSortOptionsData.postValue(emptyList())
         exploreFilterOptionsData.postValue(emptyList())
         val source = bookSource
         if (source == null || !source.isJsSource() || url.isBlank() || currentProfileKind() != null) {
-            exploreSortOptionsData.postValue(emptyList())
-            exploreFilterOptionsData.postValue(emptyList())
             return
         }
         val sorts = runCatching { JsSourceBook.getExploreSortsAwait(source, url) }
             .getOrDefault(emptyList())
         val filters = runCatching { JsSourceBook.getExploreFiltersAwait(source, url) }
             .getOrDefault(emptyList())
+        if (generation != loadGeneration) return
         exploreSortOptionsData.postValue(sorts)
         exploreFilterOptionsData.postValue(filters)
     }
@@ -528,13 +528,13 @@ class ExploreShowViewModel(application: Application) : BaseViewModel(application
             profileNextPageUrl = null
             profileHasNext = false
             profileFilters = emptyMap()
-            loadExploreQueryOptions(newUrl)
             exploreSortKey = null
             exploreFilters = emptyMap()
             exploreSortOptionsData.postValue(emptyList())
             exploreFilterOptionsData.postValue(emptyList())
             profileItemsData.postValue(emptyList())
             loadGeneration++
+            loadExploreQueryOptions(newUrl)
             // 检查是否有预加载缓存
             val cachedData = preloadCache[newUrl]
             if (cachedData != null) {
