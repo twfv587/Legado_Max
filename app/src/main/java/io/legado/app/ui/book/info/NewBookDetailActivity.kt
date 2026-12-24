@@ -136,6 +136,23 @@ class NewBookDetailActivity : VMBaseActivity<ComposeOnlyBinding, BookInfoViewMod
                             onSearchAuthor = { query ->
                                 io.legado.app.ui.book.search.SearchActivity.start(this@NewBookDetailActivity, query)
                             },
+                            onOpenGenre = { genreName ->
+                                detailBook?.let { book ->
+                                    val genreUrl = book.variableMap["genreUrl:$genreName"]
+                                    if (!genreUrl.isNullOrBlank() && book.origin.isNotBlank()) {
+                                        startActivity<WorkListActivity> {
+                                            putExtra("sourceUrl", book.origin)
+                                            putExtra("exploreUrl", genreUrl)
+                                            putExtra("exploreName", genreName)
+                                        }
+                                    } else {
+                                        io.legado.app.ui.book.search.SearchActivity.start(
+                                            this@NewBookDetailActivity,
+                                            genreName,
+                                        )
+                                    }
+                                }
+                            },
                             onOpenProfile = { profileName ->
                                 detailBook?.let { openProfile(it, profileName) } ?: false
                             },

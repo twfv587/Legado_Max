@@ -13,6 +13,7 @@ import androidx.compose.foundation.layout.Arrangement
 import androidx.compose.foundation.layout.Box
 import androidx.compose.foundation.layout.Column
 import androidx.compose.foundation.layout.ColumnScope
+import androidx.compose.foundation.layout.FlowRow
 import androidx.compose.foundation.layout.PaddingValues
 import androidx.compose.foundation.layout.Row
 import androidx.compose.foundation.layout.Spacer
@@ -124,6 +125,7 @@ internal fun DetailPagesScreen(
     onLoadAuthorWorks: (String) -> Unit,
     onOpenWork: (SearchBook) -> Unit,
     onSearchAuthor: (String) -> Unit,
+    onOpenGenre: (String) -> Unit,
     onOpenProfile: (String) -> Boolean,
     modifier: Modifier = Modifier,
 ) {
@@ -336,7 +338,11 @@ internal fun DetailPagesScreen(
         if (actors.isNotEmpty()) {
             item {
                 DetailSection("演员") {
-                    Row(Modifier.horizontalScroll(rememberScrollState()), horizontalArrangement = Arrangement.spacedBy(8.dp)) {
+                    FlowRow(
+                        modifier = Modifier.fillMaxWidth(),
+                        horizontalArrangement = Arrangement.spacedBy(8.dp),
+                        verticalArrangement = Arrangement.spacedBy(8.dp),
+                    ) {
                         actors.forEach { actor ->
                             EntityChip(actor) {
                                 openProfileOrFallback(actor)
@@ -349,8 +355,12 @@ internal fun DetailPagesScreen(
         if (tags.isNotEmpty()) {
             item {
                 DetailSection("分类与标签") {
-                    Row(Modifier.horizontalScroll(rememberScrollState()), horizontalArrangement = Arrangement.spacedBy(8.dp)) {
-                        tags.forEach { tag -> TagChip(tag) { onSearchAuthor(tag) } }
+                    FlowRow(
+                        modifier = Modifier.fillMaxWidth(),
+                        horizontalArrangement = Arrangement.spacedBy(8.dp),
+                        verticalArrangement = Arrangement.spacedBy(8.dp),
+                    ) {
+                        tags.forEach { tag -> TagChip(tag) { onOpenGenre(tag) } }
                     }
                 }
             }
@@ -748,8 +758,18 @@ private fun EntityChip(name: String, onClick: () -> Unit) {
 
 @Composable
 private fun TagChip(name: String, onClick: () -> Unit) {
-    Surface(onClick = onClick, shape = RoundedCornerShape(10.dp), color = MaterialTheme.colorScheme.surfaceContainerHigh) {
-        Text(name, Modifier.padding(horizontal = 10.dp, vertical = 7.dp), style = MaterialTheme.typography.labelMedium, color = MaterialTheme.colorScheme.onSurfaceVariant)
+    Surface(
+        onClick = onClick,
+        shape = RoundedCornerShape(12.dp),
+        color = MaterialTheme.colorScheme.secondaryContainer,
+        contentColor = MaterialTheme.colorScheme.onSecondaryContainer,
+    ) {
+        Text(
+            name,
+            Modifier.padding(horizontal = 12.dp, vertical = 8.dp),
+            style = MaterialTheme.typography.labelLarge,
+            fontWeight = FontWeight.Medium,
+        )
     }
 }
 

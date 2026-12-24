@@ -882,3 +882,20 @@ JSON 与 JS 最终应进入相同的业务模型和页面状态，不让 UI 感�
 - `app/src/main/java/io/legado/app/ui/book/info/NewBookDetailActivity.kt`
 
 验证边界：本次为代码修改记录。尚未运行 Kotlin 编译、Android Lint、GitHub Actions 或真机测试；自动分页、触控缩放/拖动、内置浏览器启动及文本选择需在后续 Release S APK 中实测。
+
+
+### 17.13 作品详情分类直达与标签布局调整（2026-12-24）
+
+根据 MissAV 纯 JS 测试源实际提取的 `genreUrl:<分类名称>`，修复作品详情页分类点击仍然进入关键词搜索的问题，并调整演员/分类标签的展示：
+
+1. **分类直达**：作品详情页新增独立 `onOpenGenre` 回调。点击分类标签时，优先读取当前作品 `Book.variableMap["genreUrl:<分类名称>"]`；存在真实 URL 且作品来源有效时，启动新版 `WorkListActivity`，传入 `sourceUrl`、`exploreUrl` 和 `exploreName`，直接加载书源分类作品列表。
+2. **旧书源兼容**：没有提供分类 URL、或来源信息不可用时，继续使用原关键词搜索作为回退，不影响传统 JSON 和旧 JS 书源。
+3. **演员标签布局**：演员标签由单行横向滚动改为 `FlowRow` 自动换行，所有演员均可在详情页纵向查看，不再需要左右滑动。
+4. **分类标签布局**：分类与标签同样改为 `FlowRow` 自动换行；标签字体、字重、圆角和背景容器颜色调整为与演员按钮一致，保持明确的可点击按钮外观。
+5. **隔离原有逻辑**：作者/演员 Profile 入口、普通关键词搜索回调、人物详情页排序/筛选及分页逻辑均不改变。
+
+涉及文件：
+- `app/src/main/java/io/legado/app/ui/book/info/DetailPagesScreen.kt`
+- `app/src/main/java/io/legado/app/ui/book/info/NewBookDetailActivity.kt`
+
+**验证状态**：本次完成远端源码修改准备；尚未运行 Kotlin 编译、Android Lint、GitHub Actions、Release S APK 构建或真机验证。分类 URL 的读取与 WorkListActivity 启动路径已按当前代码接口接入，仍需后续编译及 MissAV 实际点击测试确认。
