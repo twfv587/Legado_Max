@@ -4,6 +4,7 @@ import io.legado.app.lib.theme.eInkGrayscale
 
 import androidx.compose.foundation.clickable
 import androidx.compose.foundation.layout.Box
+import androidx.compose.foundation.layout.BoxWithConstraints
 import androidx.compose.foundation.layout.Column
 import androidx.compose.foundation.layout.FlowRow
 import androidx.compose.foundation.layout.Row
@@ -14,6 +15,7 @@ import androidx.compose.foundation.layout.heightIn
 import androidx.compose.foundation.layout.padding
 import androidx.compose.foundation.layout.statusBarsPadding
 import androidx.compose.foundation.layout.size
+import androidx.compose.foundation.layout.widthIn
 import androidx.compose.foundation.rememberScrollState
 import androidx.compose.foundation.verticalScroll
 import androidx.compose.material3.AlertDialog
@@ -350,16 +352,23 @@ private fun ModernExploreHeader(
     var showMoreMenu by remember { mutableStateOf(false) }
     val topBarColors = pageTopBarColors()
 
-    Row(
+    BoxWithConstraints(
         modifier = modifier
             .pageTopBarBackground(topBarColors)
             .statusBarsPadding()
             .height(AppDimens.topBarHeight)
             .padding(horizontal = AppDimens.exploreShowTabsHorizontalPadding),
-        verticalAlignment = Alignment.CenterVertically,
     ) {
-        // 左侧：网站分类菜单入口，分类内容在弹窗中显示。
-        IconButton(onClick = onOpenCategories) {
+        val rightButtonCount = (if (currentSource != null) 1 else 0) +
+            2 + (if (hasSettings) 1 else 0)
+        val titleMaxWidth = (maxWidth - 48.dp - rightButtonCount * 48.dp - 8.dp)
+            .coerceAtLeast(0.dp)
+
+        // 左侧：网站分类菜单入口。
+        IconButton(
+            onClick = onOpenCategories,
+            modifier = Modifier.align(Alignment.CenterStart),
+        ) {
             Icon(
                 imageVector = Icons.Default.Menu,
                 contentDescription = "打开分类菜单",
@@ -367,119 +376,119 @@ private fun ModernExploreHeader(
             )
         }
 
-        // 中间：书源名称居中，点击仍可切换书源。
-        Box(
+        // 书源名称严格居中；宽度为两侧操作按钮预留空间，长名称自动省略。
+        Row(
             modifier = Modifier
-                .weight(1f)
-                .height(AppDimens.topBarHeight),
-            contentAlignment = Alignment.Center,
+                .align(Alignment.Center)
+                .widthIn(max = titleMaxWidth)
+                .clickable(onClick = onPickSource),
+            verticalAlignment = Alignment.CenterVertically,
         ) {
-            Row(
-                modifier = Modifier
-                    .clickable(onClick = onPickSource)
-                    .padding(horizontal = 4.dp),
-                verticalAlignment = Alignment.CenterVertically,
-            ) {
-                Text(
-                    text = currentName,
-                    color = topBarColors.contentColor,
-                    fontSize = 18.sp,
-                    fontWeight = FontWeight.Bold,
-                    maxLines = 1,
-                    overflow = TextOverflow.Ellipsis,
-                )
-                Icon(
-                    painter = painterResource(R.drawable.ic_arrow_drop_down),
-                    contentDescription = stringResource(R.string.discovery),
-                    tint = topBarColors.contentColor,
-                    modifier = Modifier.size(24.dp),
-                )
-            }
+            Text(
+                text = currentName,
+                color = topBarColors.contentColor,
+                fontSize = 18.sp,
+                fontWeight = FontWeight.Bold,
+                maxLines = 1,
+                overflow = TextOverflow.Ellipsis,
+                modifier = Modifier.weight(1f, fill = false),
+            )
+            Icon(
+                painter = painterResource(R.drawable.ic_arrow_drop_down),
+                contentDescription = stringResource(R.string.discovery),
+                tint = topBarColors.contentColor,
+                modifier = Modifier.size(24.dp),
+            )
         }
 
         // 右侧保留原有操作入口；设置按钮固定在最右侧。
-        if (currentSource != null) {
-            IconButton(onClick = onSearchSource) {
+        Row(
+            modifier = Modifier.align(Alignment.CenterEnd),
+            verticalAlignment = Alignment.CenterVertically,
+        ) {
+            if (currentSource != null) {
+                IconButton(onClick = onSearchSource) {
+                    Icon(
+                        painter = painterResource(R.drawable.ic_search),
+                        contentDescription = stringResource(R.string.search),
+                        tint = topBarColors.contentColor,
+                    )
+                }
+            }
+            IconButton(onClick = onViewCurrentAddress) {
                 Icon(
-                    painter = painterResource(R.drawable.ic_search),
-                    contentDescription = stringResource(R.string.search),
+                    painter = painterResource(R.drawable.ic_web_outline),
+                    contentDescription = "查看当前地址",
                     tint = topBarColors.contentColor,
                 )
             }
-        }
-        IconButton(onClick = onViewCurrentAddress) {
-            Icon(
-                painter = painterResource(R.drawable.ic_web_outline),
-                contentDescription = "查看当前地址",
-                tint = topBarColors.contentColor,
-            )
-        }
-        Box {
-            IconButton(onClick = { showMoreMenu = true }) {
-                Icon(
-                    painter = painterResource(R.drawable.ic_more_vert),
-                    contentDescription = stringResource(R.string.more),
-                    tint = topBarColors.contentColor,
-                )
-            }
-            DropdownMenu(
-                modifier = Modifier.eInkGrayscale(),
-                expanded = showMoreMenu,
-                onDismissRequest = { showMoreMenu = false },
-            ) {
-                DropdownMenuItem(
-                    text = { Text(text = stringResource(R.string.refresh)) },
-                    onClick = {
-                        showMoreMenu = false
-                        onRefreshSource()
-                    },
-                )
-                if (hasLoginUrl) {
+            Box {
+                IconButton(onClick = { showMoreMenu = true }) {
+                    Icon(
+                        painter = painterResource(R.drawable.ic_more_vert),
+                        contentDescription = stringResource(R.string.more),
+                        tint = topBarColors.contentColor,
+                    )
+                }
+                DropdownMenu(
+                    modifier = Modifier.eInkGrayscale(),
+                    expanded = showMoreMenu,
+                    onDismissRequest = { showMoreMenu = false },
+                ) {
                     DropdownMenuItem(
-                        text = { Text(text = stringResource(R.string.login)) },
+                        text = { Text(text = stringResource(R.string.refresh)) },
                         onClick = {
                             showMoreMenu = false
-                            onLogin()
+                            onRefreshSource()
+                        },
+                    )
+                    if (hasLoginUrl) {
+                        DropdownMenuItem(
+                            text = { Text(text = stringResource(R.string.login)) },
+                            onClick = {
+                                showMoreMenu = false
+                                onLogin()
+                            },
+                        )
+                    }
+                    DropdownMenuItem(
+                        text = { Text(text = stringResource(R.string.add_all_to_shelf)) },
+                        onClick = {
+                            showMoreMenu = false
+                            actions.onAddAllToShelfClick()
+                        },
+                    )
+                    DropdownMenuItem(
+                        text = { Text(text = stringResource(R.string.explore_block_rule)) },
+                        onClick = {
+                            showMoreMenu = false
+                            actions.onShowBlockRuleClick()
+                        },
+                    )
+                    DropdownMenuItem(
+                        text = { Text(text = stringResource(R.string.edit)) },
+                        onClick = {
+                            showMoreMenu = false
+                            onEditSource()
+                        },
+                    )
+                    DropdownMenuItem(
+                        text = { Text(text = stringResource(R.string.switch_to_old_explore)) },
+                        onClick = {
+                            showMoreMenu = false
+                            onSwitchLegacy()
                         },
                     )
                 }
-                DropdownMenuItem(
-                    text = { Text(text = stringResource(R.string.add_all_to_shelf)) },
-                    onClick = {
-                        showMoreMenu = false
-                        actions.onAddAllToShelfClick()
-                    },
-                )
-                DropdownMenuItem(
-                    text = { Text(text = stringResource(R.string.explore_block_rule)) },
-                    onClick = {
-                        showMoreMenu = false
-                        actions.onShowBlockRuleClick()
-                    },
-                )
-                DropdownMenuItem(
-                    text = { Text(text = stringResource(R.string.edit)) },
-                    onClick = {
-                        showMoreMenu = false
-                        onEditSource()
-                    },
-                )
-                DropdownMenuItem(
-                    text = { Text(text = stringResource(R.string.switch_to_old_explore)) },
-                    onClick = {
-                        showMoreMenu = false
-                        onSwitchLegacy()
-                    },
-                )
             }
-        }
-        if (hasSettings) {
-            IconButton(onClick = onOpenSettings) {
-                Icon(
-                    painter = painterResource(R.drawable.ic_tune),
-                    contentDescription = stringResource(R.string.setting),
-                    tint = topBarColors.contentColor,
-                )
+            if (hasSettings) {
+                IconButton(onClick = onOpenSettings) {
+                    Icon(
+                        painter = painterResource(R.drawable.ic_tune),
+                        contentDescription = stringResource(R.string.setting),
+                        tint = topBarColors.contentColor,
+                    )
+                }
             }
         }
     }
