@@ -53,6 +53,8 @@ data class WorkCardData(
     val subtitle: String? = null,
     val summary: String? = null,
     val badge: String? = null,
+    val coverBadge: String? = null,
+    val duration: String? = null,
     val progress: Float? = null,
 )
 
@@ -77,6 +79,8 @@ fun SearchBook.toWorkCardData(mediaKind: WorkMediaKind? = null): WorkCardData = 
     },
     subtitle = author.takeIf(String::isNotBlank),
     summary = latestChapterTitle?.takeIf(String::isNotBlank) ?: intro?.takeIf(String::isNotBlank),
+    coverBadge = coverBadge?.trim()?.takeIf(String::isNotBlank),
+    duration = duration?.trim()?.takeIf(String::isNotBlank),
 )
 
 fun defaultWorkCoverAspect(kind: WorkMediaKind): Float = when (kind) {
@@ -88,6 +92,44 @@ fun defaultWorkCoverAspect(kind: WorkMediaKind): Float = when (kind) {
 fun gridAspectFor(items: List<WorkCardData>, fallback: WorkMediaKind): Float {
     val values = items.map { it.coverAspect?.takeIf { ratio -> ratio in 0.5f..1.9f } ?: defaultWorkCoverAspect(it.mediaKind) }.sorted()
     return if (values.isEmpty()) defaultWorkCoverAspect(fallback) else values[values.size / 2]
+}
+
+/** 封面双角标：左下角分类、右下角视频时长。空字段分别隐藏。 */
+@Composable
+fun WorkCoverBadges(
+    category: String?,
+    duration: String?,
+    modifier: Modifier = Modifier,
+) {
+    Row(
+        modifier = modifier.fillMaxSize().padding(6.dp),
+        verticalAlignment = Alignment.Bottom,
+        horizontalArrangement = Arrangement.SpaceBetween,
+    ) {
+        category?.trim()?.takeIf(String::isNotEmpty)?.let {
+            Text(
+                it,
+                modifier = Modifier.clip(RoundedCornerShape(5.dp))
+                    .background(androidx.compose.ui.graphics.Color(0xCC1976D2))
+                    .padding(horizontal = 6.dp, vertical = 3.dp),
+                color = androidx.compose.ui.graphics.Color.White,
+                style = MaterialTheme.typography.labelSmall,
+                maxLines = 1,
+                overflow = TextOverflow.Ellipsis,
+            )
+        } ?: Spacer(Modifier)
+        duration?.trim()?.takeIf(String::isNotEmpty)?.let {
+            Text(
+                it,
+                modifier = Modifier.clip(RoundedCornerShape(5.dp))
+                    .background(androidx.compose.ui.graphics.Color(0xB3000000))
+                    .padding(horizontal = 6.dp, vertical = 3.dp),
+                color = androidx.compose.ui.graphics.Color.White,
+                style = MaterialTheme.typography.labelSmall,
+                maxLines = 1,
+            )
+        }
+    }
 }
 
 /** Image always uses contain: portrait covers letterbox instead of being cropped. */
@@ -134,6 +176,11 @@ fun WorkCover(
                 Box(Modifier.fillMaxWidth(progress).height(3.dp).background(MaterialTheme.colorScheme.primary))
             }
         }
+        WorkCoverBadges(
+            category = item.coverBadge,
+            duration = item.duration,
+            modifier = Modifier.align(Alignment.BottomCenter),
+        )
         item.badge?.takeIf(String::isNotBlank)?.let { badge ->
             Text(
                 badge,
