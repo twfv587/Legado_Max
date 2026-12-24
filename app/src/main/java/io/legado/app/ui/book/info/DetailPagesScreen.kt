@@ -522,9 +522,7 @@ private fun DetailTitleBlock(book: Book, typeLabel: String, onAuthor: () -> Unit
             lineHeight = MaterialTheme.typography.titleLarge.lineHeight * 1.12,
         )
         if (book.author.isNotBlank()) {
-            TextButton(onClick = onAuthor, contentPadding = PaddingValues(0.dp)) {
-                Text("作者：${book.author}", maxLines = 2, overflow = TextOverflow.Ellipsis)
-            }
+            TagChip("作者：${book.author}", onAuthor)
         }
         Surface(shape = CircleShape, color = MaterialTheme.colorScheme.surfaceContainerHigh) {
             Text(
