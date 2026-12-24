@@ -13,6 +13,7 @@ class NumberPickerDialog(context: Context, private val isDecimalMode: Boolean = 
     private var maxValue: Int? = null
     private var minValue: Int? = null
     private var value: Int? = null
+    private var roundedCorners: Boolean = false
 
     init {
         builder.setView(R.layout.dialog_number_picker)
@@ -38,6 +39,11 @@ class NumberPickerDialog(context: Context, private val isDecimalMode: Boolean = 
         return this
     }
 
+    fun setRoundedCorners(enabled: Boolean = true): NumberPickerDialog {
+        roundedCorners = enabled
+        return this
+    }
+
     fun setCustomButton(textId: Int, listener: (() -> Unit)?): NumberPickerDialog {
         builder.setNeutralButton(textId) { _, _ ->
             numberPicker?.let {
@@ -59,6 +65,9 @@ class NumberPickerDialog(context: Context, private val isDecimalMode: Boolean = 
         }
         builder.setNegativeButton(R.string.cancel, null)
         val dialog = builder.show().applyTint()
+        if (roundedCorners) {
+            dialog.window?.setBackgroundDrawableResource(R.drawable.bg_number_picker_dialog_rounded)
+        }
         numberPicker = dialog.findViewById(R.id.number_picker)
         numberPicker?.let { np ->
             minValue?.let {
