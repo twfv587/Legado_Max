@@ -165,7 +165,9 @@ object JsSourceBook {
         source: BookSource,
         book: Book,
         canReName: Boolean,
+        onAuthorParsed: ((Book) -> Unit)? = null,
     ): Book {
+        val originalAuthor = book.author
         book.addType(source.getBookType())
         val json = JsSourceEngine(source, coroutineContext).callFunctionIfExists(
             "getBookInfo",
