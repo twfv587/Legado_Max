@@ -957,7 +957,10 @@ fun WorkListScreen(
         gesturesEnabled = !controller.isProfileDirectory,
         drawerContent = {
             if (!controller.isProfileDirectory) {
-                ModalDrawerSheet {
+                ModalDrawerSheet(
+                    modifier = Modifier.widthIn(max = 308.dp).fillMaxHeight(),
+                    drawerShape = RoundedCornerShape(topEnd = 16.dp, bottomEnd = 16.dp),
+                ) {
                     Row(
                         modifier = Modifier.fillMaxWidth().padding(start = 18.dp, end = 12.dp, top = 16.dp, bottom = 12.dp),
                         verticalAlignment = Alignment.CenterVertically,
