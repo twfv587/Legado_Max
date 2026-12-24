@@ -21,7 +21,7 @@ object DatabaseMigrations {
             migration_35_36, migration_36_37, migration_37_38, migration_38_39,
             migration_39_40, migration_40_41, migration_41_42, migration_42_43,
             migration_95_96, migration_96_97, migration_97_98, migration_98_99,
-            migration_99_100, migration_101_102
+            migration_99_100, migration_101_102, migration_104_105
         )
     }
 
@@ -697,6 +697,29 @@ object DatabaseMigrations {
         hasLoginUrl,
     lastUpdateTime, respondTime, weight,
     (exploreUrl is not null and trim(exploreUrl) <> '') hasExploreUrl, eventListener, bookSourceType
+    from book_sources"""
+            )
+        }
+    }
+
+
+    /**
+     * 104 -> 105: 重建书源列表视图，加入动态发现分类能力标记。
+     * 视图结构变化必须通过数据库版本迁移应用到已有数据库。
+     */
+    private val migration_104_105 = object : Migration(104, 105) {
+        override fun migrate(db: SupportSQLiteDatabase) {
+            db.execSQL("DROP VIEW IF EXISTS `book_sources_part`")
+            db.execSQL(
+                """CREATE VIEW `book_sources_part` AS select bookSourceUrl, bookSourceName, bookSourceGroup, customOrder, enabled, enabledExplore,
+    ((loginUrl is not null and trim(loginUrl) <> '')
+        or (instr(ifnull(loginUi, ''), '"version":2') > 0)
+        or (instr(ifnull(mainJs, ''), 'loginUi') > 0 and instr(ifnull(mainJs, ''), 'loginAction') > 0))
+        hasLoginUrl,
+    lastUpdateTime, respondTime, weight,
+    (exploreUrl is not null and trim(exploreUrl) <> '') hasExploreUrl,
+    (instr(ifnull(mainJs, ''), 'getExploreCategories') > 0) hasDynamicExplore,
+    eventListener, bookSourceType
     from book_sources"""
             )
         }
