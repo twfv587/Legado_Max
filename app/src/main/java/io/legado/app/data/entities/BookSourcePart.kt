@@ -42,12 +42,12 @@ data class BookSourcePart(
     var weight: Int = 0,
     // 是否有静态发现 url
     var hasExploreUrl: Boolean = false,
-    // 主脚本是否声明动态发现分类接口
-    var hasDynamicExplore: Boolean = false,
     // 是否启用事件监听
     var eventListener: Boolean = false,
     // 书源类型
-    var bookSourceType: Int = 0
+    var bookSourceType: Int = 0,
+    // 主脚本是否声明动态发现分类接口
+    var hasDynamicExplore: Boolean = false
 ) {
 
     override fun hashCode(): Int {
