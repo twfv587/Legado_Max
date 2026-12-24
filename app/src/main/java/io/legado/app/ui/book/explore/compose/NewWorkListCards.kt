@@ -114,6 +114,7 @@ fun NewWorkGridCard(
             data.title,
             modifier = Modifier.fillMaxWidth().padding(top = 2.dp),
             style = MaterialTheme.typography.bodySmall,
+            color = MaterialTheme.colorScheme.onSurface,
             fontWeight = FontWeight.Medium,
             maxLines = 2,
             overflow = TextOverflow.Ellipsis,
