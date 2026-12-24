@@ -4,6 +4,8 @@ import android.widget.ImageView
 import androidx.activity.compose.BackHandler
 import androidx.compose.foundation.background
 import androidx.compose.foundation.clickable
+import androidx.compose.ui.window.Dialog
+import androidx.compose.ui.window.DialogProperties
 import androidx.compose.foundation.horizontalScroll
 import androidx.compose.foundation.layout.Arrangement
 import androidx.compose.foundation.layout.Box
@@ -37,6 +39,7 @@ import androidx.compose.material.icons.filled.Favorite
 import androidx.compose.material.icons.filled.FavoriteBorder
 import androidx.compose.material.icons.filled.GridView
 import androidx.compose.material.icons.filled.ViewList
+import androidx.compose.material.icons.filled.SwapHoriz
 import androidx.compose.material.icons.filled.Image
 import androidx.compose.material.icons.filled.MenuBook
 import androidx.compose.material.icons.filled.Download
@@ -46,8 +49,7 @@ import androidx.compose.material.icons.filled.Refresh
 import androidx.compose.material.icons.filled.VideoLibrary
 import androidx.compose.material3.AlertDialog
 import androidx.compose.material3.Button
-import androidx.compose.material3.DropdownMenu
-import androidx.compose.material3.DropdownMenuItem
+import androidx.compose.material3.AlertDialog
 import androidx.compose.material3.Card
 import androidx.compose.material3.CardDefaults
 import androidx.compose.material3.CircularProgressIndicator
@@ -168,6 +170,11 @@ internal fun DetailPagesScreen(
     }
     val intro = book.getDisplayIntroPlainText().orEmpty()
     var introExpanded by rememberSaveable(book.bookUrl) { mutableStateOf(false) }
+    var previewCoverUrl by remember { mutableStateOf<String?>(null) }
+
+    previewCoverUrl?.let { url ->
+        ImagePreviewDialog(url = url, onDismiss = { previewCoverUrl = null })
+    }
 
     LazyColumn(
         state = listState,
@@ -212,13 +219,13 @@ internal fun DetailPagesScreen(
                 verticalArrangement = Arrangement.spacedBy(18.dp),
             ) {
                 if (book.isVideo) {
-                    DetailCover(book, typeLabel, Modifier.fillMaxWidth())
+                    DetailCover(book, typeLabel, Modifier.fillMaxWidth()) { previewCoverUrl = resolveWorkCoverUrl(book.getDisplayCover(), book.bookUrl) }
                     DetailTitleBlock(book, typeLabel) {
                         openProfileOrFallback(firstAuthor(book.author))
                     }
                 } else {
                     Row(horizontalArrangement = Arrangement.spacedBy(16.dp), verticalAlignment = Alignment.Top) {
-                        DetailCover(book, typeLabel, Modifier.width(112.dp))
+                        DetailCover(book, typeLabel, Modifier.width(112.dp)) { previewCoverUrl = resolveWorkCoverUrl(book.getDisplayCover(), book.bookUrl) }
                         Column(Modifier.weight(1f), verticalArrangement = Arrangement.spacedBy(10.dp)) {
                             DetailTitleBlock(book, typeLabel) {
                                 openProfileOrFallback(firstAuthor(book.author))
@@ -399,7 +406,7 @@ internal fun DetailPagesScreen(
 }
 
 @Composable
-private fun DetailCover(book: Book, label: String, modifier: Modifier = Modifier) {
+private fun DetailCover(book: Book, label: String, modifier: Modifier = Modifier, onPreview: () -> Unit = {}) {
     val kind = when {
         book.isVideo -> WorkMediaKind.Video
         book.isAudio -> WorkMediaKind.Audio
@@ -413,9 +420,24 @@ private fun DetailCover(book: Book, label: String, modifier: Modifier = Modifier
             coverUrl = resolveWorkCoverUrl(book.getDisplayCover(), book.bookUrl),
             mediaKind = kind,
         ),
-        modifier = modifier,
+        modifier = modifier.clickable(onClick = onPreview),
         aspectRatio = if (book.isVideo) 16f / 9f else 0.72f,
     )
+}
+
+@Composable
+private fun ImagePreviewDialog(url: String, onDismiss: () -> Unit) {
+    Dialog(onDismissRequest = onDismiss, properties = DialogProperties(usePlatformDefaultWidth = false)) {
+        Box(Modifier.fillMaxSize().background(androidx.compose.ui.graphics.Color.Black).clickable(onClick = onDismiss), contentAlignment = Alignment.Center) {
+            val context = LocalContext.current
+            AndroidView(
+                factory = { ctx -> ImageView(ctx).apply { scaleType = ImageView.ScaleType.FIT_CENTER } },
+                update = { image -> Glide.with(context).load(url).into(image) },
+                modifier = Modifier.fillMaxWidth().fillMaxHeight(0.92f),
+            )
+            Text("点击任意位置关闭", modifier = Modifier.align(Alignment.BottomCenter).padding(20.dp), color = androidx.compose.ui.graphics.Color.White, style = MaterialTheme.typography.labelMedium)
+        }
+    }
 }
 
 @Composable
@@ -473,10 +495,27 @@ internal fun ProfileDetailPage(
     selectedFilters: Map<String, String> = emptyMap(),
     onWorkQueryChanged: (String?, Map<String, String>) -> Unit = { _, _ -> },
 ) {
-    var worksLayout by rememberSaveable(profile?.sourceUrl + profile?.sourceProfileId + name) { mutableStateOf("list") }
-    var sortMenuExpanded by remember { mutableStateOf(false) }
+    var worksLayout by rememberSaveable(profile?.sourceUrl + profile?.sourceProfileId + name) { mutableStateOf("grid") }
+    var showSortDialog by remember { mutableStateOf(false) }
     var activeFilterKey by remember { mutableStateOf<String?>(null) }
     val activeFilter = filterOptions.firstOrNull { it.key == activeFilterKey }
+    if (showSortDialog) {
+        AlertDialog(
+            onDismissRequest = { showSortDialog = false },
+            title = { Text("作品排序") },
+            text = {
+                Column(verticalArrangement = Arrangement.spacedBy(4.dp)) {
+                    TextButton(onClick = { onWorkQueryChanged(null, selectedFilters); showSortDialog = false }) { Text(if (selectedSortKey == null) "✓ 网站默认" else "网站默认") }
+                    sortOptions.forEach { option ->
+                        TextButton(onClick = { onWorkQueryChanged(option.key, selectedFilters); showSortDialog = false }) {
+                            Text(if (selectedSortKey == option.key) "✓ ${option.label}" else option.label)
+                        }
+                    }
+                }
+            },
+            confirmButton = { TextButton(onClick = { showSortDialog = false }) { Text("关闭") } },
+        )
+    }
     if (activeFilter != null) {
         AlertDialog(
             onDismissRequest = { activeFilterKey = null },
@@ -519,7 +558,7 @@ internal fun ProfileDetailPage(
                 Row(Modifier.fillMaxWidth().padding(18.dp), horizontalArrangement = Arrangement.spacedBy(16.dp), verticalAlignment = Alignment.CenterVertically) {
                     val profileCover = profile?.avatarUrl?.takeIf(String::isNotBlank)
                         ?: works.firstNotNullOfOrNull { work -> resolveWorkCoverUrl(work.coverUrl, work.bookUrl) }
-                    Box(Modifier.width(132.dp).aspectRatio(16f / 9f).clip(RoundedCornerShape(12.dp)).background(MaterialTheme.colorScheme.surfaceContainerHigh), contentAlignment = Alignment.Center) {
+                    Box(Modifier.width(164.dp).aspectRatio(16f / 9f).clip(RoundedCornerShape(12.dp)).background(MaterialTheme.colorScheme.surfaceContainerHigh), contentAlignment = Alignment.Center) {
                         if (profileCover != null) {
                             ProfileCoverImage(profileCover, Modifier.fillMaxSize(), RoundedCornerShape(12.dp))
                         } else {
@@ -578,51 +617,36 @@ internal fun ProfileDetailPage(
         item {
             Row(verticalAlignment = Alignment.CenterVertically) {
                 Text("全部作品", modifier = Modifier.weight(1f), style = MaterialTheme.typography.titleLarge, fontWeight = FontWeight.Bold)
-                if (sortOptions.isNotEmpty()) {
-                    Box {
-                        TextButton(onClick = { sortMenuExpanded = true }) {
+            }
+        }
+        if (sortOptions.isNotEmpty() || filterOptions.isNotEmpty()) {
+            item {
+                Row(Modifier.fillMaxWidth(), horizontalArrangement = Arrangement.SpaceBetween, verticalAlignment = Alignment.CenterVertically) {
+                    if (sortOptions.isNotEmpty()) {
+                        TextButton(onClick = { showSortDialog = true }) {
                             Text("排序：${sortOptions.firstOrNull { it.key == selectedSortKey }?.label ?: "默认"}")
                         }
-                        DropdownMenu(expanded = sortMenuExpanded, onDismissRequest = { sortMenuExpanded = false }) {
-                            DropdownMenuItem(
-                                text = { Text("网站默认") },
-                                onClick = {
-                                    sortMenuExpanded = false
-                                    onWorkQueryChanged(null, selectedFilters)
-                                },
-                            )
-                            sortOptions.forEach { option ->
-                                DropdownMenuItem(
-                                    text = { Text(option.label) },
-                                    onClick = {
-                                        sortMenuExpanded = false
-                                        onWorkQueryChanged(option.key, selectedFilters)
-                                    },
-                                )
+                    } else Spacer(Modifier.width(1.dp))
+                    if (filterOptions.isNotEmpty()) {
+                        Row(horizontalArrangement = Arrangement.spacedBy(2.dp)) {
+                            filterOptions.forEach { filter ->
+                                val value = selectedFilters[filter.key]
+                                TextButton(onClick = { activeFilterKey = filter.key }) {
+                                    Text("${filter.label}：${value ?: "全部"}")
+                                }
                             }
                         }
                     }
                 }
-                IconButton(onClick = { worksLayout = "list" }, enabled = worksLayout != "list") {
-                    Icon(Icons.Default.ViewList, contentDescription = "列表布局")
-                }
-                IconButton(onClick = { worksLayout = "grid" }, enabled = worksLayout != "grid") {
-                    Icon(Icons.Default.GridView, contentDescription = "网格布局")
-                }
             }
         }
-        if (filterOptions.isNotEmpty()) {
-            item {
-                Row(
-                    Modifier.fillMaxWidth().horizontalScroll(rememberScrollState()),
-                    horizontalArrangement = Arrangement.spacedBy(6.dp),
-                ) {
-                    filterOptions.forEach { filter ->
-                        val value = selectedFilters[filter.key]
-                        TextButton(onClick = { activeFilterKey = filter.key }) {
-                            Text("${filter.label}：${value ?: "全部"}")
-                        }
-                    }
+        item {
+            Row(Modifier.fillMaxWidth(), horizontalArrangement = Arrangement.End) {
+                IconButton(onClick = { worksLayout = if (worksLayout == "grid") "list" else "grid" }) {
+                    Icon(
+                        if (worksLayout == "grid") Icons.Default.ViewList else Icons.Default.GridView,
+                        contentDescription = if (worksLayout == "grid") "切换为列表布局" else "切换为网格布局",
+                    )
                 }
             }
         }
