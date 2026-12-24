@@ -46,6 +46,10 @@ class SearchAdapter(context: Context, val callBack: CallBack) :
                     payload.putString("cover", newItem.coverUrl)
                 if (oldItem.kind != newItem.kind)
                     payload.putString("kind", newItem.kind)
+                if (oldItem.coverBadge != newItem.coverBadge)
+                    payload.putString("coverBadge", newItem.coverBadge)
+                if (oldItem.duration != newItem.duration)
+                    payload.putString("duration", newItem.duration)
                 if (oldItem.latestChapterTitle != newItem.latestChapterTitle)
                     payload.putString("last", newItem.latestChapterTitle)
                 if (oldItem.intro != newItem.intro)
@@ -108,6 +112,10 @@ class SearchAdapter(context: Context, val callBack: CallBack) :
                 searchBook,
                 AppConfig.loadCoverOnlyWifi
             )
+            tvCoverBadge.text = searchBook.coverBadge.orEmpty()
+            tvCoverBadge.isVisible = !searchBook.coverBadge.isNullOrBlank()
+            tvDuration.text = searchBook.duration.orEmpty()
+            tvDuration.isVisible = !searchBook.duration.isNullOrBlank()
         }
     }
 
@@ -119,6 +127,14 @@ class SearchAdapter(context: Context, val callBack: CallBack) :
                     "last" -> upLasted(binding, searchBook.latestChapterTitle)
                     "intro" -> tvIntroduce.text = searchBook.trimIntro(context)
                     "kind" -> upKind(binding, searchBook.getKindList())
+                    "coverBadge" -> {
+                        tvCoverBadge.text = searchBook.coverBadge.orEmpty()
+                        tvCoverBadge.isVisible = !searchBook.coverBadge.isNullOrBlank()
+                    }
+                    "duration" -> {
+                        tvDuration.text = searchBook.duration.orEmpty()
+                        tvDuration.isVisible = !searchBook.duration.isNullOrBlank()
+                    }
                     "isInBookshelf" -> {
                         val shelfState = callBack.getBookShelfState(searchBook)
                         ivInBookshelf.setShelfState(shelfState)
