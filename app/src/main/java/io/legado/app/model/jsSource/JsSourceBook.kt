@@ -6,6 +6,7 @@ import io.legado.app.data.entities.Book
 import io.legado.app.data.entities.BookChapter
 import io.legado.app.data.entities.BookSource
 import io.legado.app.data.entities.SearchBook
+import io.legado.app.data.entities.rule.ExploreKind
 import io.legado.app.utils.InfoMap
 import io.legado.app.exception.ContentEmptyException
 import io.legado.app.exception.NoStackTraceException
@@ -31,6 +32,19 @@ import kotlin.coroutines.coroutineContext
  * 并记调试日志（见 [JsSourceMarshaller]）。
  */
 object JsSourceBook {
+
+    /**
+     * 获取网站侧边分类菜单。函数可选；旧 JS 书源未实现时返回空列表。
+     */
+    suspend fun getExploreCategoriesAwait(source: BookSource): List<ExploreKind> {
+        val json = JsSourceEngine(source, coroutineContext).callFunctionIfExists(
+            "getExploreCategories",
+            emptyList(),
+        )
+        Debug.log(source.bookSourceUrl, json.orEmpty(), state = 10)
+        return JsSourceMarshaller.parseExploreCategories(json, source)
+    }
+
 
     /**
      * 搜索。`filter` 与声明式书源一致，用于「精准搜索」等场景的二次过滤。
