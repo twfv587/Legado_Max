@@ -18,7 +18,10 @@ import androidx.compose.foundation.layout.size
 import androidx.compose.foundation.layout.widthIn
 import androidx.compose.foundation.rememberScrollState
 import androidx.compose.foundation.verticalScroll
+import androidx.compose.ui.window.Dialog
+import androidx.compose.ui.window.DialogProperties
 import androidx.compose.material3.AlertDialog
+import androidx.compose.material3.OutlinedTextField
 import androidx.compose.material.icons.Icons
 import androidx.compose.material.icons.filled.Menu
 import androidx.compose.material3.DropdownMenu
@@ -164,6 +167,15 @@ fun ModernExploreContent(
             .groupBy { it.group ?: otherLabel }
             .toList()
     }
+    // 旧版书源分类仍由 ExploreShowController.kinds 提供，保留原 selectCategory(index) 链路。
+    val legacyCategories = remember(controller.kinds, allItems) {
+        val modernUrls = allItems.filter { it.isLoadableTag() }.mapNotNull { it.url }.toSet()
+        controller.kinds.mapIndexedNotNull { index, kind ->
+            if (kind.type == ExploreKind.Type.url && !kind.url.isNullOrBlank() &&
+                kind.url !in modernUrls && kind.itemType != "profile"
+            ) index to kind else null
+        }
+    }
     val settingItems = remember(allItems) { buildModernSettingItems(allItems) }
     Column(modifier.fillMaxSize()) {
         ModernExploreHeader(
@@ -248,57 +260,112 @@ fun ModernExploreContent(
     }
 
     if (showCategoryDialog) {
-        AlertDialog(
-            modifier = Modifier.eInkGrayscale(),
+        var categoryQuery by remember { mutableStateOf("") }
+        Dialog(
             onDismissRequest = { showCategoryDialog = false },
-            title = { Text("选择分类") },
-            text = {
+            properties = DialogProperties(usePlatformDefaultWidth = false, decorFitsSystemWindows = false),
+        ) {
+            Box(
+                Modifier.fillMaxSize().background(androidx.compose.ui.graphics.Color.Black.copy(alpha = 0.42f))
+                    .clickable { showCategoryDialog = false },
+            ) {
                 Column(
-                    modifier = Modifier
-                        .heightIn(max = 480.dp)
-                        .verticalScroll(rememberScrollState()),
-                    verticalArrangement = androidx.compose.foundation.layout.Arrangement.spacedBy(12.dp),
+                    Modifier.align(Alignment.CenterStart).fillMaxHeight().widthIn(max = 320.dp)
+                        .background(androidx.compose.material3.MaterialTheme.colorScheme.surface)
+                        .clickable(enabled = false) {},
                 ) {
-                    if (kindsState.loading) {
-                        Text("正在读取网站分类…")
-                    } else if (categoryGroups.isEmpty()) {
-                        Text("当前书源没有可用的发现分类")
-                    } else {
+                    Row(
+                        Modifier.fillMaxWidth().statusBarsPadding().padding(horizontal = 18.dp, vertical = 14.dp),
+                        verticalAlignment = Alignment.CenterVertically,
+                    ) {
+                        Text("网站分类", fontSize = 18.sp, fontWeight = FontWeight.Bold)
+                        androidx.compose.foundation.layout.Spacer(Modifier.weight(1f))
+                        IconButton(onClick = { showCategoryDialog = false }) {
+                            Icon(painterResource(R.drawable.ic_close), contentDescription = "关闭")
+                        }
+                    }
+                    OutlinedTextField(
+                        value = categoryQuery,
+                        onValueChange = { categoryQuery = it },
+                        modifier = Modifier.fillMaxWidth().padding(horizontal = 14.dp),
+                        singleLine = true,
+                        placeholder = { Text("搜索分类 / 标签") },
+                        leadingIcon = { Icon(painterResource(R.drawable.ic_search), contentDescription = null) },
+                    )
+                    Column(
+                        Modifier.weight(1f).fillMaxWidth().verticalScroll(rememberScrollState())
+                            .padding(horizontal = 14.dp, vertical = 12.dp),
+                        verticalArrangement = androidx.compose.foundation.layout.Arrangement.spacedBy(16.dp),
+                    ) {
+                        if (kindsState.loading) Text("正在读取网站分类…")
                         categoryGroups.forEach { (groupName, items) ->
-                            if (categoryGroups.size > 1 || groupName != otherLabel) {
-                                Text(
-                                    groupName,
-                                    fontWeight = FontWeight.SemiBold,
-                                    color = androidx.compose.material3.MaterialTheme.colorScheme.onSurfaceVariant,
-                                )
-                            }
-                            FlowRow(
-                                modifier = Modifier.fillMaxWidth(),
-                                horizontalArrangement = androidx.compose.foundation.layout.Arrangement.spacedBy(7.dp),
-                                verticalArrangement = androidx.compose.foundation.layout.Arrangement.spacedBy(6.dp),
-                            ) {
-                                items.forEach { item ->
-                                    FilterChip(
-                                        selected = item.url == selectedTagUrl,
-                                        onClick = {
-                                            showCategoryDialog = false
-                                            item.url?.let { url ->
-                                                selectedTagUrl = url
-                                                controller.loadExploreUrl(url, item.text)
-                                            }
-                                        },
-                                        label = { Text(item.text, maxLines = 1, overflow = TextOverflow.Ellipsis) },
-                                    )
+                            val visible = items.filter { it.text.contains(categoryQuery, true) }
+                            if (visible.isNotEmpty()) {
+                                Column(verticalArrangement = androidx.compose.foundation.layout.Arrangement.spacedBy(8.dp)) {
+                                    Text(groupName, style = androidx.compose.material3.MaterialTheme.typography.labelMedium,
+                                        color = androidx.compose.material3.MaterialTheme.colorScheme.onSurfaceVariant,
+                                        fontWeight = FontWeight.SemiBold)
+                                    FlowRow(
+                                        horizontalArrangement = androidx.compose.foundation.layout.Arrangement.spacedBy(7.dp),
+                                        verticalArrangement = androidx.compose.foundation.layout.Arrangement.spacedBy(7.dp),
+                                    ) {
+                                        visible.forEach { item ->
+                                            FilterChip(
+                                                selected = item.url == selectedTagUrl,
+                                                onClick = {
+                                                    showCategoryDialog = false
+                                                    item.url?.let { url ->
+                                                        selectedTagUrl = url
+                                                        controller.loadExploreUrl(url, item.text)
+                                                    }
+                                                },
+                                                label = { Text(item.text, maxLines = 1) },
+                                            )
+                                        }
+                                    }
                                 }
                             }
                         }
+                        if (legacyCategories.isNotEmpty()) {
+                            val visible = legacyCategories.filter { it.second.title.contains(categoryQuery, true) }
+                            if (visible.isNotEmpty()) {
+                                Column(verticalArrangement = androidx.compose.foundation.layout.Arrangement.spacedBy(8.dp)) {
+                                    Text("旧版书源分类", style = androidx.compose.material3.MaterialTheme.typography.labelMedium,
+                                        color = androidx.compose.material3.MaterialTheme.colorScheme.onSurfaceVariant,
+                                        fontWeight = FontWeight.SemiBold)
+                                    FlowRow(
+                                        horizontalArrangement = androidx.compose.foundation.layout.Arrangement.spacedBy(7.dp),
+                                        verticalArrangement = androidx.compose.foundation.layout.Arrangement.spacedBy(7.dp),
+                                    ) {
+                                        visible.forEach { (index, kind) ->
+                                            FilterChip(
+                                                selected = controller.currentCategoryIndex == index,
+                                                onClick = {
+                                                    showCategoryDialog = false
+                                                    controller.selectCategory(index)
+                                                    selectedTagUrl = kind.url
+                                                },
+                                                label = { Text(kind.title, maxLines = 1) },
+                                            )
+                                        }
+                                    }
+                                }
+                            }
+                        }
+                        if (!kindsState.loading && categoryGroups.isEmpty() && legacyCategories.isEmpty()) {
+                            Text("当前书源没有可用的发现分类")
+                        }
+                    }
+                    Row(
+                        Modifier.fillMaxWidth().padding(horizontal = 14.dp, vertical = 12.dp),
+                        horizontalArrangement = androidx.compose.foundation.layout.Arrangement.End,
+                    ) {
+                        TextButton(onClick = { categoryQuery = "" }) { Text("重置搜索") }
+                        TextButton(onClick = { showCategoryDialog = false }) { Text("关闭") }
                     }
                 }
-            },
-            confirmButton = {
-                TextButton(onClick = { showCategoryDialog = false }) { Text("关闭") }
-            },
-        )
+            }
+        }
     }
 
     if (showSettingsSheet && selectedSourceUrl != null) {
@@ -361,28 +428,17 @@ private fun ModernExploreHeader(
             .height(AppDimens.topBarHeight)
             .padding(horizontal = AppDimens.exploreShowTabsHorizontalPadding),
     ) {
-        val rightButtonCount = (if (currentSource != null) 1 else 0) +
-            2 + (if (hasSettings) 1 else 0)
-        val titleMaxWidth = (maxWidth - 48.dp - rightButtonCount * 48.dp - 8.dp)
-            .coerceAtLeast(0.dp)
+        val titleMaxWidth = (maxWidth - 48.dp - 56.dp - 8.dp).coerceAtLeast(0.dp)
 
-        // 左侧：网站分类菜单入口。
         IconButton(
             onClick = onOpenCategories,
             modifier = Modifier.align(Alignment.CenterStart),
         ) {
-            Icon(
-                imageVector = Icons.Default.Menu,
-                contentDescription = "打开分类菜单",
-                tint = topBarColors.contentColor,
-            )
+            Icon(Icons.Default.Menu, contentDescription = "打开分类菜单", tint = topBarColors.contentColor)
         }
 
-        // 书源名称严格居中；宽度为两侧操作按钮预留空间，长名称自动省略。
         Row(
-            modifier = Modifier
-                .align(Alignment.Center)
-                .widthIn(max = titleMaxWidth)
+            modifier = Modifier.align(Alignment.Center).widthIn(max = titleMaxWidth)
                 .clickable(onClick = onPickSource),
             verticalAlignment = Alignment.CenterVertically,
         ) {
@@ -403,94 +459,43 @@ private fun ModernExploreHeader(
             )
         }
 
-        // 右侧保留原有操作入口；设置按钮固定在最右侧。
-        Row(
-            modifier = Modifier.align(Alignment.CenterEnd),
-            verticalAlignment = Alignment.CenterVertically,
-        ) {
-            if (currentSource != null) {
-                IconButton(onClick = onSearchSource) {
-                    Icon(
-                        painter = painterResource(R.drawable.ic_search),
-                        contentDescription = stringResource(R.string.search),
-                        tint = topBarColors.contentColor,
-                    )
-                }
-            }
-            IconButton(onClick = onViewCurrentAddress) {
+        Box(Modifier.align(Alignment.CenterEnd)) {
+            IconButton(onClick = { showMoreMenu = true }) {
                 Icon(
-                    painter = painterResource(R.drawable.ic_web_outline),
-                    contentDescription = "查看当前地址",
+                    painter = painterResource(R.drawable.ic_tune),
+                    contentDescription = stringResource(R.string.setting),
                     tint = topBarColors.contentColor,
                 )
             }
-            Box {
-                IconButton(onClick = { showMoreMenu = true }) {
-                    Icon(
-                        painter = painterResource(R.drawable.ic_more_vert),
-                        contentDescription = stringResource(R.string.more),
-                        tint = topBarColors.contentColor,
-                    )
+            DropdownMenu(
+                modifier = Modifier.eInkGrayscale(),
+                expanded = showMoreMenu,
+                onDismissRequest = { showMoreMenu = false },
+            ) {
+                if (hasSettings) {
+                    DropdownMenuItem(text = { Text(stringResource(R.string.setting)) }, onClick = {
+                        showMoreMenu = false
+                        onOpenSettings()
+                    })
                 }
-                DropdownMenu(
-                    modifier = Modifier.eInkGrayscale(),
-                    expanded = showMoreMenu,
-                    onDismissRequest = { showMoreMenu = false },
-                ) {
-                    DropdownMenuItem(
-                        text = { Text(text = stringResource(R.string.refresh)) },
-                        onClick = {
-                            showMoreMenu = false
-                            onRefreshSource()
-                        },
-                    )
-                    if (hasLoginUrl) {
-                        DropdownMenuItem(
-                            text = { Text(text = stringResource(R.string.login)) },
-                            onClick = {
-                                showMoreMenu = false
-                                onLogin()
-                            },
-                        )
-                    }
-                    DropdownMenuItem(
-                        text = { Text(text = stringResource(R.string.add_all_to_shelf)) },
-                        onClick = {
-                            showMoreMenu = false
-                            actions.onAddAllToShelfClick()
-                        },
-                    )
-                    DropdownMenuItem(
-                        text = { Text(text = stringResource(R.string.explore_block_rule)) },
-                        onClick = {
-                            showMoreMenu = false
-                            actions.onShowBlockRuleClick()
-                        },
-                    )
-                    DropdownMenuItem(
-                        text = { Text(text = stringResource(R.string.edit)) },
-                        onClick = {
-                            showMoreMenu = false
-                            onEditSource()
-                        },
-                    )
-                    DropdownMenuItem(
-                        text = { Text(text = stringResource(R.string.switch_to_old_explore)) },
-                        onClick = {
-                            showMoreMenu = false
-                            onSwitchLegacy()
-                        },
-                    )
-                }
-            }
-            if (hasSettings) {
-                IconButton(onClick = onOpenSettings) {
-                    Icon(
-                        painter = painterResource(R.drawable.ic_tune),
-                        contentDescription = stringResource(R.string.setting),
-                        tint = topBarColors.contentColor,
-                    )
-                }
+                DropdownMenuItem(text = { Text(stringResource(R.string.refresh)) }, onClick = {
+                    showMoreMenu = false; onRefreshSource()
+                })
+                if (hasLoginUrl) DropdownMenuItem(text = { Text(stringResource(R.string.login)) }, onClick = {
+                    showMoreMenu = false; onLogin()
+                })
+                DropdownMenuItem(text = { Text(stringResource(R.string.add_all_to_shelf)) }, onClick = {
+                    showMoreMenu = false; actions.onAddAllToShelfClick()
+                })
+                DropdownMenuItem(text = { Text(stringResource(R.string.explore_block_rule)) }, onClick = {
+                    showMoreMenu = false; actions.onShowBlockRuleClick()
+                })
+                DropdownMenuItem(text = { Text(stringResource(R.string.edit)) }, onClick = {
+                    showMoreMenu = false; onEditSource()
+                })
+                DropdownMenuItem(text = { Text(stringResource(R.string.switch_to_old_explore)) }, onClick = {
+                    showMoreMenu = false; onSwitchLegacy()
+                })
             }
         }
     }
