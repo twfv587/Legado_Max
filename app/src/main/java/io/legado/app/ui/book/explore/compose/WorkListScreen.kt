@@ -227,6 +227,27 @@ fun WorkListContent(
             }
         }
 
+        if (showToolbar && !controller.isProfileDirectory) {
+            Row(
+                Modifier.fillMaxWidth().padding(start = 16.dp, end = 16.dp, top = 1.dp, bottom = 7.dp),
+                verticalAlignment = Alignment.CenterVertically,
+            ) {
+                Text(
+                    "作品 · 已加载 ${controller.books.size} 项",
+                    style = MaterialTheme.typography.labelSmall,
+                    color = MaterialTheme.colorScheme.onSurfaceVariant,
+                )
+                Spacer(Modifier.weight(1f))
+                if (controller.layoutMode == EXPLORE_LAYOUT_GRID) {
+                    Text(
+                        "${controller.columnGrid} 列",
+                        style = MaterialTheme.typography.labelSmall,
+                        color = MaterialTheme.colorScheme.onSurfaceVariant,
+                    )
+                }
+            }
+        }
+
         Box(Modifier.fillMaxSize()) {
             if (controller.isProfileDirectory) {
                 ProfileDirectoryList(
