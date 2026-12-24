@@ -225,10 +225,20 @@ fun ModernExploreContent(
         }
     }
     val visibleLegacyCategories = if (hasDynamicGroups) emptyList() else legacyCategories
-    val categoryGroups = remember(allItems, otherLabel, legacyCategoryUrls, hasDynamicGroups) {
+    // 人物能力目录（发行商、女优排行、女优筛选）与「中文字幕」等作品分类处于同一组，
+    // 仍作为 Profile 入口加载，不混入普通作品解析链路。
+    val subtitleCategoryGroup = allItems.firstOrNull {
+        it.isLoadableTag() && it.text.contains("中文字幕")
+    }?.group
+    val categoryGroups = remember(allItems, otherLabel, legacyCategoryUrls, hasDynamicGroups, subtitleCategoryGroup) {
         allItems.filter {
             it.isLoadableTag() && (hasDynamicGroups || it.url !in legacyCategoryUrls)
         }
+            .map { item ->
+                if (item.kind.itemType == "profile" && subtitleCategoryGroup != null) {
+                    item.copy(group = subtitleCategoryGroup)
+                } else item
+            }
             .groupBy { it.group ?: otherLabel }
             .toList()
     }
