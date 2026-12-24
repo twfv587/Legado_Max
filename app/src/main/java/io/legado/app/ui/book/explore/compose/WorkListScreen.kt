@@ -282,7 +282,7 @@ fun WorkListContent(
                     onLoadMore = controller::loadNextProfilePage,
                     columnCount = controller.effectiveColumnCount(),
                     onColumnPick = {
-                        columnDraft = controller.columnGrid
+                        columnDraft = controller.effectiveColumnCount()
                         showColumnSheet = true
                     },
                 )
@@ -1020,7 +1020,7 @@ fun WorkListScreen(
     }
     var showMore by remember { mutableStateOf(false) }
     var showColumnSheet by remember { mutableStateOf(false) }
-    var columnDraft by remember(controller.columnGrid) { mutableIntStateOf(controller.columnGrid) }
+    var columnDraft by remember(controller.effectiveColumnCount()) { mutableIntStateOf(controller.effectiveColumnCount()) }
     var showBookSheet by remember { mutableStateOf(false) }
     var selectedBook by remember { mutableStateOf<SearchBook?>(null) }
     var selectedShelfState by remember { mutableStateOf(BookShelfState.NOT_IN_SHELF) }
@@ -1128,7 +1128,7 @@ fun WorkListScreen(
                                     text = { Text(if (controller.isProfileDirectory) "调整目录列数" else "调整网格列数") },
                                     onClick = {
                                         showMore = false
-                                        columnDraft = controller.columnGrid
+                                        columnDraft = controller.effectiveColumnCount()
                                         showColumnSheet = true
                                     },
                                 )
