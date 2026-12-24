@@ -76,8 +76,9 @@ fun WorkListContent(
     kindsController: ExploreKindsController,
     filterKindsLoading: Boolean = false,
     filterKindsError: String? = null,
+    onPagePick: (() -> Unit)? = null,
+    onColumnPick: (() -> Unit)? = null,
 ) {
-    var sortMode by remember { mutableIntStateOf(0) }
     var showSortDialog by remember { mutableStateOf(false) }
     var showFilterDialog by remember { mutableStateOf(false) }
     val selectKinds = remember(filterKinds) {
@@ -111,19 +112,8 @@ fun WorkListContent(
             kind.title to value
         })
     }
-    val sortedBooks = remember(controller.books, sortMode, controller.exploreSortOptions) {
-        if (controller.exploreSortOptions.isNotEmpty()) {
-            // 书源已提供服务端排序时必须保留服务器返回顺序，不能再用本地排序覆盖。
-            controller.books
-        } else {
-            when (sortMode) {
-                1 -> controller.books.sortedBy { it.name.lowercase() }
-                2 -> controller.books.sortedBy { it.author.lowercase() }
-                3 -> controller.books.sortedByDescending { it.name.lowercase() }
-                else -> controller.books
-            }
-        }
-    }
+    // 排序只使用书源声明的服务端选项；没有真实排序能力时保持网站原始顺序。
+    val sortedBooks = controller.books
     val cards = remember(sortedBooks) { sortedBooks.map { it.toWorkCardData() } }
     val extraBottomPadding = with(LocalDensity.current) { bottomPaddingPx.toDp() }
     val bottomInset = maxOf(navigationBarBottomInset, extraBottomPadding)
@@ -131,60 +121,85 @@ fun WorkListContent(
     Column(modifier.fillMaxSize().background(MaterialTheme.colorScheme.background)) {
         if (showToolbar && !controller.isProfileDirectory) {
             Row(
-                Modifier.fillMaxWidth().padding(horizontal = 14.dp, vertical = 9.dp),
+                Modifier
+                    .fillMaxWidth()
+                    .horizontalScroll(rememberScrollState())
+                    .padding(horizontal = 14.dp, vertical = 8.dp),
                 verticalAlignment = Alignment.CenterVertically,
-                horizontalArrangement = Arrangement.spacedBy(8.dp),
+                horizontalArrangement = Arrangement.spacedBy(7.dp),
             ) {
-                Spacer(Modifier.weight(1f))
-                Surface(
-                    color = MaterialTheme.colorScheme.surfaceContainerHigh,
-                    shape = RoundedCornerShape(11.dp),
-                    modifier = Modifier.clickable { showSortDialog = true },
-                ) {
-                    Row(
-                        Modifier.padding(horizontal = 11.dp, vertical = 10.dp),
-                        verticalAlignment = Alignment.CenterVertically,
-                        horizontalArrangement = Arrangement.spacedBy(5.dp),
+                if (controller.exploreSortOptions.isNotEmpty()) {
+                    Surface(
+                        color = MaterialTheme.colorScheme.surfaceContainerHigh,
+                        shape = RoundedCornerShape(11.dp),
+                        modifier = Modifier.clickable { showSortDialog = true },
                     ) {
-                        Icon(Icons.Default.Sort, null, tint = MaterialTheme.colorScheme.primary)
-                        Text(
-                            if (controller.exploreSortOptions.isNotEmpty()) {
+                        Row(
+                            Modifier.padding(horizontal = 10.dp, vertical = 9.dp),
+                            verticalAlignment = Alignment.CenterVertically,
+                            horizontalArrangement = Arrangement.spacedBy(5.dp),
+                        ) {
+                            Icon(Icons.Default.Sort, null, tint = MaterialTheme.colorScheme.primary)
+                            Text(
                                 controller.exploreSortOptions.firstOrNull {
                                     it.key == controller.selectedExploreSortKey
-                                }?.label ?: "排序"
-                            } else {
-                                when (sortMode) { 1 -> "标题 A-Z"; 2 -> "作者 A-Z"; 3 -> "标题 Z-A"; else -> "排序" }
-                            },
+                                }?.label ?: "排序",
+                                style = MaterialTheme.typography.labelLarge,
+                                maxLines = 1,
+                            )
+                        }
+                    }
+                }
+                if (controller.exploreFilterOptions.isNotEmpty() || selectKinds.isNotEmpty()) {
+                    Surface(
+                        color = MaterialTheme.colorScheme.surfaceContainerHigh,
+                        shape = RoundedCornerShape(11.dp),
+                        modifier = Modifier.clickable { showFilterDialog = true },
+                    ) {
+                        Row(
+                            Modifier.padding(horizontal = 10.dp, vertical = 9.dp),
+                            verticalAlignment = Alignment.CenterVertically,
+                            horizontalArrangement = Arrangement.spacedBy(5.dp),
+                        ) {
+                            Icon(Icons.Default.FilterList, null, tint = MaterialTheme.colorScheme.primary)
+                            Text("筛选", style = MaterialTheme.typography.labelLarge, maxLines = 1)
+                        }
+                    }
+                }
+                if (onPagePick != null) {
+                    Surface(
+                        color = MaterialTheme.colorScheme.surfaceContainerHigh,
+                        shape = RoundedCornerShape(11.dp),
+                        modifier = Modifier.clickable(onClick = onPagePick),
+                    ) {
+                        Text(
+                            "第 ${controller.currentPage} 页",
+                            modifier = Modifier.padding(horizontal = 11.dp, vertical = 10.dp),
                             style = MaterialTheme.typography.labelLarge,
+                            maxLines = 1,
                         )
                     }
                 }
                 Surface(
                     color = MaterialTheme.colorScheme.surfaceContainerHigh,
                     shape = RoundedCornerShape(11.dp),
-                    modifier = Modifier.clickable(
-                        enabled = controller.exploreFilterOptions.isNotEmpty() || selectKinds.isNotEmpty()
-                    ) { showFilterDialog = true },
                 ) {
-                    Row(
-                        Modifier.padding(horizontal = 11.dp, vertical = 10.dp),
-                        verticalAlignment = Alignment.CenterVertically,
-                        horizontalArrangement = Arrangement.spacedBy(5.dp),
-                    ) {
-                        Icon(Icons.Default.FilterList, null, tint = MaterialTheme.colorScheme.primary)
-                        Text("筛选", style = MaterialTheme.typography.labelLarge)
-                    }
-                }
-                Surface(color = MaterialTheme.colorScheme.surfaceContainerHigh, shape = RoundedCornerShape(11.dp)) {
-                    IconButton(onClick = { controller.switchLayout() }) {
-                        Icon(
-                            when (controller.layoutMode) {
-                                EXPLORE_LAYOUT_GRID -> Icons.Default.GridView
-                                EXPLORE_LAYOUT_TEXT -> Icons.Default.TextFields
-                                else -> Icons.Default.ViewList
-                            },
-                            contentDescription = "切换布局",
-                        )
+                    Row(verticalAlignment = Alignment.CenterVertically) {
+                        IconButton(onClick = { controller.switchLayout() }) {
+                            Icon(
+                                when (controller.layoutMode) {
+                                    EXPLORE_LAYOUT_GRID -> Icons.Default.GridView
+                                    EXPLORE_LAYOUT_TEXT -> Icons.Default.TextFields
+                                    else -> Icons.Default.ViewList
+                                },
+                                contentDescription = "切换作品展示模式",
+                            )
+                        }
+                        if (controller.layoutMode == EXPLORE_LAYOUT_GRID && onColumnPick != null) {
+                            TextButton(onClick = onColumnPick) {
+                                Text("${controller.columnGrid}列")
+                            }
+                        }
                     }
                 }
             }
@@ -195,23 +210,6 @@ fun WorkListContent(
                     style = MaterialTheme.typography.labelSmall,
                     color = MaterialTheme.colorScheme.error,
                 )
-            }
-            Row(
-                Modifier.fillMaxWidth().padding(start = 16.dp, end = 16.dp, bottom = 7.dp),
-                verticalAlignment = Alignment.CenterVertically,
-            ) {
-                Text("作品", style = MaterialTheme.typography.titleSmall, fontWeight = FontWeight.SemiBold)
-                Spacer(Modifier.weight(1f))
-                Text(
-                    if (controller.books.isEmpty()) "正在加载或暂无内容" else "已加载 ${controller.books.size} 项",
-                    style = MaterialTheme.typography.labelSmall,
-                    color = MaterialTheme.colorScheme.onSurfaceVariant,
-                )
-                if (controller.layoutMode == EXPLORE_LAYOUT_GRID) {
-                    TextButton(onClick = {
-                        controller.selectColumnCount(if (controller.columnGrid >= 5) 2 else controller.columnGrid + 1)
-                    }) { Text("${controller.columnGrid} 列") }
-                }
             }
         }
 
@@ -269,18 +267,6 @@ fun WorkListContent(
                                     if (controller.selectedExploreSortKey == option.key) "✓ ${option.label}"
                                     else option.label
                                 )
-                            }
-                        }
-                    } else {
-                        listOf("默认顺序", "标题 A-Z", "作者 A-Z", "标题 Z-A").forEachIndexed { index, label ->
-                            TextButton(
-                                onClick = {
-                                    sortMode = index
-                                    showSortDialog = false
-                                },
-                                modifier = Modifier.fillMaxWidth(),
-                            ) {
-                                Text(if (sortMode == index) "✓ $label" else label)
                             }
                         }
                     }
