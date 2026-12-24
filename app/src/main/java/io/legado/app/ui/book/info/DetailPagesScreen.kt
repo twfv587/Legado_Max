@@ -404,9 +404,10 @@ internal fun DetailPagesScreen(
             item {
                 DetailSection(
                     title = "作者其他作品",
-                    action = "作者主页",
+                    action = "重新加载",
+                    refreshAction = true,
                     onAction = {
-                        openProfileOrFallback(firstAuthor(book.author))
+                        onLoadAuthorWorks(firstAuthor(book.author))
                     },
                 ) {
                     when {
@@ -415,7 +416,7 @@ internal fun DetailPagesScreen(
                         }
                         authorWorksError != null -> Text(authorWorksError, color = MaterialTheme.colorScheme.error)
                         authorWorks.isEmpty() -> Text(
-                            "暂时没有获取到其他作品，可进入作者主页刷新。",
+                            "暂时没有获取到其他作品，点击右侧重新加载按钮获取。",
                             color = MaterialTheme.colorScheme.onSurfaceVariant,
                             style = MaterialTheme.typography.bodySmall,
                         )
@@ -809,6 +810,7 @@ private fun DetailSection(
     title: String,
     action: String? = null,
     onAction: (() -> Unit)? = null,
+    refreshAction: Boolean = false,
     content: @Composable ColumnScope.() -> Unit,
 ) {
     Column(Modifier.fillMaxWidth().padding(horizontal = 20.dp, vertical = 12.dp), verticalArrangement = Arrangement.spacedBy(10.dp)) {
@@ -817,7 +819,11 @@ private fun DetailSection(
             if (action != null && onAction != null) {
                 TextButton(onClick = onAction, contentPadding = PaddingValues(0.dp)) {
                     Text(action)
-                    Icon(Icons.Default.ChevronRight, contentDescription = null, modifier = Modifier.size(16.dp))
+                    Icon(
+                        if (refreshAction) Icons.Default.Refresh else Icons.Default.ChevronRight,
+                        contentDescription = if (refreshAction) "重新加载作者其他作品" else null,
+                        modifier = Modifier.size(16.dp),
+                    )
                 }
             }
         }
