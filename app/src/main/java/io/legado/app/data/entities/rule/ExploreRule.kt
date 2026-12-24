@@ -20,7 +20,11 @@ data class ExploreRule(
     override var updateTime: String? = null,
     override var bookUrl: String? = null,
     override var coverUrl: String? = null,
-    override var wordCount: String? = null
+    override var wordCount: String? = null,
+    /** 封面左下角分类角标规则 */
+    override var coverBadge: String? = null,
+    /** 封面右下角视频时长规则 */
+    override var duration: String? = null
 ) : BookListRule, Parcelable {
 
     companion object {
