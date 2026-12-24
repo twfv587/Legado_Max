@@ -662,6 +662,14 @@ internal fun ProfileDetailPage(
                             maxLines = 1,
                         )
                     }
+                    if (profile?.profileType == "maker" && onToggleFavorite != null) {
+                        IconButton(onClick = onToggleFavorite) {
+                            Icon(
+                                if (isFavorited) Icons.Default.Bookmark else Icons.Default.BookmarkBorder,
+                                contentDescription = if (isFavorited) "取消收藏发行商" else "收藏发行商",
+                            )
+                        }
+                    }
                     IconButton(onClick = onRefresh) { Icon(Icons.Default.Refresh, contentDescription = "刷新") }
                 }
             }
