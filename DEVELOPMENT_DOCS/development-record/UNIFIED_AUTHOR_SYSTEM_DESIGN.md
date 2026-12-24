@@ -899,3 +899,21 @@ JSON 与 JS 最终应进入相同的业务模型和页面状态，不让 UI 感�
 - `app/src/main/java/io/legado/app/ui/book/info/NewBookDetailActivity.kt`
 
 **验证状态**：本次完成远端源码修改准备；尚未运行 Kotlin 编译、Android Lint、GitHub Actions、Release S APK 构建或真机验证。分类 URL 的读取与 WorkListActivity 启动路径已按当前代码接口接入，仍需后续编译及 MissAV 实际点击测试确认。
+
+
+### 17.14 分类直达编译错误与 Kotlin 格式检查修复（2026-12-24）
+
+根据 GitHub Actions 对 17.13 的失败日志，修复以下问题：
+
+1. `NewBookDetailActivity.kt` 使用新版作品列表页 `WorkListActivity`，但遗漏导入 `io.legado.app.ui.book.explore.WorkListActivity`，导致类无法解析，并连带产生泛型启动及 `putExtra` 调用错误。现补充正确 import，分类点击仍使用原有三个 Intent extra。
+2. `ExploreKind.kt` 的 `profileFilters` 参数补充尾随逗号，并按 Spotless 要求调整 `Type` 对象中的空行格式。
+
+涉及文件：
+- `app/src/main/java/io/legado/app/ui/book/info/NewBookDetailActivity.kt`
+- `app/src/main/java/io/legado/app/data/entities/rule/ExploreKind.kt`
+
+修复提交：
+- `2147bc5aa4c037057f8403b28c5c245c08428ab1`
+- `ca051dd96655e2f9eecb458ae6ed64095eaaa9f8`
+
+**验证状态**：以上修改已提交到 `docs/app-manual-and-history`。尚未确认新的 Kotlin 编译、Spotless、Android Lint 或 Release S APK 构建结果；需要检查提交后自动触发的 Actions。真机验证尚未进行。
