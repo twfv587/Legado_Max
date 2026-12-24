@@ -363,7 +363,7 @@ class NewBookDetailActivity : VMBaseActivity<ComposeOnlyBinding, BookInfoViewMod
     }
 
     private fun showMoreActions(book: Book) {
-        val actions = arrayOf("复制作品名称", "复制作品地址", "在浏览器中打开", "刷新详情")
+        val actions = arrayOf("复制作品名称", "复制作品地址", "在浏览器中打开")
         AlertDialog.Builder(this)
             .setTitle("更多操作")
             .setItems(actions) { _, which ->
@@ -378,7 +378,6 @@ class NewBookDetailActivity : VMBaseActivity<ComposeOnlyBinding, BookInfoViewMod
                     }.onFailure {
                         toastOnUi("无法打开作品地址")
                     }
-                    3 -> viewModel.refreshBook(book)
                 }
             }
             .show()
