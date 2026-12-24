@@ -540,8 +540,6 @@ internal fun ProfileDetailPage(
     var worksLayout by rememberSaveable(profile?.sourceUrl + profile?.sourceProfileId + name) { mutableStateOf("grid") }
     var showSortDialog by remember { mutableStateOf(false) }
     var showFilterDialog by remember { mutableStateOf(false) }
-    var activeFilterKey by remember { mutableStateOf<String?>(null) }
-    val activeFilter = filterOptions.firstOrNull { it.key == activeFilterKey }
     if (showSortDialog) {
         AlertDialog(
             onDismissRequest = { showSortDialog = false },
@@ -566,15 +564,28 @@ internal fun ProfileDetailPage(
             text = {
                 Column(verticalArrangement = Arrangement.spacedBy(4.dp)) {
                     filterOptions.forEach { filter ->
-                        val value = selectedFilters[filter.key] ?: "全部"
-                        TextButton(
-                            onClick = {
-                                showFilterDialog = false
-                                activeFilterKey = filter.key
-                            },
-                            modifier = Modifier.fillMaxWidth(),
-                        ) {
-                            Text("${filter.label}：$value")
+                        Text(
+                            filter.label,
+                            style = MaterialTheme.typography.labelLarge,
+                            color = MaterialTheme.colorScheme.onSurfaceVariant,
+                        )
+                        filter.values.forEach { value ->
+                            TextButton(
+                                onClick = {
+                                    val updatedFilters = if (value == "所有" || value == "全部") {
+                                        selectedFilters - filter.key
+                                    } else {
+                                        selectedFilters + (filter.key to value)
+                                    }
+                                    onWorkQueryChanged(selectedSortKey, updatedFilters)
+                                    showFilterDialog = false
+                                },
+                                modifier = Modifier.fillMaxWidth(),
+                            ) {
+                                Text(
+                                    if ((selectedFilters[filter.key] ?: "所有") == value) "✓ $value" else value
+                                )
+                            }
                         }
                     }
                 }
@@ -582,29 +593,6 @@ internal fun ProfileDetailPage(
             confirmButton = {
                 TextButton(onClick = { showFilterDialog = false }) { Text("关闭") }
             },
-        )
-    }
-    if (activeFilter != null) {
-        AlertDialog(
-            onDismissRequest = { activeFilterKey = null },
-            title = { Text(activeFilter.label) },
-            text = {
-                Column(verticalArrangement = Arrangement.spacedBy(4.dp)) {
-                    TextButton(onClick = {
-                        onWorkQueryChanged(selectedSortKey, selectedFilters - activeFilter.key)
-                        activeFilterKey = null
-                    }) { Text("全部 / 清除") }
-                    activeFilter.values.forEach { value ->
-                        TextButton(onClick = {
-                            onWorkQueryChanged(selectedSortKey, selectedFilters + (activeFilter.key to value))
-                            activeFilterKey = null
-                        }) {
-                            Text(if (selectedFilters[activeFilter.key] == value) "✓ $value" else value)
-                        }
-                    }
-                }
-            },
-            confirmButton = { TextButton(onClick = { activeFilterKey = null }) { Text("关闭") } },
         )
     }
     val worksListState = rememberLazyListState()
