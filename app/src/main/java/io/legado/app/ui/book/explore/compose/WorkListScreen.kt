@@ -59,6 +59,7 @@ import io.legado.app.ui.widget.components.navigationBarBottomInset
 import io.legado.app.ui.widgets.work.WorkCardData
 import io.legado.app.ui.widgets.work.toWorkCardData
 import kotlinx.coroutines.flow.distinctUntilChanged
+import kotlinx.coroutines.launch
 
 /** 全新作品列表 UI：只读取书源运行层返回的数据与分页状态，不使用旧列表 View/Adapter。 */
 @OptIn(ExperimentalMaterial3Api::class)
