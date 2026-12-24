@@ -53,7 +53,9 @@ object JsSourceBook {
     }
 
     /**
-     * 发现。`url` 即书源 `exploreUrl` 里配置的地址，脚本自己决定怎么拼参数。
+     * 发现。`url` 即书源 `exploreUrl` 里配置的地址。
+     * JS 书源可选实现 getExploreSorts / getExploreFilters，并在 explore(url, page, sortKey, filters)
+     * 中接收当前选中的服务端排序与筛选条件；未实现这些接口的旧书源会收到默认空值。
      */
     suspend fun getExploreSortsAwait(source: BookSource, url: String): List<JsProfileSortOption> {
         val json = JsSourceEngine(source, coroutineContext).callFunctionIfExists(
