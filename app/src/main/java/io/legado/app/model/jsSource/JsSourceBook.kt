@@ -178,6 +178,9 @@ object JsSourceBook {
         }
         Debug.log(source.bookSourceUrl, json.orEmpty(), state = 20)
         JsSourceMarshaller.mergeBookInfo(book, json, source, canReName)
+        if (book.author.isNotBlank() && book.author != originalAuthor) {
+            onAuthorParsed?.invoke(book.copy())
+        }
         if (source.bookSourceType == BookSourceType.file) {
             book.addType(source.getBookType())
         }
