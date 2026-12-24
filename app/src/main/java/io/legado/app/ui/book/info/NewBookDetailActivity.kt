@@ -41,6 +41,7 @@ import io.legado.app.model.VideoPlay
 import io.legado.app.model.CacheBook
 import io.legado.app.model.jsSource.Profile
 import io.legado.app.ui.book.audio.AudioPlayActivity
+import io.legado.app.ui.book.explore.WorkListActivity
 import io.legado.app.ui.book.manga.ReadMangaActivity
 import io.legado.app.ui.book.read.ReadBookActivity
 import io.legado.app.ui.book.read.ReadBookActivity.Companion.RESULT_DELETED
