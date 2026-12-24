@@ -286,11 +286,6 @@ fun ModernExploreContent(
                 onPagePick = { page ->
                     controller.skipPageTo(page)
                 },
-                onColumnPick = {
-                    actions.onColumnPick(controller.effectiveColumnCount()) {
-                        controller.selectColumnCount(it)
-                    }
-                },
             )
             if (showBlockProgress && controller.blockedCount > 0) {
                 BlockProgressChip(
