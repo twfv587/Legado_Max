@@ -689,6 +689,14 @@ private fun ProfileDirectoryList(
                         overflow = TextOverflow.Ellipsis,
                         textAlign = androidx.compose.ui.text.style.TextAlign.Center,
                     )
+                    if (profile.profileType == "maker" && profile.workCount != null) {
+                        Text(
+                            text = "${profile.workCount} 条影片",
+                            style = MaterialTheme.typography.labelSmall,
+                            color = MaterialTheme.colorScheme.onSurfaceVariant,
+                            maxLines = 1,
+                        )
+                    }
                 }
             }
         }
