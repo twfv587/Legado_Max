@@ -259,7 +259,9 @@ fun ModernExploreContent(
                         .verticalScroll(rememberScrollState()),
                     verticalArrangement = androidx.compose.foundation.layout.Arrangement.spacedBy(12.dp),
                 ) {
-                    if (categoryGroups.isEmpty()) {
+                    if (kindsState.loading) {
+                        Text("正在读取网站分类…")
+                    } else if (categoryGroups.isEmpty()) {
                         Text("当前书源没有可用的发现分类")
                     } else {
                         categoryGroups.forEach { (groupName, items) ->
