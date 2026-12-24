@@ -102,12 +102,14 @@ object WebBook {
         key: String,
         page: Int? = 1,
         filter: ((name: String, author: String, kind: String?) -> Boolean)? = null,
-        shouldBreak: ((size: Int) -> Boolean)? = null
+        shouldBreak: ((size: Int) -> Boolean)? = null,
+        sortKey: String? = null,
+        filters: Map<String, String> = emptyMap(),
     ): ArrayList<SearchBook> {
         FlowLogRecorder.setOperation(bookSource.bookSourceUrl, "搜索")
         // 单文件 JS 书源：脚本抓取，不走规则解析链
         if (bookSource.isJsSource()) {
-            return JsSourceBook.searchAwait(bookSource, key, page, filter)
+            return JsSourceBook.searchAwait(bookSource, key, page, filter, sortKey, filters)
         }
         val searchUrl = bookSource.searchUrl
         if (searchUrl.isNullOrBlank()) {
