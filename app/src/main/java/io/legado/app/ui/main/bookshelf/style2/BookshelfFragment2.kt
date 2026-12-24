@@ -1,9 +1,6 @@
 ﻿package io.legado.app.ui.main.bookshelf.style2
 
 import android.os.Bundle
-import androidx.compose.runtime.getValue
-import androidx.compose.runtime.mutableStateOf
-import androidx.compose.runtime.setValue
 import io.legado.app.model.jsSource.Profile
 import io.legado.app.ui.book.info.ProfileDetailActivity
 import io.legado.app.ui.book.info.ProfileFavoritesShelfContent
