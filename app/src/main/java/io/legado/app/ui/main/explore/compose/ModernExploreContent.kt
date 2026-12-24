@@ -226,8 +226,8 @@ fun ModernExploreContent(
                 }?.takeIf { it.filters != null }
                     ?.let { it.filterScope?.takeIf(String::isNotBlank) ?: it.url },
                 kindsController = kindsController,
-                onPagePick = {
-                    actions.onPagePick(controller.currentPage) { controller.skipPageTo(it) }
+                onPagePick = { page ->
+                    controller.skipPageTo(page)
                 },
                 onColumnPick = {
                     actions.onColumnPick(controller.effectiveColumnCount()) {
