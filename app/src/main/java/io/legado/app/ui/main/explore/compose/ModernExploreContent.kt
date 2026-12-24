@@ -324,7 +324,10 @@ fun ModernExploreContent(
             Box(
                 Modifier.fillMaxSize()
                     .background(Color.Black.copy(alpha = 0.38f))
-                    .clickable { showCategoryDialog = false },
+                    .clickable(
+                        interactionSource = remember { androidx.compose.foundation.interaction.MutableInteractionSource() },
+                        indication = null,
+                    ) { showCategoryDialog = false },
             ) {
                 Column(
                     Modifier.align(Alignment.CenterStart)
@@ -333,7 +336,10 @@ fun ModernExploreContent(
                         .fillMaxHeight()
                         .shadow(14.dp, drawerShape)
                         .background(Color(0xFFF9FAFC), drawerShape)
-                        .clickable { },
+                        .clickable(
+                            interactionSource = remember { androidx.compose.foundation.interaction.MutableInteractionSource() },
+                            indication = null,
+                        ) { },
                 ) {
                     Row(
                         Modifier.fillMaxWidth()
