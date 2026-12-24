@@ -1081,6 +1081,10 @@ fun WorkListScreen(
                         showBookSheet = true
                     },
                     onShowBlockRuleClick = actions.onShowBlockRuleClick,
+                    onColumnPick = {
+                        columnDraft = controller.columnGrid
+                        showColumnSheet = true
+                    },
                     modifier = Modifier.weight(1f),
                 )
             }
