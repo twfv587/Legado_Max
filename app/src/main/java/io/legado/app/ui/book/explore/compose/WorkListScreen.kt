@@ -189,6 +189,26 @@ fun WorkListContent(
 
                     }
                 }
+                Surface(
+                    color = MaterialTheme.colorScheme.surfaceContainerHigh,
+                    shape = RoundedCornerShape(11.dp),
+                    modifier = Modifier.clickable {
+                        columnDraft = controller.effectiveColumnCount()
+                        showColumnSheet = true
+                    },
+                ) {
+                    Box(
+                        Modifier.size(40.dp),
+                        contentAlignment = Alignment.Center,
+                    ) {
+                        Icon(
+                            Icons.Default.ViewColumn,
+                            contentDescription = "设置作品列数",
+                            modifier = Modifier.size(17.dp),
+                            tint = Color(0xFF5B7BA8),
+                        )
+                    }
+                }
             }
             if (filterKindsError != null) {
                 Text(
