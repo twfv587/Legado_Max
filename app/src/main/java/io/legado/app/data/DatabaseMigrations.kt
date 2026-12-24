@@ -21,7 +21,7 @@ object DatabaseMigrations {
             migration_35_36, migration_36_37, migration_37_38, migration_38_39,
             migration_39_40, migration_40_41, migration_41_42, migration_42_43,
             migration_95_96, migration_96_97, migration_97_98, migration_98_99,
-            migration_99_100, migration_101_102, migration_104_105
+            migration_99_100, migration_101_102, migration_103_104, migration_104_105
         )
     }
 
@@ -702,6 +702,29 @@ object DatabaseMigrations {
         }
     }
 
+
+    /**
+     * 103 -> 104: 新增章节永久身份映射表，并为章节表增加 stableId。
+     * 使用显式迁移，避免 Room AutoMigration 对未提交的 104.json 产生编译依赖。
+     */
+    private val migration_103_104 = object : Migration(103, 104) {
+        override fun migrate(db: SupportSQLiteDatabase) {
+            db.execSQL("ALTER TABLE `chapters` ADD COLUMN `stableId` INTEGER NOT NULL DEFAULT 0")
+            db.execSQL(
+                """CREATE TABLE IF NOT EXISTS `chapter_identities` (
+                    `bookUrl` TEXT NOT NULL,
+                    `chapterUrl` TEXT NOT NULL,
+                    `stableId` INTEGER NOT NULL,
+                    PRIMARY KEY(`bookUrl`, `chapterUrl`),
+                    FOREIGN KEY(`bookUrl`) REFERENCES `books`(`bookUrl`)
+                        ON UPDATE NO ACTION ON DELETE CASCADE
+                )""".trimIndent()
+            )
+            db.execSQL(
+                "CREATE UNIQUE INDEX IF NOT EXISTS `index_chapter_identities_bookUrl_stableId` ON `chapter_identities` (`bookUrl`, `stableId`)"
+            )
+        }
+    }
 
     /**
      * 104 -> 105: 重建书源列表视图，加入动态发现分类能力标记。
