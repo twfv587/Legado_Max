@@ -54,8 +54,8 @@ object JsSourceBook {
 
     /**
      * 发现。`url` 即书源 `exploreUrl` 里配置的地址。
-     * JS 书源可选实现 getExploreSorts / getExploreFilters，并在 explore(url, page, sortKey, filters)
-     * 中接收当前选中的服务端排序与筛选条件；未实现这些接口的旧书源会收到默认空值。
+     * JS 书源可选实现 getExploreSorts / getExploreFilters；只有实际选择服务端排序或筛选时，
+     * 才使用 explore(url, page, sortKey, filters) 扩展签名，旧书源仍按 explore(url, page) 调用。
      */
     suspend fun getExploreSortsAwait(source: BookSource, url: String): List<JsProfileSortOption> {
         val json = JsSourceEngine(source, coroutineContext).callFunctionIfExists(
@@ -81,17 +81,28 @@ object JsSourceBook {
         sortKey: String? = null,
         filters: Map<String, String> = emptyMap(),
     ): ArrayList<SearchBook> {
-        val bindings = buildList {
-            add("url" to url)
-            add("page" to (page ?: 1))
-            add("sortKey" to sortKey)
-            add("filtersJson" to io.legado.app.utils.GSON.toJson(filters))
-            infoMap?.let { add("infoMap" to (it as Any?)) }
+        val engine = JsSourceEngine(source, coroutineContext)
+        val infoBindings = infoMap?.let { listOf("infoMap" to (it as Any?)) }.orEmpty()
+        val json = if (sortKey.isNullOrBlank() && filters.isEmpty()) {
+            // 未选择服务端排序/筛选时仍按旧签名调用，避免改变旧 JS 源第三个参数的既有含义。
+            engine.callFunction(
+                "explore",
+                listOf("url" to url, "page" to (page ?: 1)),
+                infoBindings,
+            )
+        } else {
+            val bindings = buildList {
+                add("url" to url)
+                add("page" to (page ?: 1))
+                add("sortKey" to sortKey)
+                add("filtersJson" to io.legado.app.utils.GSON.toJson(filters))
+                infoMap?.let { add("infoMap" to (it as Any?)) }
+            }
+            engine.callExpression(
+                "explore(url, page, sortKey, JSON.parse(filtersJson))",
+                bindings,
+            )
         }
-        val json = JsSourceEngine(source, coroutineContext).callExpression(
-            "explore(url, page, sortKey, JSON.parse(filtersJson))",
-            bindings,
-        )
         Debug.log(source.bookSourceUrl, json.orEmpty(), state = 10)
         val books = JsSourceMarshaller.parseSearchBooks(json, source)
         Debug.log(source.bookSourceUrl, "◇JS源发现完成，共${books.size}条")
