@@ -437,6 +437,10 @@ class BookshelfFragment1() :
         viewLifecycleOwner.lifecycleScope.launch {
             val allText = getString(R.string.bookshelf_tag_all)
             val (tags, tagCounts) = loadBookshelfTagBarData(context, currentGroupId)
+            if (showProfiles) {
+                tagBar?.visibility = View.GONE
+                return@launch
+            }
             // 在标签列表前插入空字符串作为“全部”标签，显示时转为 allText
             val newTagList = listOf("") + tags
             val selectedIndex = newTagList.restoreTagSelection(previousTag)
