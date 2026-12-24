@@ -48,6 +48,8 @@ import androidx.compose.material.icons.filled.Favorite
 import androidx.compose.material.icons.filled.FavoriteBorder
 import androidx.compose.material.icons.filled.GridView
 import androidx.compose.material.icons.filled.ViewList
+import androidx.compose.material.icons.filled.ViewColumn
+import androidx.compose.material.icons.filled.Pages
 import androidx.compose.material.icons.filled.SwapHoriz
 import androidx.compose.material.icons.filled.Image
 import androidx.compose.material.icons.filled.MenuBook
@@ -808,11 +810,25 @@ internal fun ProfileDetailPage(
                     style = MaterialTheme.typography.titleLarge,
                     fontWeight = FontWeight.Bold,
                 )
-                TextButton(onClick = {
-                    pageInput = page.toString()
-                    showPageDialog = true
-                }) { Text("第 $page 页") }
-                TextButton(onClick = { showColumnDialog = true }) { Text("$workColumnCount 列") }
+                TextButton(
+                    onClick = {
+                        pageInput = page.toString()
+                        showPageDialog = true
+                    },
+                    contentPadding = PaddingValues(horizontal = 8.dp, vertical = 6.dp),
+                ) {
+                    Icon(Icons.Default.Pages, contentDescription = null, modifier = Modifier.size(15.dp), tint = androidx.compose.ui.graphics.Color(0xFF5B7BA8))
+                    Spacer(Modifier.width(4.dp))
+                    Text("第 $page 页", color = androidx.compose.ui.graphics.Color(0xFF2D3643))
+                }
+                TextButton(
+                    onClick = { showColumnDialog = true },
+                    contentPadding = PaddingValues(horizontal = 8.dp, vertical = 6.dp),
+                ) {
+                    Icon(Icons.Default.ViewColumn, contentDescription = null, modifier = Modifier.size(15.dp), tint = androidx.compose.ui.graphics.Color(0xFF5B7BA8))
+                    Spacer(Modifier.width(4.dp))
+                    Text("$workColumnCount 列", color = androidx.compose.ui.graphics.Color(0xFF2D3643))
+                }
                 IconButton(onClick = { worksLayout = if (worksLayout == "grid") "list" else "grid" }) {
                     Icon(
                         if (worksLayout == "grid") Icons.Default.ViewList else Icons.Default.GridView,
@@ -872,17 +888,31 @@ internal fun ProfileDetailPage(
                 works.chunked(workColumnCount.coerceIn(1, 10)),
                 key = { row -> row.joinToString("|") { it.bookUrl.ifBlank { it.name + it.author } } },
             ) { row ->
-                Row(Modifier.fillMaxWidth(), horizontalArrangement = Arrangement.spacedBy(10.dp)) {
-                    row.forEach { work ->
-                        NewWorkGridCard(
-                            book = work,
-                            data = work.toWorkCardData(),
-                            modifier = Modifier.weight(1f),
-                            onClick = { onOpenWork(work) },
-                            onLongClick = {},
-                        )
+                if (workColumnCount == 1) {
+                    // 单列模式使用更宽的卡片并居中，避免卡片仍缩在双列宽度内。
+                    Box(Modifier.fillMaxWidth(), contentAlignment = Alignment.Center) {
+                        row.forEach { work ->
+                            NewWorkGridCard(
+                                book = work,
+                                data = work.toWorkCardData(),
+                                modifier = Modifier.fillMaxWidth(0.72f),
+                                onClick = { onOpenWork(work) },
+                                onLongClick = {},
+                            )
+                        }
                     }
-                    if (row.size == 1) Spacer(Modifier.weight(1f))
+                } else {
+                    Row(Modifier.fillMaxWidth(), horizontalArrangement = Arrangement.spacedBy(10.dp)) {
+                        row.forEach { work ->
+                            NewWorkGridCard(
+                                book = work,
+                                data = work.toWorkCardData(),
+                                modifier = Modifier.weight(1f),
+                                onClick = { onOpenWork(work) },
+                                onLongClick = {},
+                            )
+                        }
+                    }
                 }
             }
             else -> items(works, key = { it.bookUrl.ifBlank { it.name + it.author } }) { work ->
