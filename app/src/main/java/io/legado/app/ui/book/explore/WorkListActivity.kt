@@ -206,7 +206,8 @@ class WorkListActivity : BaseComposeActivity(), GroupSelectDialog.CallBack {
         kindsController.pauseWebViews()
         if (isFinishing.not()) {
             putPrefInt("workListLayout_$sourceUrl", controller.layoutMode)
-            putPrefInt(workListColumnKey(controller.currentExploreUrl), controller.columnGrid)
+            // 列数在 controller.selectColumnCount() 中按当前分类即时保存。
+            // onPause 不再重复写入，避免用非当前布局的旧字段覆盖有效列数。
         }
         super.onPause()
     }
