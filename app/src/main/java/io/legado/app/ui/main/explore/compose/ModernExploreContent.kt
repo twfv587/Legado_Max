@@ -2,6 +2,7 @@ package io.legado.app.ui.main.explore.compose
 
 import io.legado.app.lib.theme.eInkGrayscale
 
+import androidx.compose.foundation.background
 import androidx.compose.foundation.clickable
 import androidx.compose.foundation.layout.Box
 import androidx.compose.foundation.layout.BoxWithConstraints
@@ -9,6 +10,7 @@ import androidx.compose.foundation.layout.Column
 import androidx.compose.foundation.layout.FlowRow
 import androidx.compose.foundation.layout.Row
 import androidx.compose.foundation.layout.fillMaxSize
+import androidx.compose.foundation.layout.fillMaxHeight
 import androidx.compose.foundation.layout.fillMaxWidth
 import androidx.compose.foundation.layout.height
 import androidx.compose.foundation.layout.heightIn
@@ -24,6 +26,7 @@ import androidx.compose.material3.AlertDialog
 import androidx.compose.material3.OutlinedTextField
 import androidx.compose.material.icons.Icons
 import androidx.compose.material.icons.filled.Menu
+import androidx.compose.material.icons.filled.Close
 import androidx.compose.material3.DropdownMenu
 import androidx.compose.material3.DropdownMenuItem
 import androidx.compose.material3.Icon
@@ -263,7 +266,7 @@ fun ModernExploreContent(
         var categoryQuery by remember { mutableStateOf("") }
         Dialog(
             onDismissRequest = { showCategoryDialog = false },
-            properties = DialogProperties(usePlatformDefaultWidth = false, decorFitsSystemWindows = false),
+            properties = DialogProperties(usePlatformDefaultWidth = false),
         ) {
             Box(
                 Modifier.fillMaxSize().background(androidx.compose.ui.graphics.Color.Black.copy(alpha = 0.42f))
@@ -281,7 +284,7 @@ fun ModernExploreContent(
                         Text("网站分类", fontSize = 18.sp, fontWeight = FontWeight.Bold)
                         androidx.compose.foundation.layout.Spacer(Modifier.weight(1f))
                         IconButton(onClick = { showCategoryDialog = false }) {
-                            Icon(painterResource(R.drawable.ic_close), contentDescription = "关闭")
+                            Icon(Icons.Default.Close, contentDescription = "关闭")
                         }
                     }
                     OutlinedTextField(
