@@ -14,11 +14,17 @@ import io.legado.app.domain.model.BookShelfState
 import io.legado.app.help.book.BookshelfMatcher
 import io.legado.app.help.config.AppConfig
 import io.legado.app.model.webBook.SearchModel
+import io.legado.app.model.jsSource.JsProfileFilter
+import io.legado.app.model.jsSource.JsProfileSortOption
+import io.legado.app.model.jsSource.JsSourceBook
+import io.legado.app.model.jsSource.isJsSource
 import io.legado.app.model.webBook.SourceSearchRecord
 import io.legado.app.utils.ConflateLiveData
 import io.legado.app.utils.toastOnUi
 import kotlinx.coroutines.ExperimentalCoroutinesApi
 import kotlinx.coroutines.launch
+import kotlinx.coroutines.Dispatchers
+import kotlinx.coroutines.withContext
 
 @OptIn(ExperimentalCoroutinesApi::class)
 class SearchViewModel(application: Application) : BaseViewModel(application) {
@@ -30,6 +36,9 @@ class SearchViewModel(application: Application) : BaseViewModel(application) {
     var isSearchLiveData = MutableLiveData<Boolean>()
     /** 书源状态记录 LiveData，驱动进度显示和诊断面板 */
     val sourceRecordsLiveData = MutableLiveData<List<SourceSearchRecord>>()
+    /** 当前单书源搜索页由书源声明的原生排序/筛选选项。 */
+    val searchSortOptionsLiveData = MutableLiveData<List<JsProfileSortOption>>(emptyList())
+    val searchFilterOptionsLiveData = MutableLiveData<List<JsProfileFilter>>(emptyList())
     var searchKey: String = ""
     var hasMore = true
     private var searchID = 0L
@@ -84,6 +93,41 @@ class SearchViewModel(application: Application) : BaseViewModel(application) {
 
     fun getBookShelfState(book: SearchBook): BookShelfState {
         return BookshelfMatcher.getState(book.name, book.author, book.bookUrl)
+    }
+
+    /** 读取当前单书源的搜索扩展选项；多源、传统 JSON 和旧 JS 源均返回空选项。 */
+    suspend fun loadSearchOptions(key: String) {
+        val result = withContext(Dispatchers.IO) {
+            val parts = searchScope.getBookSourceParts()
+            val source = parts.singleOrNull()?.getBookSource()
+            if (source == null || !source.isJsSource()) {
+                emptyList<JsProfileSortOption>() to emptyList<JsProfileFilter>()
+            } else {
+                val sorts = runCatching { JsSourceBook.getSearchSortsAwait(source, key) }
+                    .getOrDefault(emptyList())
+                val filters = runCatching { JsSourceBook.getSearchFiltersAwait(source, key) }
+                    .getOrDefault(emptyList())
+                sorts to filters
+            }
+        }
+        searchSortOptionsLiveData.postValue(result.first)
+        searchFilterOptionsLiveData.postValue(result.second)
+    }
+
+    /** 使用书源原生搜索条件重新搜索；SearchModel 会在后续分页中保留这些条件。 */
+    fun searchWithOptions(key: String, sortKey: String?, filters: Map<String, String>) {
+        execute {
+            if (key.isNotEmpty()) {
+                searchModel.cancelSearch()
+                searchID = System.currentTimeMillis()
+                searchBookLiveData.postValue(emptyList())
+                searchKey = key
+                hasMore = true
+            }
+            if (searchKey.isEmpty()) return@execute
+            searchModel.setSearchOptions(sortKey, filters)
+            searchModel.search(searchID, searchKey)
+        }
     }
 
     fun search(key: String) {
