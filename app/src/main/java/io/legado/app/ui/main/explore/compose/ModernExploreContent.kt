@@ -10,6 +10,7 @@ import androidx.compose.foundation.layout.Row
 import androidx.compose.foundation.layout.fillMaxSize
 import androidx.compose.foundation.layout.fillMaxWidth
 import androidx.compose.foundation.layout.height
+import androidx.compose.foundation.layout.heightIn
 import androidx.compose.foundation.layout.padding
 import androidx.compose.foundation.layout.statusBarsPadding
 import androidx.compose.foundation.layout.size
@@ -86,20 +87,10 @@ private class ModernTagModel(
 /** 标签/分组展开弹窗的数量阈值（对齐参考分支 ExpandableTagSelector.EXPAND_THRESHOLD） */
 
 /**
- * 新版发现：在发现主 Tab 内直接显示"源切换 + 分类标签 + 内容列表"，
- * 免去"书源列表 → 分类列表"的两级跳转（对齐 Legado_R 新版发现的结构）。
+ * 新版发现作品列表：顶栏提供分类弹窗、居中书源名称与设置入口；其下是排序/筛选/页码/展示模式工具栏和作品卡片。
  *
- * 结构对齐参考分支：
- * - 头部行在 TitleBar 正下方左上角：源名（20sp 粗体）+ ▾ 下拉切换源；
- *   右侧是"发现页管理"（齿轮）与功能菜单（三点）两个圆钮；
- * - 分类按整行项（`flexBasisPercent>=0.95`，或不带 url 的 `flexGrow>=1`）拆成大分组：
- *   分组条（可切换分组）+ 当前分组的 url 类标签条（每分组自动带「全部」项），
- *   标签条末尾 ▾ 展开全部标签；
- *   第一个分组标题之前的分类（如番茄小说的「猜你喜欢…热搜榜单」）归「其它」分组，不丢进表单
- *   （该分组下没有可加载分类时不会出现在分组条上）；
- *   两个展开弹窗与分类区共用 FlexWrapLayout，同样吃书源 style 的 flex 声明；
- * - select/text/button 类不进标签条，收进「发现页管理」表单弹窗：
- *   select 值写入书源 infoMap 并触发分类重建，与旧版展开分类区同一套机制。
+ * - 网站分类由书源规则提供，按分组展示在分类弹窗中；点击分类后复用原有发现列表加载链路。
+ * - select/text/button 类仍收进「发现页管理」表单弹窗；select 值写入书源 infoMap 并触发分类重建。
  *
  * @param controller 内容区状态（与独立发现列表页同一套控制器）
  * @param kindsController 分类控制器（JS 求值 / infoMap / 内联 WebView，宿主 Fragment 持有）
