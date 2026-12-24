@@ -388,6 +388,12 @@ class ExploreShowViewModel(application: Application) : BaseViewModel(application
         loadProfileDirectoryPage(1)
     }
 
+    private fun profileIdentity(profile: Profile): String {
+        val sourceProfileId = profile.sourceProfileId?.takeIf(String::isNotBlank)
+        val entityId = sourceProfileId?.let { "id:$it" } ?: "url:${profile.profileUrl.trim()}"
+        return "${profile.sourceUrl.trim()}|${profile.profileType.trim().lowercase()}|$entityId"
+    }
+
     private fun loadProfileDirectoryPage(requestPage: Int) {
         val source = bookSource ?: return
         val kind = currentProfileKind() ?: return
@@ -406,7 +412,10 @@ class ExploreShowViewModel(application: Application) : BaseViewModel(application
             }.onSuccess { result ->
                 if (generation != loadGeneration) return@onSuccess
                 if (requestPage <= 1) profileItems.clear()
-                profileItems.addAll(result.items)
+                val knownProfileKeys = profileItems.mapTo(HashSet()) { profileIdentity(it) }
+                result.items.forEach { item ->
+                    if (knownProfileKeys.add(profileIdentity(item))) profileItems.add(item)
+                }
                 profileNextPageUrl = result.nextPageUrl
                 profileHasNext = result.hasNext
                 page = requestPage + 1
