@@ -259,9 +259,11 @@ class BookInfoViewModel(application: Application) : BaseViewModel(application) {
                     }
                 }
             } else {
-                val bs = bookSource ?: return@executeLazy
-                if (book.originName != bs.bookSourceName) {
-                    book.originName = bs.bookSourceName
+                // 刷新时重新从数据库解析书源，避免依赖 upBook() 的异步初始化状态。
+                bookSource = appDb.bookSourceDao.getBookSource(book.origin)
+                    ?: throw NoStackTraceException("找不到作品对应的书源")
+                if (book.originName != bookSource?.bookSourceName) {
+                    book.originName = bookSource?.bookSourceName.orEmpty()
                 }
             }
         }.onError {
@@ -271,11 +273,14 @@ class BookInfoViewModel(application: Application) : BaseViewModel(application) {
                 }
 
                 else -> {
-                    AppLog.put("下载远程书籍<${book.name}>失败", it)
+                    AppLog.put("刷新作品详情<${book.name}>失败", it)
+                    context.toastOnUi(it.localizedMessage?.takeIf(String::isNotBlank) ?: "刷新作品详情失败")
                 }
             }
         }.onFinally {
-            loadBookInfo(book, false)
+            if (book.isLocal || bookSource != null) {
+                loadBookInfo(book, canReName = false, runPreUpdateJs = inBookshelf)
+            }
         }.start()
     }
 
