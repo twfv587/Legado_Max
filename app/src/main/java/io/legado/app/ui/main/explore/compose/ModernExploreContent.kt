@@ -277,7 +277,7 @@ fun ModernExploreContent(
                 Column(
                     Modifier.align(Alignment.CenterStart).fillMaxHeight().widthIn(max = 320.dp)
                         .background(androidx.compose.material3.MaterialTheme.colorScheme.surface)
-                        .clickable(enabled = false) {},
+                        .clickable { },
                 ) {
                     Row(
                         Modifier.fillMaxWidth().statusBarsPadding().padding(horizontal = 18.dp, vertical = 14.dp),
