@@ -47,6 +47,7 @@ import io.legado.app.ui.book.read.ReadBookActivity.Companion.RESULT_DELETED
 import io.legado.app.ui.book.toc.TocActivityResult
 import io.legado.app.ui.theme.LegadoTheme
 import io.legado.app.ui.video.VideoPlayerActivity
+import io.legado.app.ui.browser.WebViewActivity
 import io.legado.app.utils.GSON
 import io.legado.app.utils.startActivity
 import io.legado.app.utils.toastOnUi
@@ -344,7 +345,10 @@ class NewBookDetailActivity : VMBaseActivity<ComposeOnlyBinding, BookInfoViewMod
                     0 -> copyText("作品名称", book.name)
                     1 -> copyText("作品地址", book.bookUrl)
                     2 -> runCatching {
-                        startActivity(Intent(Intent.ACTION_VIEW, Uri.parse(book.bookUrl)))
+                        startActivity<WebViewActivity> {
+                            putExtra("url", book.bookUrl)
+                            putExtra("title", book.name)
+                        }
                     }.onFailure {
                         toastOnUi("无法打开作品地址")
                     }

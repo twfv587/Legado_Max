@@ -862,3 +862,23 @@ JSON 与 JS 最终应进入相同的业务模型和页面状态，不让 UI 感�
 - `app/src/main/java/io/legado/app/ui/book/info/DetailPagesScreen.kt`
 
 **验证状态**：以上修改已写入 `docs/app-manual-and-history` 分支。尚未运行 Kotlin 编译、Android Lint、GitHub Actions、APK 构建或真机验证。封面预览的缩放/手势能力尚未实现，本轮提供的是全屏适配查看。
+
+
+### 17.12 人物详情与作品详情交互完善（2026-12-24）
+
+本轮按用户确认的八项需求调整统一人物详情页和新版作品详情页：
+
+1. 人物详情页“全部作品”标题右侧放置单个列表/网格切换按钮，保留默认网格布局。
+2. 移除人物作品列表底部的“加载更多作品”按钮，改为监听 LazyColumn 接近列表末尾时自动请求下一页；分页仍沿用人物书源的 hasNext、cursor/nextPageUrl 与当前排序/过滤参数。
+3. 人物详情页顶部栏调整为与作品详情页一致的紧凑标题、副标题和刷新操作层级，并保留返回入口。
+4. 作品详情页分类/标签改为可点击标签，点击后通过现有搜索入口打开对应标签的作品结果列表；演员入口仍按原逻辑进入统一人物主页。
+5. 封面全屏预览增加双指缩放（1x–5x）和单指拖动图片位置，保留关闭按钮及系统返回关闭行为。
+6. “更多操作”的“在浏览器中打开”改为启动 App 内置 WebViewActivity，不再调用系统外部 ACTION_VIEW。
+7. 视频作品详情页将书架、下载、更多改为正方形图标按钮，与“立即播放”放在同一行；非视频作品维持原有按钮布局。
+8. 作品详情页外层增加 Compose SelectionContainer，使标题、简介、作者、标签、章节和来源信息等文本支持长按选择/复制；原有作者、标签、按钮点击回调仍保留。
+
+涉及文件：
+- `app/src/main/java/io/legado/app/ui/book/info/DetailPagesScreen.kt`
+- `app/src/main/java/io/legado/app/ui/book/info/NewBookDetailActivity.kt`
+
+验证边界：本次为代码修改记录。尚未运行 Kotlin 编译、Android Lint、GitHub Actions 或真机测试；自动分页、触控缩放/拖动、内置浏览器启动及文本选择需在后续 Release S APK 中实测。

@@ -4,6 +4,8 @@ import android.widget.ImageView
 import androidx.activity.compose.BackHandler
 import androidx.compose.foundation.background
 import androidx.compose.foundation.clickable
+import androidx.compose.foundation.text.selection.SelectionContainer
+import androidx.compose.foundation.gestures.detectTransformGestures
 import androidx.compose.ui.window.Dialog
 import androidx.compose.ui.window.DialogProperties
 import androidx.compose.foundation.horizontalScroll
@@ -33,6 +35,7 @@ import androidx.compose.foundation.shape.CircleShape
 import androidx.compose.foundation.shape.RoundedCornerShape
 import androidx.compose.material.icons.Icons
 import androidx.compose.material.icons.filled.Bookmark
+import androidx.compose.material.icons.automirrored.filled.ArrowBack
 import androidx.compose.material.icons.filled.ChevronRight
 import androidx.compose.material.icons.filled.Close
 import androidx.compose.material.icons.filled.ExpandLess
@@ -64,6 +67,8 @@ import androidx.compose.material3.Surface
 import androidx.compose.material3.Text
 import androidx.compose.material3.TextButton
 import androidx.compose.runtime.Composable
+import androidx.compose.runtime.LaunchedEffect
+import androidx.compose.runtime.snapshotFlow
 import androidx.compose.runtime.derivedStateOf
 import androidx.compose.runtime.getValue
 import androidx.compose.runtime.mutableStateOf
@@ -71,6 +76,9 @@ import androidx.compose.runtime.remember
 import androidx.compose.runtime.saveable.rememberSaveable
 import androidx.compose.runtime.setValue
 import androidx.compose.ui.Alignment
+import androidx.compose.ui.geometry.Offset
+import androidx.compose.ui.graphics.graphicsLayer
+import androidx.compose.ui.input.pointer.pointerInput
 import androidx.compose.ui.Modifier
 import androidx.compose.ui.draw.clip
 import androidx.compose.ui.draw.shadow
@@ -96,6 +104,7 @@ import io.legado.app.ui.widgets.work.WorkCover
 import io.legado.app.ui.widgets.work.WorkMediaKind
 import io.legado.app.ui.widgets.work.resolveWorkCoverUrl
 import io.legado.app.ui.widgets.work.toWorkCardData
+import kotlinx.coroutines.flow.distinctUntilChanged
 
 /** Hentai-Park-inspired information hierarchy, rendered with Legado's Material 3 theme. */
 @Composable
@@ -177,6 +186,7 @@ internal fun DetailPagesScreen(
         ImagePreviewDialog(url = url, onDismiss = { previewCoverUrl = null })
     }
 
+    SelectionContainer {
     LazyColumn(
         state = listState,
         modifier = modifier.fillMaxSize().windowInsetsPadding(WindowInsets.statusBars).background(MaterialTheme.colorScheme.background),
@@ -235,65 +245,70 @@ internal fun DetailPagesScreen(
                     }
                 }
 
-                Row(
-                    Modifier.fillMaxWidth(),
-                    horizontalArrangement = Arrangement.spacedBy(10.dp),
-                    verticalAlignment = Alignment.CenterVertically,
-                ) {
-                    Button(
-                        onClick = onRead,
-                        modifier = Modifier.weight(1.5f).height(50.dp),
-                        shape = RoundedCornerShape(16.dp),
-                        contentPadding = PaddingValues(horizontal = 10.dp),
+                if (book.isVideo) {
+                    Row(
+                        Modifier.fillMaxWidth(),
+                        horizontalArrangement = Arrangement.spacedBy(8.dp),
+                        verticalAlignment = Alignment.CenterVertically,
                     ) {
-                        Icon(
-                            if (book.isVideo || book.isAudio) Icons.Default.PlayArrow else Icons.Default.MenuBook,
-                            contentDescription = null,
-                        )
-                        Spacer(Modifier.width(6.dp))
-                        Text(
-                            when {
-                                book.isVideo -> "立即播放"
-                                book.isAudio -> "播放音频"
-                                book.isImage -> "开始阅读"
-                                else -> "开始阅读"
-                            },
-                            maxLines = 1,
-                            overflow = TextOverflow.Ellipsis,
-                        )
+                        Button(
+                            onClick = onRead,
+                            modifier = Modifier.weight(1f).height(50.dp),
+                            shape = RoundedCornerShape(14.dp),
+                            contentPadding = PaddingValues(horizontal = 8.dp),
+                        ) {
+                            Icon(Icons.Default.PlayArrow, contentDescription = null)
+                            Spacer(Modifier.width(5.dp))
+                            Text("立即播放", maxLines = 1, overflow = TextOverflow.Ellipsis)
+                        }
+                        FilledTonalButton(onClick = onShelf, modifier = Modifier.size(50.dp), shape = RoundedCornerShape(14.dp), contentPadding = PaddingValues(0.dp)) {
+                            Icon(Icons.Default.Bookmark, contentDescription = "加入书架")
+                        }
+                        OutlinedButton(onClick = onDownload, modifier = Modifier.size(50.dp), shape = RoundedCornerShape(14.dp), contentPadding = PaddingValues(0.dp)) {
+                            Icon(Icons.Default.Download, contentDescription = "下载")
+                        }
+                        OutlinedButton(onClick = onMore, modifier = Modifier.size(50.dp), shape = RoundedCornerShape(14.dp), contentPadding = PaddingValues(0.dp)) {
+                            Icon(Icons.Default.MoreHoriz, contentDescription = "更多")
+                        }
                     }
-                    FilledTonalButton(
-                        onClick = onShelf,
-                        modifier = Modifier.weight(1f).height(50.dp),
-                        shape = RoundedCornerShape(16.dp),
-                        contentPadding = PaddingValues(horizontal = 8.dp),
+                } else {
+                    Row(
+                        Modifier.fillMaxWidth(),
+                        horizontalArrangement = Arrangement.spacedBy(10.dp),
+                        verticalAlignment = Alignment.CenterVertically,
                     ) {
-                        Icon(Icons.Default.Bookmark, contentDescription = null)
-                        Spacer(Modifier.width(5.dp))
-                        Text("书架", maxLines = 1)
+                        Button(
+                            onClick = onRead,
+                            modifier = Modifier.weight(1.5f).height(50.dp),
+                            shape = RoundedCornerShape(16.dp),
+                            contentPadding = PaddingValues(horizontal = 10.dp),
+                        ) {
+                            Icon(if (book.isAudio) Icons.Default.PlayArrow else Icons.Default.MenuBook, contentDescription = null)
+                            Spacer(Modifier.width(6.dp))
+                            Text(if (book.isAudio) "播放音频" else "开始阅读", maxLines = 1, overflow = TextOverflow.Ellipsis)
+                        }
+                        FilledTonalButton(
+                            onClick = onShelf,
+                            modifier = Modifier.weight(1f).height(50.dp),
+                            shape = RoundedCornerShape(16.dp),
+                            contentPadding = PaddingValues(horizontal = 8.dp),
+                        ) {
+                            Icon(Icons.Default.Bookmark, contentDescription = null)
+                            Spacer(Modifier.width(5.dp))
+                            Text("书架", maxLines = 1)
+                        }
                     }
-                }
-                Row(
-                    Modifier.fillMaxWidth(),
-                    horizontalArrangement = Arrangement.spacedBy(10.dp),
-                ) {
-                    OutlinedButton(
-                        onClick = onDownload,
-                        modifier = Modifier.weight(1f).height(44.dp),
-                        shape = RoundedCornerShape(14.dp),
-                    ) {
-                        Icon(Icons.Default.Download, contentDescription = null)
-                        Spacer(Modifier.width(6.dp))
-                        Text("下载")
-                    }
-                    OutlinedButton(
-                        onClick = onMore,
-                        modifier = Modifier.weight(1f).height(44.dp),
-                        shape = RoundedCornerShape(14.dp),
-                    ) {
-                        Icon(Icons.Default.MoreHoriz, contentDescription = null)
-                        Spacer(Modifier.width(6.dp))
-                        Text("更多")
+                    Row(Modifier.fillMaxWidth(), horizontalArrangement = Arrangement.spacedBy(10.dp)) {
+                        OutlinedButton(onClick = onDownload, modifier = Modifier.weight(1f).height(44.dp), shape = RoundedCornerShape(14.dp)) {
+                            Icon(Icons.Default.Download, contentDescription = null)
+                            Spacer(Modifier.width(6.dp))
+                            Text("下载")
+                        }
+                        OutlinedButton(onClick = onMore, modifier = Modifier.weight(1f).height(44.dp), shape = RoundedCornerShape(14.dp)) {
+                            Icon(Icons.Default.MoreHoriz, contentDescription = null)
+                            Spacer(Modifier.width(6.dp))
+                            Text("更多")
+                        }
                     }
                 }
             }
@@ -334,7 +349,7 @@ internal fun DetailPagesScreen(
             item {
                 DetailSection("分类与标签") {
                     Row(Modifier.horizontalScroll(rememberScrollState()), horizontalArrangement = Arrangement.spacedBy(8.dp)) {
-                        tags.forEach { TagChip(it) }
+                        tags.forEach { tag -> TagChip(tag) { onSearchAuthor(tag) } }
                     }
                 }
             }
@@ -404,6 +419,7 @@ internal fun DetailPagesScreen(
             }
         }
     }
+    }
 }
 
 @Composable
@@ -428,13 +444,23 @@ private fun DetailCover(book: Book, label: String, modifier: Modifier = Modifier
 
 @Composable
 private fun ImagePreviewDialog(url: String, onDismiss: () -> Unit) {
+    var scale by remember(url) { mutableStateOf(1f) }
+    var offset by remember(url) { mutableStateOf(Offset.Zero) }
     Dialog(onDismissRequest = onDismiss, properties = DialogProperties(usePlatformDefaultWidth = false)) {
-        Box(Modifier.fillMaxSize().background(androidx.compose.ui.graphics.Color.Black).clickable(onClick = onDismiss), contentAlignment = Alignment.Center) {
+        Box(Modifier.fillMaxSize().background(androidx.compose.ui.graphics.Color.Black), contentAlignment = Alignment.Center) {
             val context = LocalContext.current
             AndroidView(
                 factory = { ctx -> ImageView(ctx).apply { scaleType = ImageView.ScaleType.FIT_CENTER } },
                 update = { image -> Glide.with(context).load(url).into(image) },
-                modifier = Modifier.fillMaxWidth().fillMaxHeight(0.92f),
+                modifier = Modifier.fillMaxWidth().fillMaxHeight(0.92f)
+                    .graphicsLayer { scaleX = scale; scaleY = scale; translationX = offset.x; translationY = offset.y }
+                    .pointerInput(url) {
+                        detectTransformGestures { _, pan, zoom, _ ->
+                            val nextScale = (scale * zoom).coerceIn(1f, 5f)
+                            scale = nextScale
+                            offset = if (nextScale <= 1f) Offset.Zero else offset + pan
+                        }
+                    },
             )
             IconButton(onClick = onDismiss, modifier = Modifier.align(Alignment.TopEnd).padding(12.dp)) {
                 Icon(Icons.Default.Close, contentDescription = "关闭图片预览", tint = androidx.compose.ui.graphics.Color.White)
@@ -542,16 +568,31 @@ internal fun ProfileDetailPage(
             confirmButton = { TextButton(onClick = { activeFilterKey = null }) { Text("关闭") } },
         )
     }
+    val worksListState = rememberLazyListState()
+    LaunchedEffect(worksListState, hasMore, loadingMore, works.size) {
+        snapshotFlow {
+            val layout = worksListState.layoutInfo
+            (layout.visibleItemsInfo.lastOrNull()?.index ?: -1) to layout.totalItemsCount
+        }.distinctUntilChanged().collect { (lastVisible, totalItems) ->
+            if (works.isNotEmpty() && hasMore && !loadingMore && lastVisible >= (totalItems - 3).coerceAtLeast(0)) {
+                onLoadMore?.invoke()
+            }
+        }
+    }
     LazyColumn(
+        state = worksListState,
         modifier = modifier.fillMaxSize().windowInsetsPadding(WindowInsets.statusBars).background(MaterialTheme.colorScheme.background),
         contentPadding = PaddingValues(start = 18.dp, end = 18.dp, top = 8.dp, bottom = 28.dp),
         verticalArrangement = Arrangement.spacedBy(16.dp),
     ) {
         stickyHeader {
             Surface(color = MaterialTheme.colorScheme.background, tonalElevation = 2.dp) {
-                Row(Modifier.fillMaxWidth().height(56.dp).padding(horizontal = 12.dp), verticalAlignment = Alignment.CenterVertically) {
-                    TextButton(onClick = onBack) { Text("‹ $backLabel") }
-                    Text(name, modifier = Modifier.weight(1f), style = MaterialTheme.typography.titleMedium, fontWeight = FontWeight.SemiBold, maxLines = 1, overflow = TextOverflow.Ellipsis)
+                Row(Modifier.fillMaxWidth().height(56.dp).padding(start = 8.dp, end = 8.dp), verticalAlignment = Alignment.CenterVertically) {
+                    IconButton(onClick = onBack) { Icon(Icons.AutoMirrored.Filled.ArrowBack, contentDescription = backLabel, modifier = Modifier.size(24.dp)) }
+                    Column(Modifier.weight(1f), verticalArrangement = Arrangement.Center) {
+                        Text(name, style = MaterialTheme.typography.titleMedium, fontWeight = FontWeight.SemiBold, maxLines = 1, overflow = TextOverflow.Ellipsis)
+                        Text(if (profile == null) "作者详情" else "人物主页", style = MaterialTheme.typography.labelSmall, color = MaterialTheme.colorScheme.onSurfaceVariant, maxLines = 1)
+                    }
                     IconButton(onClick = onRefresh) { Icon(Icons.Default.Refresh, contentDescription = "刷新") }
                 }
             }
@@ -618,8 +659,14 @@ internal fun ProfileDetailPage(
             }
         }
         item {
-            Row(verticalAlignment = Alignment.CenterVertically) {
+            Row(Modifier.fillMaxWidth(), verticalAlignment = Alignment.CenterVertically) {
                 Text("全部作品", modifier = Modifier.weight(1f), style = MaterialTheme.typography.titleLarge, fontWeight = FontWeight.Bold)
+                IconButton(onClick = { worksLayout = if (worksLayout == "grid") "list" else "grid" }) {
+                    Icon(
+                        if (worksLayout == "grid") Icons.Default.ViewList else Icons.Default.GridView,
+                        contentDescription = if (worksLayout == "grid") "切换为列表布局" else "切换为网格布局",
+                    )
+                }
             }
         }
         if (sortOptions.isNotEmpty() || filterOptions.isNotEmpty()) {
@@ -640,16 +687,6 @@ internal fun ProfileDetailPage(
                             }
                         }
                     }
-                }
-            }
-        }
-        item {
-            Row(Modifier.fillMaxWidth(), horizontalArrangement = Arrangement.End) {
-                IconButton(onClick = { worksLayout = if (worksLayout == "grid") "list" else "grid" }) {
-                    Icon(
-                        if (worksLayout == "grid") Icons.Default.ViewList else Icons.Default.GridView,
-                        contentDescription = if (worksLayout == "grid") "切换为列表布局" else "切换为网格布局",
-                    )
                 }
             }
         }
@@ -676,13 +713,6 @@ internal fun ProfileDetailPage(
         }
         if (works.isNotEmpty() && error != null) {
             item { Text(error, color = MaterialTheme.colorScheme.error) }
-        }
-        if (hasMore && onLoadMore != null) {
-            item {
-                OutlinedButton(onClick = onLoadMore, enabled = !loadingMore, modifier = Modifier.fillMaxWidth()) {
-                    Text(if (loadingMore) "正在加载…" else "加载更多作品")
-                }
-            }
         }
     }
 }
@@ -716,8 +746,8 @@ private fun EntityChip(name: String, onClick: () -> Unit) {
 }
 
 @Composable
-private fun TagChip(name: String) {
-    Surface(shape = RoundedCornerShape(10.dp), color = MaterialTheme.colorScheme.surfaceContainerHigh) {
+private fun TagChip(name: String, onClick: () -> Unit) {
+    Surface(onClick = onClick, shape = RoundedCornerShape(10.dp), color = MaterialTheme.colorScheme.surfaceContainerHigh) {
         Text(name, Modifier.padding(horizontal = 10.dp, vertical = 7.dp), style = MaterialTheme.typography.labelMedium, color = MaterialTheme.colorScheme.onSurfaceVariant)
     }
 }
