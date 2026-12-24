@@ -143,6 +143,42 @@ class ProfileDetailActivity : BaseComposeActivity() {
         }
     }
 
+    private fun loadPage(targetPage: Int) {
+        val current = profile ?: return
+        if (targetPage < 1 || targetPage == page || loading || loadingMore) return
+        loading = true
+        loadingMore = false
+        works = emptyList()
+        nextWorksPageUrl = null
+        hasMore = false
+        error = null
+        lifecycleScope.launch {
+            runCatching {
+                withContext(Dispatchers.IO) {
+                    val source = appDb.bookSourceDao.getBookSource(sourceUrl)
+                        ?: throw NoStackTraceException("找不到人物所属书源")
+                    JsSourceBook.getProfileWorksAwait(
+                        source = source,
+                        profile = current,
+                        page = targetPage,
+                        cursor = null,
+                        sortKey = selectedWorkSort,
+                        filters = selectedWorkFilters,
+                    )
+                }
+            }.onSuccess {
+                works = it.items
+                page = it.page
+                hasMore = it.hasNext
+                nextWorksPageUrl = it.nextPageUrl
+                loading = false
+            }.onFailure {
+                error = it.localizedMessage ?: it.javaClass.simpleName
+                loading = false
+            }
+        }
+    }
+
     private fun loadProfileWorkOptions(current: Profile) {
         lifecycleScope.launch {
             val options = withContext(Dispatchers.IO) {
@@ -224,6 +260,8 @@ class ProfileDetailActivity : BaseComposeActivity() {
             onSearch = { SearchActivity.start(this, current.name) },
             profile = current,
             hasMore = hasMore,
+            page = page,
+            onPageChange = ::loadPage,
             onLoadMore = ::loadMore,
             loadingMore = loadingMore,
             backLabel = "返回人物列表",
