@@ -148,6 +148,8 @@ object BookList {
             val ruleCoverUrl = analyzeRule.splitSourceRule(bookListRule.coverUrl)
             val ruleIntro = analyzeRule.splitSourceRule(bookListRule.intro)
             val ruleKind = analyzeRule.splitSourceRule(bookListRule.kind)
+            val ruleCoverBadge = analyzeRule.splitSourceRule(bookListRule.coverBadge)
+            val ruleDuration = analyzeRule.splitSourceRule(bookListRule.duration)
             val ruleLastChapter = analyzeRule.splitSourceRule(bookListRule.lastChapter)
             val ruleWordCount = analyzeRule.splitSourceRule(bookListRule.wordCount)
             Debug.log(bookSource.bookSourceUrl, "└列表大小:${collections.size}")
@@ -163,6 +165,8 @@ object BookList {
                     ruleCoverUrl = ruleCoverUrl,
                     ruleIntro = ruleIntro,
                     ruleKind = ruleKind,
+                    ruleCoverBadge = ruleCoverBadge,
+                    ruleDuration = ruleDuration,
                     ruleLastChapter = ruleLastChapter,
                     ruleWordCount = ruleWordCount
                 )?.let { searchBook ->
@@ -282,6 +286,8 @@ object BookList {
         ruleBookUrl: List<AnalyzeRule.SourceRule>,
         ruleAuthor: List<AnalyzeRule.SourceRule>,
         ruleKind: List<AnalyzeRule.SourceRule>,
+        ruleCoverBadge: List<AnalyzeRule.SourceRule>,
+        ruleDuration: List<AnalyzeRule.SourceRule>,
         ruleCoverUrl: List<AnalyzeRule.SourceRule>,
         ruleWordCount: List<AnalyzeRule.SourceRule>,
         ruleIntro: List<AnalyzeRule.SourceRule>,
@@ -549,6 +555,8 @@ object BookList {
                 )
             }
             currentCoroutineContext().ensureActive()
+            searchBook.coverBadge = analyzeRule.getString(ruleCoverBadge).trim().takeIf(String::isNotEmpty)
+            searchBook.duration = analyzeRule.getString(ruleDuration).trim().takeIf(String::isNotEmpty)
             Debug.log(bookSource.bookSourceUrl, "┌获取详情页链接", log)
             val originalBookUrl = searchBook.bookUrl
             searchBook.bookUrl = analyzeRule.getString(ruleBookUrl, isUrl = true)
