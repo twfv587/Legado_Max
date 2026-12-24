@@ -287,8 +287,8 @@ class ExploreShowController(
         footer = ExploreLoadMoreState(isLoading = true)
         topFooter = ExploreLoadMoreState(visible = false)
         oldPage = -1
-        restorePendingUrl = currentExploreUrl
-        clearAllPending = false
+        restorePendingUrl = null
+        clearAllPending = true
         viewModel.setExploreQuery(sortKey, filters)
     }
 
