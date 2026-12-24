@@ -148,7 +148,7 @@ fun WorkListContent(
                             verticalAlignment = Alignment.CenterVertically,
                             horizontalArrangement = Arrangement.spacedBy(5.dp),
                         ) {
-                            Icon(Icons.Default.Sort, null, modifier = Modifier.size(15.dp), tint = Color(0xFF5B7BA8))
+                            Icon(Icons.Default.Sort, null, modifier = Modifier.size(17.dp), tint = Color(0xFF5B7BA8))
                             Text(
                                 controller.exploreSortOptions.firstOrNull {
                                     it.key == controller.selectedExploreSortKey
@@ -171,7 +171,7 @@ fun WorkListContent(
                             verticalAlignment = Alignment.CenterVertically,
                             horizontalArrangement = Arrangement.spacedBy(5.dp),
                         ) {
-                            Icon(Icons.Default.FilterList, null, modifier = Modifier.size(15.dp), tint = Color(0xFF5B7BA8))
+                            Icon(Icons.Default.FilterList, null, modifier = Modifier.size(17.dp), tint = Color(0xFF5B7BA8))
                             Text("筛选", style = MaterialTheme.typography.labelLarge, color = Color(0xFF2D3643), maxLines = 1)
                         }
                     }
