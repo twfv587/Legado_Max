@@ -319,7 +319,8 @@ object WebBook {
                 baseUrl = book.bookUrl,
                 redirectUrl = book.bookUrl,
                 body = book.infoHtml,
-                canReName = canReName
+                canReName = canReName,
+                onAuthorParsed = onAuthorParsed,
             )
         } else {
             val analyzeUrl = AnalyzeUrl(
