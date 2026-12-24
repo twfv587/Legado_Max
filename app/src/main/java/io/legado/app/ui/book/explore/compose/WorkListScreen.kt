@@ -553,7 +553,7 @@ private fun ProfileDirectoryList(
     onLoadMore: () -> Unit,
 ) {
     var selected by remember(directoryUrl, filters) { mutableStateOf(emptyMap<String, String>()) }
-    var filtersExpanded by remember(directoryUrl) { mutableStateOf(true) }
+    var filtersExpanded by remember(directoryUrl) { mutableStateOf(false) }
 
     // 筛选区、人物标题、头像网格和分页入口共用一个 LazyVerticalGrid，
     // 避免筛选区固定在顶部而人物网格单独滚动。
