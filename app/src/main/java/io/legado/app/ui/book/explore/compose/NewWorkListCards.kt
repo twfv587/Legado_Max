@@ -35,6 +35,7 @@ import io.legado.app.data.entities.SearchBook
 import io.legado.app.ui.widgets.work.WorkCardData
 import io.legado.app.ui.widgets.work.WorkMediaKind
 import io.legado.app.ui.widgets.work.defaultWorkCoverAspect
+import io.legado.app.ui.widgets.work.WorkCoverBadges
 
 private fun SearchBook.workMediaLabel(): String = when {
     (type and io.legado.app.constant.BookType.video) != 0 -> "视频"
@@ -80,6 +81,11 @@ private fun NewWorkCover(
                 }
             },
             modifier = Modifier.fillMaxSize(),
+        )
+        WorkCoverBadges(
+            category = data.coverBadge,
+            duration = data.duration,
+            modifier = Modifier.align(Alignment.BottomCenter),
         )
     }
 }
