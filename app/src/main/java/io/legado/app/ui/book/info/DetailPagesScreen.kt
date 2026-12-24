@@ -38,6 +38,7 @@ import androidx.compose.foundation.shape.CircleShape
 import androidx.compose.foundation.shape.RoundedCornerShape
 import androidx.compose.material.icons.Icons
 import androidx.compose.material.icons.filled.Bookmark
+import androidx.compose.material.icons.filled.BookmarkBorder
 import androidx.compose.material.icons.automirrored.filled.ArrowBack
 import androidx.compose.material.icons.filled.ChevronRight
 import androidx.compose.material.icons.filled.Close
@@ -122,6 +123,7 @@ internal fun DetailPagesScreen(
     onRead: () -> Unit,
     onOpenToc: () -> Unit,
     onShelf: () -> Unit,
+    inBookshelf: Boolean,
     onDownload: () -> Unit,
     onMore: () -> Unit,
     onRefresh: () -> Unit,
@@ -268,7 +270,7 @@ internal fun DetailPagesScreen(
                             Text("立即播放", maxLines = 1, overflow = TextOverflow.Ellipsis)
                         }
                         OutlinedButton(onClick = onShelf, modifier = Modifier.size(50.dp), shape = RoundedCornerShape(14.dp), contentPadding = PaddingValues(0.dp)) {
-                            Icon(Icons.Default.Bookmark, contentDescription = "加入书架")
+                            Icon(if (inBookshelf) Icons.Default.Bookmark else Icons.Default.BookmarkBorder, contentDescription = if (inBookshelf) "已在书架" else "加入书架")
                         }
                         OutlinedButton(onClick = onDownload, modifier = Modifier.size(50.dp), shape = RoundedCornerShape(14.dp), contentPadding = PaddingValues(0.dp)) {
                             Icon(Icons.Default.Download, contentDescription = "下载")
@@ -299,7 +301,7 @@ internal fun DetailPagesScreen(
                             shape = RoundedCornerShape(16.dp),
                             contentPadding = PaddingValues(horizontal = 8.dp),
                         ) {
-                            Icon(Icons.Default.Bookmark, contentDescription = null)
+                            Icon(if (inBookshelf) Icons.Default.Bookmark else Icons.Default.BookmarkBorder, contentDescription = if (inBookshelf) "已在书架" else "加入书架")
                             Spacer(Modifier.width(5.dp))
                             Text("书架", maxLines = 1)
                         }
