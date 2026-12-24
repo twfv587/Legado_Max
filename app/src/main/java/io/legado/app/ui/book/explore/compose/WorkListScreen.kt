@@ -132,10 +132,9 @@ fun WorkListContent(
             Row(
                 Modifier
                     .fillMaxWidth()
-                    .horizontalScroll(rememberScrollState())
                     .padding(horizontal = 14.dp, vertical = 8.dp),
                 verticalAlignment = Alignment.CenterVertically,
-                horizontalArrangement = Arrangement.spacedBy(7.dp),
+                horizontalArrangement = Arrangement.SpaceBetween,
             ) {
                 if (controller.exploreSortOptions.isNotEmpty()) {
                     Surface(
@@ -149,14 +148,6 @@ fun WorkListContent(
                             horizontalArrangement = Arrangement.spacedBy(5.dp),
                         ) {
                             Icon(Icons.Default.Sort, null, modifier = Modifier.size(17.dp), tint = Color(0xFF5B7BA8))
-                            Text(
-                                controller.exploreSortOptions.firstOrNull {
-                                    it.key == controller.selectedExploreSortKey
-                                }?.label ?: "排序",
-                                style = MaterialTheme.typography.labelLarge,
-                                color = Color(0xFF2D3643),
-                                maxLines = 1,
-                            )
                         }
                     }
                 }
@@ -172,7 +163,6 @@ fun WorkListContent(
                             horizontalArrangement = Arrangement.spacedBy(5.dp),
                         ) {
                             Icon(Icons.Default.FilterList, null, modifier = Modifier.size(17.dp), tint = Color(0xFF5B7BA8))
-                            Text("筛选", style = MaterialTheme.typography.labelLarge, color = Color(0xFF2D3643), maxLines = 1)
                         }
                     }
                 }
@@ -182,8 +172,9 @@ fun WorkListContent(
                     modifier = Modifier.clickable { controller.switchLayout() },
                 ) {
                     Row(
-                        modifier = Modifier.padding(start = 7.dp, end = 5.dp),
+                        modifier = Modifier.size(40.dp),
                         verticalAlignment = Alignment.CenterVertically,
+                        horizontalArrangement = Arrangement.Center,
                     ) {
                         Icon(
                             when (controller.layoutMode) {
@@ -195,37 +186,7 @@ fun WorkListContent(
                             modifier = Modifier.size(17.dp),
                             tint = Color(0xFF5B7BA8),
                         )
-                        Text(
-                            when (controller.layoutMode) {
-                                EXPLORE_LAYOUT_GRID -> "网格"
-                                EXPLORE_LAYOUT_TEXT -> "文字"
-                                else -> "列表"
-                            },
-                            modifier = Modifier.padding(start = 5.dp),
-                            style = MaterialTheme.typography.labelLarge,
-                            color = Color(0xFF2D3643),
-                        )
-                        TextButton(onClick = {
-                            columnDraft = controller.effectiveColumnCount()
-                            showColumnSheet = true
-                        }) {
-                            Row(
-                                verticalAlignment = Alignment.CenterVertically,
-                                horizontalArrangement = Arrangement.spacedBy(4.dp),
-                            ) {
-                                Icon(
-                                    Icons.Default.ViewColumn,
-                                    contentDescription = null,
-                                    modifier = Modifier.size(17.dp),
-                                    tint = Color(0xFF5B7BA8),
-                                )
-                                Text(
-                                    "${controller.effectiveColumnCount()}列",
-                                    style = MaterialTheme.typography.labelLarge,
-                                    color = Color(0xFF2D3643),
-                                )
-                            }
-                        }
+
                     }
                 }
             }
