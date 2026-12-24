@@ -10,6 +10,7 @@
 - [历史改造记录](development-record/CHANGE_HISTORY.md)：按功能领域整理已确认的代码改动。
 - [App 开发路线图](roadmap/APP_ROADMAP.md)：当前优先级、待办、暂缓事项和范围边界。
 - [用户使用手册](user-guide/README.md)：安装、备份、书源、发现、搜索、作品详情和播放器说明。
+- [书源制作指南](user-guide/书源制作指南.md)：区分当前已实装与规划中接口，说明 JSON/纯 JS 书源入口、参数、返回结构和兼容要求。
 
 ## 功能设计与页面审查
 
