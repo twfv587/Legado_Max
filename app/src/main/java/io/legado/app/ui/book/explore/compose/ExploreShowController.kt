@@ -63,7 +63,8 @@ class ExploreShowActions(
     /** usehtml 内容里的图片长按查看（仅新版发现的分类区使用） */
     val onShowPhoto: (url: String, sourceUrl: String) -> Unit = { _, _ -> },
     val persistLayoutMode: (Int) -> Unit,
-    val persistColumnGrid: (Int) -> Unit,
+    val loadColumnGrid: (categoryUrl: String?, fallback: Int) -> Int,
+    val persistColumnGrid: (categoryUrl: String?, count: Int) -> Unit,
     val persistColumnWaterfall: (Int) -> Unit,
     val persistShowCategoryTab: (Boolean) -> Unit,
     val persistPreloadMode: (Int) -> Unit,
@@ -262,6 +263,7 @@ class ExploreShowController(
             // 但不经过 loadExploreUrl：这里把该初始分类同步到控制器，
             // 供新版发现的头部标签条显示选中态
             currentExploreUrl = loaded.firstOrNull { it.type == ExploreKind.Type.url }?.url
+            columnGrid = actions.loadColumnGrid(currentExploreUrl, columnGrid).coerceIn(1, MAX_COLUMN_COUNT)
         }
         isProfileDirectory = kinds.getOrNull(currentCategoryIndex)?.itemType == "profile"
     }
@@ -574,6 +576,7 @@ class ExploreShowController(
         saveCurrentScrollPosition()
         currentCategoryIndex = position
         currentExploreUrl = url
+        columnGrid = actions.loadColumnGrid(url, columnGrid).coerceIn(1, MAX_COLUMN_COUNT)
         updateBooks(emptyList())
         footer = ExploreLoadMoreState(isLoading = true)
         // VM 已把页码重置为新分类基准页，向上翻页状态同步归零
@@ -617,6 +620,7 @@ class ExploreShowController(
      */
     fun loadExploreUrl(url: String, title: String) {
         currentExploreUrl = url
+        columnGrid = actions.loadColumnGrid(url, columnGrid).coerceIn(1, MAX_COLUMN_COUNT)
         viewModel.clearPreloadCache()
         currentCategoryIndex = kinds.indexOfFirst { it.url == url }.coerceAtLeast(0)
         isProfileDirectory = kinds.getOrNull(currentCategoryIndex)?.itemType == "profile"
@@ -662,7 +666,7 @@ class ExploreShowController(
         when (layoutMode) {
             EXPLORE_LAYOUT_GRID -> if (columnGrid < 1 || columnGrid > MAX_COLUMN_COUNT) {
                 columnGrid = 2
-                actions.persistColumnGrid(2)
+                actions.persistColumnGrid(currentKindUrl(), 2)
             }
 
             EXPLORE_LAYOUT_WATERFALL -> if (columnWaterfall < 1 || columnWaterfall > MAX_COLUMN_COUNT) {
@@ -682,7 +686,7 @@ class ExploreShowController(
             actions.persistColumnWaterfall(count)
         } else {
             columnGrid = count
-            actions.persistColumnGrid(count)
+            actions.persistColumnGrid(currentKindUrl(), count)
         }
         scrollCommand = ExploreScrollCommand.RestoreIndex(savedIndex)
     }
