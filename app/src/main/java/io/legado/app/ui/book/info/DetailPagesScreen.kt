@@ -52,6 +52,8 @@ import androidx.compose.material.icons.filled.Download
 import androidx.compose.material.icons.filled.MoreHoriz
 import androidx.compose.material.icons.filled.PlayArrow
 import androidx.compose.material.icons.filled.Refresh
+import androidx.compose.material.icons.filled.FilterList
+import androidx.compose.material.icons.filled.Sort
 import androidx.compose.material.icons.filled.VideoLibrary
 import androidx.compose.material3.AlertDialog
 import androidx.compose.material3.Button
@@ -537,6 +539,7 @@ internal fun ProfileDetailPage(
 ) {
     var worksLayout by rememberSaveable(profile?.sourceUrl + profile?.sourceProfileId + name) { mutableStateOf("grid") }
     var showSortDialog by remember { mutableStateOf(false) }
+    var showFilterDialog by remember { mutableStateOf(false) }
     var activeFilterKey by remember { mutableStateOf<String?>(null) }
     val activeFilter = filterOptions.firstOrNull { it.key == activeFilterKey }
     if (showSortDialog) {
@@ -554,6 +557,31 @@ internal fun ProfileDetailPage(
                 }
             },
             confirmButton = { TextButton(onClick = { showSortDialog = false }) { Text("关闭") } },
+        )
+    }
+    if (showFilterDialog) {
+        AlertDialog(
+            onDismissRequest = { showFilterDialog = false },
+            title = { Text("选择筛选条件") },
+            text = {
+                Column(verticalArrangement = Arrangement.spacedBy(4.dp)) {
+                    filterOptions.forEach { filter ->
+                        val value = selectedFilters[filter.key] ?: "全部"
+                        TextButton(
+                            onClick = {
+                                showFilterDialog = false
+                                activeFilterKey = filter.key
+                            },
+                            modifier = Modifier.fillMaxWidth(),
+                        ) {
+                            Text("${filter.label}：$value")
+                        }
+                    }
+                }
+            },
+            confirmButton = {
+                TextButton(onClick = { showFilterDialog = false }) { Text("关闭") }
+            },
         )
     }
     if (activeFilter != null) {
@@ -682,19 +710,41 @@ internal fun ProfileDetailPage(
         }
         if (sortOptions.isNotEmpty() || filterOptions.isNotEmpty()) {
             item {
-                Row(Modifier.fillMaxWidth(), horizontalArrangement = Arrangement.SpaceBetween, verticalAlignment = Alignment.CenterVertically) {
+                Row(
+                    Modifier.fillMaxWidth(),
+                    horizontalArrangement = Arrangement.End,
+                    verticalAlignment = Alignment.CenterVertically,
+                ) {
                     if (sortOptions.isNotEmpty()) {
-                        TextButton(onClick = { showSortDialog = true }) {
-                            Text("排序：${sortOptions.firstOrNull { it.key == selectedSortKey }?.label ?: "默认"}")
+                        Surface(
+                            color = MaterialTheme.colorScheme.surfaceContainerHigh,
+                            shape = RoundedCornerShape(11.dp),
+                            modifier = Modifier.clickable { showSortDialog = true },
+                        ) {
+                            Row(
+                                Modifier.padding(horizontal = 11.dp, vertical = 10.dp),
+                                verticalAlignment = Alignment.CenterVertically,
+                                horizontalArrangement = Arrangement.spacedBy(5.dp),
+                            ) {
+                                Icon(Icons.Default.Sort, null, tint = MaterialTheme.colorScheme.primary)
+                                Text("排序", style = MaterialTheme.typography.labelLarge)
+                            }
                         }
-                    } else Spacer(Modifier.width(1.dp))
+                    }
+                    if (sortOptions.isNotEmpty() && filterOptions.isNotEmpty()) Spacer(Modifier.width(8.dp))
                     if (filterOptions.isNotEmpty()) {
-                        Row(Modifier.horizontalScroll(rememberScrollState()), horizontalArrangement = Arrangement.spacedBy(2.dp)) {
-                            filterOptions.forEach { filter ->
-                                val value = selectedFilters[filter.key]
-                                TextButton(onClick = { activeFilterKey = filter.key }) {
-                                    Text("${filter.label}：${value ?: "全部"}")
-                                }
+                        Surface(
+                            color = MaterialTheme.colorScheme.surfaceContainerHigh,
+                            shape = RoundedCornerShape(11.dp),
+                            modifier = Modifier.clickable { showFilterDialog = true },
+                        ) {
+                            Row(
+                                Modifier.padding(horizontal = 11.dp, vertical = 10.dp),
+                                verticalAlignment = Alignment.CenterVertically,
+                                horizontalArrangement = Arrangement.spacedBy(5.dp),
+                            ) {
+                                Icon(Icons.Default.FilterList, null, tint = MaterialTheme.colorScheme.primary)
+                                Text("筛选", style = MaterialTheme.typography.labelLarge)
                             }
                         }
                     }

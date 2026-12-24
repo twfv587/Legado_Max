@@ -23,6 +23,7 @@ import androidx.compose.foundation.lazy.grid.rememberLazyGridState
 import androidx.compose.foundation.rememberScrollState
 import androidx.compose.foundation.shape.RoundedCornerShape
 import androidx.compose.material.icons.Icons
+import androidx.compose.material.icons.filled.FilterList
 import androidx.compose.material.icons.filled.GridView
 import androidx.compose.material.icons.filled.Refresh
 import androidx.compose.material.icons.filled.Search
@@ -78,6 +79,7 @@ fun WorkListContent(
 ) {
     var sortMode by remember { mutableIntStateOf(0) }
     var showSortDialog by remember { mutableStateOf(false) }
+    var showFilterDialog by remember { mutableStateOf(false) }
     var activeFilterKey by remember { mutableStateOf<String?>(null) }
     val selectKinds = remember(filterKinds) {
         filterKinds.filter { it.type == ExploreKind.Type.select || it.type == ExploreKind.Type.multiSelect }
@@ -131,41 +133,7 @@ fun WorkListContent(
                 verticalAlignment = Alignment.CenterVertically,
                 horizontalArrangement = Arrangement.spacedBy(8.dp),
             ) {
-                if (selectKinds.isNotEmpty()) {
-                    Row(
-                        Modifier.weight(1f).horizontalScroll(rememberScrollState()),
-                        horizontalArrangement = Arrangement.spacedBy(2.dp),
-                        verticalAlignment = Alignment.CenterVertically,
-                    ) {
-                        selectKinds.forEach { kind ->
-                            val title by rememberKindName(filterSourceUrl, kind, kindsController, filterScope)
-                            val current = selectedFilterValues[kind.title].orEmpty()
-                            val displayValue = current.takeIf { it.isNotBlank() }
-                                ?: defaultFilterValues[kind.title].orEmpty().takeIf { it.isNotBlank() }
-                                ?: "全部"
-                            TextButton(
-                                onClick = {
-                                    activeFilterKey = kind.title
-                                    multiFilterDraft = current
-                                },
-                                contentPadding = PaddingValues(horizontal = 7.dp, vertical = 6.dp),
-                            ) {
-                                Text(
-                                    "$title：$displayValue",
-                                    maxLines = 1,
-                                    overflow = TextOverflow.Ellipsis,
-                                )
-                            }
-                        }
-                    }
-                } else {
-                    Text(
-                        if (filterKindsLoading) "正在读取筛选项…" else "暂无筛选项",
-                        modifier = Modifier.weight(1f),
-                        style = MaterialTheme.typography.labelMedium,
-                        color = MaterialTheme.colorScheme.onSurfaceVariant,
-                    )
-                }
+                Spacer(Modifier.weight(1f))
                 Surface(
                     color = MaterialTheme.colorScheme.surfaceContainerHigh,
                     shape = RoundedCornerShape(11.dp),
@@ -181,6 +149,20 @@ fun WorkListContent(
                             when (sortMode) { 1 -> "标题 A-Z"; 2 -> "作者 A-Z"; 3 -> "标题 Z-A"; else -> "排序" },
                             style = MaterialTheme.typography.labelLarge,
                         )
+                    }
+                }
+                Surface(
+                    color = MaterialTheme.colorScheme.surfaceContainerHigh,
+                    shape = RoundedCornerShape(11.dp),
+                    modifier = Modifier.clickable(enabled = selectKinds.isNotEmpty()) { showFilterDialog = true },
+                ) {
+                    Row(
+                        Modifier.padding(horizontal = 11.dp, vertical = 10.dp),
+                        verticalAlignment = Alignment.CenterVertically,
+                        horizontalArrangement = Arrangement.spacedBy(5.dp),
+                    ) {
+                        Icon(Icons.Default.FilterList, null, tint = MaterialTheme.colorScheme.primary)
+                        Text("筛选", style = MaterialTheme.typography.labelLarge)
                     }
                 }
                 Surface(color = MaterialTheme.colorScheme.surfaceContainerHigh, shape = RoundedCornerShape(11.dp)) {
@@ -270,6 +252,39 @@ fun WorkListContent(
             },
             confirmButton = {
                 TextButton(onClick = { showSortDialog = false }) { Text("关闭") }
+            },
+        )
+    }
+    if (showFilterDialog) {
+        AlertDialog(
+            onDismissRequest = { showFilterDialog = false },
+            title = { Text("选择筛选条件") },
+            text = {
+                Column(
+                    modifier = Modifier.heightIn(max = 420.dp).verticalScroll(rememberScrollState()),
+                    verticalArrangement = Arrangement.spacedBy(4.dp),
+                ) {
+                    selectKinds.forEach { kind ->
+                        val title by rememberKindName(filterSourceUrl, kind, kindsController, filterScope)
+                        val current = selectedFilterValues[kind.title].orEmpty()
+                        val displayValue = current.takeIf { it.isNotBlank() }
+                            ?: defaultFilterValues[kind.title].orEmpty().takeIf { it.isNotBlank() }
+                            ?: "全部"
+                        TextButton(
+                            onClick = {
+                                showFilterDialog = false
+                                activeFilterKey = kind.title
+                                multiFilterDraft = current
+                            },
+                            modifier = Modifier.fillMaxWidth(),
+                        ) {
+                            Text("$title：$displayValue")
+                        }
+                    }
+                }
+            },
+            confirmButton = {
+                TextButton(onClick = { showFilterDialog = false }) { Text("关闭") }
             },
         )
     }

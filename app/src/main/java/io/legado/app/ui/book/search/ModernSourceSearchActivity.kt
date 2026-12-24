@@ -4,6 +4,7 @@ import android.content.Context
 import android.content.Intent
 import android.os.Bundle
 import androidx.activity.viewModels
+import androidx.compose.foundation.clickable
 import androidx.compose.foundation.layout.Arrangement
 import androidx.compose.foundation.layout.Box
 import androidx.compose.foundation.layout.Column
@@ -26,6 +27,7 @@ import androidx.compose.material.icons.automirrored.filled.ArrowBack
 import androidx.compose.material.icons.filled.Clear
 import androidx.compose.material.icons.filled.FilterList
 import androidx.compose.material.icons.filled.GridView
+import androidx.compose.material.icons.filled.MoreVert
 import androidx.compose.material.icons.filled.Search
 import androidx.compose.material.icons.filled.Sort
 import androidx.compose.material.icons.filled.Stop
@@ -293,6 +295,7 @@ private fun ModernSourceSearchScreen(
     onOpenBook: (SearchBook) -> Unit,
     onAddToShelf: (SearchBook) -> Unit,
 ) {
+    var showSortDialog by remember { mutableStateOf(false) }
     val sortedBooks = remember(books, sortMode) {
         when (sortMode) {
             1 -> books.sortedBy { it.name.lowercase() }
@@ -300,6 +303,30 @@ private fun ModernSourceSearchScreen(
             3 -> books.sortedByDescending { it.name.lowercase() }
             else -> books
         }
+    }
+    if (showSortDialog) {
+        AlertDialog(
+            onDismissRequest = { showSortDialog = false },
+            title = { Text("作品排序") },
+            text = {
+                Column(verticalArrangement = Arrangement.spacedBy(4.dp)) {
+                    listOf("默认", "标题 A-Z", "作者 A-Z", "标题 Z-A").forEachIndexed { index, label ->
+                        TextButton(
+                            onClick = {
+                                onSortChange(index)
+                                showSortDialog = false
+                            },
+                            modifier = Modifier.fillMaxWidth(),
+                        ) {
+                            Text(if (sortMode == index) "✓ $label" else label)
+                        }
+                    }
+                }
+            },
+            confirmButton = {
+                TextButton(onClick = { showSortDialog = false }) { Text("关闭") }
+            },
+        )
     }
     Scaffold(
         topBar = {
@@ -313,7 +340,7 @@ private fun ModernSourceSearchScreen(
                 actions = {
                     Box {
                         IconButton(onClick = { onMoreMenu(true) }) {
-                            Icon(Icons.Default.FilterList, contentDescription = "更多搜索设置")
+                            Icon(Icons.Default.MoreVert, contentDescription = "更多搜索设置")
                         }
                         DropdownMenu(expanded = showMoreMenu, onDismissRequest = { onMoreMenu(false) }) {
                             DropdownMenuItem(
@@ -380,9 +407,33 @@ private fun ModernSourceSearchScreen(
                 Row(verticalAlignment = Alignment.CenterVertically) {
                     Text("${sortedBooks.size} 个结果", style = MaterialTheme.typography.labelLarge)
                     Spacer(Modifier.weight(1f))
-                    TextButton(onClick = { onSortChange((sortMode + 1) % 4) }) {
-                        Icon(Icons.Default.Sort, contentDescription = null)
-                        Text(listOf("默认", "标题", "作者", "倒序")[sortMode])
+                    Surface(
+                        color = MaterialTheme.colorScheme.surfaceContainerHigh,
+                        shape = androidx.compose.foundation.shape.RoundedCornerShape(11.dp),
+                        modifier = Modifier.clickable { showSortDialog = true },
+                    ) {
+                        Row(
+                            Modifier.padding(horizontal = 11.dp, vertical = 9.dp),
+                            verticalAlignment = Alignment.CenterVertically,
+                            horizontalArrangement = Arrangement.spacedBy(5.dp),
+                        ) {
+                            Icon(Icons.Default.Sort, contentDescription = null, tint = MaterialTheme.colorScheme.primary)
+                            Text(listOf("默认", "标题", "作者", "倒序")[sortMode], style = MaterialTheme.typography.labelLarge)
+                        }
+                    }
+                    Surface(
+                        color = MaterialTheme.colorScheme.surfaceContainerHigh,
+                        shape = androidx.compose.foundation.shape.RoundedCornerShape(11.dp),
+                        modifier = Modifier.clickable(onClick = onFilterInfo),
+                    ) {
+                        Row(
+                            Modifier.padding(horizontal = 11.dp, vertical = 9.dp),
+                            verticalAlignment = Alignment.CenterVertically,
+                            horizontalArrangement = Arrangement.spacedBy(5.dp),
+                        ) {
+                            Icon(Icons.Default.FilterList, contentDescription = null, tint = MaterialTheme.colorScheme.primary)
+                            Text("筛选", style = MaterialTheme.typography.labelLarge)
+                        }
                     }
                     TextButton(onClick = onLayoutChange) {
                         Icon(
