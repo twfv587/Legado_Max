@@ -77,6 +77,7 @@ class NewBookDetailActivity : VMBaseActivity<ComposeOnlyBinding, BookInfoViewMod
     override val viewModel: BookInfoViewModel by viewModels()
 
     private var detailBook by mutableStateOf<Book?>(null)
+    private var isInBookshelf by mutableStateOf(false)
     private var detailChapters by mutableStateOf<List<BookChapter>>(emptyList())
     private var authorWorks by mutableStateOf<List<SearchBook>>(emptyList())
     private var authorWorksLoading by mutableStateOf(false)
@@ -89,7 +90,10 @@ class NewBookDetailActivity : VMBaseActivity<ComposeOnlyBinding, BookInfoViewMod
     ) { result ->
         viewModel.upBook(intent)
         when (result.resultCode) {
-            Activity.RESULT_OK -> viewModel.inBookshelf = true
+            Activity.RESULT_OK -> {
+                viewModel.inBookshelf = true
+                isInBookshelf = true
+            }
             RESULT_DELETED -> {
                 setResult(Activity.RESULT_OK)
                 finish()
@@ -129,6 +133,7 @@ class NewBookDetailActivity : VMBaseActivity<ComposeOnlyBinding, BookInfoViewMod
                             onRead = { detailBook?.let(::readBook) },
                             onOpenToc = { detailBook?.let(::openToc) },
                             onShelf = { detailBook?.let(::toggleShelf) },
+                            inBookshelf = isInBookshelf,
                             onDownload = { detailBook?.let(::showDownloadDialog) },
                             onMore = { detailBook?.let(::showMoreActions) },
                             onRefresh = { detailBook?.let(viewModel::refreshBook) },
@@ -181,6 +186,7 @@ class NewBookDetailActivity : VMBaseActivity<ComposeOnlyBinding, BookInfoViewMod
         (binding.root as FrameLayout).addView(composeView)
         viewModel.bookData.observe(this) { book ->
             detailBook = book
+            isInBookshelf = viewModel.inBookshelf
             loading = false
             loadError = null
             viewModel.prepareAuthorOtherWorks(book)
@@ -225,6 +231,7 @@ class NewBookDetailActivity : VMBaseActivity<ComposeOnlyBinding, BookInfoViewMod
         super.onNewIntent(intent)
         setIntent(intent)
         detailBook = null
+        isInBookshelf = false
         detailChapters = emptyList()
         authorWorks = emptyList()
         loading = true
@@ -289,6 +296,7 @@ class NewBookDetailActivity : VMBaseActivity<ComposeOnlyBinding, BookInfoViewMod
             })
         } else {
             viewModel.addToBookshelf(success = {
+                isInBookshelf = true
                 toastOnUi("已加入书架")
             })
         }
