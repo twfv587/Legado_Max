@@ -320,40 +320,45 @@ fun WorkListContent(
                                 style = MaterialTheme.typography.labelLarge,
                                 color = MaterialTheme.colorScheme.onSurfaceVariant,
                             )
-                            filter.values.forEach { value ->
-                                val selected = if (isMultiSelect) value in selectedSet else value == current ||
-                                    ((current.isBlank()) && (value == "所有" || value == "全部"))
-                                TextButton(
-                                    onClick = {
-                                        if (value == "所有" || value == "全部") {
-                                            val updated = draftExploreFilters - filter.key
-                                            if (isMultiSelect) {
-                                                draftExploreFilters = updated
+                            FlowRow(
+                                modifier = Modifier.fillMaxWidth(),
+                                horizontalArrangement = Arrangement.spacedBy(7.dp),
+                                verticalArrangement = Arrangement.spacedBy(6.dp),
+                            ) {
+                                filter.values.forEach { value ->
+                                    val selected = if (isMultiSelect) value in selectedSet else value == current ||
+                                        ((current.isBlank()) && (value == "所有" || value == "全部"))
+                                    FilterChip(
+                                        selected = selected,
+                                        onClick = {
+                                            if (value == "所有" || value == "全部") {
+                                                val updated = draftExploreFilters - filter.key
+                                                if (isMultiSelect) {
+                                                    draftExploreFilters = updated
+                                                } else {
+                                                    controller.applyExploreQuery(
+                                                        controller.selectedExploreSortKey, updated
+                                                    )
+                                                    showFilterDialog = false
+                                                }
+                                            } else if (isMultiSelect) {
+                                                val next = selectedSet.toMutableSet()
+                                                if (value in next) next.remove(value) else next.add(value)
+                                                draftExploreFilters = if (next.isEmpty()) {
+                                                    draftExploreFilters - filter.key
+                                                } else {
+                                                    draftExploreFilters + (filter.key to filter.values.filter { it in next }.joinToString(","))
+                                                }
                                             } else {
+                                                val updated = draftExploreFilters + (filter.key to value)
                                                 controller.applyExploreQuery(
                                                     controller.selectedExploreSortKey, updated
                                                 )
                                                 showFilterDialog = false
                                             }
-                                        } else if (isMultiSelect) {
-                                            val next = selectedSet.toMutableSet()
-                                            if (value in next) next.remove(value) else next.add(value)
-                                            draftExploreFilters = if (next.isEmpty()) {
-                                                draftExploreFilters - filter.key
-                                            } else {
-                                                draftExploreFilters + (filter.key to filter.values.filter { it in next }.joinToString(","))
-                                            }
-                                        } else {
-                                            val updated = draftExploreFilters + (filter.key to value)
-                                            controller.applyExploreQuery(
-                                                controller.selectedExploreSortKey, updated
-                                            )
-                                            showFilterDialog = false
-                                        }
-                                    },
-                                    modifier = Modifier.fillMaxWidth(),
-                                ) {
-                                    Text(if (selected) "✓ $value" else value)
+                                        },
+                                        label = { Text(value, maxLines = 1) },
+                                    )
                                 }
                             }
                         }
@@ -521,9 +526,10 @@ private fun ProfileDirectoryList(
                                         style = MaterialTheme.typography.labelLarge,
                                         fontWeight = FontWeight.SemiBold,
                                     )
-                                    Row(
-                                        Modifier.fillMaxWidth().horizontalScroll(rememberScrollState()),
+                                    FlowRow(
+                                        modifier = Modifier.fillMaxWidth(),
                                         horizontalArrangement = Arrangement.spacedBy(7.dp),
+                                        verticalArrangement = Arrangement.spacedBy(6.dp),
                                     ) {
                                         filter.values.forEach { value ->
                                             val multi = filter.type.equals("multiselect", true) ||
@@ -549,7 +555,7 @@ private fun ProfileDirectoryList(
                                                     selected = updated
                                                     onApplyFilters(updated)
                                                 },
-                                                label = { Text(value) },
+                                                label = { Text(value, maxLines = 1) },
                                             )
                                         }
                                     }
