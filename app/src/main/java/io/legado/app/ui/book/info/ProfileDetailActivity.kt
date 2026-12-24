@@ -236,6 +236,7 @@ class ProfileDetailActivity : BaseComposeActivity() {
             putExtra("author", book.author)
             putExtra("bookUrl", book.bookUrl)
             putExtra("origin", book.origin)
+            putExtra("coverUrl", book.coverUrl)
         }
     }
 
