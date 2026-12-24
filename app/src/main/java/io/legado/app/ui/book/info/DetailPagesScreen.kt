@@ -76,6 +76,7 @@ import androidx.compose.runtime.LaunchedEffect
 import androidx.compose.runtime.snapshotFlow
 import androidx.compose.runtime.derivedStateOf
 import androidx.compose.runtime.getValue
+import androidx.compose.runtime.key
 import androidx.compose.runtime.mutableStateOf
 import androidx.compose.runtime.remember
 import androidx.compose.runtime.saveable.rememberSaveable
@@ -102,11 +103,9 @@ import io.legado.app.model.jsSource.JsProfileSortOption
 import io.legado.app.help.book.isAudio
 import io.legado.app.help.book.isImage
 import io.legado.app.help.book.isVideo
-import io.legado.app.ui.widgets.work.WorkCardData
+import io.legado.app.help.glide.CoverLoader
 import io.legado.app.ui.book.explore.compose.NewWorkGridCard
 import io.legado.app.ui.book.explore.compose.NewWorkRowCard
-import io.legado.app.ui.widgets.work.WorkMediaKind
-import io.legado.app.ui.widgets.work.resolveWorkCoverUrl
 import io.legado.app.ui.widgets.work.toWorkCardData
 import kotlinx.coroutines.flow.collect
 import kotlinx.coroutines.flow.distinctUntilChanged
@@ -189,7 +188,7 @@ internal fun DetailPagesScreen(
     var previewCoverUrl by remember { mutableStateOf<String?>(null) }
 
     previewCoverUrl?.let { url ->
-        ImagePreviewDialog(url = url, onDismiss = { previewCoverUrl = null })
+        ImagePreviewDialog(url = url, sourceOrigin = book.origin, onDismiss = { previewCoverUrl = null })
     }
 
     SelectionContainer {
@@ -438,44 +437,57 @@ internal fun DetailPagesScreen(
 
 @Composable
 private fun DetailCover(book: Book, label: String, modifier: Modifier = Modifier, onPreview: () -> Unit = {}) {
-    val kind = when {
-        book.isVideo -> WorkMediaKind.Video
-        book.isAudio -> WorkMediaKind.Audio
-        book.isImage -> WorkMediaKind.Manga
-        else -> WorkMediaKind.Novel
+    Box(
+        modifier = modifier
+            .aspectRatio(if (book.isVideo) 16f / 9f else 0.72f)
+            .clip(RoundedCornerShape(12.dp))
+            .background(MaterialTheme.colorScheme.surfaceContainerHigh)
+            .clickable(onClick = onPreview),
+        contentAlignment = Alignment.Center,
+    ) {
+        // Pass the complete Book so CoverLoader can apply sourceOrigin and standard fallback handling.
+        key(book.bookUrl, book.getDisplayCover(), book.origin) {
+            AndroidView(
+                factory = { context ->
+                    ImageView(context).apply {
+                        scaleType = ImageView.ScaleType.FIT_CENTER
+                        contentDescription = "\${label}：\${book.name}"
+                        CoverLoader.load(this, book, fixedRatio = false)
+                    }
+                },
+                update = { /* key() recreates the view only when the cover identity changes. */ },
+                modifier = Modifier.fillMaxSize(),
+            )
+        }
     }
-    WorkCover(
-        item = WorkCardData(
-            id = book.bookUrl,
-            title = book.name,
-            coverUrl = resolveWorkCoverUrl(book.getDisplayCover(), book.bookUrl),
-            mediaKind = kind,
-        ),
-        modifier = modifier.clickable(onClick = onPreview),
-        aspectRatio = if (book.isVideo) 16f / 9f else 0.72f,
-    )
 }
 
 @Composable
-private fun ImagePreviewDialog(url: String, onDismiss: () -> Unit) {
+private fun ImagePreviewDialog(url: String, sourceOrigin: String, onDismiss: () -> Unit) {
     var scale by remember(url) { mutableStateOf(1f) }
     var offset by remember(url) { mutableStateOf(Offset.Zero) }
     Dialog(onDismissRequest = onDismiss, properties = DialogProperties(usePlatformDefaultWidth = false)) {
         Box(Modifier.fillMaxSize().background(androidx.compose.ui.graphics.Color.Black), contentAlignment = Alignment.Center) {
-            val context = LocalContext.current
-            AndroidView(
-                factory = { ctx -> ImageView(ctx).apply { scaleType = ImageView.ScaleType.FIT_CENTER } },
-                update = { image -> Glide.with(context).load(url).into(image) },
-                modifier = Modifier.fillMaxWidth().fillMaxHeight(0.92f)
-                    .graphicsLayer { scaleX = scale; scaleY = scale; translationX = offset.x; translationY = offset.y }
-                    .pointerInput(url) {
-                        detectTransformGestures { _, pan, zoom, _ ->
-                            val nextScale = (scale * zoom).coerceIn(1f, 5f)
-                            scale = nextScale
-                            offset = if (nextScale <= 1f) Offset.Zero else offset + pan
+            key(url, sourceOrigin) {
+                AndroidView(
+                    factory = { ctx ->
+                        ImageView(ctx).apply {
+                            scaleType = ImageView.ScaleType.FIT_CENTER
+                            CoverLoader.load(this, path = url, sourceOrigin = sourceOrigin, fixedRatio = false)
                         }
                     },
-            )
+                    update = { /* key() prevents duplicate requests during recomposition. */ },
+                    modifier = Modifier.fillMaxWidth().fillMaxHeight(0.92f)
+                        .graphicsLayer { scaleX = scale; scaleY = scale; translationX = offset.x; translationY = offset.y }
+                        .pointerInput(url) {
+                            detectTransformGestures { _, pan, zoom, _ ->
+                                val nextScale = (scale * zoom).coerceIn(1f, 5f)
+                                scale = nextScale
+                                offset = if (nextScale <= 1f) Offset.Zero else offset + pan
+                            }
+                        },
+                )
+            }
             IconButton(onClick = onDismiss, modifier = Modifier.align(Alignment.TopEnd).padding(12.dp)) {
                 Icon(Icons.Default.Close, contentDescription = "关闭图片预览", tint = androidx.compose.ui.graphics.Color.White)
             }
