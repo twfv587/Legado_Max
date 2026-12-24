@@ -821,13 +821,8 @@ internal fun ProfileDetailPage(
                     Spacer(Modifier.width(4.dp))
                     Text("第 $page 页", color = androidx.compose.ui.graphics.Color(0xFF2D3643))
                 }
-                TextButton(
-                    onClick = { showColumnDialog = true },
-                    contentPadding = PaddingValues(horizontal = 8.dp, vertical = 6.dp),
-                ) {
-                    Icon(Icons.Default.ViewColumn, contentDescription = null, modifier = Modifier.size(17.dp), tint = androidx.compose.ui.graphics.Color(0xFF5B7BA8))
-                    Spacer(Modifier.width(4.dp))
-                    Text("$workColumnCount 列", color = androidx.compose.ui.graphics.Color(0xFF2D3643))
+                IconButton(onClick = { showColumnDialog = true }) {
+                    Icon(Icons.Default.ViewColumn, contentDescription = "设置作品列数", modifier = Modifier.size(17.dp), tint = androidx.compose.ui.graphics.Color(0xFF5B7BA8))
                 }
                 IconButton(onClick = { worksLayout = if (worksLayout == "grid") "list" else "grid" }) {
                     Icon(
@@ -840,8 +835,8 @@ internal fun ProfileDetailPage(
         if (sortOptions.isNotEmpty() || filterOptions.isNotEmpty()) {
             item {
                 Row(
-                    Modifier.fillMaxWidth(),
-                    horizontalArrangement = Arrangement.End,
+                    Modifier.fillMaxWidth().padding(horizontal = 14.dp),
+                    horizontalArrangement = Arrangement.SpaceBetween,
                     verticalAlignment = Alignment.CenterVertically,
                 ) {
                     if (sortOptions.isNotEmpty()) {
@@ -856,11 +851,9 @@ internal fun ProfileDetailPage(
                                 horizontalArrangement = Arrangement.spacedBy(5.dp),
                             ) {
                                 Icon(Icons.Default.Sort, null, modifier = Modifier.size(17.dp), tint = MaterialTheme.colorScheme.primary)
-                                Text("排序", style = MaterialTheme.typography.labelLarge)
                             }
                         }
                     }
-                    if (sortOptions.isNotEmpty() && filterOptions.isNotEmpty()) Spacer(Modifier.width(8.dp))
                     if (filterOptions.isNotEmpty()) {
                         Surface(
                             color = MaterialTheme.colorScheme.surfaceContainerHigh,
@@ -873,7 +866,6 @@ internal fun ProfileDetailPage(
                                 horizontalArrangement = Arrangement.spacedBy(5.dp),
                             ) {
                                 Icon(Icons.Default.FilterList, null, modifier = Modifier.size(17.dp), tint = MaterialTheme.colorScheme.primary)
-                                Text("筛选", style = MaterialTheme.typography.labelLarge)
                             }
                         }
                     }
