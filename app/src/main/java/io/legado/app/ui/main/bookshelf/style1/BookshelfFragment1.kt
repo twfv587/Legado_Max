@@ -7,7 +7,7 @@ import androidx.compose.runtime.getValue
 import androidx.compose.runtime.mutableStateOf
 import androidx.compose.runtime.setValue
 import androidx.compose.ui.platform.ViewCompositionStrategy
-import io.legado.app.ui.book.info.Profile
+import io.legado.app.model.jsSource.Profile
 import io.legado.app.ui.book.info.ProfileDetailActivity
 import io.legado.app.ui.book.info.ProfileFavoritesShelfContent
 import io.legado.app.ui.book.info.ProfileFavoritesStore
