@@ -22,7 +22,6 @@ import io.legado.app.ui.book.info.NewBookDetailActivity
 import io.legado.app.ui.book.info.ProfileDetailActivity
 import io.legado.app.model.jsSource.Profile
 import io.legado.app.utils.GSON
-import io.legado.app.ui.book.search.SearchActivity
 import io.legado.app.model.VideoPlay
 import io.legado.app.ui.blockrule.BlockRuleConfigDialog
 import io.legado.app.ui.widget.number.NumberPickerDialog
@@ -129,7 +128,7 @@ class WorkListActivity : BaseComposeActivity(), GroupSelectDialog.CallBack {
         onOpenBook = { book -> showBookInfo(book) },
         onOpenProfile = { profile -> openProfile(profile) },
         onSearchClick = {
-            appDb.bookSourceDao.getBookSource(sourceUrl)?.let { SearchActivity.start(this, it) }
+            appDb.bookSourceDao.getBookSource(sourceUrl)?.let { io.legado.app.ui.book.search.ModernSourceSearchActivity.start(this, it) }
         },
         addToShelf = { viewModel.addToShelf(it) },
         persistLayoutMode = { putPrefInt("workListLayout_$sourceUrl", it) },
