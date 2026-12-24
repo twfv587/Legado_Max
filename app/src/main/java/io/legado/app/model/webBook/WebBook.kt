@@ -181,9 +181,11 @@ object WebBook {
         page: Int? = 1,
         context: CoroutineContext = Dispatchers.IO,
         infoMap: InfoMap? = null,
+        sortKey: String? = null,
+        filters: Map<String, String> = emptyMap(),
     ): Coroutine<List<SearchBook>> {
         return Coroutine.async(scope, context) {
-            exploreBookAwait(bookSource, url, page, infoMap)
+            exploreBookAwait(bookSource, url, page, infoMap, sortKey, filters)
         }
     }
 
@@ -204,10 +206,12 @@ object WebBook {
         url: String,
         page: Int? = 1,
         infoMap: InfoMap? = null,
+        sortKey: String? = null,
+        filters: Map<String, String> = emptyMap(),
     ): ArrayList<SearchBook> {
         FlowLogRecorder.setOperation(bookSource.bookSourceUrl, "发现")
         if (bookSource.isJsSource()) {
-            return JsSourceBook.exploreAwait(bookSource, url, page, infoMap)
+            return JsSourceBook.exploreAwait(bookSource, url, page, infoMap, sortKey, filters)
         }
         val ruleData = RuleData()
         val sourceUrl = bookSource.bookSourceUrl
