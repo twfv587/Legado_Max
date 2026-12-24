@@ -93,17 +93,21 @@ class WorkListActivity : BaseComposeActivity(), GroupSelectDialog.CallBack {
         viewModel.initData(intent)
     }
 
-    private fun buildInitArgs(): ExploreShowInitArgs = ExploreShowInitArgs(
-        exploreName = intent.getStringExtra("exploreName") ?: getString(R.string.discovery),
-        exploreUrl = intent.getStringExtra("exploreUrl") ?: "",
-        // 布局与列数按书源记忆，与主界面新版发现共用同一组 key（新旧版切换互相同步）
-        layoutMode = getPrefInt("workListLayout_$sourceUrl", 1),
-        columnGrid = getPrefInt("workListColumns_$sourceUrl", 2),
-        columnWaterfall = getPrefInt("workListColumns_$sourceUrl", 2),
-        showCategoryTab = true,
-        preloadMode = 0,
-        showBlockProgress = getPrefBoolean(PreferKey.blockRuleShowProgress, false)
-    )
+    private fun buildInitArgs(): ExploreShowInitArgs {
+        val detailWorkListStyle = intent.getBooleanExtra("detailWorkListStyle", false)
+        return ExploreShowInitArgs(
+            exploreName = intent.getStringExtra("exploreName") ?: getString(R.string.discovery),
+            exploreUrl = intent.getStringExtra("exploreUrl") ?: "",
+            // 详情页分类标签列表默认采用人物/发行商作品列表的双列网格；
+            // 普通作品列表仍按书源记忆布局与列数。
+            layoutMode = if (detailWorkListStyle) 1 else getPrefInt("workListLayout_$sourceUrl", 1),
+            columnGrid = if (detailWorkListStyle) 2 else getPrefInt("workListColumns_$sourceUrl", 2),
+            columnWaterfall = if (detailWorkListStyle) 2 else getPrefInt("workListColumns_$sourceUrl", 2),
+            showCategoryTab = true,
+            preloadMode = 0,
+            showBlockProgress = getPrefBoolean(PreferKey.blockRuleShowProgress, false)
+        )
+    }
 
     private fun buildActions() = ExploreShowActions(
         onBackClick = { finish() },
