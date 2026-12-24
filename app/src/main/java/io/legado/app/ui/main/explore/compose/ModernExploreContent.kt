@@ -3,6 +3,9 @@ package io.legado.app.ui.main.explore.compose
 import io.legado.app.lib.theme.eInkGrayscale
 
 import androidx.compose.foundation.background
+import androidx.compose.foundation.BorderStroke
+import androidx.compose.ui.draw.shadow
+import androidx.compose.foundation.shape.RoundedCornerShape
 import androidx.compose.foundation.clickable
 import androidx.compose.foundation.layout.Box
 import androidx.compose.foundation.layout.BoxWithConstraints
@@ -16,6 +19,7 @@ import androidx.compose.foundation.layout.height
 import androidx.compose.foundation.layout.heightIn
 import androidx.compose.foundation.layout.padding
 import androidx.compose.foundation.layout.statusBarsPadding
+import androidx.compose.foundation.layout.navigationBarsPadding
 import androidx.compose.foundation.layout.size
 import androidx.compose.foundation.layout.widthIn
 import androidx.compose.foundation.rememberScrollState
@@ -32,7 +36,7 @@ import androidx.compose.material3.DropdownMenu
 import androidx.compose.material3.DropdownMenuItem
 import androidx.compose.material3.Icon
 import androidx.compose.material3.IconButton
-import androidx.compose.material3.FilterChip
+import androidx.compose.material3.Surface
 import androidx.compose.material3.Text
 import androidx.compose.material3.TextButton
 import androidx.compose.runtime.Composable
@@ -42,6 +46,7 @@ import androidx.compose.runtime.mutableStateOf
 import androidx.compose.runtime.remember
 import androidx.compose.runtime.setValue
 import androidx.compose.ui.Alignment
+import androidx.compose.ui.graphics.Color
 import androidx.compose.ui.Modifier
 import androidx.compose.ui.res.painterResource
 import androidx.compose.ui.res.stringResource
@@ -78,6 +83,35 @@ private data class ModernTagItem(
 
 /** 只有真实 URL 分类可以作为发现列表入口；select/button/text/toggle 留在设置表单。 */
 private fun ModernTagItem.isLoadableTag(): Boolean = url != null && kind.type == ExploreKind.Type.url
+
+@Composable
+private fun ModernCategoryChip(
+    text: String,
+    selected: Boolean,
+    onClick: () -> Unit,
+) {
+    val shape = RoundedCornerShape(9.dp)
+    Surface(
+        onClick = onClick,
+        shape = shape,
+        color = if (selected) Color(0xFFE2EAF3) else Color.White,
+        border = BorderStroke(
+            1.dp,
+            if (selected) Color(0xFF8FA5BE) else Color(0xFFDCE3EA),
+        ),
+        tonalElevation = 0.dp,
+        shadowElevation = 0.dp,
+    ) {
+        Text(
+            text = text,
+            modifier = Modifier.padding(horizontal = 12.dp, vertical = 8.dp),
+            color = if (selected) Color(0xFF4F6885) else Color(0xFF3E4B59),
+            fontSize = 13.sp,
+            maxLines = 1,
+            overflow = TextOverflow.Ellipsis,
+        )
+    }
+}
 
 /** 分类项解析结果。 */
 private class ModernTagModel(val items: List<ModernTagItem>)
@@ -177,6 +211,17 @@ fun ModernExploreContent(
     val legacyCategoryUrls = remember(legacyCategories) {
         legacyCategories.mapNotNull { it.second.url }.toSet()
     }
+    // 与分类项解析使用同一套整行标题判定；存在真实分组标题时，整个数据集按动态分组模式展示，
+    // 不再把旧 controller.kinds 里的兼容分类混入动态分类抽屉。
+    val hasDynamicGroups = remember(kindsState.kinds) {
+        var hasStartedGroup = false
+        kindsState.kinds.any { kind ->
+            val isGroup = isModernMajorGroupKind(kind, hasStartedGroup)
+            if (isGroup) hasStartedGroup = true
+            isGroup
+        }
+    }
+    val visibleLegacyCategories = if (hasDynamicGroups) emptyList() else legacyCategories
     val categoryGroups = remember(allItems, otherLabel, legacyCategoryUrls) {
         allItems.filter { it.isLoadableTag() && it.url !in legacyCategoryUrls }
             .groupBy { it.group ?: otherLabel }
@@ -267,27 +312,43 @@ fun ModernExploreContent(
 
     if (showCategoryDialog) {
         var categoryQuery by remember { mutableStateOf("") }
+        val drawerShape = RoundedCornerShape(topEnd = 16.dp, bottomEnd = 16.dp)
         Dialog(
             onDismissRequest = { showCategoryDialog = false },
-            properties = DialogProperties(usePlatformDefaultWidth = false),
+            properties = DialogProperties(
+                usePlatformDefaultWidth = false,
+                decorFitsSystemWindows = false,
+            ),
         ) {
             Box(
-                Modifier.fillMaxSize().background(androidx.compose.ui.graphics.Color.Black.copy(alpha = 0.42f))
+                Modifier.fillMaxSize()
+                    .background(Color.Black.copy(alpha = 0.38f))
                     .clickable { showCategoryDialog = false },
             ) {
                 Column(
-                    Modifier.align(Alignment.CenterStart).fillMaxHeight().widthIn(max = 320.dp)
-                        .background(androidx.compose.material3.MaterialTheme.colorScheme.surface)
+                    Modifier.align(Alignment.CenterStart)
+                        .fillMaxWidth(0.88f)
+                        .widthIn(max = 308.dp)
+                        .fillMaxHeight()
+                        .shadow(14.dp, drawerShape)
+                        .background(Color(0xFFF9FAFC), drawerShape)
                         .clickable { },
                 ) {
                     Row(
-                        Modifier.fillMaxWidth().statusBarsPadding().padding(horizontal = 18.dp, vertical = 14.dp),
+                        Modifier.fillMaxWidth()
+                            .statusBarsPadding()
+                            .padding(horizontal = 18.dp, vertical = 12.dp),
                         verticalAlignment = Alignment.CenterVertically,
                     ) {
-                        Text("网站分类", fontSize = 18.sp, fontWeight = FontWeight.Bold)
+                        Text(
+                            "网站分类",
+                            fontSize = 18.sp,
+                            fontWeight = FontWeight.Bold,
+                            color = Color(0xFF303B49),
+                        )
                         androidx.compose.foundation.layout.Spacer(Modifier.weight(1f))
                         IconButton(onClick = { showCategoryDialog = false }) {
-                            Icon(Icons.Default.Close, contentDescription = "关闭")
+                            Icon(Icons.Default.Close, contentDescription = "关闭", tint = Color(0xFF596B80))
                         }
                     }
                     OutlinedTextField(
@@ -316,29 +377,37 @@ fun ModernExploreContent(
                                     onSearchSource(query)
                                 }
                             }) {
-                                Icon(Icons.Default.Search, contentDescription = "站内搜索")
+                                Icon(Icons.Default.Search, contentDescription = "站内搜索", tint = Color(0xFF5B7BA8))
                             }
                         },
                     )
                     Column(
-                        Modifier.weight(1f).fillMaxWidth().verticalScroll(rememberScrollState())
-                            .padding(horizontal = 14.dp, vertical = 12.dp),
-                        verticalArrangement = androidx.compose.foundation.layout.Arrangement.spacedBy(16.dp),
+                        Modifier.weight(1f).fillMaxWidth()
+                            .verticalScroll(rememberScrollState())
+                            .padding(horizontal = 14.dp, vertical = 14.dp),
+                        verticalArrangement = androidx.compose.foundation.layout.Arrangement.spacedBy(18.dp),
                     ) {
-                        if (kindsState.loading) Text("正在读取网站分类…")
+                        if (kindsState.loading) {
+                            Text("正在读取网站分类…", color = Color(0xFF788596), fontSize = 13.sp)
+                        }
                         categoryGroups.forEach { (groupName, items) ->
-                            val visible = items
-                            if (visible.isNotEmpty()) {
-                                Column(verticalArrangement = androidx.compose.foundation.layout.Arrangement.spacedBy(8.dp)) {
-                                    Text(groupName, style = androidx.compose.material3.MaterialTheme.typography.labelMedium,
-                                        color = androidx.compose.material3.MaterialTheme.colorScheme.onSurfaceVariant,
-                                        fontWeight = FontWeight.SemiBold)
+                            if (items.isNotEmpty()) {
+                                Column(
+                                    verticalArrangement = androidx.compose.foundation.layout.Arrangement.spacedBy(9.dp),
+                                ) {
+                                    Text(
+                                        groupName,
+                                        style = androidx.compose.material3.MaterialTheme.typography.labelLarge,
+                                        color = Color(0xFF52657C),
+                                        fontWeight = FontWeight.SemiBold,
+                                    )
                                     FlowRow(
-                                        horizontalArrangement = androidx.compose.foundation.layout.Arrangement.spacedBy(7.dp),
-                                        verticalArrangement = androidx.compose.foundation.layout.Arrangement.spacedBy(7.dp),
+                                        horizontalArrangement = androidx.compose.foundation.layout.Arrangement.spacedBy(8.dp),
+                                        verticalArrangement = androidx.compose.foundation.layout.Arrangement.spacedBy(8.dp),
                                     ) {
-                                        visible.forEach { item ->
-                                            FilterChip(
+                                        items.forEach { item ->
+                                            ModernCategoryChip(
+                                                text = item.text,
                                                 selected = item.url == selectedTagUrl,
                                                 onClick = {
                                                     showCategoryDialog = false
@@ -347,49 +416,52 @@ fun ModernExploreContent(
                                                         controller.loadExploreUrl(url, item.text)
                                                     }
                                                 },
-                                                label = { Text(item.text, maxLines = 1) },
                                             )
                                         }
                                     }
                                 }
                             }
                         }
-                        if (legacyCategories.isNotEmpty()) {
-                            val visible = legacyCategories
-                            if (visible.isNotEmpty()) {
-                                Column(verticalArrangement = androidx.compose.foundation.layout.Arrangement.spacedBy(8.dp)) {
-                                    Text("旧版书源分类", style = androidx.compose.material3.MaterialTheme.typography.labelMedium,
-                                        color = androidx.compose.material3.MaterialTheme.colorScheme.onSurfaceVariant,
-                                        fontWeight = FontWeight.SemiBold)
-                                    FlowRow(
-                                        horizontalArrangement = androidx.compose.foundation.layout.Arrangement.spacedBy(7.dp),
-                                        verticalArrangement = androidx.compose.foundation.layout.Arrangement.spacedBy(7.dp),
-                                    ) {
-                                        visible.forEach { (index, kind) ->
-                                            FilterChip(
-                                                selected = controller.currentCategoryIndex == index,
-                                                onClick = {
-                                                    showCategoryDialog = false
-                                                    controller.selectCategory(index)
-                                                    selectedTagUrl = kind.url
-                                                },
-                                                label = { Text(kind.title, maxLines = 1) },
-                                            )
-                                        }
+                        if (visibleLegacyCategories.isNotEmpty()) {
+                            Column(
+                                verticalArrangement = androidx.compose.foundation.layout.Arrangement.spacedBy(9.dp),
+                            ) {
+                                Text(
+                                    "旧版书源分类",
+                                    style = androidx.compose.material3.MaterialTheme.typography.labelLarge,
+                                    color = Color(0xFF52657C),
+                                    fontWeight = FontWeight.SemiBold,
+                                )
+                                FlowRow(
+                                    horizontalArrangement = androidx.compose.foundation.layout.Arrangement.spacedBy(8.dp),
+                                    verticalArrangement = androidx.compose.foundation.layout.Arrangement.spacedBy(8.dp),
+                                ) {
+                                    visibleLegacyCategories.forEach { (index, kind) ->
+                                        ModernCategoryChip(
+                                            text = kind.title,
+                                            selected = controller.currentCategoryIndex == index,
+                                            onClick = {
+                                                showCategoryDialog = false
+                                                controller.selectCategory(index)
+                                                selectedTagUrl = kind.url
+                                            },
+                                        )
                                     }
                                 }
                             }
                         }
-                        if (!kindsState.loading && categoryGroups.isEmpty() && legacyCategories.isEmpty()) {
-                            Text("当前书源没有可用的发现分类")
+                        if (!kindsState.loading && categoryGroups.isEmpty() && visibleLegacyCategories.isEmpty()) {
+                            Text("当前书源没有可用的发现分类", color = Color(0xFF788596), fontSize = 13.sp)
                         }
                     }
                     Row(
-                        Modifier.fillMaxWidth().padding(horizontal = 14.dp, vertical = 12.dp),
+                        Modifier.fillMaxWidth()
+                            .navigationBarsPadding()
+                            .padding(horizontal = 14.dp, vertical = 10.dp),
                         horizontalArrangement = androidx.compose.foundation.layout.Arrangement.End,
                     ) {
-                        TextButton(onClick = { categoryQuery = "" }) { Text("清空输入") }
-                        TextButton(onClick = { showCategoryDialog = false }) { Text("关闭") }
+                        TextButton(onClick = { categoryQuery = "" }) { Text("清空输入", color = Color(0xFF5B7BA8)) }
+                        TextButton(onClick = { showCategoryDialog = false }) { Text("关闭", color = Color(0xFF5B7BA8)) }
                     }
                 }
             }
