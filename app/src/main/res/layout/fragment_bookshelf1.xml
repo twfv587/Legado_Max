@@ -12,15 +12,28 @@
         app:attachToActivity="false"
         app:title="@string/bookshelf" />
 
+    <androidx.compose.ui.platform.ComposeView
+        android:id="@+id/compose_content_switch"
+        android:layout_width="match_parent"
+        android:layout_height="wrap_content" />
+
     <io.legado.app.ui.widget.RoundedTagBarView
         android:id="@+id/tag_bar"
         android:layout_width="match_parent"
         android:layout_height="wrap_content"
         android:visibility="gone" />
 
+    <androidx.compose.ui.platform.ComposeView
+        android:id="@+id/compose_profiles"
+        android:layout_width="match_parent"
+        android:layout_height="0dp"
+        android:visibility="gone"
+        android:layout_weight="1" />
+
     <androidx.viewpager.widget.ViewPager
         android:id="@+id/view_pager_bookshelf"
         android:layout_width="match_parent"
-        android:layout_height="match_parent" />
+        android:layout_height="0dp"
+        android:layout_weight="1" />
 
 </LinearLayout>
