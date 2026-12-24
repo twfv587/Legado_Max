@@ -331,10 +331,6 @@ fun WorkListContent(
         var draftExploreFilters by remember(controller.selectedExploreFilters) {
             mutableStateOf(controller.selectedExploreFilters)
         }
-        val hasMultiSelect = selectKinds.any { it.type == ExploreKind.Type.multiSelect }
-        val hasExploreMultiSelect = controller.exploreFilterOptions.any {
-            it.type.equals("multiselect", true) || it.type.equals("multi", true)
-        }
         ModalBottomSheet(
             onDismissRequest = { showFilterDialog = false },
             sheetState = rememberModalBottomSheetState(skipPartiallyExpanded = true),
