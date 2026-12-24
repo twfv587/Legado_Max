@@ -5,6 +5,7 @@ import android.content.Intent
 import android.os.Bundle
 import androidx.activity.viewModels
 import androidx.compose.foundation.clickable
+import androidx.compose.foundation.verticalScroll
 import androidx.compose.foundation.layout.Arrangement
 import androidx.compose.foundation.layout.Box
 import androidx.compose.foundation.layout.Column
@@ -13,6 +14,7 @@ import androidx.compose.foundation.layout.Row
 import androidx.compose.foundation.layout.Spacer
 import androidx.compose.foundation.layout.fillMaxSize
 import androidx.compose.foundation.layout.fillMaxWidth
+import androidx.compose.foundation.layout.heightIn
 import androidx.compose.foundation.layout.padding
 import androidx.compose.foundation.lazy.LazyColumn
 import androidx.compose.foundation.lazy.itemsIndexed
@@ -22,6 +24,7 @@ import androidx.compose.foundation.lazy.grid.GridItemSpan
 import androidx.compose.foundation.lazy.grid.LazyVerticalGrid
 import androidx.compose.foundation.lazy.grid.itemsIndexed
 import androidx.compose.foundation.lazy.grid.rememberLazyGridState
+import androidx.compose.foundation.rememberScrollState
 import androidx.compose.material.icons.Icons
 import androidx.compose.material.icons.automirrored.filled.ArrowBack
 import androidx.compose.material.icons.filled.Clear
@@ -107,7 +110,7 @@ class ModernSourceSearchActivity : BaseComposeActivity(), SearchScopeDialog.Call
     private var sortMode by mutableIntStateOf(0)
     private var showMoreMenu by mutableStateOf(false)
     private var precisionSearch by mutableStateOf(false)
-    private var showFilterNotice by mutableStateOf(false)
+    private var singleSourceMode by mutableStateOf(false)
 
     override fun onActivityCreated(savedInstanceState: Bundle?) {
         super.onActivityCreated(savedInstanceState)
@@ -115,6 +118,7 @@ class ModernSourceSearchActivity : BaseComposeActivity(), SearchScopeDialog.Call
             viewModel.searchScope.update(it, postValue = false, save = false)
         }
         keyword = intent.getStringExtra(EXTRA_KEYWORD).orEmpty()
+        singleSourceMode = intent.getBooleanExtra(EXTRA_SINGLE_SOURCE, false)
         precisionSearch = getPrefBoolean(PreferKey.precisionSearch)
         scopeLabel = viewModel.searchScope.display
         viewModel.searchBookLiveData.observe(this) { result ->
@@ -208,6 +212,7 @@ class ModernSourceSearchActivity : BaseComposeActivity(), SearchScopeDialog.Call
             searching = searching,
             hasMore = hasMore,
             scopeLabel = scopeLabel,
+            singleSourceMode = singleSourceMode,
             progressLabel = progressLabel,
             layoutMode = layoutMode,
             sortMode = sortMode,
@@ -224,27 +229,18 @@ class ModernSourceSearchActivity : BaseComposeActivity(), SearchScopeDialog.Call
             onSortChange = { sortMode = it },
             onMoreMenu = { showMoreMenu = it },
             onPrecisionToggle = ::togglePrecision,
-            onFilterInfo = { showFilterNotice = true },
             onStop = { viewModel.stop(); searching = false },
             onLoadMore = ::loadMore,
             onOpenBook = ::openBook,
             onAddToShelf = { viewModel.addToBookshelf(it) },
         )
-        if (showFilterNotice) {
-            AlertDialog(
-                onDismissRequest = { showFilterNotice = false },
-                title = { Text("搜索筛选") },
-                text = { Text("动态筛选和级联筛选将在新版书源能力接口接入后启用。当前搜索使用书源原有搜索规则，不会伪造筛选结果。") },
-                confirmButton = {
-                    TextButton(onClick = { showFilterNotice = false }) { Text("知道了") }
-                },
-            )
-        }
+
     }
 
     companion object {
         private const val EXTRA_KEYWORD = "key"
         private const val EXTRA_SCOPE = "searchScope"
+        private const val EXTRA_SINGLE_SOURCE = "singleSource"
 
         fun start(context: Context, key: String?, searchScope: String? = null) {
             context.startActivity(
@@ -255,11 +251,21 @@ class ModernSourceSearchActivity : BaseComposeActivity(), SearchScopeDialog.Call
         }
 
         fun start(context: Context, source: BookSource, key: String? = null) {
-            start(context, key, SearchScope(source).toString())
+            context.startActivity(
+                Intent(context, ModernSourceSearchActivity::class.java)
+                    .putExtra(EXTRA_KEYWORD, key)
+                    .putExtra(EXTRA_SCOPE, SearchScope(source).toString())
+                    .putExtra(EXTRA_SINGLE_SOURCE, true)
+            )
         }
 
         fun start(context: Context, source: BookSourcePart, key: String? = null) {
-            start(context, key, SearchScope(source).toString())
+            context.startActivity(
+                Intent(context, ModernSourceSearchActivity::class.java)
+                    .putExtra(EXTRA_KEYWORD, key)
+                    .putExtra(EXTRA_SCOPE, SearchScope(source).toString())
+                    .putExtra(EXTRA_SINGLE_SOURCE, true)
+            )
         }
     }
 }
@@ -273,6 +279,7 @@ private fun ModernSourceSearchScreen(
     searching: Boolean,
     hasMore: Boolean,
     scopeLabel: String,
+    singleSourceMode: Boolean,
     progressLabel: String,
     layoutMode: Int,
     sortMode: Int,
@@ -289,19 +296,35 @@ private fun ModernSourceSearchScreen(
     onSortChange: (Int) -> Unit,
     onMoreMenu: (Boolean) -> Unit,
     onPrecisionToggle: () -> Unit,
-    onFilterInfo: () -> Unit,
     onStop: () -> Unit,
     onLoadMore: () -> Unit,
     onOpenBook: (SearchBook) -> Unit,
     onAddToShelf: (SearchBook) -> Unit,
 ) {
     var showSortDialog by remember { mutableStateOf(false) }
-    val sortedBooks = remember(books, sortMode) {
+    var showFilterDialog by remember { mutableStateOf(false) }
+    var selectedKind by remember { mutableStateOf<String?>(null) }
+    val kindOptions = remember(books) {
+        books.flatMap { book ->
+            book.kind.orEmpty().split(',', '，', ';', '；', '|')
+                .map(String::trim)
+                .filter(String::isNotBlank)
+        }.distinct().sorted()
+    }
+    val filteredBooks = remember(books, selectedKind) {
+        selectedKind?.let { selected ->
+            books.filter { book ->
+                book.kind.orEmpty().split(',', '，', ';', '；', '|')
+                    .map(String::trim).any { it == selected }
+            }
+        } ?: books
+    }
+    val sortedBooks = remember(filteredBooks, sortMode) {
         when (sortMode) {
-            1 -> books.sortedBy { it.name.lowercase() }
-            2 -> books.sortedBy { it.author.lowercase() }
-            3 -> books.sortedByDescending { it.name.lowercase() }
-            else -> books
+            1 -> filteredBooks.sortedBy { it.name.lowercase() }
+            2 -> filteredBooks.sortedBy { it.author.lowercase() }
+            3 -> filteredBooks.sortedByDescending { it.name.lowercase() }
+            else -> filteredBooks
         }
     }
     if (showSortDialog) {
@@ -328,6 +351,36 @@ private fun ModernSourceSearchScreen(
             },
         )
     }
+    if (showFilterDialog) {
+        AlertDialog(
+            onDismissRequest = { showFilterDialog = false },
+            title = { Text("作品筛选") },
+            text = {
+                Column(
+                    modifier = Modifier.heightIn(max = 420.dp).verticalScroll(rememberScrollState()),
+                    verticalArrangement = Arrangement.spacedBy(4.dp),
+                ) {
+                    TextButton(
+                        onClick = { selectedKind = null; showFilterDialog = false },
+                        modifier = Modifier.fillMaxWidth(),
+                    ) {
+                        Text(if (selectedKind == null) "✓ 全部" else "全部")
+                    }
+                    kindOptions.forEach { kind ->
+                        TextButton(
+                            onClick = { selectedKind = kind; showFilterDialog = false },
+                            modifier = Modifier.fillMaxWidth(),
+                        ) {
+                            Text(if (selectedKind == kind) "✓ $kind" else kind)
+                        }
+                    }
+                }
+            },
+            confirmButton = {
+                TextButton(onClick = { showFilterDialog = false }) { Text("关闭") }
+            },
+        )
+    }
     Scaffold(
         topBar = {
             TopAppBar(
@@ -346,10 +399,6 @@ private fun ModernSourceSearchScreen(
                             DropdownMenuItem(
                                 text = { Text(if (precisionSearch) "关闭精准搜索" else "开启精准搜索") },
                                 onClick = { onPrecisionToggle(); onMoreMenu(false) },
-                            )
-                            DropdownMenuItem(
-                                text = { Text("筛选说明") },
-                                onClick = { onFilterInfo(); onMoreMenu(false) },
                             )
                         }
                     }
@@ -381,9 +430,13 @@ private fun ModernSourceSearchScreen(
                 },
             )
             Row(verticalAlignment = Alignment.CenterVertically) {
-                TextButton(onClick = onScopeClick) {
-                    Icon(Icons.Default.FilterList, contentDescription = null)
-                    Text(scopeLabel, maxLines = 1, overflow = TextOverflow.Ellipsis)
+                if (singleSourceMode) {
+                    Text(scopeLabel, maxLines = 1, overflow = TextOverflow.Ellipsis, style = MaterialTheme.typography.labelMedium)
+                } else {
+                    TextButton(onClick = onScopeClick) {
+                        Icon(Icons.Default.FilterList, contentDescription = null)
+                        Text(scopeLabel, maxLines = 1, overflow = TextOverflow.Ellipsis)
+                    }
                 }
                 Spacer(Modifier.weight(1f))
                 if (searching) {
@@ -424,7 +477,7 @@ private fun ModernSourceSearchScreen(
                     Surface(
                         color = MaterialTheme.colorScheme.surfaceContainerHigh,
                         shape = androidx.compose.foundation.shape.RoundedCornerShape(11.dp),
-                        modifier = Modifier.clickable(onClick = onFilterInfo),
+                        modifier = Modifier.clickable { showFilterDialog = true },
                     ) {
                         Row(
                             Modifier.padding(horizontal = 11.dp, vertical = 9.dp),
@@ -432,7 +485,7 @@ private fun ModernSourceSearchScreen(
                             horizontalArrangement = Arrangement.spacedBy(5.dp),
                         ) {
                             Icon(Icons.Default.FilterList, contentDescription = null, tint = MaterialTheme.colorScheme.primary)
-                            Text("筛选", style = MaterialTheme.typography.labelLarge)
+                            Text(if (selectedKind == null) "筛选" else selectedKind!!, style = MaterialTheme.typography.labelLarge)
                         }
                     }
                     TextButton(onClick = onLayoutChange) {
