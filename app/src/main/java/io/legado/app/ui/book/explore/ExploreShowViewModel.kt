@@ -376,6 +376,20 @@ class ExploreShowViewModel(application: Application) : BaseViewModel(application
         explore()
     }
 
+    /** Profile 目录页码跳转：清空旧条目与游标，从目标页重新请求。 */
+    fun skipProfileDirectoryPage(targetPage: Int) {
+        if (targetPage < 1 || currentProfileKind() == null) return
+        loadGeneration++
+        profileItems.clear()
+        profileNextPageUrl = null
+        profileHasNext = false
+        profileItemsData.postValue(emptyList())
+        page = targetPage
+        pageLiveData.postValue(targetPage)
+        profilePageStateData.postValue(ProfilePageState(targetPage, false, loading = true))
+        loadProfileDirectoryPage(targetPage)
+    }
+
     /** 人物目录专用加载链路；结果始终是 Profile，不进入作品屏蔽、书架和 SearchBook 缓存。 */
     fun setProfileDirectoryFilters(filters: Map<String, String>) {
         if (filters == profileFilters) return
