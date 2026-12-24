@@ -345,8 +345,10 @@ class ExploreShowViewModel(application: Application) : BaseViewModel(application
 
     /** 普通 JS 作品列表的排序/筛选声明是可选函数；旧 JS 与声明式书源保持原行为。 */
     private suspend fun loadExploreQueryOptions(url: String) {
+        exploreSortOptionsData.postValue(emptyList())
+        exploreFilterOptionsData.postValue(emptyList())
         val source = bookSource
-        if (source == null || !source.isJsSource() || url.isBlank()) {
+        if (source == null || !source.isJsSource() || url.isBlank() || currentProfileKind() != null) {
             exploreSortOptionsData.postValue(emptyList())
             exploreFilterOptionsData.postValue(emptyList())
             return
@@ -526,6 +528,11 @@ class ExploreShowViewModel(application: Application) : BaseViewModel(application
             profileNextPageUrl = null
             profileHasNext = false
             profileFilters = emptyMap()
+            loadExploreQueryOptions(newUrl)
+            exploreSortKey = null
+            exploreFilters = emptyMap()
+            exploreSortOptionsData.postValue(emptyList())
+            exploreFilterOptionsData.postValue(emptyList())
             profileItemsData.postValue(emptyList())
             loadGeneration++
             // 检查是否有预加载缓存
