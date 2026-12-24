@@ -47,6 +47,7 @@ import io.legado.app.model.VideoPlay
 import io.legado.app.ui.book.group.GroupSelectDialog
 import io.legado.app.ui.book.search.GlobalSearchActivity
 import io.legado.app.ui.book.search.SearchActivity
+import io.legado.app.ui.book.search.ModernSourceSearchActivity
 import io.legado.app.ui.book.source.edit.BookSourceEditLauncher
 import io.legado.app.ui.book.source.manage.BookSourceSort
 import io.legado.app.ui.blockrule.BlockRuleConfigDialog
@@ -372,7 +373,11 @@ class ExploreFragment() :
                             onRefreshSource = ::refreshModernExploreSource,
                             onLogin = ::loginModernExploreSource,
                             onEditSource = { currentModernSourceUrl()?.let(::editSource) },
-                            onSearchSource = { currentModernSource()?.let(::searchBook) },
+                            onSearchSource = { query ->
+                                currentModernSource()?.let { source ->
+                                    ModernSourceSearchActivity.start(requireContext(), source, query)
+                                }
+                            },
                             onViewCurrentAddress = {
                                 val source = currentModernSource()
                                 val url = modernController.currentExploreUrl ?: source?.bookSourceUrl
