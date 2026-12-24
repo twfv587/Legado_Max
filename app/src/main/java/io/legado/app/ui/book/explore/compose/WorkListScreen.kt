@@ -551,10 +551,28 @@ private fun ProfileDirectoryList(
     var selected by remember(directoryUrl, filters) { mutableStateOf(emptyMap<String, String>()) }
     var filtersExpanded by remember(directoryUrl) { mutableStateOf(false) }
 
-    // 筛选区、人物标题、头像网格和分页入口共用一个 LazyVerticalGrid，
-    // 避免筛选区固定在顶部而人物网格单独滚动。
+    // 筛选区、人物标题、头像网格和分页状态共用一个 LazyVerticalGrid。
+    // 接近底部时自动请求下一页，触发阈值与详情作品列表保持一致。
+    val gridState = rememberLazyGridState()
+    LaunchedEffect(gridState, pageState.hasNext, pageState.loading, pageState.error, profiles.size) {
+        snapshotFlow {
+            val layout = gridState.layoutInfo
+            (layout.visibleItemsInfo.lastOrNull()?.index ?: -1) to layout.totalItemsCount
+        }.distinctUntilChanged().collect { (lastVisible, totalItems) ->
+            if (
+                profiles.isNotEmpty() &&
+                pageState.hasNext &&
+                !pageState.loading &&
+                pageState.error == null &&
+                lastVisible >= (totalItems - 3).coerceAtLeast(0)
+            ) {
+                onLoadMore()
+            }
+        }
+    }
     LazyVerticalGrid(
         columns = GridCells.Adaptive(minSize = 92.dp),
+        state = gridState,
         modifier = Modifier.fillMaxSize(),
         contentPadding = PaddingValues(horizontal = 12.dp, vertical = 8.dp),
         horizontalArrangement = Arrangement.spacedBy(8.dp),
@@ -703,22 +721,24 @@ private fun ProfileDirectoryList(
 
         pageState.error?.takeIf { profiles.isNotEmpty() }?.let { message ->
             item(span = { GridItemSpan(maxLineSpan) }, key = "profile_directory_error") {
-                Text(
-                    message,
+                Column(
                     Modifier.fillMaxWidth().padding(12.dp),
-                    color = MaterialTheme.colorScheme.error,
-                )
+                    horizontalAlignment = Alignment.CenterHorizontally,
+                    verticalArrangement = Arrangement.spacedBy(8.dp),
+                ) {
+                    Text(message, color = MaterialTheme.colorScheme.error)
+                    TextButton(onClick = onLoadMore) { Text("重试加载") }
+                }
             }
         }
 
-        if (pageState.hasNext) {
-            item(span = { GridItemSpan(maxLineSpan) }, key = "profile_directory_load_more") {
-                OutlinedButton(
-                    onClick = onLoadMore,
-                    enabled = !pageState.loading,
-                    modifier = Modifier.fillMaxWidth(),
+        if (pageState.loading && profiles.isNotEmpty()) {
+            item(span = { GridItemSpan(maxLineSpan) }, key = "profile_directory_loading") {
+                Box(
+                    Modifier.fillMaxWidth().padding(16.dp),
+                    contentAlignment = Alignment.Center,
                 ) {
-                    Text(if (pageState.loading) "正在加载…" else "加载更多人物")
+                    CircularProgressIndicator()
                 }
             }
         }
