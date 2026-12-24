@@ -76,6 +76,8 @@ class WorkListActivity : BaseComposeActivity(), GroupSelectDialog.CallBack {
         viewModel.exploreKindsData.observe(this) { controller.onKindsLoaded(it) }
         viewModel.profileItemsData.observe(this) { controller.onProfilesLoaded(it) }
         viewModel.profilePageStateData.observe(this) { controller.onProfilePageStateChanged(it) }
+        viewModel.exploreSortOptionsData.observe(this) { controller.onExploreSortOptionsLoaded(it) }
+        viewModel.exploreFilterOptionsData.observe(this) { controller.onExploreFilterOptionsLoaded(it) }
         viewModel.errorLiveData.observe(this) { controller.onFooterError(it) }
         viewModel.errorTopLiveData.observe(this) { controller.onTopFooterError(it) }
         viewModel.upAdapterLiveData.observe(this) { controller.onShelfStateChanged() }
