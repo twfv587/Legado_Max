@@ -281,6 +281,10 @@ fun WorkListContent(
                     onApplyFilters = controller::applyProfileFilters,
                     onLoadMore = controller::loadNextProfilePage,
                     columnCount = controller.columnGrid,
+                    onColumnPick = {
+                        columnDraft = controller.columnGrid
+                        showColumnSheet = true
+                    },
                 )
             } else when (controller.layoutMode) {
                 EXPLORE_LAYOUT_GRID -> NewWorkGridContent(controller, sortedBooks, cards, onOpenBook, onBookLongClick, bottomInset)
@@ -1167,10 +1171,6 @@ fun WorkListScreen(
                         showBookSheet = true
                     },
                     onShowBlockRuleClick = actions.onShowBlockRuleClick,
-                    onColumnPick = {
-                        columnDraft = controller.columnGrid
-                        showColumnSheet = true
-                    },
                     modifier = Modifier.weight(1f),
                 )
             }
