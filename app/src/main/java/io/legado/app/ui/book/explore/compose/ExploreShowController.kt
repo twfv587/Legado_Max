@@ -264,6 +264,7 @@ class ExploreShowController(
             // 供新版发现的头部标签条显示选中态
             currentExploreUrl = loaded.firstOrNull { it.type == ExploreKind.Type.url }?.url
             columnGrid = actions.loadColumnGrid(currentExploreUrl, columnGrid).coerceIn(1, MAX_COLUMN_COUNT)
+            columnWaterfall = columnGrid
         }
         isProfileDirectory = kinds.getOrNull(currentCategoryIndex)?.itemType == "profile"
     }
@@ -577,6 +578,7 @@ class ExploreShowController(
         currentCategoryIndex = position
         currentExploreUrl = url
         columnGrid = actions.loadColumnGrid(url, columnGrid).coerceIn(1, MAX_COLUMN_COUNT)
+        columnWaterfall = columnGrid
         updateBooks(emptyList())
         footer = ExploreLoadMoreState(isLoading = true)
         // VM 已把页码重置为新分类基准页，向上翻页状态同步归零
