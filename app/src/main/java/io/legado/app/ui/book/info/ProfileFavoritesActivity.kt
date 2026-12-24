@@ -12,6 +12,9 @@ import androidx.compose.foundation.layout.Spacer
 import androidx.compose.foundation.layout.fillMaxSize
 import androidx.compose.foundation.layout.fillMaxWidth
 import androidx.compose.foundation.layout.height
+import androidx.compose.foundation.layout.WindowInsets
+import androidx.compose.foundation.layout.statusBars
+import androidx.compose.foundation.layout.windowInsetsPadding
 import androidx.compose.foundation.layout.padding
 import androidx.compose.foundation.layout.size
 import androidx.compose.foundation.lazy.LazyColumn
@@ -68,7 +71,9 @@ class ProfileFavoritesActivity : BaseComposeActivity() {
     override fun ComposeContent() {
         LegadoTheme {
             Column(
-                Modifier.fillMaxSize().background(MaterialTheme.colorScheme.background)
+                Modifier.fillMaxSize()
+                    .windowInsetsPadding(WindowInsets.statusBars)
+                    .background(MaterialTheme.colorScheme.background)
             ) {
                 Row(
                     Modifier.fillMaxWidth().height(56.dp).padding(horizontal = 8.dp),
