@@ -169,23 +169,6 @@ fun WorkListContent(
                         }
                     }
                 }
-                if (onPagePick != null) {
-                    Surface(
-                        color = MaterialTheme.colorScheme.surfaceContainerHigh,
-                        shape = RoundedCornerShape(11.dp),
-                        modifier = Modifier.clickable {
-                            pageDraft = controller.currentPage.toString()
-                            showPageSheet = true
-                        },
-                    ) {
-                        Text(
-                            "页数 ${controller.currentPage}",
-                            modifier = Modifier.padding(horizontal = 11.dp, vertical = 10.dp),
-                            style = MaterialTheme.typography.labelLarge,
-                            maxLines = 1,
-                        )
-                    }
-                }
                 Surface(
                     color = MaterialTheme.colorScheme.surfaceContainerHigh,
                     shape = RoundedCornerShape(11.dp),
@@ -244,12 +227,22 @@ fun WorkListContent(
                     color = MaterialTheme.colorScheme.onSurfaceVariant,
                 )
                 Spacer(Modifier.weight(1f))
-                if (controller.layoutMode == EXPLORE_LAYOUT_GRID) {
-                    Text(
-                        "${controller.columnGrid} 列",
-                        style = MaterialTheme.typography.labelSmall,
-                        color = MaterialTheme.colorScheme.onSurfaceVariant,
-                    )
+                if (onPagePick != null) {
+                    Surface(
+                        color = MaterialTheme.colorScheme.surfaceContainerHigh,
+                        shape = RoundedCornerShape(11.dp),
+                        modifier = Modifier.clickable {
+                            pageDraft = controller.currentPage.toString()
+                            showPageSheet = true
+                        },
+                    ) {
+                        Text(
+                            "页数 ${controller.currentPage}",
+                            modifier = Modifier.padding(horizontal = 11.dp, vertical = 6.dp),
+                            style = MaterialTheme.typography.labelLarge,
+                            maxLines = 1,
+                        )
+                    }
                 }
             }
         }
