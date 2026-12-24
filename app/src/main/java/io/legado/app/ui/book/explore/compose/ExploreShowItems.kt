@@ -63,6 +63,7 @@ import io.legado.app.ui.widget.components.AppDrawablePainter
 import io.legado.app.ui.widget.components.BookCoverTextOverlay
 import io.legado.app.ui.widget.components.loadCoverDrawable
 import io.legado.app.ui.widget.components.startIfAnimatable
+import io.legado.app.ui.widgets.work.WorkCoverBadges
 
 /**
  * 各档文字的行高（sp）。
@@ -193,6 +194,7 @@ fun ExploreShowListItem(
                 sourceOrigin = book.origin,
                 loadOnlyWifi = AppConfig.loadCoverOnlyWifi
             )
+            WorkCoverBadges(book.coverBadge, book.duration, Modifier.align(Alignment.BottomCenter))
             ExploreShelfBadgeIcon(
                 shelfState,
                 Modifier
@@ -289,6 +291,7 @@ fun ExploreShowGridItem(
                 sourceOrigin = book.origin,
                 loadOnlyWifi = AppConfig.loadCoverOnlyWifi
             )
+            WorkCoverBadges(book.coverBadge, book.duration, Modifier.align(Alignment.BottomCenter))
             ExploreShelfBadgeIcon(
                 shelfState,
                 Modifier
@@ -353,6 +356,7 @@ fun ExploreShowWaterfallItem(
                 loadOnlyWifi = AppConfig.loadCoverOnlyWifi,
                 modifier = Modifier.fillMaxWidth()
             )
+            WorkCoverBadges(book.coverBadge, book.duration, Modifier.align(Alignment.BottomCenter))
             ExploreShelfBadgeIcon(
                 shelfState,
                 Modifier
