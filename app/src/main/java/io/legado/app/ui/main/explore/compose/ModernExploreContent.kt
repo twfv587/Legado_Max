@@ -26,6 +26,7 @@ import androidx.compose.material3.AlertDialog
 import androidx.compose.material3.OutlinedTextField
 import androidx.compose.material.icons.Icons
 import androidx.compose.material.icons.filled.Menu
+import androidx.compose.material.icons.filled.Search
 import androidx.compose.material.icons.filled.Close
 import androidx.compose.material3.DropdownMenu
 import androidx.compose.material3.DropdownMenuItem
@@ -295,7 +296,6 @@ fun ModernExploreContent(
                         modifier = Modifier.fillMaxWidth().padding(horizontal = 14.dp),
                         singleLine = true,
                         placeholder = { Text("搜索当前书源内容") },
-                        leadingIcon = { Icon(painterResource(R.drawable.ic_search), contentDescription = null) },
                         keyboardOptions = androidx.compose.foundation.text.KeyboardOptions(
                             imeAction = androidx.compose.ui.text.input.ImeAction.Search,
                         ),
@@ -316,7 +316,7 @@ fun ModernExploreContent(
                                     onSearchSource(query)
                                 }
                             }) {
-                                Icon(Icons.Default.Menu, contentDescription = "站内搜索")
+                                Icon(Icons.Default.Search, contentDescription = "站内搜索")
                             }
                         },
                     )
@@ -327,7 +327,7 @@ fun ModernExploreContent(
                     ) {
                         if (kindsState.loading) Text("正在读取网站分类…")
                         categoryGroups.forEach { (groupName, items) ->
-                            val visible = items.filter { it.text.contains(categoryQuery, true) }
+                            val visible = items
                             if (visible.isNotEmpty()) {
                                 Column(verticalArrangement = androidx.compose.foundation.layout.Arrangement.spacedBy(8.dp)) {
                                     Text(groupName, style = androidx.compose.material3.MaterialTheme.typography.labelMedium,
@@ -355,7 +355,7 @@ fun ModernExploreContent(
                             }
                         }
                         if (legacyCategories.isNotEmpty()) {
-                            val visible = legacyCategories.filter { it.second.title.contains(categoryQuery, true) }
+                            val visible = legacyCategories
                             if (visible.isNotEmpty()) {
                                 Column(verticalArrangement = androidx.compose.foundation.layout.Arrangement.spacedBy(8.dp)) {
                                     Text("旧版书源分类", style = androidx.compose.material3.MaterialTheme.typography.labelMedium,
