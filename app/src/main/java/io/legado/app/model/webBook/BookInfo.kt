@@ -73,7 +73,7 @@ object BookInfo {
         analyzeRule.setRedirectUrl(redirectUrl)
         analyzeRule.setCoroutineContext(currentCoroutineContext())
         analyzeRule.setToastRuleType("BOOK_INFO")
-        analyzeBookInfo(book, body, analyzeRule, bookSource, baseUrl, redirectUrl, canReName)
+        analyzeBookInfo(book, body, analyzeRule, bookSource, baseUrl, redirectUrl, canReName, onAuthorParsed)
     }
 
     /**
