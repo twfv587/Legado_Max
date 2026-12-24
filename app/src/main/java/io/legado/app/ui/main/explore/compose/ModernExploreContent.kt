@@ -44,10 +44,8 @@ import io.legado.app.R
 import io.legado.app.data.entities.BookSourcePart
 import io.legado.app.data.entities.SearchBook
 import io.legado.app.data.entities.rule.ExploreKind
-import io.legado.app.data.entities.rule.FlexChildStyle
 import io.legado.app.domain.model.BookShelfState
 import io.legado.app.ui.book.explore.compose.EXPLORE_LAYOUT_GRID
-import io.legado.app.ui.book.explore.compose.EXPLORE_LAYOUT_LIST
 import io.legado.app.ui.book.explore.compose.EXPLORE_LAYOUT_TEXT
 import io.legado.app.ui.book.explore.compose.ExploreShowActions
 import io.legado.app.ui.book.explore.compose.ExploreShowController
@@ -61,7 +59,7 @@ import io.legado.app.ui.widget.components.BookBottomSheet
 import io.legado.app.ui.widget.components.FlexWrapItemSpec
 import io.legado.app.ui.widget.components.FlexWrapLayout
 
-/** 标签条里的一个分类项（参考分支 DiscoverTagItem 的精简版） */
+/** 分类弹窗里的一个分类项。 */
 private data class ModernTagItem(
     val text: String,
     val url: String?,
@@ -69,22 +67,12 @@ private data class ModernTagItem(
     val kind: ExploreKind,
 )
 
-/**
- * 该分类项能不能直接进标签条加载。
- *
- * select/button/text/toggle 的 url 是模板/脚本（多数书源干脆留空），只进「发现页管理」表单，
- * 所以分组条是否显示某个分组，也要按这个口径判断——只有它下面存在这种可加载项才值得列出来。
- */
+/** 只有真实 URL 分类可以作为发现列表入口；select/button/text/toggle 留在设置表单。 */
 private fun ModernTagItem.isLoadableTag(): Boolean = url != null && kind.type == ExploreKind.Type.url
 
-/** 分类项解析结果：标签项 + 大分组表头（表头的 style 供分组展开弹窗按书源声明排布宽度） */
-private class ModernTagModel(
-    val items: List<ModernTagItem>,
-    /** 大分组表头项：`text` / `group` 为分组名、`kind` 为原表头项；隐式「其它」分组没有表头 */
-    val groupHeaders: List<ModernTagItem>,
-)
+/** 分类项解析结果。 */
+private class ModernTagModel(val items: List<ModernTagItem>)
 
-/** 标签/分组展开弹窗的数量阈值（对齐参考分支 ExpandableTagSelector.EXPAND_THRESHOLD） */
 
 /**
  * 新版发现作品列表：顶栏提供分类弹窗、居中书源名称与设置入口；其下是排序/筛选/页码/展示模式工具栏和作品卡片。
@@ -336,11 +324,7 @@ fun ModernExploreContent(
     }
 }
 
-/**
- * 头部行：左上角"源名 ▾"（20sp 粗体，点击切换源），右侧"发现页管理"（齿轮）
- * 与功能菜单（三点，Compose DropdownMenu 锚定按钮）圆钮——对齐参考分支
- * ll_discover_source_row。
- */
+/** 新版发现作品列表顶栏：左侧分类入口、中间可切换的书源名称、右侧操作与设置。 */
 @Composable
 private fun ModernExploreHeader(
     controller: ExploreShowController,
@@ -632,7 +616,6 @@ private fun buildModernTagItems(
     otherLabel: String,
 ): ModernTagModel {
     var currentGroup: String? = null
-    val groupHeaders = mutableListOf<ModernTagItem>()
     val result = mutableListOf<ModernTagItem>()
     kinds.forEach { kind ->
         val action = kind.action?.takeIf { it.isNotBlank() }
@@ -643,14 +626,6 @@ private fun buildModernTagItems(
         if (isModernMajorGroupKind(kind, currentGroup != null)) {
             val group = kind.title.trim().ifBlank { null }
             currentGroup = group
-            if (group != null) {
-                groupHeaders += ModernTagItem(
-                    text = group,
-                    url = null,
-                    group = group,
-                    kind = kind,
-                )
-            }
             if (!url.isNullOrBlank()) {
                 result += ModernTagItem(
                     text = allLabel,
@@ -694,28 +669,7 @@ private fun buildModernTagItems(
         items = result
             .map { if (it.group == null) it.copy(group = otherLabel) else it }
             .distinctBy { "${it.group}|${it.kind.type}|${it.kind.title}|${it.kind.url}|${it.kind.action}" },
-        groupHeaders = groupHeaders,
     )
-}
-
-/**
- * 分组展开弹窗的项宽：分组表头本身就是整行项（书源声明 flexBasisPercent>=0.95，
- * 或是带标题性质的 flexGrow>=1 无 url 项），按声明排布即各占一行；
- * 隐式「其它」分组没有表头，与同级表头保持一致的整行口径。
- */
-private fun buildModernGroupSpecs(
-    groups: List<String>,
-    groupHeaders: List<ModernTagItem>,
-): List<FlexWrapItemSpec> {
-    val headerStyles = groupHeaders.associate { it.text to it.kind.style() }
-    return groups.map { group ->
-        val style = headerStyles[group]
-        if (style == null) {
-            FlexWrapItemSpec(style = FlexChildStyle.defaultStyle, fillLine = true)
-        } else {
-            FlexWrapItemSpec(style = style)
-        }
-    }
 }
 
 /**
