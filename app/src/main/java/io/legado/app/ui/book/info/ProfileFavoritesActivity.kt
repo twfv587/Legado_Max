@@ -20,7 +20,7 @@ import androidx.compose.foundation.shape.CircleShape
 import androidx.compose.foundation.shape.RoundedCornerShape
 import androidx.compose.material.icons.Icons
 import androidx.compose.material.icons.automirrored.filled.ArrowBack
-import androidx.compose.material.icons.filled.BookmarkRemove
+import androidx.compose.material.icons.filled.BookmarkBorder
 import androidx.compose.material3.Card
 import androidx.compose.material3.CardDefaults
 import androidx.compose.material3.Icon
@@ -39,7 +39,6 @@ import androidx.compose.ui.text.font.FontWeight
 import androidx.compose.ui.text.style.TextOverflow
 import androidx.compose.ui.unit.dp
 import androidx.compose.ui.viewinterop.AndroidView
-import androidx.lifecycle.lifecycleScope
 import com.bumptech.glide.Glide
 import io.legado.app.base.BaseComposeActivity
 import io.legado.app.model.jsSource.Profile
@@ -165,7 +164,7 @@ class ProfileFavoritesActivity : BaseComposeActivity() {
                                         reload()
                                     }) {
                                         Icon(
-                                            Icons.Default.BookmarkRemove,
+                                            Icons.Default.BookmarkBorder,
                                             contentDescription = "移出人物书架",
                                             tint = MaterialTheme.colorScheme.error,
                                         )
