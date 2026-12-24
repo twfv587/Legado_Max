@@ -855,7 +855,7 @@ internal fun ProfileDetailPage(
                                 verticalAlignment = Alignment.CenterVertically,
                                 horizontalArrangement = Arrangement.spacedBy(5.dp),
                             ) {
-                                Icon(Icons.Default.Sort, null, tint = MaterialTheme.colorScheme.primary)
+                                Icon(Icons.Default.Sort, null, modifier = Modifier.size(17.dp), tint = MaterialTheme.colorScheme.primary)
                                 Text("排序", style = MaterialTheme.typography.labelLarge)
                             }
                         }
@@ -872,7 +872,7 @@ internal fun ProfileDetailPage(
                                 verticalAlignment = Alignment.CenterVertically,
                                 horizontalArrangement = Arrangement.spacedBy(5.dp),
                             ) {
-                                Icon(Icons.Default.FilterList, null, tint = MaterialTheme.colorScheme.primary)
+                                Icon(Icons.Default.FilterList, null, modifier = Modifier.size(17.dp), tint = MaterialTheme.colorScheme.primary)
                                 Text("筛选", style = MaterialTheme.typography.labelLarge)
                             }
                         }
