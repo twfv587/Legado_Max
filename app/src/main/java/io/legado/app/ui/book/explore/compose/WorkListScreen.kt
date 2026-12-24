@@ -88,7 +88,7 @@ fun WorkListContent(
     var showFilterDialog by remember { mutableStateOf(false) }
     var showPageSheet by remember { mutableStateOf(false) }
     var showColumnSheet by remember { mutableStateOf(false) }
-    var columnDraft by remember(controller.columnGrid) { mutableIntStateOf(controller.columnGrid) }
+    var columnDraft by remember(controller.effectiveColumnCount()) { mutableIntStateOf(controller.effectiveColumnCount()) }
     var pageDraft by remember(controller.currentPage) { mutableStateOf(controller.currentPage.toString()) }
     val selectKinds = remember(filterKinds) {
         filterKinds.filter { it.type == ExploreKind.Type.select || it.type == ExploreKind.Type.multiSelect }
@@ -206,7 +206,7 @@ fun WorkListContent(
                             color = Color(0xFF2D3643),
                         )
                         TextButton(onClick = {
-                            columnDraft = controller.columnGrid
+                            columnDraft = controller.effectiveColumnCount()
                             showColumnSheet = true
                         }) {
                             Row(
@@ -220,7 +220,7 @@ fun WorkListContent(
                                     tint = Color(0xFF5B7BA8),
                                 )
                                 Text(
-                                    "${controller.columnGrid}列",
+                                    "${controller.effectiveColumnCount()}列",
                                     style = MaterialTheme.typography.labelLarge,
                                     color = Color(0xFF2D3643),
                                 )
@@ -280,7 +280,7 @@ fun WorkListContent(
                     onOpenProfile = onOpenProfile,
                     onApplyFilters = controller::applyProfileFilters,
                     onLoadMore = controller::loadNextProfilePage,
-                    columnCount = controller.columnGrid,
+                    columnCount = controller.effectiveColumnCount(),
                     onColumnPick = {
                         columnDraft = controller.columnGrid
                         showColumnSheet = true
