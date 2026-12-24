@@ -222,8 +222,10 @@ fun ModernExploreContent(
         }
     }
     val visibleLegacyCategories = if (hasDynamicGroups) emptyList() else legacyCategories
-    val categoryGroups = remember(allItems, otherLabel, legacyCategoryUrls) {
-        allItems.filter { it.isLoadableTag() && it.url !in legacyCategoryUrls }
+    val categoryGroups = remember(allItems, otherLabel, legacyCategoryUrls, hasDynamicGroups) {
+        allItems.filter {
+            it.isLoadableTag() && (hasDynamicGroups || it.url !in legacyCategoryUrls)
+        }
             .groupBy { it.group ?: otherLabel }
             .toList()
     }
