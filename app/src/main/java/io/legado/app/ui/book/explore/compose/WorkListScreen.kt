@@ -201,7 +201,10 @@ fun WorkListContent(
                         )
                         if (controller.layoutMode == EXPLORE_LAYOUT_GRID && onColumnPick != null) {
                             TextButton(onClick = onColumnPick) {
-                                Text("${controller.columnGrid}列")
+                                Row(verticalAlignment = Alignment.CenterVertically, horizontalArrangement = Arrangement.spacedBy(4.dp)) {
+                                    Icon(Icons.Default.GridView, contentDescription = null, modifier = Modifier.size(16.dp))
+                                    Text("${controller.columnGrid}列")
+                                }
                             }
                         } else {
                             Spacer(Modifier.width(5.dp))
@@ -667,7 +670,10 @@ private fun ProfileDirectoryList(
                 )
                 if (onColumnPick != null) {
                     TextButton(onClick = onColumnPick) {
-                        Text("${columnCount}列")
+                        Row(verticalAlignment = Alignment.CenterVertically, horizontalArrangement = Arrangement.spacedBy(4.dp)) {
+                            Icon(Icons.Default.GridView, contentDescription = null, modifier = Modifier.size(16.dp))
+                            Text("${columnCount}列")
+                        }
                     }
                 }
             }
@@ -1012,11 +1018,17 @@ fun WorkListScreen(
                         TextButton(onClick = {
                             actions.onPagePick(controller.profilePageState.page) { controller.skipProfilePageTo(it) }
                         }) {
-                            Text("${controller.profilePageState.page} 页")
+                            Row(verticalAlignment = Alignment.CenterVertically, horizontalArrangement = Arrangement.spacedBy(4.dp)) {
+                                Icon(Icons.Default.ViewList, contentDescription = null, modifier = Modifier.size(16.dp))
+                                Text("${controller.profilePageState.page} 页")
+                            }
                         }
                     } else {
                         TextButton(onClick = { actions.onPagePick(controller.currentPage) { controller.skipPageTo(it) } }) {
-                            Text("${controller.currentPage} 页")
+                            Row(verticalAlignment = Alignment.CenterVertically, horizontalArrangement = Arrangement.spacedBy(4.dp)) {
+                                Icon(Icons.Default.ViewList, contentDescription = null, modifier = Modifier.size(16.dp))
+                                Text("${controller.currentPage} 页")
+                            }
                         }
                     }
                     IconButton(onClick = { controller.refreshCurrent() }) { Icon(Icons.Default.Refresh, contentDescription = "刷新") }
