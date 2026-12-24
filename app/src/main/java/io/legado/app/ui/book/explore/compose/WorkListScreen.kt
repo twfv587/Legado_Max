@@ -261,6 +261,7 @@ fun WorkListContent(
                     onApplyFilters = controller::applyProfileFilters,
                     onLoadMore = controller::loadNextProfilePage,
                     columnCount = controller.columnGrid,
+                    onColumnPick = onColumnPick,
                 )
             } else when (controller.layoutMode) {
                 EXPLORE_LAYOUT_GRID -> NewWorkGridContent(controller, sortedBooks, cards, onOpenBook, onBookLongClick, bottomInset)
@@ -549,6 +550,7 @@ private fun ProfileDirectoryList(
     onApplyFilters: (Map<String, String>) -> Unit,
     onLoadMore: () -> Unit,
     columnCount: Int,
+    onColumnPick: (() -> Unit)?,
 ) {
     var selected by remember(directoryUrl, filters) { mutableStateOf(emptyMap<String, String>()) }
     var filtersExpanded by remember(directoryUrl) { mutableStateOf(false) }
@@ -663,6 +665,11 @@ private fun ProfileDirectoryList(
                     style = MaterialTheme.typography.labelSmall,
                     color = MaterialTheme.colorScheme.onSurfaceVariant,
                 )
+                if (onColumnPick != null) {
+                    TextButton(onClick = onColumnPick) {
+                        Text("${columnCount}列")
+                    }
+                }
             }
         }
 
