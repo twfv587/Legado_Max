@@ -3,6 +3,19 @@
 package io.legado.app.ui.main.bookshelf.style1
 
 import android.annotation.SuppressLint
+import androidx.compose.runtime.getValue
+import androidx.compose.runtime.mutableStateOf
+import androidx.compose.runtime.setValue
+import androidx.compose.ui.platform.ViewCompositionStrategy
+import io.legado.app.ui.book.info.Profile
+import io.legado.app.ui.book.info.ProfileDetailActivity
+import io.legado.app.ui.book.info.ProfileFavoritesShelfContent
+import io.legado.app.ui.book.info.ProfileFavoritesStore
+import io.legado.app.ui.main.bookshelf.BookshelfContentMode
+import io.legado.app.ui.main.bookshelf.compose.BookshelfContentSwitcher
+import io.legado.app.ui.theme.LegadoTheme
+import io.legado.app.utils.GSON
+import io.legado.app.utils.startActivity
 import android.os.Bundle
 import android.view.LayoutInflater
 import android.view.View
@@ -89,6 +102,8 @@ class BookshelfFragment1() :
     private var tagBarGroupId: Long? = null
     private val bookGroups = mutableListOf<BookGroup>()
     private val fragmentMap = hashMapOf<Long, BooksFragment>()
+    private var showProfiles by mutableStateOf(false)
+    private var profiles by mutableStateOf<List<Profile>>(emptyList())
     private var currentPosition = 0
     override val groupId: Long get() = selectedGroup?.groupId ?: 0
 
@@ -110,10 +125,79 @@ class BookshelfFragment1() :
             true,
         )
         setSupportToolbar(binding.titleBar.toolbar)
+        showProfiles = BookshelfContentMode.showProfiles(requireContext())
+        profiles = ProfileFavoritesStore.all(requireContext())
         initView()
+        initContentSwitcher()
+        initProfileContent()
+        applyContentMode()
         initBookGroupData()
         // 智能标签数量随阅读进度等字段变化，写入方多且分散，靠事件必然漏发（见该函数说明）
         observeBookshelfTagSource { loadTagBar() }
+    }
+
+    private fun initContentSwitcher() {
+        binding.composeContentSwitch.setViewCompositionStrategy(
+            ViewCompositionStrategy.DisposeOnViewTreeLifecycleDestroyed
+        )
+        binding.composeContentSwitch.setContent {
+            LegadoTheme {
+                BookshelfContentSwitcher(
+                    showProfiles = showProfiles,
+                    onSelect = ::setProfileMode,
+                )
+            }
+        }
+    }
+
+    private fun initProfileContent() {
+        binding.composeProfiles.setViewCompositionStrategy(
+            ViewCompositionStrategy.DisposeOnViewTreeLifecycleDestroyed
+        )
+        binding.composeProfiles.setContent {
+            LegadoTheme {
+                ProfileFavoritesShelfContent(
+                    profiles = profiles,
+                    onOpen = { profile ->
+                        startActivity<ProfileDetailActivity> {
+                            putExtra(ProfileDetailActivity.EXTRA_PROFILE, GSON.toJson(profile))
+                        }
+                    },
+                    onRemove = { profile ->
+                        ProfileFavoritesStore.remove(requireContext(), profile)
+                        reloadProfiles()
+                    },
+                )
+            }
+        }
+    }
+
+    private fun reloadProfiles() {
+        if (isAdded) profiles = ProfileFavoritesStore.all(requireContext())
+    }
+
+    private fun setProfileMode(show: Boolean) {
+        if (showProfiles == show) return
+        showProfiles = show
+        BookshelfContentMode.setShowProfiles(requireContext(), show)
+        applyContentMode()
+    }
+
+    private fun applyContentMode() {
+        binding.viewPagerBookshelf.visibility = if (showProfiles) View.GONE else View.VISIBLE
+        binding.composeProfiles.visibility = if (showProfiles) View.VISIBLE else View.GONE
+        titleSelect?.visibility = if (showProfiles) View.GONE else View.VISIBLE
+        tabLayout?.visibility = if (showProfiles) View.GONE else View.VISIBLE
+        if (showProfiles) {
+            tagBar?.visibility = View.GONE
+        } else {
+            loadTagBar()
+        }
+    }
+
+    override fun onResume() {
+        super.onResume()
+        reloadProfiles()
     }
 
     private val selectedGroup: BookGroup?
@@ -328,6 +412,10 @@ class BookshelfFragment1() :
      * 减去被隐藏的标签。只显示当前分组中有对应书籍的标签。
      */
     private fun loadTagBar() {
+        if (showProfiles) {
+            tagBar?.visibility = View.GONE
+            return
+        }
         if (!AppConfig.showBookshelfTagBar) {
             tagBar?.visibility = View.GONE
             tagSelectedIndex = -1
