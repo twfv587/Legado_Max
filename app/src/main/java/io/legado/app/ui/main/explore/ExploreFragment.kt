@@ -594,8 +594,8 @@ class ExploreFragment() :
         if (modernExplore) {
             modernController.applyPerSourceLayout(
                 layoutMode = getPrefInt("workListLayout_$modernExploreSourceUrl", 1),
-                columnGrid = getPrefInt("workListColumns_$modernExploreSourceUrl", 2),
-                columnWaterfall = getPrefInt("workListColumns_$modernExploreSourceUrl", 2),
+                columnGrid = getPrefInt(modernColumnKey(modernController.currentExploreUrl), 2),
+                columnWaterfall = getPrefInt(modernColumnKey(modernController.currentExploreUrl), 2),
             )
         }
     }
