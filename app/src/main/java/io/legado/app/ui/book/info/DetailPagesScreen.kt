@@ -157,6 +157,7 @@ internal fun DetailPagesScreen(
             onRefresh = { onLoadAuthorWorks(profileName) },
             onOpenWork = onOpenWork,
             onSearch = { onSearchAuthor(profileName) },
+            onPageChange = {},
             modifier = modifier,
         )
         return
