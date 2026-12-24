@@ -262,7 +262,10 @@ class ExploreShowController(
             // VM initData(sourceUrl, null) 会自动选中第一个 url 类分类，
             // 但不经过 loadExploreUrl：这里把该初始分类同步到控制器，
             // 供新版发现的头部标签条显示选中态
-            currentExploreUrl = loaded.firstOrNull { it.type == ExploreKind.Type.url }?.url
+            // 当前分类索引已按 initialExploreUrl 定位；URL 必须取同一索引，
+            // 否则从非首个分类打开时会错误读取首分类的列数记忆。
+            currentExploreUrl = kinds.getOrNull(currentCategoryIndex)?.url
+                ?: kinds.firstOrNull()?.url
             columnGrid = actions.loadColumnGrid(currentExploreUrl, columnGrid).coerceIn(1, MAX_COLUMN_COUNT)
             columnWaterfall = columnGrid
         }
