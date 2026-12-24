@@ -57,7 +57,7 @@ private fun SwitchItem(
         modifier = modifier
             .clip(RoundedCornerShape(9.dp))
             .background(
-                if (selected) MaterialTheme.colorScheme.primaryContainer
+                if (selected) MaterialTheme.colorScheme.primary
                 else MaterialTheme.colorScheme.surfaceVariant
             )
             .clickable(onClick = onClick)
@@ -66,7 +66,7 @@ private fun SwitchItem(
     ) {
         Text(
             text = text,
-            color = if (selected) MaterialTheme.colorScheme.onPrimaryContainer
+            color = if (selected) MaterialTheme.colorScheme.onPrimary
             else MaterialTheme.colorScheme.onSurfaceVariant,
             style = MaterialTheme.typography.labelLarge,
             fontWeight = if (selected) FontWeight.SemiBold else FontWeight.Normal,
