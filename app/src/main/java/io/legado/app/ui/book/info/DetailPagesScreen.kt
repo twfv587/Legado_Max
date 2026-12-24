@@ -651,13 +651,22 @@ internal fun ProfileDetailPage(
                     IconButton(onClick = onBack) { Icon(Icons.AutoMirrored.Filled.ArrowBack, contentDescription = backLabel, modifier = Modifier.size(24.dp)) }
                     Column(Modifier.weight(1f), verticalArrangement = Arrangement.Center) {
                         Text(name, style = MaterialTheme.typography.titleMedium, fontWeight = FontWeight.SemiBold, maxLines = 1, overflow = TextOverflow.Ellipsis)
-                        Text(if (profile == null) "作者详情" else "人物主页", style = MaterialTheme.typography.labelSmall, color = MaterialTheme.colorScheme.onSurfaceVariant, maxLines = 1)
+                        Text(
+                            when {
+                                profile?.profileType == "maker" -> "发行商作品"
+                                profile == null -> "作者详情"
+                                else -> "人物主页"
+                            },
+                            style = MaterialTheme.typography.labelSmall,
+                            color = MaterialTheme.colorScheme.onSurfaceVariant,
+                            maxLines = 1,
+                        )
                     }
                     IconButton(onClick = onRefresh) { Icon(Icons.Default.Refresh, contentDescription = "刷新") }
                 }
             }
         }
-        item {
+        if (profile?.profileType != "maker") item {
             Card(shape = RoundedCornerShape(22.dp), colors = CardDefaults.cardColors(containerColor = MaterialTheme.colorScheme.surfaceContainerLow)) {
                 Row(Modifier.fillMaxWidth().padding(18.dp), horizontalArrangement = Arrangement.spacedBy(16.dp), verticalAlignment = Alignment.CenterVertically) {
                     val profileCover = profile?.avatarUrl?.takeIf(String::isNotBlank)
@@ -726,7 +735,7 @@ internal fun ProfileDetailPage(
                 }
             }
         }
-        item {
+        if (profile?.profileType != "maker") item {
             Row(horizontalArrangement = Arrangement.spacedBy(10.dp)) {
                 Button(onClick = onSearch, modifier = Modifier.weight(1f)) { Text("搜索相关作品") }
                 OutlinedButton(onClick = onRefresh, modifier = Modifier.weight(1f)) { Text("刷新资料") }
@@ -734,7 +743,12 @@ internal fun ProfileDetailPage(
         }
         item {
             Row(Modifier.fillMaxWidth(), verticalAlignment = Alignment.CenterVertically) {
-                Text("全部作品", modifier = Modifier.weight(1f), style = MaterialTheme.typography.titleLarge, fontWeight = FontWeight.Bold)
+                Text(
+                    if (profile?.profileType == "maker") "发行商作品" else "全部作品",
+                    modifier = Modifier.weight(1f),
+                    style = MaterialTheme.typography.titleLarge,
+                    fontWeight = FontWeight.Bold,
+                )
                 IconButton(onClick = { worksLayout = if (worksLayout == "grid") "list" else "grid" }) {
                     Icon(
                         if (worksLayout == "grid") Icons.Default.ViewList else Icons.Default.GridView,
