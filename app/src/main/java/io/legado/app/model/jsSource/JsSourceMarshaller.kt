@@ -84,9 +84,20 @@ object JsSourceMarshaller {
         val seenUrls = hashSetOf<String>()
         return array.mapNotNull { element ->
             val kind = runCatching { GSON.fromJson(element, ExploreKind::class.java) }.getOrNull()
-            if (kind == null || kind.title.isBlank() || kind.url.isNullOrBlank()
-                || kind.type != ExploreKind.Type.url
-            ) {
+            if (kind == null || kind.title.isBlank()) {
+                debugLog(source.bookSourceUrl, "⇒getExploreCategories 存在无效菜单项，已忽略")
+                return@mapNotNull null
+            }
+
+            // 允许用整行 text 项作为分组标题；新版发现页会沿用现有 ExploreKind 分组渲染。
+            val isGroupHeader = kind.type == ExploreKind.Type.text &&
+                kind.url.isNullOrBlank() &&
+                kind.style?.let {
+                    it.layout_flexBasisPercent >= 0.95f || it.layout_flexGrow >= 1f
+                } == true
+            if (isGroupHeader) return@mapNotNull kind
+
+            if (kind.type != ExploreKind.Type.url || kind.url.isNullOrBlank()) {
                 debugLog(source.bookSourceUrl, "⇒getExploreCategories 存在无效分类项，已忽略")
                 return@mapNotNull null
             }
