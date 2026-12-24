@@ -80,7 +80,8 @@ class ProfileDetailActivity : BaseComposeActivity() {
                     } else {
                         Result.success(initial)
                     }
-                    val resolved = detailResult.getOrDefault(initial)
+                    // 人物类型来自目录条目；详情接口未返回类型时必须保留初始类型，确保收藏身份稳定。
+                    val resolved = detailResult.getOrDefault(initial).copy(profileType = initial.profileType)
 
                     val worksResult: Result<JsProfilePage<SearchBook>?> =
                         if (capabilities.capabilities.profileWorks) {
