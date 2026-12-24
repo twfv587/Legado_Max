@@ -556,7 +556,7 @@ internal fun ProfileDetailPage(
     profile: Profile? = null,
     hasMore: Boolean = false,
     page: Int = 1,
-    onPageChange: ((Int) -> Unit)? = null,
+    onPageChange: (Int) -> Unit,
     onLoadMore: (() -> Unit)? = null,
     loadingMore: Boolean = false,
     backLabel: String = "返回作品",
@@ -589,7 +589,7 @@ internal fun ProfileDetailPage(
             },
             confirmButton = {
                 TextButton(onClick = {
-                    pageInput.toIntOrNull()?.takeIf { it > 0 }?.let { onPageChange?.invoke(it) }
+                    pageInput.toIntOrNull()?.takeIf { it > 0 }?.let(onPageChange)
                     showPageDialog = false
                 }) { Text("跳转") }
             },
@@ -807,15 +807,11 @@ internal fun ProfileDetailPage(
                     style = MaterialTheme.typography.titleLarge,
                     fontWeight = FontWeight.Bold,
                 )
-                if (onPageChange != null) {
-                    TextButton(onClick = {
-                        pageInput = page.toString()
-                        showPageDialog = true
-                    }) { Text("第 $page 页") }
-                }
-                if (worksLayout == "grid") {
-                    TextButton(onClick = { showColumnDialog = true }) { Text("$workColumnCount 列") }
-                }
+                TextButton(onClick = {
+                    pageInput = page.toString()
+                    showPageDialog = true
+                }) { Text("第 $page 页") }
+                TextButton(onClick = { showColumnDialog = true }) { Text("$workColumnCount 列") }
                 IconButton(onClick = { worksLayout = if (worksLayout == "grid") "list" else "grid" }) {
                     Icon(
                         if (worksLayout == "grid") Icons.Default.ViewList else Icons.Default.GridView,
