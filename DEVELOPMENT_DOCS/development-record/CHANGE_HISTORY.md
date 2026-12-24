@@ -47,7 +47,7 @@
 - 新版发现页在存在动态分组标题时，按分组展示分类；每组可独立展开/收起，默认展开第一组，其余组默认收起。切换书源或分组结构变化时重新初始化分组展开状态。
 - 该组件是通用发现分类 UI，不依赖 MissAV 专属站点判断。其他网站只要返回相同的分组结构即可复用。
 - 没有返回分组标题的旧 JS 书源、传统 JSON 书源继续走原分类展示与加载链路；动态分类加载失败或返回无效数据时也保留原有分类回退。
-- 书源制作协议和示例见 [书源制作指南](../user-guide/书源制作指南.md) 第 3.2.1 节。
+- 主要实现提交：`eec7a41`（通用分组组件及分类显示调整）。书源制作协议和示例见 [书源制作指南](../user-guide/书源制作指南.md) 第 3.2.1、3.2.2 节。
 
 ### 兼容边界
 - 不应把分类专属筛选状态扩散成全局源筛选状态。
@@ -88,7 +88,7 @@
 - 在既有 `legado.profile v1` 人物协议上，MissAV 书源声明人物目录入口，并通过 `getProfileList()` 返回独立 Profile 条目；人物条目不进入普通作品 `SearchBook` 解析链路。
 - 发行商目录条目使用 `profileType: "maker"`。App 将其作为发行商作品入口：点击后直接加载该发行商的作品列表，不请求女优资料页；作品页标题显示“发行商作品”，目录卡片可显示影片数量。
 - 发行商、女优排行、女优筛选等 Profile 目录入口在新版发现分类弹窗中与“中文字幕”等作品分类同层级展示；它们仍通过 Profile 目录加载，不会被当成普通作品分类执行 `explore()`。
-- App 侧相关文件：`ModernExploreContent.kt`、`WorkListScreen.kt`、`ProfileDetailActivity.kt`、`DetailPagesScreen.kt`；书源测试文件：`bookSources/Uploaded/MissAV_纯JS人物能力测试.js`（仓库 `twfv587/Legado_Sources`，分支 `fix/missav-dynamic-explore-menu`）。
+- App 侧相关文件：`ModernExploreContent.kt`、`WorkListScreen.kt`、`ProfileDetailActivity.kt`、`DetailPagesScreen.kt`；对应提交依次为 `4debf017`、`adc452e6`、`44d3959f`、`543ab33f`（仓库 `twfv587/Legado_Max`，分支 `docs/app-manual-and-history`）。书源测试文件：`bookSources/Uploaded/MissAV_纯JS人物能力测试.js`，书源分支最新提交 `c13d1404`（仓库 `twfv587/Legado_Sources`，分支 `fix/missav-dynamic-explore-menu`）。
 - 兼容性注意：当前发现页实现会在存在名称包含“中文字幕”的可加载分类时，把该来源的 Profile 目录统一归入该分类所在分组；这不是 Profile 协议中的目录分组字段。其他声明 Profile 能力的书源也可能受到该 UI 归组规则影响，不能据此宣称所有其他书源完全不受影响。
 - 当前记录为代码/提交确认；本次没有构建 APK，也没有完成目标设备真机验收。不能将其标记为已验证或视为已进入 main。
 
