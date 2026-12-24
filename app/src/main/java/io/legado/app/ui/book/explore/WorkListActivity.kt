@@ -20,6 +20,7 @@ import io.legado.app.ui.book.explore.compose.WorkListScreen
 import io.legado.app.ui.book.group.GroupSelectDialog
 import io.legado.app.ui.book.info.NewBookDetailActivity
 import io.legado.app.ui.book.info.ProfileDetailActivity
+import io.legado.app.ui.browser.WebViewActivity
 import io.legado.app.model.jsSource.Profile
 import io.legado.app.utils.GSON
 import io.legado.app.model.VideoPlay
@@ -212,6 +213,17 @@ class WorkListActivity : BaseComposeActivity(), GroupSelectDialog.CallBack {
             sourceName = intent.getStringExtra("exploreName") ?: "作品列表",
             sourceUrl = sourceUrl,
             kindsController = kindsController,
+            onOpenCurrentAddress = {
+                val currentUrl = controller.currentExploreUrl?.takeIf { it.isNotBlank() }
+                if (currentUrl != null) {
+                    startActivity<WebViewActivity> {
+                        putExtra("url", currentUrl)
+                        putExtra("title", controller.pageTitle.ifBlank { "作品列表" })
+                    }
+                } else {
+                    toastOnUi("当前列表 URL 为空")
+                }
+            },
         )
     }
 }
