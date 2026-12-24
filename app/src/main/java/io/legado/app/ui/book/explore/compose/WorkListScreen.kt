@@ -875,6 +875,7 @@ fun WorkListScreen(
     sourceName: String,
     sourceUrl: String,
     kindsController: ExploreKindsController,
+    onOpenCurrentAddress: () -> Unit,
 ) {
     var sourceKinds by remember(sourceUrl) { mutableStateOf<List<ExploreKind>>(emptyList()) }
     var sourceKindsLoading by remember(sourceUrl) { mutableStateOf(true) }
@@ -917,6 +918,10 @@ fun WorkListScreen(
                         if (!controller.isProfileDirectory) {
                             DropdownMenuItem(text = { Text("添加当前页全部作品到书架") }, onClick = { showMore = false; actions.onAddAllToShelfClick() })
                         }
+                        DropdownMenuItem(
+                            text = { Text("内置浏览器打开当前列表地址") },
+                            onClick = { showMore = false; onOpenCurrentAddress() },
+                        )
                         if (!controller.isProfileDirectory) {
                             DropdownMenuItem(text = { Text("切换布局") }, onClick = { showMore = false; controller.switchLayout() })
                         }
