@@ -111,12 +111,17 @@ fun WorkListContent(
             kind.title to value
         })
     }
-    val sortedBooks = remember(controller.books, sortMode) {
-        when (sortMode) {
-            1 -> controller.books.sortedBy { it.name.lowercase() }
-            2 -> controller.books.sortedBy { it.author.lowercase() }
-            3 -> controller.books.sortedByDescending { it.name.lowercase() }
-            else -> controller.books
+    val sortedBooks = remember(controller.books, sortMode, controller.exploreSortOptions) {
+        if (controller.exploreSortOptions.isNotEmpty()) {
+            // 书源已提供服务端排序时必须保留服务器返回顺序，不能再用本地排序覆盖。
+            controller.books
+        } else {
+            when (sortMode) {
+                1 -> controller.books.sortedBy { it.name.lowercase() }
+                2 -> controller.books.sortedBy { it.author.lowercase() }
+                3 -> controller.books.sortedByDescending { it.name.lowercase() }
+                else -> controller.books
+            }
         }
     }
     val cards = remember(sortedBooks) { sortedBooks.map { it.toWorkCardData() } }
