@@ -119,7 +119,7 @@ fun ModernExploreContent(
     val kindsState = remember(selectedSourceUrl) { ExploreKindsState() }
     val refreshTick = selectedSourceUrl?.let { kindsController.refreshTick(it) } ?: 0
     var handledRefreshTick by remember(selectedSourceUrl) { mutableStateOf(0) }
-    // 当前选中的标签 URL（筛选重建后据此恢复）
+    // 当前选中的分类 URL（书源规则刷新后据此恢复）
     var selectedTagUrl by remember(selectedSourceUrl) { mutableStateOf<String?>(null) }
 
     val allLabel = stringResource(R.string.all)
@@ -144,7 +144,7 @@ fun ModernExploreContent(
     }
 
     // 首次进入时控制器已自动选中第一个 url 类分类：
-    // 把控制器当前分类同步到标签条选中态，避免"加载了分类但标签无高亮"
+    // 同步到分类弹窗选中态，避免当前分类没有高亮标记
     LaunchedEffect(controller.currentExploreUrl) {
         val url = controller.currentExploreUrl ?: return@LaunchedEffect
         if (selectedTagUrl == null) {
@@ -152,8 +152,7 @@ fun ModernExploreContent(
         }
     }
 
-    // 标签条只放可直接加载的 url 类分类（见 isLoadableTag）：
-    // 对齐参考分支 tagItems = filter { type != select && !isButton }
+    // 分类弹窗只放可直接加载的 URL 分类；表单型项目仍留在发现页管理中。
     val tagModel = remember(kindsState.kinds, allLabel, otherLabel) {
         buildModernTagItems(kindsState.kinds, allLabel, otherLabel)
     }
@@ -429,13 +428,6 @@ private fun ModernExploreHeader(
                 onDismissRequest = { showMoreMenu = false },
             ) {
                 DropdownMenuItem(
-                    text = { Text(text = stringResource(R.string.menu_page, controller.currentPage)) },
-                    onClick = {
-                        showMoreMenu = false
-                        actions.onPagePick(controller.currentPage) { controller.skipPageTo(it) }
-                    },
-                )
-                DropdownMenuItem(
                     text = { Text(text = stringResource(R.string.refresh)) },
                     onClick = {
                         showMoreMenu = false
@@ -458,31 +450,6 @@ private fun ModernExploreHeader(
                         actions.onAddAllToShelfClick()
                     },
                 )
-                DropdownMenuItem(
-                    text = {
-                        val modeName = when (controller.layoutMode) {
-                            EXPLORE_LAYOUT_GRID -> stringResource(R.string.switch_layout_grid)
-                            EXPLORE_LAYOUT_TEXT -> "文字"
-                            else -> stringResource(R.string.switch_layout_list)
-                        }
-                        Text(text = stringResource(R.string.switch_layout_current, modeName))
-                    },
-                    onClick = {
-                        showMoreMenu = false
-                        controller.switchLayout()
-                    },
-                )
-                if (controller.layoutMode == EXPLORE_LAYOUT_GRID) {
-                    DropdownMenuItem(
-                        text = { Text(text = stringResource(R.string.select_column_count)) },
-                        onClick = {
-                            showMoreMenu = false
-                            actions.onColumnPick(controller.effectiveColumnCount()) {
-                                controller.selectColumnCount(it)
-                            }
-                        },
-                    )
-                }
                 DropdownMenuItem(
                     text = { Text(text = stringResource(R.string.explore_block_rule)) },
                     onClick = {
