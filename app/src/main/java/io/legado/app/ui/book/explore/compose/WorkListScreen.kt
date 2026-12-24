@@ -80,7 +80,6 @@ fun WorkListContent(
     var sortMode by remember { mutableIntStateOf(0) }
     var showSortDialog by remember { mutableStateOf(false) }
     var showFilterDialog by remember { mutableStateOf(false) }
-    var activeFilterKey by remember { mutableStateOf<String?>(null) }
     val selectKinds = remember(filterKinds) {
         filterKinds.filter { it.type == ExploreKind.Type.select || it.type == ExploreKind.Type.multiSelect }
     }
@@ -112,8 +111,6 @@ fun WorkListContent(
             kind.title to value
         })
     }
-    var multiFilterDraft by remember { mutableStateOf("") }
-    val activeFilter = selectKinds.firstOrNull { it.title == activeFilterKey }
     val sortedBooks = remember(controller.books, sortMode) {
         when (sortMode) {
             1 -> controller.books.sortedBy { it.name.lowercase() }
@@ -256,6 +253,8 @@ fun WorkListContent(
         )
     }
     if (showFilterDialog) {
+        var draftValues by remember(selectedFilterValues) { mutableStateOf(selectedFilterValues) }
+        val hasMultiSelect = selectKinds.any { it.type == ExploreKind.Type.multiSelect }
         AlertDialog(
             onDismissRequest = { showFilterDialog = false },
             title = { Text("选择筛选条件") },
@@ -266,117 +265,92 @@ fun WorkListContent(
                 ) {
                     selectKinds.forEach { kind ->
                         val title by rememberKindName(filterSourceUrl, kind, kindsController, filterScope)
-                        val current = selectedFilterValues[kind.title].orEmpty()
-                        val displayValue = current.takeIf { it.isNotBlank() }
-                            ?: defaultFilterValues[kind.title].orEmpty().takeIf { it.isNotBlank() }
-                            ?: "全部"
+                        val options = kind.charsOrDefault()
+                        val isMultiSelect = kind.type == ExploreKind.Type.multiSelect
+                        val current = draftValues[kind.title].orEmpty()
+                        val selectedSet = current.split(',').map(String::trim).filter(String::isNotBlank).toSet()
+                        Text(
+                            title,
+                            style = MaterialTheme.typography.labelLarge,
+                            color = MaterialTheme.colorScheme.onSurfaceVariant,
+                        )
                         TextButton(
                             onClick = {
+                                val updated = draftValues + (kind.title to defaultFilterValues[kind.title].orEmpty())
+                                draftValues = updated
+                                selectedFilterValues = updated
+                                kindsController.applySelectFilters(
+                                    sourceUrl = filterSourceUrl,
+                                    scope = filterScope,
+                                    kinds = selectKinds,
+                                    values = updated,
+                                )
                                 showFilterDialog = false
-                                activeFilterKey = kind.title
-                                multiFilterDraft = current
                             },
                             modifier = Modifier.fillMaxWidth(),
                         ) {
-                            Text("$title：$displayValue")
+                            Text("全部 / 清除")
                         }
-                    }
-                }
-            },
-            confirmButton = {
-                TextButton(onClick = { showFilterDialog = false }) { Text("关闭") }
-            },
-        )
-    }
-    if (activeFilter != null) {
-        val options = activeFilter.charsOrDefault()
-        val title by rememberKindName(filterSourceUrl, activeFilter, kindsController, filterScope)
-        val isMultiSelect = activeFilter.type == ExploreKind.Type.multiSelect
-        val selectedSet = multiFilterDraft.split(',').map(String::trim).filter(String::isNotBlank).toSet()
-        AlertDialog(
-            onDismissRequest = { activeFilterKey = null },
-            title = { Text(title) },
-            text = {
-                Column(
-                    modifier = Modifier.heightIn(max = 420.dp).verticalScroll(rememberScrollState()),
-                    verticalArrangement = Arrangement.spacedBy(4.dp),
-                ) {
-                    TextButton(
-                        onClick = {
-                            val updated = selectedFilterValues + (activeFilter.title to defaultFilterValues[activeFilter.title].orEmpty())
-                            selectedFilterValues = updated
-                            kindsController.applySelectFilters(
-                                sourceUrl = filterSourceUrl,
-                                scope = filterScope,
-                                kinds = selectKinds,
-                                values = updated,
-                            )
-                            activeFilterKey = null
-                        },
-                        modifier = Modifier.fillMaxWidth(),
-                    ) {
-                        Text("全部 / 清除")
-                    }
-                    options.forEach { option ->
-                        val selected = if (isMultiSelect) option in selectedSet
-                            else option == selectedFilterValues[activeFilter.title]
-                        TextButton(
-                            onClick = {
-                                if (isMultiSelect) {
-                                    val next = selectedSet.toMutableSet()
-                                    val defaultOption = activeFilter.default?.takeIf { it in options }
-                                    if (option == defaultOption) {
-                                        next.clear()
-                                        next.add(option)
-                                    } else if (option in next) {
-                                        next.remove(option)
-                                        if (next.isEmpty()) defaultOption?.let(next::add)
+                        options.forEach { option ->
+                            val selected = if (isMultiSelect) option in selectedSet else option == current
+                            TextButton(
+                                onClick = {
+                                    if (isMultiSelect) {
+                                        val next = selectedSet.toMutableSet()
+                                        val defaultOption = kind.default?.takeIf { it in options }
+                                        if (option == defaultOption) {
+                                            next.clear()
+                                            next.add(option)
+                                        } else if (option in next) {
+                                            next.remove(option)
+                                            if (next.isEmpty()) defaultOption?.let(next::add)
+                                        } else {
+                                            defaultOption?.let(next::remove)
+                                            next.add(option)
+                                        }
+                                        draftValues = draftValues + (kind.title to options.filter { it in next }.joinToString(","))
                                     } else {
-                                        defaultOption?.let(next::remove)
-                                        next.add(option)
+                                        val updated = draftValues + (kind.title to option)
+                                        draftValues = updated
+                                        selectedFilterValues = updated
+                                        kindsController.applySelectFilters(
+                                            sourceUrl = filterSourceUrl,
+                                            scope = filterScope,
+                                            kinds = selectKinds,
+                                            values = updated,
+                                        )
+                                        showFilterDialog = false
                                     }
-                                    multiFilterDraft = options.filter { it in next }.joinToString(",")
-                                } else {
-                                    val updated = selectedFilterValues + (activeFilter.title to option)
-                                    selectedFilterValues = updated
-                                    kindsController.applySelectFilters(
-                                        sourceUrl = filterSourceUrl,
-                                        scope = filterScope,
-                                        kinds = selectKinds,
-                                        values = updated,
-                                    )
-                                    activeFilterKey = null
-                                }
-                            },
-                            modifier = Modifier.fillMaxWidth(),
-                        ) {
-                            Text(if (selected) "✓ $option" else option)
+                                },
+                                modifier = Modifier.fillMaxWidth(),
+                            ) {
+                                Text(if (selected) "✓ $option" else option)
+                            }
                         }
                     }
                 }
             },
             confirmButton = {
-                if (isMultiSelect) {
+                if (hasMultiSelect) {
                     TextButton(
                         onClick = {
-                            val updated = selectedFilterValues + (activeFilter.title to multiFilterDraft)
-                            selectedFilterValues = updated
+                            selectedFilterValues = draftValues
                             kindsController.applySelectFilters(
                                 sourceUrl = filterSourceUrl,
                                 scope = filterScope,
                                 kinds = selectKinds,
-                                values = updated,
+                                values = draftValues,
                             )
-                            activeFilterKey = null
+                            showFilterDialog = false
                         },
-                    ) { Text("确定") }
+                    ) { Text("应用") }
                 } else {
-                    TextButton(onClick = { activeFilterKey = null }) { Text("关闭") }
+                    TextButton(onClick = { showFilterDialog = false }) { Text("关闭") }
                 }
             },
             dismissButton = {
-                if (isMultiSelect) {
-                    TextButton(onClick = { activeFilterKey = null }) { Text("取消") }
+                if (hasMultiSelect) {
+                    TextButton(onClick = { showFilterDialog = false }) { Text("取消") }
                 }
             },
         )
