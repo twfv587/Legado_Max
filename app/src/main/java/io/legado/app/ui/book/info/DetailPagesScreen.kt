@@ -63,6 +63,8 @@ import androidx.compose.material3.Button
 import androidx.compose.material3.Card
 import androidx.compose.material3.CardDefaults
 import androidx.compose.material3.CircularProgressIndicator
+import androidx.compose.material3.FilterChip
+import androidx.compose.material3.OutlinedTextField
 import androidx.compose.material3.FilledTonalButton
 import androidx.compose.material3.HorizontalDivider
 import androidx.compose.material3.Icon
@@ -553,6 +555,8 @@ internal fun ProfileDetailPage(
     modifier: Modifier = Modifier,
     profile: Profile? = null,
     hasMore: Boolean = false,
+    page: Int = 1,
+    onPageChange: ((Int) -> Unit)? = null,
     onLoadMore: (() -> Unit)? = null,
     loadingMore: Boolean = false,
     backLabel: String = "返回作品",
@@ -567,6 +571,52 @@ internal fun ProfileDetailPage(
     var worksLayout by rememberSaveable(profile?.sourceUrl + profile?.sourceProfileId + name) { mutableStateOf("grid") }
     var showSortDialog by remember { mutableStateOf(false) }
     var showFilterDialog by remember { mutableStateOf(false) }
+    var showPageDialog by remember { mutableStateOf(false) }
+    var pageInput by remember(page) { mutableStateOf(page.toString()) }
+    var showColumnDialog by remember { mutableStateOf(false) }
+    var workColumnCount by rememberSaveable(profile?.sourceUrl + profile?.sourceProfileId + name) { mutableStateOf(2) }
+    if (showPageDialog) {
+        AlertDialog(
+            onDismissRequest = { showPageDialog = false },
+            title = { Text("跳转作品页") },
+            text = {
+                OutlinedTextField(
+                    value = pageInput,
+                    onValueChange = { pageInput = it.filter(Char::isDigit).take(6) },
+                    label = { Text("页码") },
+                    singleLine = true,
+                )
+            },
+            confirmButton = {
+                TextButton(onClick = {
+                    pageInput.toIntOrNull()?.takeIf { it > 0 }?.let { onPageChange?.invoke(it) }
+                    showPageDialog = false
+                }) { Text("跳转") }
+            },
+            dismissButton = { TextButton(onClick = { showPageDialog = false }) { Text("取消") } },
+        )
+    }
+    if (showColumnDialog) {
+        AlertDialog(
+            onDismissRequest = { showColumnDialog = false },
+            title = { Text("设置作品列数") },
+            text = {
+                Column(verticalArrangement = Arrangement.spacedBy(10.dp)) {
+                    Text("选择每行显示的作品数量。", style = MaterialTheme.typography.bodySmall, color = MaterialTheme.colorScheme.onSurfaceVariant)
+                    FlowRow(horizontalArrangement = Arrangement.spacedBy(8.dp), verticalArrangement = Arrangement.spacedBy(8.dp)) {
+                        (1..10).forEach { count ->
+                            FilterChip(
+                                selected = workColumnCount == count,
+                                onClick = { workColumnCount = count },
+                                label = { Text("$count 列") },
+                            )
+                        }
+                    }
+                }
+            },
+            confirmButton = { TextButton(onClick = { showColumnDialog = false }) { Text("完成") } },
+        )
+    }
     if (showSortDialog) {
         AlertDialog(
             onDismissRequest = { showSortDialog = false },
@@ -757,6 +807,13 @@ internal fun ProfileDetailPage(
                     style = MaterialTheme.typography.titleLarge,
                     fontWeight = FontWeight.Bold,
                 )
+                TextButton(onClick = {
+                    pageInput = page.toString()
+                    showPageDialog = true
+                }) { Text("第 $page 页") }
+                if (worksLayout == "grid") {
+                    TextButton(onClick = { showColumnDialog = true }) { Text("$workColumnCount 列") }
+                }
                 IconButton(onClick = { worksLayout = if (worksLayout == "grid") "list" else "grid" }) {
                     Icon(
                         if (worksLayout == "grid") Icons.Default.ViewList else Icons.Default.GridView,
@@ -813,7 +870,7 @@ internal fun ProfileDetailPage(
             works.isEmpty() && error != null -> item { Text(error, color = MaterialTheme.colorScheme.error) }
             works.isEmpty() -> item { EmptyProfileState("暂时没有获取到其他作品") }
             worksLayout == "grid" -> items(
-                works.chunked(2),
+                works.chunked(workColumnCount.coerceIn(1, 10)),
                 key = { row -> row.joinToString("|") { it.bookUrl.ifBlank { it.name + it.author } } },
             ) { row ->
                 Row(Modifier.fillMaxWidth(), horizontalArrangement = Arrangement.spacedBy(10.dp)) {
