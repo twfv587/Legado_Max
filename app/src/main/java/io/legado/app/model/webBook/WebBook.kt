@@ -280,9 +280,10 @@ object WebBook {
         book: Book,
         context: CoroutineContext = Dispatchers.IO,
         canReName: Boolean = true,
+        onAuthorParsed: ((Book) -> Unit)? = null,
     ): Coroutine<Book> {
         return Coroutine.async(scope, context) {
-            getBookInfoAwait(bookSource, book, canReName)
+            getBookInfoAwait(bookSource, book, canReName, onAuthorParsed)
         }
     }
 
