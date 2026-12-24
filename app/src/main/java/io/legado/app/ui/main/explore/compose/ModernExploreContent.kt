@@ -32,6 +32,8 @@ import androidx.compose.material.icons.Icons
 import androidx.compose.material.icons.filled.Menu
 import androidx.compose.material.icons.filled.Search
 import androidx.compose.material.icons.filled.Close
+import androidx.compose.material.icons.filled.ExpandLess
+import androidx.compose.material.icons.filled.ExpandMore
 import androidx.compose.material3.DropdownMenu
 import androidx.compose.material3.DropdownMenuItem
 import androidx.compose.material3.Icon
@@ -44,6 +46,7 @@ import androidx.compose.runtime.LaunchedEffect
 import androidx.compose.runtime.getValue
 import androidx.compose.runtime.mutableStateOf
 import androidx.compose.runtime.remember
+import androidx.compose.runtime.saveable.rememberSaveable
 import androidx.compose.runtime.setValue
 import androidx.compose.ui.Alignment
 import androidx.compose.ui.graphics.Color
@@ -230,6 +233,11 @@ fun ModernExploreContent(
             .toList()
     }
     val settingItems = remember(allItems) { buildModernSettingItems(allItems) }
+    // 分类弹窗分组折叠状态：每组独立控制，默认只展开第一组；切换书源/分组结构时重建。
+    var expandedCategoryGroups by rememberSaveable(selectedSourceUrl, categoryGroups.map { it.first }) {
+        mutableStateOf(categoryGroups.take(1).map { it.first })
+    }
+    var legacyCategoriesExpanded by rememberSaveable(selectedSourceUrl) { mutableStateOf(true) }
     Column(modifier.fillMaxSize()) {
         ModernExploreHeader(
             controller = controller,
@@ -399,31 +407,63 @@ fun ModernExploreContent(
                         }
                         categoryGroups.forEach { (groupName, items) ->
                             if (items.isNotEmpty()) {
+                                val expanded = groupName in expandedCategoryGroups
                                 Column(
-                                    verticalArrangement = androidx.compose.foundation.layout.Arrangement.spacedBy(9.dp),
+                                    modifier = Modifier.fillMaxWidth()
+                                        .background(Color(0xFFF1F4F8), RoundedCornerShape(10.dp)),
                                 ) {
-                                    Text(
-                                        groupName,
-                                        style = androidx.compose.material3.MaterialTheme.typography.labelLarge,
-                                        color = Color(0xFF52657C),
-                                        fontWeight = FontWeight.SemiBold,
-                                    )
-                                    FlowRow(
-                                        horizontalArrangement = androidx.compose.foundation.layout.Arrangement.spacedBy(8.dp),
-                                        verticalArrangement = androidx.compose.foundation.layout.Arrangement.spacedBy(8.dp),
+                                    Row(
+                                        modifier = Modifier.fillMaxWidth()
+                                            .clickable {
+                                                expandedCategoryGroups = if (expanded) {
+                                                    expandedCategoryGroups - groupName
+                                                } else {
+                                                    expandedCategoryGroups + groupName
+                                                }
+                                            }
+                                            .padding(horizontal = 12.dp, vertical = 11.dp),
+                                        verticalAlignment = Alignment.CenterVertically,
                                     ) {
-                                        items.forEach { item ->
-                                            ModernCategoryChip(
-                                                text = item.text,
-                                                selected = item.url == selectedTagUrl,
-                                                onClick = {
-                                                    showCategoryDialog = false
-                                                    item.url?.let { url ->
-                                                        selectedTagUrl = url
-                                                        controller.loadExploreUrl(url, item.text)
-                                                    }
-                                                },
-                                            )
+                                        Text(
+                                            groupName,
+                                            modifier = Modifier.weight(1f),
+                                            style = androidx.compose.material3.MaterialTheme.typography.labelLarge,
+                                            color = Color(0xFF52657C),
+                                            fontWeight = FontWeight.SemiBold,
+                                            maxLines = 1,
+                                            overflow = TextOverflow.Ellipsis,
+                                        )
+                                        Text(
+                                            items.size.toString(),
+                                            color = Color(0xFF8290A0),
+                                            fontSize = 11.sp,
+                                        )
+                                        Icon(
+                                            imageVector = if (expanded) Icons.Default.ExpandLess else Icons.Default.ExpandMore,
+                                            contentDescription = if (expanded) "收起分组" else "展开分组",
+                                            tint = Color(0xFF718096),
+                                        )
+                                    }
+                                    if (expanded) {
+                                        FlowRow(
+                                            modifier = Modifier.fillMaxWidth()
+                                                .padding(start = 10.dp, end = 10.dp, bottom = 10.dp),
+                                            horizontalArrangement = androidx.compose.foundation.layout.Arrangement.spacedBy(8.dp),
+                                            verticalArrangement = androidx.compose.foundation.layout.Arrangement.spacedBy(8.dp),
+                                        ) {
+                                            items.forEach { item ->
+                                                ModernCategoryChip(
+                                                    text = item.text,
+                                                    selected = item.url == selectedTagUrl,
+                                                    onClick = {
+                                                        showCategoryDialog = false
+                                                        item.url?.let { url ->
+                                                            selectedTagUrl = url
+                                                            controller.loadExploreUrl(url, item.text)
+                                                        }
+                                                    },
+                                                )
+                                            }
                                         }
                                     }
                                 }
@@ -431,28 +471,51 @@ fun ModernExploreContent(
                         }
                         if (visibleLegacyCategories.isNotEmpty()) {
                             Column(
-                                verticalArrangement = androidx.compose.foundation.layout.Arrangement.spacedBy(9.dp),
+                                modifier = Modifier.fillMaxWidth()
+                                    .background(Color(0xFFF1F4F8), RoundedCornerShape(10.dp)),
                             ) {
-                                Text(
-                                    "旧版书源分类",
-                                    style = androidx.compose.material3.MaterialTheme.typography.labelLarge,
-                                    color = Color(0xFF52657C),
-                                    fontWeight = FontWeight.SemiBold,
-                                )
-                                FlowRow(
-                                    horizontalArrangement = androidx.compose.foundation.layout.Arrangement.spacedBy(8.dp),
-                                    verticalArrangement = androidx.compose.foundation.layout.Arrangement.spacedBy(8.dp),
+                                Row(
+                                    modifier = Modifier.fillMaxWidth()
+                                        .clickable { legacyCategoriesExpanded = !legacyCategoriesExpanded }
+                                        .padding(horizontal = 12.dp, vertical = 11.dp),
+                                    verticalAlignment = Alignment.CenterVertically,
                                 ) {
-                                    visibleLegacyCategories.forEach { (index, kind) ->
-                                        ModernCategoryChip(
-                                            text = kind.title,
-                                            selected = controller.currentCategoryIndex == index,
-                                            onClick = {
-                                                showCategoryDialog = false
-                                                controller.selectCategory(index)
-                                                selectedTagUrl = kind.url
-                                            },
-                                        )
+                                    Text(
+                                        "旧版书源分类",
+                                        modifier = Modifier.weight(1f),
+                                        style = androidx.compose.material3.MaterialTheme.typography.labelLarge,
+                                        color = Color(0xFF52657C),
+                                        fontWeight = FontWeight.SemiBold,
+                                    )
+                                    Text(
+                                        visibleLegacyCategories.size.toString(),
+                                        color = Color(0xFF8290A0),
+                                        fontSize = 11.sp,
+                                    )
+                                    Icon(
+                                        imageVector = if (legacyCategoriesExpanded) Icons.Default.ExpandLess else Icons.Default.ExpandMore,
+                                        contentDescription = if (legacyCategoriesExpanded) "收起分组" else "展开分组",
+                                        tint = Color(0xFF718096),
+                                    )
+                                }
+                                if (legacyCategoriesExpanded) {
+                                    FlowRow(
+                                        modifier = Modifier.fillMaxWidth()
+                                            .padding(start = 10.dp, end = 10.dp, bottom = 10.dp),
+                                        horizontalArrangement = androidx.compose.foundation.layout.Arrangement.spacedBy(8.dp),
+                                        verticalArrangement = androidx.compose.foundation.layout.Arrangement.spacedBy(8.dp),
+                                    ) {
+                                        visibleLegacyCategories.forEach { (index, kind) ->
+                                            ModernCategoryChip(
+                                                text = kind.title,
+                                                selected = controller.currentCategoryIndex == index,
+                                                onClick = {
+                                                    showCategoryDialog = false
+                                                    controller.selectCategory(index)
+                                                    selectedTagUrl = kind.url
+                                                },
+                                            )
+                                        }
                                     }
                                 }
                             }
