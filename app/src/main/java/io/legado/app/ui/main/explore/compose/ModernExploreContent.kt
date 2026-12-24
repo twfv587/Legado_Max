@@ -327,8 +327,8 @@ fun ModernExploreContent(
             ) {
                 Column(
                     Modifier.align(Alignment.CenterStart)
-                        .fillMaxWidth(0.88f)
                         .widthIn(max = 308.dp)
+                        .fillMaxWidth()
                         .fillMaxHeight()
                         .shadow(14.dp, drawerShape)
                         .background(Color(0xFFF9FAFC), drawerShape)
