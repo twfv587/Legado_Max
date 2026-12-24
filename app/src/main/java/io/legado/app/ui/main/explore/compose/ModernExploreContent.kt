@@ -165,19 +165,21 @@ fun ModernExploreContent(
         buildModernTagItems(kindsState.kinds, allLabel, otherLabel)
     }
     val allItems = tagModel.items
-    val categoryGroups = remember(allItems, otherLabel) {
-        allItems.filter { it.isLoadableTag() }
-            .groupBy { it.group ?: otherLabel }
-            .toList()
-    }
-    // 旧版书源分类仍由 ExploreShowController.kinds 提供，保留原 selectCategory(index) 链路。
-    val legacyCategories = remember(controller.kinds, allItems) {
-        val modernUrls = allItems.filter { it.isLoadableTag() }.mapNotNull { it.url }.toSet()
+    // 旧版书源分类优先走 controller.selectCategory(index)，不可被新版 URL 加载链路覆盖。
+    val legacyCategories = remember(controller.kinds) {
         controller.kinds.mapIndexedNotNull { index, kind ->
             if (kind.type == ExploreKind.Type.url && !kind.url.isNullOrBlank() &&
-                kind.url !in modernUrls && kind.itemType != "profile"
+                kind.itemType != "profile"
             ) index to kind else null
         }
+    }
+    val legacyCategoryUrls = remember(legacyCategories) {
+        legacyCategories.mapNotNull { it.second.url }.toSet()
+    }
+    val categoryGroups = remember(allItems, otherLabel, legacyCategoryUrls) {
+        allItems.filter { it.isLoadableTag() && it.url !in legacyCategoryUrls }
+            .groupBy { it.group ?: otherLabel }
+            .toList()
     }
     val settingItems = remember(allItems) { buildModernSettingItems(allItems) }
     Column(modifier.fillMaxSize()) {
