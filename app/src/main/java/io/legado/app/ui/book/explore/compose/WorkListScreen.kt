@@ -205,30 +205,26 @@ fun WorkListContent(
                             style = MaterialTheme.typography.labelLarge,
                             color = Color(0xFF2D3643),
                         )
-                        if (controller.layoutMode == EXPLORE_LAYOUT_GRID) {
-                            TextButton(onClick = {
-                                columnDraft = controller.columnGrid
-                                showColumnSheet = true
-                            }) {
-                                Row(
-                                    verticalAlignment = Alignment.CenterVertically,
-                                    horizontalArrangement = Arrangement.spacedBy(4.dp),
-                                ) {
-                                    Icon(
-                                        Icons.Default.ViewColumn,
-                                        contentDescription = null,
-                                        modifier = Modifier.size(15.dp),
-                                        tint = Color(0xFF5B7BA8),
-                                    )
-                                    Text(
-                                        "${controller.columnGrid}列",
-                                        style = MaterialTheme.typography.labelLarge,
-                                        color = Color(0xFF2D3643),
-                                    )
-                                }
+                        TextButton(onClick = {
+                            columnDraft = controller.columnGrid
+                            showColumnSheet = true
+                        }) {
+                            Row(
+                                verticalAlignment = Alignment.CenterVertically,
+                                horizontalArrangement = Arrangement.spacedBy(4.dp),
+                            ) {
+                                Icon(
+                                    Icons.Default.ViewColumn,
+                                    contentDescription = null,
+                                    modifier = Modifier.size(15.dp),
+                                    tint = Color(0xFF5B7BA8),
+                                )
+                                Text(
+                                    "${controller.columnGrid}列",
+                                    style = MaterialTheme.typography.labelLarge,
+                                    color = Color(0xFF2D3643),
+                                )
                             }
-                        } else {
-                            Spacer(Modifier.width(5.dp))
                         }
                     }
                 }
