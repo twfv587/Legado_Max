@@ -180,8 +180,9 @@ class ExploreFragment() :
                 exploreUrl = "",
                 // 布局与列数按书源记忆，与旧版发现列表页共用同一组 key
                 layoutMode = getPrefInt("workListLayout_$modernExploreSourceUrl", 1),
-                columnGrid = getPrefInt(modernColumnKey(modernController.currentExploreUrl), 2),
-                columnWaterfall = getPrefInt(modernColumnKey(modernController.currentExploreUrl), 2),
+                // 控制器尚未初始化，首次创建时使用默认分类的列数记忆，避免递归访问自身。
+                columnGrid = getPrefInt(modernColumnKey(null), 2),
+                columnWaterfall = getPrefInt(modernColumnKey(null), 2),
                 showCategoryTab = true,
                 preloadMode = 0,
                 showBlockProgress = modernShowBlockProgress,
