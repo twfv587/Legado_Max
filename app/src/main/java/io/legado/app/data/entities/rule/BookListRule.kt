@@ -14,4 +14,6 @@ interface BookListRule {
     var bookUrl: String?
     var coverUrl: String?
     var wordCount: String?
+    var coverBadge: String?
+    var duration: String?
 }
