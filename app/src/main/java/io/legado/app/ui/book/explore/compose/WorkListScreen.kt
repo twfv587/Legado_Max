@@ -196,6 +196,14 @@ fun WorkListContent(
                     }
                 }
             }
+            if (filterKindsError != null) {
+                Text(
+                    "筛选项读取失败：$filterKindsError",
+                    modifier = Modifier.fillMaxWidth().padding(horizontal = 16.dp, vertical = 2.dp),
+                    style = MaterialTheme.typography.labelSmall,
+                    color = MaterialTheme.colorScheme.error,
+                )
+            }
             Row(
                 Modifier.fillMaxWidth().padding(start = 16.dp, end = 16.dp, bottom = 7.dp),
                 verticalAlignment = Alignment.CenterVertically,
