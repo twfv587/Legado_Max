@@ -76,11 +76,13 @@ fun WorkListContent(
     kindsController: ExploreKindsController,
     filterKindsLoading: Boolean = false,
     filterKindsError: String? = null,
-    onPagePick: (() -> Unit)? = null,
+    onPagePick: ((Int) -> Unit)? = null,
     onColumnPick: (() -> Unit)? = null,
 ) {
     var showSortDialog by remember { mutableStateOf(false) }
     var showFilterDialog by remember { mutableStateOf(false) }
+    var showPageSheet by remember { mutableStateOf(false) }
+    var pageDraft by remember(controller.currentPage) { mutableStateOf(controller.currentPage.toString()) }
     val selectKinds = remember(filterKinds) {
         filterKinds.filter { it.type == ExploreKind.Type.select || it.type == ExploreKind.Type.multiSelect }
     }
@@ -170,10 +172,13 @@ fun WorkListContent(
                     Surface(
                         color = MaterialTheme.colorScheme.surfaceContainerHigh,
                         shape = RoundedCornerShape(11.dp),
-                        modifier = Modifier.clickable(onClick = onPagePick),
+                        modifier = Modifier.clickable {
+                            pageDraft = controller.currentPage.toString()
+                            showPageSheet = true
+                        },
                     ) {
                         Text(
-                            "第 ${controller.currentPage} 页",
+                            "页数 ${controller.currentPage}",
                             modifier = Modifier.padding(horizontal = 11.dp, vertical = 10.dp),
                             style = MaterialTheme.typography.labelLarge,
                             maxLines = 1,
@@ -272,46 +277,55 @@ fun WorkListContent(
     }
 
     if (showSortDialog) {
-        AlertDialog(
+        ModalBottomSheet(
             onDismissRequest = { showSortDialog = false },
-            title = { Text("作品排序") },
-            text = {
-                Column(
-                    modifier = Modifier.verticalScroll(rememberScrollState()),
-                    verticalArrangement = Arrangement.spacedBy(4.dp),
+            sheetState = rememberModalBottomSheetState(skipPartiallyExpanded = true),
+            containerColor = MaterialTheme.colorScheme.surface,
+            dragHandle = { BottomSheetDefaults.DragHandle() },
+        ) {
+            Column(
+                Modifier.fillMaxWidth().navigationBarsPadding()
+                    .padding(start = 20.dp, end = 20.dp, bottom = 24.dp),
+                verticalArrangement = Arrangement.spacedBy(12.dp),
+            ) {
+                Text("作品排序", style = MaterialTheme.typography.titleLarge, fontWeight = FontWeight.Bold)
+                Text(
+                    "排序方式由当前书源提供，选择后重新请求作品列表。",
+                    style = MaterialTheme.typography.bodySmall,
+                    color = MaterialTheme.colorScheme.onSurfaceVariant,
+                )
+                FlowRow(
+                    modifier = Modifier.fillMaxWidth(),
+                    horizontalArrangement = Arrangement.spacedBy(8.dp),
+                    verticalArrangement = Arrangement.spacedBy(8.dp),
                 ) {
-                    if (controller.exploreSortOptions.isNotEmpty()) {
-                        TextButton(
+                    FilterChip(
+                        selected = controller.selectedExploreSortKey == null,
+                        onClick = {
+                            controller.applyExploreQuery(null, controller.selectedExploreFilters)
+                            showSortDialog = false
+                        },
+                        label = { Text("网站默认") },
+                    )
+                    controller.exploreSortOptions.forEach { option ->
+                        FilterChip(
+                            selected = controller.selectedExploreSortKey == option.key,
                             onClick = {
-                                controller.applyExploreQuery(null, controller.selectedExploreFilters)
+                                controller.applyExploreQuery(option.key, controller.selectedExploreFilters)
                                 showSortDialog = false
                             },
-                            modifier = Modifier.fillMaxWidth(),
-                        ) {
-                            Text(if (controller.selectedExploreSortKey == null) "✓ 网站默认" else "网站默认")
-                        }
-                        controller.exploreSortOptions.forEach { option ->
-                            TextButton(
-                                onClick = {
-                                    controller.applyExploreQuery(option.key, controller.selectedExploreFilters)
-                                    showSortDialog = false
-                                },
-                                modifier = Modifier.fillMaxWidth(),
-                            ) {
-                                Text(
-                                    if (controller.selectedExploreSortKey == option.key) "✓ ${option.label}"
-                                    else option.label
-                                )
-                            }
-                        }
+                            label = { Text(option.label) },
+                        )
                     }
                 }
-            },
-            confirmButton = {
-                TextButton(onClick = { showSortDialog = false }) { Text("关闭") }
-            },
-        )
+                TextButton(
+                    onClick = { showSortDialog = false },
+                    modifier = Modifier.align(Alignment.End),
+                ) { Text("关闭") }
+            }
+        }
     }
+
     if (showFilterDialog) {
         var draftValues by remember(selectedFilterValues) { mutableStateOf(selectedFilterValues) }
         var draftExploreFilters by remember(controller.selectedExploreFilters) {
@@ -321,13 +335,27 @@ fun WorkListContent(
         val hasExploreMultiSelect = controller.exploreFilterOptions.any {
             it.type.equals("multiselect", true) || it.type.equals("multi", true)
         }
-        AlertDialog(
+        ModalBottomSheet(
             onDismissRequest = { showFilterDialog = false },
-            title = { Text("选择筛选条件") },
-            text = {
+            sheetState = rememberModalBottomSheetState(skipPartiallyExpanded = true),
+            containerColor = MaterialTheme.colorScheme.surface,
+            dragHandle = { BottomSheetDefaults.DragHandle() },
+        ) {
+            Column(
+                Modifier.fillMaxWidth().navigationBarsPadding()
+                    .padding(start = 20.dp, end = 20.dp, bottom = 16.dp),
+                verticalArrangement = Arrangement.spacedBy(12.dp),
+            ) {
+                Text("筛选作品", style = MaterialTheme.typography.titleLarge, fontWeight = FontWeight.Bold)
+                Text(
+                    "筛选条件由当前书源提供，应用后会重新加载结果。",
+                    style = MaterialTheme.typography.bodySmall,
+                    color = MaterialTheme.colorScheme.onSurfaceVariant,
+                )
                 Column(
-                    modifier = Modifier.heightIn(max = 420.dp).verticalScroll(rememberScrollState()),
-                    verticalArrangement = Arrangement.spacedBy(4.dp),
+                    modifier = Modifier.fillMaxWidth().weight(1f, fill = false)
+                        .heightIn(max = 440.dp).verticalScroll(rememberScrollState()),
+                    verticalArrangement = Arrangement.spacedBy(14.dp),
                 ) {
                     if (controller.exploreFilterOptions.isNotEmpty()) {
                         controller.exploreFilterOptions.forEach { filter ->
@@ -336,50 +364,44 @@ fun WorkListContent(
                             val current = draftExploreFilters[filter.key].orEmpty()
                             val selectedSet = current.split(',').map(String::trim)
                                 .filter(String::isNotBlank).toSet()
-                            Text(
-                                filter.label,
-                                style = MaterialTheme.typography.labelLarge,
-                                color = MaterialTheme.colorScheme.onSurfaceVariant,
-                            )
-                            FlowRow(
-                                modifier = Modifier.fillMaxWidth(),
-                                horizontalArrangement = Arrangement.spacedBy(7.dp),
-                                verticalArrangement = Arrangement.spacedBy(6.dp),
-                            ) {
-                                filter.values.forEach { value ->
-                                    val selected = if (isMultiSelect) value in selectedSet else value == current ||
-                                        ((current.isBlank()) && (value == "所有" || value == "全部"))
-                                    FilterChip(
-                                        selected = selected,
-                                        onClick = {
-                                            if (value == "所有" || value == "全部") {
-                                                val updated = draftExploreFilters - filter.key
-                                                if (isMultiSelect) {
-                                                    draftExploreFilters = updated
+                            Column(verticalArrangement = Arrangement.spacedBy(7.dp)) {
+                                Text(
+                                    filter.label,
+                                    style = MaterialTheme.typography.labelLarge,
+                                    fontWeight = FontWeight.SemiBold,
+                                    color = MaterialTheme.colorScheme.onSurface,
+                                )
+                                FlowRow(
+                                    modifier = Modifier.fillMaxWidth(),
+                                    horizontalArrangement = Arrangement.spacedBy(7.dp),
+                                    verticalArrangement = Arrangement.spacedBy(6.dp),
+                                ) {
+                                    filter.values.forEach { value ->
+                                        val isAll = value == "所有" || value == "全部"
+                                        val selected = if (isMultiSelect) value in selectedSet
+                                            else if (isAll) current.isBlank() else value == current
+                                        FilterChip(
+                                            selected = selected,
+                                            onClick = {
+                                                if (isAll) {
+                                                    draftExploreFilters = draftExploreFilters - filter.key
+                                                } else if (isMultiSelect) {
+                                                    val next = selectedSet.toMutableSet()
+                                                    if (value in next) next.remove(value) else next.add(value)
+                                                    draftExploreFilters = if (next.isEmpty()) {
+                                                        draftExploreFilters - filter.key
+                                                    } else {
+                                                        draftExploreFilters + (
+                                                            filter.key to filter.values.filter { it in next }.joinToString(",")
+                                                        )
+                                                    }
                                                 } else {
-                                                    controller.applyExploreQuery(
-                                                        controller.selectedExploreSortKey, updated
-                                                    )
-                                                    showFilterDialog = false
+                                                    draftExploreFilters = draftExploreFilters + (filter.key to value)
                                                 }
-                                            } else if (isMultiSelect) {
-                                                val next = selectedSet.toMutableSet()
-                                                if (value in next) next.remove(value) else next.add(value)
-                                                draftExploreFilters = if (next.isEmpty()) {
-                                                    draftExploreFilters - filter.key
-                                                } else {
-                                                    draftExploreFilters + (filter.key to filter.values.filter { it in next }.joinToString(","))
-                                                }
-                                            } else {
-                                                val updated = draftExploreFilters + (filter.key to value)
-                                                controller.applyExploreQuery(
-                                                    controller.selectedExploreSortKey, updated
-                                                )
-                                                showFilterDialog = false
-                                            }
-                                        },
-                                        label = { Text(value, maxLines = 1) },
-                                    )
+                                            },
+                                            label = { Text(value, maxLines = 1) },
+                                        )
+                                    }
                                 }
                             }
                         }
@@ -389,109 +411,136 @@ fun WorkListContent(
                             val options = kind.charsOrDefault()
                             val isMultiSelect = kind.type == ExploreKind.Type.multiSelect
                             val current = draftValues[kind.title].orEmpty()
-                            val selectedSet = current.split(',').map(String::trim).filter(String::isNotBlank).toSet()
-                            Text(
-                                title,
-                                style = MaterialTheme.typography.labelLarge,
-                                color = MaterialTheme.colorScheme.onSurfaceVariant,
-                            )
-                            TextButton(
-                                onClick = {
-                                    val updated = draftValues + (kind.title to defaultFilterValues[kind.title].orEmpty())
-                                    draftValues = updated
-                                    selectedFilterValues = updated
-                                    kindsController.applySelectFilters(
-                                        sourceUrl = filterSourceUrl,
-                                        scope = filterScope,
-                                        kinds = selectKinds,
-                                        values = updated,
-                                    )
-                                    showFilterDialog = false
-                                },
-                                modifier = Modifier.fillMaxWidth(),
-                            ) {
-                                Text("全部 / 清除")
-                            }
-                            options.forEach { option ->
-                                val selected = if (isMultiSelect) option in selectedSet else option == current
-                                TextButton(
-                                    onClick = {
-                                        if (isMultiSelect) {
-                                            val next = selectedSet.toMutableSet()
-                                            val defaultOption = kind.default?.takeIf { it in options }
-                                            if (option == defaultOption) {
-                                                next.clear()
-                                                next.add(option)
-                                            } else if (option in next) {
-                                                next.remove(option)
-                                                if (next.isEmpty()) defaultOption?.let(next::add)
-                                            } else {
-                                                defaultOption?.let(next::remove)
-                                                next.add(option)
-                                            }
-                                            draftValues = draftValues + (kind.title to options.filter { it in next }.joinToString(","))
-                                        } else {
-                                            val updated = draftValues + (kind.title to option)
-                                            draftValues = updated
-                                            selectedFilterValues = updated
-                                            kindsController.applySelectFilters(
-                                                sourceUrl = filterSourceUrl,
-                                                scope = filterScope,
-                                                kinds = selectKinds,
-                                                values = updated,
-                                            )
-                                            showFilterDialog = false
-                                        }
-                                    },
+                            val selectedSet = current.split(',').map(String::trim)
+                                .filter(String::isNotBlank).toSet()
+                            Column(verticalArrangement = Arrangement.spacedBy(7.dp)) {
+                                Text(
+                                    title,
+                                    style = MaterialTheme.typography.labelLarge,
+                                    fontWeight = FontWeight.SemiBold,
+                                    color = MaterialTheme.colorScheme.onSurface,
+                                )
+                                FlowRow(
                                     modifier = Modifier.fillMaxWidth(),
+                                    horizontalArrangement = Arrangement.spacedBy(7.dp),
+                                    verticalArrangement = Arrangement.spacedBy(6.dp),
                                 ) {
-                                    Text(if (selected) "✓ $option" else option)
+                                    FilterChip(
+                                        selected = current == defaultFilterValues[kind.title].orEmpty(),
+                                        onClick = {
+                                            draftValues = draftValues + (
+                                                kind.title to defaultFilterValues[kind.title].orEmpty()
+                                            )
+                                        },
+                                        label = { Text("全部 / 默认") },
+                                    )
+                                    options.forEach { option ->
+                                        val selected = if (isMultiSelect) option in selectedSet else option == current
+                                        FilterChip(
+                                            selected = selected,
+                                            onClick = {
+                                                if (isMultiSelect) {
+                                                    val next = selectedSet.toMutableSet()
+                                                    val defaultOption = kind.default?.takeIf { it in options }
+                                                    if (option == defaultOption) {
+                                                        next.clear()
+                                                        next.add(option)
+                                                    } else if (option in next) {
+                                                        next.remove(option)
+                                                        if (next.isEmpty()) defaultOption?.let(next::add)
+                                                    } else {
+                                                        defaultOption?.let(next::remove)
+                                                        next.add(option)
+                                                    }
+                                                    draftValues = draftValues + (
+                                                        kind.title to options.filter { it in next }.joinToString(",")
+                                                    )
+                                                } else {
+                                                    draftValues = draftValues + (kind.title to option)
+                                                }
+                                            },
+                                            label = { Text(option, maxLines = 1) },
+                                        )
+                                    }
                                 }
                             }
                         }
                     }
                 }
-            },
-            confirmButton = {
-                when {
-                    controller.exploreFilterOptions.isNotEmpty() && hasExploreMultiSelect -> {
-                        TextButton(
-                            onClick = {
-                                controller.applyExploreQuery(
-                                    controller.selectedExploreSortKey, draftExploreFilters
-                                )
-                                showFilterDialog = false
-                            },
-                        ) { Text("应用") }
-                    }
-                    controller.exploreFilterOptions.isNotEmpty() -> {
-                        TextButton(onClick = { showFilterDialog = false }) { Text("关闭") }
-                    }
-                    hasMultiSelect -> {
-                        TextButton(
-                            onClick = {
-                                selectedFilterValues = draftValues
-                                kindsController.applySelectFilters(
-                                    sourceUrl = filterSourceUrl,
-                                    scope = filterScope,
-                                    kinds = selectKinds,
-                                    values = draftValues,
-                                )
-                                showFilterDialog = false
-                            },
-                        ) { Text("应用") }
-                    }
-                    else -> {
-                        TextButton(onClick = { showFilterDialog = false }) { Text("关闭") }
-                    }
-                }
-            },
-            dismissButton = {
-                if (hasMultiSelect || hasExploreMultiSelect) {
+                Row(
+                    Modifier.fillMaxWidth(),
+                    horizontalArrangement = Arrangement.spacedBy(10.dp, Alignment.End),
+                    verticalAlignment = Alignment.CenterVertically,
+                ) {
+                    TextButton(onClick = {
+                        if (controller.exploreFilterOptions.isNotEmpty()) {
+                            draftExploreFilters = emptyMap()
+                        } else {
+                            draftValues = defaultFilterValues
+                        }
+                    }) { Text("重置") }
                     TextButton(onClick = { showFilterDialog = false }) { Text("取消") }
+                    Button(onClick = {
+                        if (controller.exploreFilterOptions.isNotEmpty()) {
+                            controller.applyExploreQuery(
+                                controller.selectedExploreSortKey, draftExploreFilters
+                            )
+                        } else {
+                            selectedFilterValues = draftValues
+                            kindsController.applySelectFilters(
+                                sourceUrl = filterSourceUrl,
+                                scope = filterScope,
+                                kinds = selectKinds,
+                                values = draftValues,
+                            )
+                        }
+                        showFilterDialog = false
+                    }) { Text("应用筛选") }
                 }
-            },
-        )
+            }
+        }
+    }
+    if (onPagePick != null && showPageSheet) {
+        ModalBottomSheet(
+            onDismissRequest = { showPageSheet = false },
+            sheetState = rememberModalBottomSheetState(skipPartiallyExpanded = true),
+            containerColor = MaterialTheme.colorScheme.surface,
+            dragHandle = { BottomSheetDefaults.DragHandle() },
+        ) {
+            Column(
+                Modifier.fillMaxWidth().navigationBarsPadding()
+                    .padding(horizontal = 20.dp).padding(bottom = 24.dp),
+                verticalArrangement = Arrangement.spacedBy(12.dp),
+            ) {
+                Text("跳转页数", style = MaterialTheme.typography.titleLarge, fontWeight = FontWeight.Bold)
+                Text(
+                    "当前第 ${controller.currentPage} 页",
+                    style = MaterialTheme.typography.bodySmall,
+                    color = MaterialTheme.colorScheme.onSurfaceVariant,
+                )
+                OutlinedTextField(
+                    value = pageDraft,
+                    onValueChange = { pageDraft = it.filter(Char::isDigit).take(6) },
+                    modifier = Modifier.fillMaxWidth(),
+                    singleLine = true,
+                    label = { Text("输入目标页数") },
+                    placeholder = { Text("例如：12") },
+                )
+                Row(
+                    Modifier.fillMaxWidth(),
+                    horizontalArrangement = Arrangement.End,
+                ) {
+                    TextButton(onClick = { showPageSheet = false }) { Text("取消") }
+                    Button(
+                        enabled = pageDraft.toIntOrNull()?.let { it > 0 } == true,
+                        onClick = {
+                            pageDraft.toIntOrNull()?.takeIf { it > 0 }?.let { onPagePick?.invoke(it) }
+                            showPageSheet = false
+                        },
+                    ) { Text("跳转") }
+                }
+            }
+        }
     }
 }
 
