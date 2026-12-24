@@ -32,7 +32,9 @@ import androidx.compose.material.icons.filled.Search
 import androidx.compose.material.icons.filled.Sort
 import androidx.compose.material.icons.filled.TextFields
 import androidx.compose.material.icons.filled.ViewList
+import androidx.compose.material.icons.filled.ViewColumn
 import androidx.compose.material3.*
+import androidx.compose.ui.graphics.Color
 import androidx.compose.runtime.*
 import androidx.compose.runtime.snapshotFlow
 import androidx.compose.ui.Alignment
@@ -146,12 +148,13 @@ fun WorkListContent(
                             verticalAlignment = Alignment.CenterVertically,
                             horizontalArrangement = Arrangement.spacedBy(5.dp),
                         ) {
-                            Icon(Icons.Default.Sort, null, tint = MaterialTheme.colorScheme.primary)
+                            Icon(Icons.Default.Sort, null, modifier = Modifier.size(15.dp), tint = Color(0xFF5B7BA8))
                             Text(
                                 controller.exploreSortOptions.firstOrNull {
                                     it.key == controller.selectedExploreSortKey
                                 }?.label ?: "排序",
                                 style = MaterialTheme.typography.labelLarge,
+                                color = Color(0xFF2D3643),
                                 maxLines = 1,
                             )
                         }
@@ -168,8 +171,8 @@ fun WorkListContent(
                             verticalAlignment = Alignment.CenterVertically,
                             horizontalArrangement = Arrangement.spacedBy(5.dp),
                         ) {
-                            Icon(Icons.Default.FilterList, null, tint = MaterialTheme.colorScheme.primary)
-                            Text("筛选", style = MaterialTheme.typography.labelLarge, maxLines = 1)
+                            Icon(Icons.Default.FilterList, null, modifier = Modifier.size(15.dp), tint = Color(0xFF5B7BA8))
+                            Text("筛选", style = MaterialTheme.typography.labelLarge, color = Color(0xFF2D3643), maxLines = 1)
                         }
                     }
                 }
@@ -189,7 +192,8 @@ fun WorkListContent(
                                 else -> Icons.Default.ViewList
                             },
                             contentDescription = "切换作品展示模式",
-                            tint = MaterialTheme.colorScheme.primary,
+                            modifier = Modifier.size(17.dp),
+                            tint = Color(0xFF5B7BA8),
                         )
                         Text(
                             when (controller.layoutMode) {
@@ -199,15 +203,28 @@ fun WorkListContent(
                             },
                             modifier = Modifier.padding(start = 5.dp),
                             style = MaterialTheme.typography.labelLarge,
+                            color = Color(0xFF2D3643),
                         )
                         if (controller.layoutMode == EXPLORE_LAYOUT_GRID) {
                             TextButton(onClick = {
                                 columnDraft = controller.columnGrid
                                 showColumnSheet = true
                             }) {
-                                Row(verticalAlignment = Alignment.CenterVertically, horizontalArrangement = Arrangement.spacedBy(4.dp)) {
-                                    Icon(Icons.Default.GridView, contentDescription = null, modifier = Modifier.size(16.dp))
-                                    Text("${controller.columnGrid}列")
+                                Row(
+                                    verticalAlignment = Alignment.CenterVertically,
+                                    horizontalArrangement = Arrangement.spacedBy(4.dp),
+                                ) {
+                                    Icon(
+                                        Icons.Default.ViewColumn,
+                                        contentDescription = null,
+                                        modifier = Modifier.size(15.dp),
+                                        tint = Color(0xFF5B7BA8),
+                                    )
+                                    Text(
+                                        "${controller.columnGrid}列",
+                                        style = MaterialTheme.typography.labelLarge,
+                                        color = Color(0xFF2D3643),
+                                    )
                                 }
                             }
                         } else {
