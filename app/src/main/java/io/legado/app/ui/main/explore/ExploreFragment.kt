@@ -906,8 +906,8 @@ class ExploreFragment() :
             // 切回新版时按当前源重读布局记忆：旧版列表页期间的修改要同步进来
             modernController.applyPerSourceLayout(
                 layoutMode = getPrefInt("${PreferKey.exploreGridMode}_$modernExploreSourceUrl", 0),
-                columnGrid = getPrefInt("${PreferKey.exploreShowColumn}_$modernExploreSourceUrl", 2),
-                columnWaterfall = getPrefInt("${PreferKey.exploreShowColumnWaterfall}_$modernExploreSourceUrl", 2),
+                columnGrid = getPrefInt(modernColumnKey(modernController.currentExploreUrl), 2),
+                columnWaterfall = getPrefInt(modernColumnKey(modernController.currentExploreUrl), 2),
             )
             if (!modernExploreInited) {
                 // 数据流处于 RESUMED 不会重发，就地初始化
