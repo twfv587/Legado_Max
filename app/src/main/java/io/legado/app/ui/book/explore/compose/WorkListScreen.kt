@@ -260,6 +260,7 @@ fun WorkListContent(
                     onOpenProfile = onOpenProfile,
                     onApplyFilters = controller::applyProfileFilters,
                     onLoadMore = controller::loadNextProfilePage,
+                    columnCount = controller.columnGrid,
                 )
             } else when (controller.layoutMode) {
                 EXPLORE_LAYOUT_GRID -> NewWorkGridContent(controller, sortedBooks, cards, onOpenBook, onBookLongClick, bottomInset)
@@ -547,6 +548,7 @@ private fun ProfileDirectoryList(
     onOpenProfile: (Profile) -> Unit,
     onApplyFilters: (Map<String, String>) -> Unit,
     onLoadMore: () -> Unit,
+    columnCount: Int,
 ) {
     var selected by remember(directoryUrl, filters) { mutableStateOf(emptyMap<String, String>()) }
     var filtersExpanded by remember(directoryUrl) { mutableStateOf(false) }
@@ -571,7 +573,7 @@ private fun ProfileDirectoryList(
         }
     }
     LazyVerticalGrid(
-        columns = GridCells.Adaptive(minSize = 92.dp),
+        columns = GridCells.Fixed(columnCount.coerceIn(1, 10)),
         state = gridState,
         modifier = Modifier.fillMaxSize(),
         contentPadding = PaddingValues(horizontal = 12.dp, vertical = 8.dp),
@@ -999,7 +1001,13 @@ fun WorkListScreen(
                 backContentDescription = if (!controller.isProfileDirectory) "打开网站分类" else "返回",
                 actions = {
                     IconButton(onClick = actions.onSearchClick) { Icon(Icons.Default.Search, contentDescription = "搜索") }
-                    if (!controller.isProfileDirectory) {
+                    if (controller.isProfileDirectory) {
+                        TextButton(onClick = {
+                            actions.onPagePick(controller.profilePageState.page) { controller.skipProfilePageTo(it) }
+                        }) {
+                            Text("${controller.profilePageState.page} 页")
+                        }
+                    } else {
                         TextButton(onClick = { actions.onPagePick(controller.currentPage) { controller.skipPageTo(it) } }) {
                             Text("${controller.currentPage} 页")
                         }
@@ -1018,12 +1026,15 @@ fun WorkListScreen(
                             if (!controller.isProfileDirectory) {
                                 DropdownMenuItem(text = { Text("切换布局") }, onClick = { showMore = false; controller.switchLayout() })
                             }
-                            if (!controller.isProfileDirectory && controller.layoutMode == EXPLORE_LAYOUT_GRID) {
-                                DropdownMenuItem(text = { Text("调整网格列数") }, onClick = {
-                                    showMore = false
-                                    columnDraft = controller.columnGrid
-                                    showColumnSheet = true
-                                })
+                            if (controller.isProfileDirectory || controller.layoutMode == EXPLORE_LAYOUT_GRID) {
+                                DropdownMenuItem(
+                                    text = { Text(if (controller.isProfileDirectory) "调整目录列数" else "调整网格列数") },
+                                    onClick = {
+                                        showMore = false
+                                        columnDraft = controller.columnGrid
+                                        showColumnSheet = true
+                                    },
+                                )
                             }
                             if (!controller.isProfileDirectory) {
                                 DropdownMenuItem(text = { Text("屏蔽规则") }, onClick = { showMore = false; actions.onShowBlockRuleClick() })
