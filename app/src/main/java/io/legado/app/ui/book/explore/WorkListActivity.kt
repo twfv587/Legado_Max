@@ -93,6 +93,9 @@ class WorkListActivity : BaseComposeActivity(), GroupSelectDialog.CallBack {
         viewModel.initData(intent)
     }
 
+    private fun workListColumnKey(categoryUrl: String?): String =
+        "workListColumns_${sourceUrl}_${categoryUrl?.takeIf { it.isNotBlank() } ?: "default"}"
+
     private fun buildInitArgs(): ExploreShowInitArgs {
         val detailWorkListStyle = intent.getBooleanExtra("detailWorkListStyle", false)
         return ExploreShowInitArgs(
@@ -101,8 +104,8 @@ class WorkListActivity : BaseComposeActivity(), GroupSelectDialog.CallBack {
             // 详情页分类标签列表默认采用人物/发行商作品列表的双列网格；
             // 普通作品列表仍按书源记忆布局与列数。
             layoutMode = if (detailWorkListStyle) 1 else getPrefInt("workListLayout_$sourceUrl", 1),
-            columnGrid = if (detailWorkListStyle) 2 else getPrefInt("workListColumns_$sourceUrl", 2),
-            columnWaterfall = if (detailWorkListStyle) 2 else getPrefInt("workListColumns_$sourceUrl", 2),
+            columnGrid = getPrefInt(workListColumnKey(intent.getStringExtra("exploreUrl")), 2),
+            columnWaterfall = getPrefInt(workListColumnKey(intent.getStringExtra("exploreUrl")), 2),
             showCategoryTab = true,
             preloadMode = 0,
             showBlockProgress = getPrefBoolean(PreferKey.blockRuleShowProgress, false)
@@ -139,9 +142,14 @@ class WorkListActivity : BaseComposeActivity(), GroupSelectDialog.CallBack {
         },
         addToShelf = { viewModel.addToShelf(it) },
         persistLayoutMode = { putPrefInt("workListLayout_$sourceUrl", it) },
-        persistColumnGrid = { putPrefInt("workListColumns_$sourceUrl", it) },
-        persistColumnWaterfall = {
-            putPrefInt("workListColumns_$sourceUrl", it)
+        loadColumnGrid = { categoryUrl, fallback ->
+            getPrefInt(workListColumnKey(categoryUrl), fallback)
+        },
+        persistColumnGrid = { categoryUrl, count ->
+            putPrefInt(workListColumnKey(categoryUrl), count)
+        },
+        persistColumnWaterfall = { count ->
+            putPrefInt(workListColumnKey(controller.currentExploreUrl), count)
         },
         persistShowCategoryTab = {
             Unit
@@ -198,7 +206,7 @@ class WorkListActivity : BaseComposeActivity(), GroupSelectDialog.CallBack {
         kindsController.pauseWebViews()
         if (isFinishing.not()) {
             putPrefInt("workListLayout_$sourceUrl", controller.layoutMode)
-            putPrefInt("workListColumns_$sourceUrl", controller.columnGrid)
+            putPrefInt(workListColumnKey(controller.currentExploreUrl), controller.columnGrid)
         }
         super.onPause()
     }
