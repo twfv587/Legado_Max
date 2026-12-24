@@ -65,7 +65,7 @@ class ExploreShowActions(
     val persistLayoutMode: (Int) -> Unit,
     val loadColumnGrid: (categoryUrl: String?, fallback: Int) -> Int,
     val persistColumnGrid: (categoryUrl: String?, count: Int) -> Unit,
-    val persistColumnWaterfall: (Int) -> Unit,
+    val persistColumnWaterfall: (categoryUrl: String?, count: Int) -> Unit,
     val persistShowCategoryTab: (Boolean) -> Unit,
     val persistPreloadMode: (Int) -> Unit,
     val persistShowBlockProgress: (Boolean) -> Unit,
@@ -671,7 +671,7 @@ class ExploreShowController(
 
             EXPLORE_LAYOUT_WATERFALL -> if (columnWaterfall < 1 || columnWaterfall > MAX_COLUMN_COUNT) {
                 columnWaterfall = 2
-                actions.persistColumnWaterfall(2)
+                actions.persistColumnWaterfall(currentKindUrl(), 2)
             }
         }
         scrollCommand = ExploreScrollCommand.RestoreIndex(savedIndex)
@@ -683,7 +683,7 @@ class ExploreShowController(
         val savedIndex = lastFirstVisibleIndex
         if (layoutMode == EXPLORE_LAYOUT_WATERFALL) {
             columnWaterfall = count
-            actions.persistColumnWaterfall(count)
+            actions.persistColumnWaterfall(currentKindUrl(), count)
         } else {
             columnGrid = count
             actions.persistColumnGrid(currentKindUrl(), count)
