@@ -304,10 +304,11 @@ object WebBook {
         bookSource: BookSource,
         book: Book,
         canReName: Boolean = true,
+        onAuthorParsed: ((Book) -> Unit)? = null,
     ): Book {
         FlowLogRecorder.setOperation(bookSource.bookSourceUrl, "详情")
         if (bookSource.isJsSource()) {
-            return JsSourceBook.getBookInfoAwait(bookSource, book, canReName)
+            return JsSourceBook.getBookInfoAwait(bookSource, book, canReName, onAuthorParsed)
         }
         book.removeAllBookType()
         book.addType(bookSource.getBookType())
