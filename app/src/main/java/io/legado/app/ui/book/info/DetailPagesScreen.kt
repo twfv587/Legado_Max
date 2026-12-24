@@ -267,7 +267,7 @@ internal fun DetailPagesScreen(
                             Spacer(Modifier.width(5.dp))
                             Text("立即播放", maxLines = 1, overflow = TextOverflow.Ellipsis)
                         }
-                        FilledTonalButton(onClick = onShelf, modifier = Modifier.size(50.dp), shape = RoundedCornerShape(14.dp), contentPadding = PaddingValues(0.dp)) {
+                        OutlinedButton(onClick = onShelf, modifier = Modifier.size(50.dp), shape = RoundedCornerShape(14.dp), contentPadding = PaddingValues(0.dp)) {
                             Icon(Icons.Default.Bookmark, contentDescription = "加入书架")
                         }
                         OutlinedButton(onClick = onDownload, modifier = Modifier.size(50.dp), shape = RoundedCornerShape(14.dp), contentPadding = PaddingValues(0.dp)) {
@@ -293,7 +293,7 @@ internal fun DetailPagesScreen(
                             Spacer(Modifier.width(6.dp))
                             Text(if (book.isAudio) "播放音频" else "开始阅读", maxLines = 1, overflow = TextOverflow.Ellipsis)
                         }
-                        FilledTonalButton(
+                        OutlinedButton(
                             onClick = onShelf,
                             modifier = Modifier.weight(1f).height(50.dp),
                             shape = RoundedCornerShape(16.dp),
