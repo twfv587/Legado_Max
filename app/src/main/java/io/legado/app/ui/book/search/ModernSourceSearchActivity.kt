@@ -485,7 +485,7 @@ private fun ModernSourceSearchScreen(
                             horizontalArrangement = Arrangement.spacedBy(5.dp),
                         ) {
                             Icon(Icons.Default.FilterList, contentDescription = null, tint = MaterialTheme.colorScheme.primary)
-                            Text(if (selectedKind == null) "筛选" else selectedKind!!, style = MaterialTheme.typography.labelLarge)
+                            Text("筛选", style = MaterialTheme.typography.labelLarge)
                         }
                     }
                     TextButton(onClick = onLayoutChange) {
@@ -503,7 +503,7 @@ private fun ModernSourceSearchScreen(
                 if (sortedBooks.isEmpty() && !searching) {
                     Box(Modifier.weight(1f).fillMaxWidth(), contentAlignment = Alignment.Center) {
                         Text(
-                            if (keyword.isBlank()) "输入关键词开始搜索" else "当前搜索范围没有找到结果",
+                            if (keyword.isBlank()) "输入关键词开始搜索" else if (selectedKind != null) "没有符合筛选条件的作品" else "当前搜索范围没有找到结果",
                             color = MaterialTheme.colorScheme.onSurfaceVariant,
                         )
                     }
