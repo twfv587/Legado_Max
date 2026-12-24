@@ -10,6 +10,7 @@ import io.legado.app.data.entities.Book
 import io.legado.app.data.entities.BookChapter
 import io.legado.app.data.entities.BookSource
 import io.legado.app.data.entities.SearchBook
+import io.legado.app.data.entities.rule.ExploreKind
 import io.legado.app.exception.NoStackTraceException
 import io.legado.app.help.source.getBookType
 import io.legado.app.model.Debug
@@ -65,6 +66,36 @@ object JsSourceMarshaller {
             result.add(book)
         }
         return result
+    }
+
+    /**
+     * 解析纯 JS 书源动态发现分类。
+     *
+     * 分类接口是可选能力；返回格式错误或单项无效时只忽略对应结果，
+     * 不影响书源原有 exploreUrl 分类。
+     */
+    fun parseExploreCategories(json: String?, source: BookSource): List<ExploreKind> {
+        if (json.isNullOrBlank()) return emptyList()
+        val array = runCatching { GSON.fromJson(json, JsonArray::class.java) }.getOrNull()
+        if (array == null) {
+            debugLog(source.bookSourceUrl, "⇒getExploreCategories 返回值不是数组，忽略动态分类")
+            return emptyList()
+        }
+        val seenUrls = hashSetOf<String>()
+        return array.mapNotNull { element ->
+            val kind = runCatching { GSON.fromJson(element, ExploreKind::class.java) }.getOrNull()
+            if (kind == null || kind.title.isBlank() || kind.url.isNullOrBlank()
+                || kind.type != ExploreKind.Type.url
+            ) {
+                debugLog(source.bookSourceUrl, "⇒getExploreCategories 存在无效分类项，已忽略")
+                return@mapNotNull null
+            }
+            val absoluteUrl = NetworkUtils.getAbsoluteURL(source.bookSourceUrl, kind.url)
+            if (absoluteUrl.isBlank() || !seenUrls.add(absoluteUrl)) {
+                return@mapNotNull null
+            }
+            kind.copy(url = absoluteUrl)
+        }
     }
 
     fun mergeBookInfo(
