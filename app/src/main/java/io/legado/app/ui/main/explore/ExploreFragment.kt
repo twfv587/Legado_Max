@@ -180,8 +180,8 @@ class ExploreFragment() :
                 exploreUrl = "",
                 // 布局与列数按书源记忆，与旧版发现列表页共用同一组 key
                 layoutMode = getPrefInt("workListLayout_$modernExploreSourceUrl", 1),
-                columnGrid = getPrefInt("workListColumns_$modernExploreSourceUrl", 2),
-                columnWaterfall = getPrefInt("workListColumns_$modernExploreSourceUrl", 2),
+                columnGrid = getPrefInt(modernColumnKey(modernController.currentExploreUrl), 2),
+                columnWaterfall = getPrefInt(modernColumnKey(modernController.currentExploreUrl), 2),
                 showCategoryTab = true,
                 preloadMode = 0,
                 showBlockProgress = modernShowBlockProgress,
@@ -189,6 +189,9 @@ class ExploreFragment() :
             scope = exploreShowViewModel.viewModelScope,
         )
     }
+
+    private fun modernColumnKey(categoryUrl: String?): String =
+        "workListColumns_${modernExploreSourceUrl}_${categoryUrl?.takeIf { it.isNotBlank() } ?: "default"}"
 
     private val modernExploreActions by lazy {
         ExploreShowActions(
@@ -248,9 +251,14 @@ class ExploreFragment() :
             onShowError = { message -> showDialogFragment(TextDialog("ERROR", message)) },
             onShowPhoto = { url, sourceUrl -> showDialogFragment(PhotoDialog(url, sourceUrl)) },
             persistLayoutMode = { putPrefInt("workListLayout_$modernExploreSourceUrl", it) },
-            persistColumnGrid = { putPrefInt("workListColumns_$modernExploreSourceUrl", it) },
-            persistColumnWaterfall = {
-                putPrefInt("workListColumns_$modernExploreSourceUrl", it)
+            loadColumnGrid = { categoryUrl, fallback ->
+                getPrefInt(modernColumnKey(categoryUrl), fallback)
+            },
+            persistColumnGrid = { categoryUrl, count ->
+                putPrefInt(modernColumnKey(categoryUrl), count)
+            },
+            persistColumnWaterfall = { categoryUrl, count ->
+                putPrefInt(modernColumnKey(categoryUrl), count)
             },
             persistShowCategoryTab = {},
             persistPreloadMode = {},
@@ -791,8 +799,8 @@ class ExploreFragment() :
         // 布局与列数按源记忆：切源后同步为新源的值
         modernController.applyPerSourceLayout(
             layoutMode = getPrefInt("workListLayout_${source.bookSourceUrl}", 1),
-            columnGrid = getPrefInt("workListColumns_${source.bookSourceUrl}", 2),
-            columnWaterfall = getPrefInt("workListColumns_${source.bookSourceUrl}", 2),
+            columnGrid = getPrefInt(modernColumnKey(null), 2),
+            columnWaterfall = getPrefInt(modernColumnKey(null), 2),
         )
         exploreShowViewModel.initData(source.bookSourceUrl, null)
     }
