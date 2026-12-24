@@ -862,7 +862,7 @@ private fun NewWorkGridContent(
     val state = rememberLazyGridState()
     val empty = books.isEmpty() && !controller.footer.isLoading && !controller.footer.isError
     LazyVerticalGrid(
-        columns = GridCells.Fixed(controller.columnGrid.coerceIn(1, 8)),
+        columns = GridCells.Fixed(controller.columnGrid.coerceIn(1, 10)),
         state = state,
         modifier = Modifier.fillMaxSize(),
         contentPadding = PaddingValues(start = 10.dp, top = 6.dp, end = 10.dp, bottom = bottomInset),
@@ -1117,7 +1117,7 @@ fun WorkListScreen(
             ) {
                 Text("调整列数", style = MaterialTheme.typography.titleLarge, fontWeight = FontWeight.Bold)
                 Text(
-                    "选择作品网格每行显示的列数。",
+                    "选择${if (controller.isProfileDirectory) "人物目录" else "作品网格"}每行显示的列数。",
                     style = MaterialTheme.typography.bodySmall,
                     color = MaterialTheme.colorScheme.onSurfaceVariant,
                 )
