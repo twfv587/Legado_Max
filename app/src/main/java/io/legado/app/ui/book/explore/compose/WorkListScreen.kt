@@ -82,11 +82,41 @@ fun WorkListContent(
     filterKindsError: String? = null,
 ) {
     var sortMode by remember { mutableIntStateOf(0) }
-    var showSortMenu by remember { mutableStateOf(false) }
-    var showFilterSheet by remember { mutableStateOf(false) }
+    var showSortDialog by remember { mutableStateOf(false) }
+    var activeFilterKey by remember { mutableStateOf<String?>(null) }
     val selectKinds = remember(filterKinds) {
         filterKinds.filter { it.type == ExploreKind.Type.select || it.type == ExploreKind.Type.multiSelect }
     }
+    val infoMap = remember(filterSourceUrl, filterScope, kindsController) {
+        kindsController.infoMap(filterSourceUrl, filterScope)
+    }
+    val defaultFilterValues = remember(selectKinds) {
+        selectKinds.associate { kind ->
+            val options = kind.charsOrDefault()
+            val fallback = kind.default?.takeIf { it in options } ?: options.firstOrNull().orEmpty()
+            kind.title to if (kind.type == ExploreKind.Type.multiSelect) {
+                kind.default.orEmpty().split(',').map(String::trim).filter { it in options }
+                    .distinct().joinToString(",").ifEmpty { fallback.takeIf { kind.default != null }.orEmpty() }
+            } else {
+                fallback
+            }
+        }
+    }
+    var selectedFilterValues by remember(filterSourceUrl, filterScope, selectKinds) {
+        mutableStateOf(selectKinds.associate { kind ->
+            val options = kind.charsOrDefault()
+            val stored = infoMap[kind.title].orEmpty()
+            val value = if (kind.type == ExploreKind.Type.multiSelect) {
+                stored.split(',').map(String::trim).filter { it in options }
+                    .distinct().joinToString(",").ifEmpty { defaultFilterValues[kind.title].orEmpty() }
+            } else {
+                stored.takeIf { it in options } ?: defaultFilterValues[kind.title].orEmpty()
+            }
+            kind.title to value
+        })
+    }
+    var multiFilterDraft by remember { mutableStateOf("") }
+    val activeFilter = selectKinds.firstOrNull { it.title == activeFilterKey }
     val sortedBooks = remember(controller.books, sortMode) {
         when (sortMode) {
             1 -> controller.books.sortedBy { it.name.lowercase() }
@@ -106,45 +136,56 @@ fun WorkListContent(
                 verticalAlignment = Alignment.CenterVertically,
                 horizontalArrangement = Arrangement.spacedBy(8.dp),
             ) {
+                if (selectKinds.isNotEmpty()) {
+                    Row(
+                        Modifier.weight(1f).horizontalScroll(rememberScrollState()),
+                        horizontalArrangement = Arrangement.spacedBy(2.dp),
+                        verticalAlignment = Alignment.CenterVertically,
+                    ) {
+                        selectKinds.forEach { kind ->
+                            val title by rememberKindName(filterSourceUrl, kind, kindsController, filterScope)
+                            val current = selectedFilterValues[kind.title].orEmpty()
+                            val displayValue = current.takeIf { it.isNotBlank() }
+                                ?: defaultFilterValues[kind.title].orEmpty().takeIf { it.isNotBlank() }
+                                ?: "全部"
+                            TextButton(
+                                onClick = {
+                                    activeFilterKey = kind.title
+                                    multiFilterDraft = current
+                                },
+                                contentPadding = PaddingValues(horizontal = 7.dp, vertical = 6.dp),
+                            ) {
+                                Text(
+                                    "$title：$displayValue",
+                                    maxLines = 1,
+                                    overflow = TextOverflow.Ellipsis,
+                                )
+                            }
+                        }
+                    }
+                } else {
+                    Text(
+                        if (filterKindsLoading) "正在读取筛选项…" else "暂无筛选项",
+                        modifier = Modifier.weight(1f),
+                        style = MaterialTheme.typography.labelMedium,
+                        color = MaterialTheme.colorScheme.onSurfaceVariant,
+                    )
+                }
                 Surface(
                     color = MaterialTheme.colorScheme.surfaceContainerHigh,
                     shape = RoundedCornerShape(11.dp),
-                    modifier = Modifier.weight(1f).clickable { showFilterSheet = true },
+                    modifier = Modifier.clickable { showSortDialog = true },
                 ) {
                     Row(
-                        Modifier.padding(horizontal = 12.dp, vertical = 10.dp),
+                        Modifier.padding(horizontal = 11.dp, vertical = 10.dp),
                         verticalAlignment = Alignment.CenterVertically,
-                        horizontalArrangement = Arrangement.spacedBy(8.dp),
+                        horizontalArrangement = Arrangement.spacedBy(5.dp),
                     ) {
-                        Icon(Icons.Default.FilterList, null, tint = MaterialTheme.colorScheme.primary)
-                        Text("筛选", style = MaterialTheme.typography.labelLarge, fontWeight = FontWeight.Medium)
-                        Spacer(Modifier.weight(1f))
+                        Icon(Icons.Default.Sort, null, tint = MaterialTheme.colorScheme.primary)
                         Text(
-                            if (selectKinds.isEmpty()) "无筛选项" else "${selectKinds.size} 项",
-                            style = MaterialTheme.typography.labelSmall,
-                            color = MaterialTheme.colorScheme.onSurfaceVariant,
+                            when (sortMode) { 1 -> "标题 A-Z"; 2 -> "作者 A-Z"; 3 -> "标题 Z-A"; else -> "排序" },
+                            style = MaterialTheme.typography.labelLarge,
                         )
-                    }
-                }
-                Box {
-                    Surface(
-                        color = MaterialTheme.colorScheme.surfaceContainerHigh,
-                        shape = RoundedCornerShape(11.dp),
-                        modifier = Modifier.clickable { showSortMenu = true },
-                    ) {
-                        Row(
-                            Modifier.padding(horizontal = 11.dp, vertical = 10.dp),
-                            verticalAlignment = Alignment.CenterVertically,
-                            horizontalArrangement = Arrangement.spacedBy(5.dp),
-                        ) {
-                            Icon(Icons.Default.Sort, null, tint = MaterialTheme.colorScheme.primary)
-                            Text(when (sortMode) { 1 -> "标题"; 2 -> "作者"; 3 -> "倒序"; else -> "排序" }, style = MaterialTheme.typography.labelLarge)
-                        }
-                    }
-                    DropdownMenu(expanded = showSortMenu, onDismissRequest = { showSortMenu = false }) {
-                        listOf("默认顺序", "标题 A-Z", "作者 A-Z", "标题 Z-A").forEachIndexed { index, label ->
-                            DropdownMenuItem(text = { Text(label) }, onClick = { sortMode = index; showSortMenu = false })
-                        }
                     }
                 }
                 Surface(color = MaterialTheme.colorScheme.surfaceContainerHigh, shape = RoundedCornerShape(11.dp)) {
@@ -202,15 +243,124 @@ fun WorkListContent(
         }
     }
 
-    if (showFilterSheet) {
-        WorkListFilterSheet(
-            kinds = selectKinds,
-            sourceUrl = filterSourceUrl,
-            scope = filterScope,
-            kindsController = kindsController,
-            isLoading = filterKindsLoading,
-            errorMessage = filterKindsError,
-            onDismiss = { showFilterSheet = false },
+    if (showSortDialog) {
+        AlertDialog(
+            onDismissRequest = { showSortDialog = false },
+            title = { Text("作品排序") },
+            text = {
+                Column(
+                    modifier = Modifier.verticalScroll(rememberScrollState()),
+                    verticalArrangement = Arrangement.spacedBy(4.dp),
+                ) {
+                    listOf("默认顺序", "标题 A-Z", "作者 A-Z", "标题 Z-A").forEachIndexed { index, label ->
+                        TextButton(
+                            onClick = {
+                                sortMode = index
+                                showSortDialog = false
+                            },
+                            modifier = Modifier.fillMaxWidth(),
+                        ) {
+                            Text(if (sortMode == index) "✓ $label" else label)
+                        }
+                    }
+                }
+            },
+            confirmButton = {
+                TextButton(onClick = { showSortDialog = false }) { Text("关闭") }
+            },
+        )
+    }
+    if (activeFilter != null) {
+        val options = activeFilter.charsOrDefault()
+        val title by rememberKindName(filterSourceUrl, activeFilter, kindsController, filterScope)
+        val isMultiSelect = activeFilter.type == ExploreKind.Type.multiSelect
+        val selectedSet = multiFilterDraft.split(',').map(String::trim).filter(String::isNotBlank).toSet()
+        AlertDialog(
+            onDismissRequest = { activeFilterKey = null },
+            title = { Text(title) },
+            text = {
+                Column(
+                    modifier = Modifier.heightIn(max = 420.dp).verticalScroll(rememberScrollState()),
+                    verticalArrangement = Arrangement.spacedBy(4.dp),
+                ) {
+                    TextButton(
+                        onClick = {
+                            val updated = selectedFilterValues + (activeFilter.title to defaultFilterValues[activeFilter.title].orEmpty())
+                            selectedFilterValues = updated
+                            kindsController.applySelectFilters(
+                                sourceUrl = filterSourceUrl,
+                                scope = filterScope,
+                                kinds = selectKinds,
+                                values = updated,
+                            )
+                            activeFilterKey = null
+                        },
+                        modifier = Modifier.fillMaxWidth(),
+                    ) {
+                        Text("全部 / 清除")
+                    }
+                    options.forEach { option ->
+                        val selected = if (isMultiSelect) option in selectedSet
+                            else option == selectedFilterValues[activeFilter.title]
+                        TextButton(
+                            onClick = {
+                                if (isMultiSelect) {
+                                    val next = selectedSet.toMutableSet()
+                                    val defaultOption = activeFilter.default?.takeIf { it in options }
+                                    if (option == defaultOption) {
+                                        next.clear()
+                                        next.add(option)
+                                    } else if (option in next) {
+                                        next.remove(option)
+                                        if (next.isEmpty()) defaultOption?.let(next::add)
+                                    } else {
+                                        defaultOption?.let(next::remove)
+                                        next.add(option)
+                                    }
+                                    multiFilterDraft = options.filter { it in next }.joinToString(",")
+                                } else {
+                                    val updated = selectedFilterValues + (activeFilter.title to option)
+                                    selectedFilterValues = updated
+                                    kindsController.applySelectFilters(
+                                        sourceUrl = filterSourceUrl,
+                                        scope = filterScope,
+                                        kinds = selectKinds,
+                                        values = updated,
+                                    )
+                                    activeFilterKey = null
+                                }
+                            },
+                            modifier = Modifier.fillMaxWidth(),
+                        ) {
+                            Text(if (selected) "✓ $option" else option)
+                        }
+                    }
+                }
+            },
+            confirmButton = {
+                if (isMultiSelect) {
+                    TextButton(
+                        onClick = {
+                            val updated = selectedFilterValues + (activeFilter.title to multiFilterDraft)
+                            selectedFilterValues = updated
+                            kindsController.applySelectFilters(
+                                sourceUrl = filterSourceUrl,
+                                scope = filterScope,
+                                kinds = selectKinds,
+                                values = updated,
+                            )
+                            activeFilterKey = null
+                        },
+                    ) { Text("确定") }
+                } else {
+                    TextButton(onClick = { activeFilterKey = null }) { Text("关闭") }
+                }
+            },
+            dismissButton = {
+                if (isMultiSelect) {
+                    TextButton(onClick = { activeFilterKey = null }) { Text("取消") }
+                }
+            },
         )
     }
 }
