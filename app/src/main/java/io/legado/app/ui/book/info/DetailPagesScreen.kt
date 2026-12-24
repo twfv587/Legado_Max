@@ -22,6 +22,7 @@ import androidx.compose.foundation.layout.fillMaxSize
 import androidx.compose.foundation.layout.fillMaxHeight
 import androidx.compose.foundation.layout.fillMaxWidth
 import androidx.compose.foundation.layout.height
+import androidx.compose.foundation.layout.heightIn
 import androidx.compose.foundation.layout.padding
 import androidx.compose.foundation.layout.size
 import androidx.compose.foundation.layout.width
@@ -32,6 +33,7 @@ import androidx.compose.foundation.lazy.LazyColumn
 import androidx.compose.foundation.lazy.items
 import androidx.compose.foundation.lazy.rememberLazyListState
 import androidx.compose.foundation.rememberScrollState
+import androidx.compose.foundation.verticalScroll
 import androidx.compose.foundation.shape.CircleShape
 import androidx.compose.foundation.shape.RoundedCornerShape
 import androidx.compose.material.icons.Icons
@@ -545,7 +547,10 @@ internal fun ProfileDetailPage(
             onDismissRequest = { showSortDialog = false },
             title = { Text("作品排序") },
             text = {
-                Column(verticalArrangement = Arrangement.spacedBy(4.dp)) {
+                Column(
+                    modifier = Modifier.heightIn(max = 420.dp).verticalScroll(rememberScrollState()),
+                    verticalArrangement = Arrangement.spacedBy(4.dp),
+                ) {
                     TextButton(onClick = { onWorkQueryChanged(null, selectedFilters); showSortDialog = false }) { Text(if (selectedSortKey == null) "✓ 网站默认" else "网站默认") }
                     sortOptions.forEach { option ->
                         TextButton(onClick = { onWorkQueryChanged(option.key, selectedFilters); showSortDialog = false }) {
@@ -562,7 +567,10 @@ internal fun ProfileDetailPage(
             onDismissRequest = { showFilterDialog = false },
             title = { Text("选择筛选条件") },
             text = {
-                Column(verticalArrangement = Arrangement.spacedBy(4.dp)) {
+                Column(
+                    modifier = Modifier.heightIn(max = 420.dp).verticalScroll(rememberScrollState()),
+                    verticalArrangement = Arrangement.spacedBy(4.dp),
+                ) {
                     filterOptions.forEach { filter ->
                         Text(
                             filter.label,
