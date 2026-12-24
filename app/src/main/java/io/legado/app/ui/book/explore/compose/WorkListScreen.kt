@@ -183,22 +183,36 @@ fun WorkListContent(
                 Surface(
                     color = MaterialTheme.colorScheme.surfaceContainerHigh,
                     shape = RoundedCornerShape(11.dp),
+                    modifier = Modifier.clickable { controller.switchLayout() },
                 ) {
-                    Row(verticalAlignment = Alignment.CenterVertically) {
-                        IconButton(onClick = { controller.switchLayout() }) {
-                            Icon(
-                                when (controller.layoutMode) {
-                                    EXPLORE_LAYOUT_GRID -> Icons.Default.GridView
-                                    EXPLORE_LAYOUT_TEXT -> Icons.Default.TextFields
-                                    else -> Icons.Default.ViewList
-                                },
-                                contentDescription = "切换作品展示模式",
-                            )
-                        }
+                    Row(
+                        modifier = Modifier.padding(start = 7.dp, end = 5.dp),
+                        verticalAlignment = Alignment.CenterVertically,
+                    ) {
+                        Icon(
+                            when (controller.layoutMode) {
+                                EXPLORE_LAYOUT_GRID -> Icons.Default.GridView
+                                EXPLORE_LAYOUT_TEXT -> Icons.Default.TextFields
+                                else -> Icons.Default.ViewList
+                            },
+                            contentDescription = "切换作品展示模式",
+                            tint = MaterialTheme.colorScheme.primary,
+                        )
+                        Text(
+                            when (controller.layoutMode) {
+                                EXPLORE_LAYOUT_GRID -> "网格"
+                                EXPLORE_LAYOUT_TEXT -> "文字"
+                                else -> "列表"
+                            },
+                            modifier = Modifier.padding(start = 5.dp),
+                            style = MaterialTheme.typography.labelLarge,
+                        )
                         if (controller.layoutMode == EXPLORE_LAYOUT_GRID && onColumnPick != null) {
                             TextButton(onClick = onColumnPick) {
                                 Text("${controller.columnGrid}列")
                             }
+                        } else {
+                            Spacer(Modifier.width(5.dp))
                         }
                     }
                 }
