@@ -451,7 +451,7 @@ private fun DetailCover(book: Book, label: String, modifier: Modifier = Modifier
                 factory = { context ->
                     ImageView(context).apply {
                         scaleType = ImageView.ScaleType.FIT_CENTER
-                        contentDescription = "\${label}：\${book.name}"
+                        contentDescription = "${label}：${book.name}"
                         CoverLoader.load(this, book, fixedRatio = false)
                     }
                 },
