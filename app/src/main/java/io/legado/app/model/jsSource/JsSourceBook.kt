@@ -35,16 +35,50 @@ object JsSourceBook {
     /**
      * 搜索。`filter` 与声明式书源一致，用于「精准搜索」等场景的二次过滤。
      */
+    suspend fun getSearchSortsAwait(source: BookSource, key: String): List<JsProfileSortOption> {
+        val json = JsSourceEngine(source, coroutineContext).callFunctionIfExists(
+            "getSearchSorts",
+            listOf("key" to key),
+        )
+        return JsProfileMarshaller.parseProfileWorkSorts(json)
+    }
+
+    suspend fun getSearchFiltersAwait(source: BookSource, key: String): List<JsProfileFilter> {
+        val json = JsSourceEngine(source, coroutineContext).callFunctionIfExists(
+            "getSearchFilters",
+            listOf("key" to key),
+        )
+        return JsProfileMarshaller.parseProfileWorkFilters(json)
+    }
+
+    /**
+     * 搜索。旧 JS 源仍按 search(key, page) 调用；只有用户选择查询条件时才使用扩展签名。
+     */
     suspend fun searchAwait(
         source: BookSource,
         key: String,
         page: Int? = 1,
         filter: ((name: String, author: String, kind: String?) -> Boolean)? = null,
+        sortKey: String? = null,
+        filters: Map<String, String> = emptyMap(),
     ): ArrayList<SearchBook> {
-        val json = JsSourceEngine(source, coroutineContext).callFunction(
-            "search",
-            listOf("key" to key, "page" to (page ?: 1)),
-        )
+        val engine = JsSourceEngine(source, coroutineContext)
+        val json = if (sortKey.isNullOrBlank() && filters.isEmpty()) {
+            engine.callFunction(
+                "search",
+                listOf("key" to key, "page" to (page ?: 1)),
+            )
+        } else {
+            engine.callExpression(
+                "search(key, page, sortKey, JSON.parse(filtersJson))",
+                listOf(
+                    "key" to key,
+                    "page" to (page ?: 1),
+                    "sortKey" to sortKey,
+                    "filtersJson" to io.legado.app.utils.GSON.toJson(filters),
+                ),
+            )
+        }
         Debug.log(source.bookSourceUrl, json.orEmpty(), state = 10)
         val books = JsSourceMarshaller.parseSearchBooks(json, source)
         if (filter != null) books.removeAll { !filter(it.name, it.author, it.kind) }
