@@ -301,6 +301,14 @@ class ExploreShowController(
         viewModel.explore(profilePageState.page + 1)
     }
 
+    /** 跳转 Profile 目录指定页；分页游标重置，由书源按目标页重新解析。 */
+    fun skipProfilePageTo(targetPage: Int) {
+        if (!isProfileDirectory || targetPage < 1 || targetPage == profilePageState.page) return
+        profiles = emptyList()
+        profilePageState = ExploreShowViewModel.ProfilePageState(targetPage, false, loading = true)
+        viewModel.skipProfileDirectoryPage(targetPage)
+    }
+
     fun applyProfileFilters(filters: Map<String, String>) {
         if (!isProfileDirectory) return
         profiles = emptyList()
