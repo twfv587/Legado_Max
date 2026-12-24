@@ -28,6 +28,8 @@ import io.legado.app.ui.book.explore.exploreKindsWithProfiles
 import io.legado.app.help.source.obtainExploreInfoMap
 import io.legado.app.data.entities.rule.ExploreKind
 import io.legado.app.model.jsSource.JsSourceBook
+import io.legado.app.model.jsSource.JsProfileFilter
+import io.legado.app.model.jsSource.JsProfileSortOption
 import io.legado.app.model.jsSource.Profile
 import io.legado.app.model.jsSource.isJsSource
 import java.util.concurrent.ConcurrentHashMap
@@ -60,6 +62,9 @@ class ExploreShowViewModel(application: Application) : BaseViewModel(application
     /** 人物目录结果独立于 SearchBook，禁止进入书架和作品详情数据链路。 */
     val profileItemsData = MutableLiveData<List<Profile>>()
     val profilePageStateData = MutableLiveData<ProfilePageState>()
+    /** 普通作品发现列表由书源声明的服务端排序/筛选选项。 */
+    val exploreSortOptionsData = MutableLiveData<List<JsProfileSortOption>>()
+    val exploreFilterOptionsData = MutableLiveData<List<JsProfileFilter>>()
     /** 预加载的分类数据缓存（分类URL -> 书籍列表） */
     private val preloadCache = ConcurrentHashMap<String, List<SearchBook>>()
     private var bookSource: BookSource? = null
@@ -69,6 +74,8 @@ class ExploreShowViewModel(application: Application) : BaseViewModel(application
     private var profileNextPageUrl: String? = null
     private var profileHasNext = false
     private var profileFilters: Map<String, String> = emptyMap()
+    private var exploreSortKey: String? = null
+    private var exploreFilters: Map<String, String> = emptyMap()
     private var books = linkedSetOf<SearchBook>()
     /** 原始未过滤的书籍列表，用于屏蔽规则变化时重新过滤 */
     private var allBooks = linkedSetOf<SearchBook>()
@@ -139,6 +146,10 @@ class ExploreShowViewModel(application: Application) : BaseViewModel(application
         profileHasNext = false
         profileItemsData.postValue(emptyList())
         profilePageStateData.postValue(ProfilePageState(1, false))
+        exploreSortKey = null
+        exploreFilters = emptyMap()
+        exploreSortOptionsData.postValue(emptyList())
+        exploreFilterOptionsData.postValue(emptyList())
         preloadCache.clear()
         if (bookSource == null && sourceUrl != null) {
             bookSource = appDb.bookSourceDao.getBookSource(sourceUrl)
@@ -162,6 +173,7 @@ class ExploreShowViewModel(application: Application) : BaseViewModel(application
             currentFilterScope = activeExploreKind
                 ?.takeIf { it.filters != null }
                 ?.let { it.filterScope?.takeIf(String::isNotBlank) ?: it.url }
+            loadExploreQueryOptions(newExploreUrl)
             if (currentProfileKind() != null) loadProfileDirectoryPage(page) else explore()
         } else {
             val kinds = runCatching {
@@ -177,10 +189,13 @@ class ExploreShowViewModel(application: Application) : BaseViewModel(application
             val firstUrl = firstKind?.url
             currentFilterScope = firstKind?.takeIf { it.filters != null }
                 ?.let { it.filterScope?.takeIf(String::isNotBlank) ?: it.url }
+            exploreSortKey = null
+            exploreFilters = emptyMap()
             exploreUrl = firstUrl
             currentKindBaseUrl = firstUrl
             page = parsePageFromUrl(firstUrl)
             pageLiveData.postValue(page)
+            loadExploreQueryOptions(firstUrl.orEmpty())
             if (currentProfileKind() != null) loadProfileDirectoryPage(page) else explore()
         }
     }
@@ -239,7 +254,12 @@ class ExploreShowViewModel(application: Application) : BaseViewModel(application
         val url = buildExploreUrl(page)
         if (url == null) return
         val generation = loadGeneration
-        WebBook.exploreBook(viewModelScope, source, url, page, infoMap = currentFilterScope?.let { obtainExploreInfoMap(source.bookSourceUrl, it) })
+        WebBook.exploreBook(
+            viewModelScope, source, url, page,
+            infoMap = currentFilterScope?.let { obtainExploreInfoMap(source.bookSourceUrl, it) },
+            sortKey = exploreSortKey,
+            filters = exploreFilters,
+        )
             .timeout(if (BuildConfig.DEBUG) 0L else 60000L)
             .onSuccess(IO) { searchBooks ->
                 if (generation != loadGeneration) return@onSuccess
@@ -292,7 +312,12 @@ class ExploreShowViewModel(application: Application) : BaseViewModel(application
         val url = buildExploreUrl(requestPage)
         if (url == null) return
         val generation = loadGeneration
-        WebBook.exploreBook(viewModelScope, source, url, requestPage, infoMap = currentFilterScope?.let { obtainExploreInfoMap(source.bookSourceUrl, it) })
+        WebBook.exploreBook(
+            viewModelScope, source, url, requestPage,
+            infoMap = currentFilterScope?.let { obtainExploreInfoMap(source.bookSourceUrl, it) },
+            sortKey = exploreSortKey,
+            filters = exploreFilters,
+        )
             .timeout(if (BuildConfig.DEBUG) 0L else 60000L)
             .onSuccess(IO) { searchBooks ->
                 if (generation != loadGeneration) return@onSuccess
@@ -317,6 +342,37 @@ class ExploreShowViewModel(application: Application) : BaseViewModel(application
             }
     }
 
+
+    /** 普通 JS 作品列表的排序/筛选声明是可选函数；旧 JS 与声明式书源保持原行为。 */
+    private suspend fun loadExploreQueryOptions(url: String) {
+        val source = bookSource
+        if (source == null || !source.isJsSource() || url.isBlank()) {
+            exploreSortOptionsData.postValue(emptyList())
+            exploreFilterOptionsData.postValue(emptyList())
+            return
+        }
+        val sorts = runCatching { JsSourceBook.getExploreSortsAwait(source, url) }
+            .getOrDefault(emptyList())
+        val filters = runCatching { JsSourceBook.getExploreFiltersAwait(source, url) }
+            .getOrDefault(emptyList())
+        exploreSortOptionsData.postValue(sorts)
+        exploreFilterOptionsData.postValue(filters)
+    }
+
+    /** 切换普通作品排序/筛选后，清空旧数据并从当前分类第一页重新请求。 */
+    fun setExploreQuery(sortKey: String?, filters: Map<String, String>) {
+        if (currentProfileKind() != null) return
+        if (exploreSortKey == sortKey && exploreFilters == filters) return
+        exploreSortKey = sortKey
+        exploreFilters = filters
+        loadGeneration++
+        books.clear()
+        allBooks.clear()
+        page = 1
+        exploreUrl = currentKindBaseUrl
+        pageLiveData.postValue(1)
+        explore()
+    }
 
     /** 人物目录专用加载链路；结果始终是 Profile，不进入作品屏蔽、书架和 SearchBook 缓存。 */
     fun setProfileDirectoryFilters(filters: Map<String, String>) {
