@@ -55,20 +55,39 @@ object JsSourceBook {
     /**
      * 发现。`url` 即书源 `exploreUrl` 里配置的地址，脚本自己决定怎么拼参数。
      */
+    suspend fun getExploreSortsAwait(source: BookSource, url: String): List<JsProfileSortOption> {
+        val json = JsSourceEngine(source, coroutineContext).callFunctionIfExists(
+            "getExploreSorts",
+            listOf("url" to url),
+        )
+        return JsProfileMarshaller.parseProfileWorkSorts(json)
+    }
+
+    suspend fun getExploreFiltersAwait(source: BookSource, url: String): List<JsProfileFilter> {
+        val json = JsSourceEngine(source, coroutineContext).callFunctionIfExists(
+            "getExploreFilters",
+            listOf("url" to url),
+        )
+        return JsProfileMarshaller.parseProfileWorkFilters(json)
+    }
+
     suspend fun exploreAwait(
         source: BookSource,
         url: String,
         page: Int? = 1,
         infoMap: InfoMap? = null,
+        sortKey: String? = null,
+        filters: Map<String, String> = emptyMap(),
     ): ArrayList<SearchBook> {
-        val args = listOf(
-            "url" to url,
-            "page" to (page ?: 1),
-        )
-        val bindings = infoMap?.let { listOf("infoMap" to (it as Any?)) }.orEmpty()
-        val json = JsSourceEngine(source, coroutineContext).callFunction(
-            "explore",
-            args,
+        val bindings = buildList {
+            add("url" to url)
+            add("page" to (page ?: 1))
+            add("sortKey" to sortKey)
+            add("filtersJson" to io.legado.app.utils.GSON.toJson(filters))
+            infoMap?.let { add("infoMap" to (it as Any?)) }
+        }
+        val json = JsSourceEngine(source, coroutineContext).callExpression(
+            "explore(url, page, sortKey, JSON.parse(filtersJson))",
             bindings,
         )
         Debug.log(source.bookSourceUrl, json.orEmpty(), state = 10)
