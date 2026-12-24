@@ -684,7 +684,9 @@ private fun ProfileDirectoryList(
             itemsIndexed(
                 profiles,
                 key = { index, item ->
-                    item.sourceProfileId ?: item.profileUrl.ifBlank { "${item.name}_$index" }
+                    "${item.sourceUrl}|${item.profileType}|" +
+                        (item.sourceProfileId?.takeIf(String::isNotBlank)
+                            ?: item.profileUrl.ifBlank { "${item.name}_$index" })
                 },
             ) { _, profile ->
                 Column(
