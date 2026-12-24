@@ -150,6 +150,7 @@ class NewBookDetailActivity : VMBaseActivity<ComposeOnlyBinding, BookInfoViewMod
                                             putExtra("sourceUrl", book.origin)
                                             putExtra("exploreUrl", genreUrl)
                                             putExtra("exploreName", genreName)
+                                            putExtra("detailWorkListStyle", true)
                                         }
                                     } else {
                                         io.legado.app.ui.book.search.SearchActivity.start(
