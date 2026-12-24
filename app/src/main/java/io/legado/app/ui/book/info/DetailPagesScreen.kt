@@ -419,7 +419,15 @@ internal fun DetailPagesScreen(
                             color = MaterialTheme.colorScheme.onSurfaceVariant,
                             style = MaterialTheme.typography.bodySmall,
                         )
-                        else -> authorWorks.take(6).forEach { WorkRow(it, onOpenWork) }
+                        else -> authorWorks.take(6).forEach { work ->
+                            NewWorkRowCard(
+                                book = work,
+                                data = work.toWorkCardData(),
+                                modifier = Modifier.fillMaxWidth(),
+                                onClick = { onOpenWork(work) },
+                                onLongClick = {},
+                            )
+                        }
                     }
                 }
             }
