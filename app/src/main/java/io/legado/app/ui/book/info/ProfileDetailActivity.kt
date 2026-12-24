@@ -36,6 +36,7 @@ class ProfileDetailActivity : BaseComposeActivity() {
     private var workFilterOptions by mutableStateOf<List<JsProfileFilter>>(emptyList())
     private var selectedWorkSort by mutableStateOf<String?>(null)
     private var selectedWorkFilters by mutableStateOf<Map<String, String>>(emptyMap())
+    private var isFavorited by mutableStateOf(false)
 
     private var sourceUrl: String = ""
 
@@ -50,6 +51,7 @@ class ProfileDetailActivity : BaseComposeActivity() {
         }
         profile = initial
         sourceUrl = initial.sourceUrl
+        isFavorited = ProfileFavoritesStore.contains(this, initial)
         refreshProfile(initial)
     }
 
@@ -99,6 +101,7 @@ class ProfileDetailActivity : BaseComposeActivity() {
                 }
             }.onSuccess { (resolved, firstPage, errors) ->
                 profile = resolved
+                isFavorited = ProfileFavoritesStore.contains(this@ProfileDetailActivity, resolved)
                 works = firstPage?.items.orEmpty()
                 page = firstPage?.page ?: 1
                 hasMore = firstPage?.hasNext == true
@@ -227,6 +230,10 @@ class ProfileDetailActivity : BaseComposeActivity() {
             selectedSortKey = selectedWorkSort,
             selectedFilters = selectedWorkFilters,
             onWorkQueryChanged = ::applyWorkQuery,
+            isFavorited = isFavorited,
+            onToggleFavorite = {
+                isFavorited = ProfileFavoritesStore.toggle(this@ProfileDetailActivity, current)
+            },
         )
     }
 
