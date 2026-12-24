@@ -363,7 +363,8 @@ object WebBook {
                 baseUrl = book.bookUrl,
                 redirectUrl = res.url,
                 body = res.body,
-                canReName = canReName
+                canReName = canReName,
+                onAuthorParsed = onAuthorParsed,
             )
         }
         return book
