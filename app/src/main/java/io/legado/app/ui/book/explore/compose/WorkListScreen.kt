@@ -1,6 +1,8 @@
 package io.legado.app.ui.book.explore.compose
 
 import androidx.compose.material.icons.filled.Person
+import androidx.compose.material.icons.filled.Menu
+import androidx.compose.material.icons.automirrored.filled.ArrowBack
 import com.bumptech.glide.Glide
 import androidx.compose.ui.viewinterop.AndroidView
 import androidx.compose.ui.platform.LocalContext
@@ -899,85 +901,137 @@ fun WorkListScreen(
     var showBookSheet by remember { mutableStateOf(false) }
     var selectedBook by remember { mutableStateOf<SearchBook?>(null) }
     var selectedShelfState by remember { mutableStateOf(BookShelfState.NOT_IN_SHELF) }
+    val drawerState = rememberDrawerState(initialValue = DrawerValue.Closed)
+    val drawerScope = rememberCoroutineScope()
 
-    AppScaffold(topBar = {
-        AppPageTopBar(
-            title = sourceName,
-            onBackClick = actions.onBackClick,
-            actions = {
-                IconButton(onClick = actions.onSearchClick) { Icon(Icons.Default.Search, contentDescription = "搜索") }
-                if (!controller.isProfileDirectory) {
-                    TextButton(onClick = { actions.onPagePick(controller.currentPage) { controller.skipPageTo(it) } }) {
-                        Text("${controller.currentPage} 页")
-                    }
-                }
-                IconButton(onClick = { controller.refreshCurrent() }) { Icon(Icons.Default.Refresh, contentDescription = "刷新") }
-                Box {
-                    IconButton(onClick = { showMore = true }) { Text("⋮") }
-                    DropdownMenu(expanded = showMore, onDismissRequest = { showMore = false }) {
-                        if (!controller.isProfileDirectory) {
-                            DropdownMenuItem(text = { Text("添加当前页全部作品到书架") }, onClick = { showMore = false; actions.onAddAllToShelfClick() })
-                        }
-                        DropdownMenuItem(
-                            text = { Text("跳转当前URL") },
-                            onClick = { showMore = false; onOpenCurrentAddress() },
+    ModalNavigationDrawer(
+        drawerState = drawerState,
+        gesturesEnabled = !controller.isProfileDirectory,
+        drawerContent = {
+            if (!controller.isProfileDirectory) {
+                ModalDrawerSheet {
+                    Row(
+                        modifier = Modifier.fillMaxWidth().padding(start = 18.dp, end = 12.dp, top = 16.dp, bottom = 12.dp),
+                        verticalAlignment = Alignment.CenterVertically,
+                    ) {
+                        Text(
+                            text = "网站分类",
+                            style = MaterialTheme.typography.titleLarge,
+                            fontWeight = FontWeight.SemiBold,
+                            modifier = Modifier.weight(1f),
                         )
-                        if (!controller.isProfileDirectory) {
-                            DropdownMenuItem(text = { Text("切换布局") }, onClick = { showMore = false; controller.switchLayout() })
-                        }
-                        if (!controller.isProfileDirectory && controller.layoutMode == EXPLORE_LAYOUT_GRID) {
-                            DropdownMenuItem(text = { Text("调整网格列数") }, onClick = {
-                                showMore = false
-                                actions.onColumnPick(controller.columnGrid) { controller.selectColumnCount(it) }
-                            })
-                        }
-                        if (!controller.isProfileDirectory) {
-                            DropdownMenuItem(text = { Text("屏蔽规则") }, onClick = { showMore = false; actions.onShowBlockRuleClick() })
-                        }
+                        TextButton(onClick = {
+                            drawerScope.launch { drawerState.close() }
+                            actions.onBackClick()
+                        }) { Text("返回") }
                     }
-                }
-            },
-        )
-    }) { padding ->
-        Column(Modifier.fillMaxSize().padding(padding)) {
-            val actionKinds = sourceKinds.filter { it.type == ExploreKind.Type.button && !it.action.isNullOrBlank() }
-            if (actionKinds.isNotEmpty()) {
-                Row(
-                    Modifier.fillMaxWidth().horizontalScroll(rememberScrollState()).padding(horizontal = 12.dp, vertical = 5.dp),
-                    horizontalArrangement = Arrangement.spacedBy(8.dp),
-                ) {
-                    actionKinds.forEach { kind ->
-                        AssistChip(
-                            onClick = { kindsController.evalAction(sourceUrl, kind.action!!, kind.title) },
-                            label = { Text(kind.title, maxLines = 1, overflow = TextOverflow.Ellipsis) },
+                    if (sourceKindsLoading && sourceKinds.isEmpty()) {
+                        LinearProgressIndicator(Modifier.fillMaxWidth().padding(horizontal = 16.dp))
+                    }
+                    if (sourceKindsError != null && sourceKinds.isEmpty()) {
+                        Text(
+                            text = sourceKindsError.orEmpty(),
+                            modifier = Modifier.padding(horizontal = 18.dp, vertical = 12.dp),
+                            color = MaterialTheme.colorScheme.error,
+                            style = MaterialTheme.typography.bodySmall,
+                        )
+                    }
+                    Column(
+                        Modifier.fillMaxWidth().weight(1f, fill = false).verticalScroll(rememberScrollState()),
+                    ) {
+                        ExploreCategoryGroups(
+                            sourceUrl = sourceUrl,
+                            sourceKinds = sourceKinds,
+                            selectableKinds = controller.kinds,
+                            selectedIndex = controller.currentCategoryIndex,
+                            onCategorySelected = { index ->
+                                drawerScope.launch { drawerState.close() }
+                                controller.selectCategory(index)
+                            },
+                            modifier = Modifier.padding(bottom = 16.dp),
                         )
                     }
                 }
             }
-            ExploreCategoryGroups(
-                sourceUrl = sourceUrl,
-                sourceKinds = sourceKinds,
-                selectableKinds = controller.kinds,
-                selectedIndex = controller.currentCategoryIndex,
-                onCategorySelected = controller::selectCategory,
-            )
-            WorkListContent(
-                controller = controller,
-                onOpenBook = actions.onOpenBook,
-                onOpenProfile = actions.onOpenProfile,
-                filterKinds = sourceKinds,
-                filterSourceUrl = sourceUrl,
-                kindsController = kindsController,
-                filterKindsLoading = sourceKindsLoading,
-                filterKindsError = sourceKindsError,
-                onBookLongClick = { book ->
-                    selectedBook = book
-                    selectedShelfState = controller.getBookShelfState(book)
-                    showBookSheet = true
+        },
+    ) {
+        AppScaffold(topBar = {
+            AppPageTopBar(
+                title = sourceName,
+                onBackClick = {
+                    if (!controller.isProfileDirectory) drawerScope.launch { drawerState.open() }
+                    else actions.onBackClick()
                 },
-                onShowBlockRuleClick = actions.onShowBlockRuleClick,
-                modifier = Modifier.weight(1f),
+                backIcon = if (!controller.isProfileDirectory) Icons.Default.Menu else Icons.AutoMirrored.Filled.ArrowBack,
+                backContentDescription = if (!controller.isProfileDirectory) "打开网站分类" else "返回",
+                actions = {
+                    IconButton(onClick = actions.onSearchClick) { Icon(Icons.Default.Search, contentDescription = "搜索") }
+                    if (!controller.isProfileDirectory) {
+                        TextButton(onClick = { actions.onPagePick(controller.currentPage) { controller.skipPageTo(it) } }) {
+                            Text("${controller.currentPage} 页")
+                        }
+                    }
+                    IconButton(onClick = { controller.refreshCurrent() }) { Icon(Icons.Default.Refresh, contentDescription = "刷新") }
+                    Box {
+                        IconButton(onClick = { showMore = true }) { Text("⋮") }
+                        DropdownMenu(expanded = showMore, onDismissRequest = { showMore = false }) {
+                            if (!controller.isProfileDirectory) {
+                                DropdownMenuItem(text = { Text("添加当前页全部作品到书架") }, onClick = { showMore = false; actions.onAddAllToShelfClick() })
+                            }
+                            DropdownMenuItem(
+                                text = { Text("跳转当前URL") },
+                                onClick = { showMore = false; onOpenCurrentAddress() },
+                            )
+                            if (!controller.isProfileDirectory) {
+                                DropdownMenuItem(text = { Text("切换布局") }, onClick = { showMore = false; controller.switchLayout() })
+                            }
+                            if (!controller.isProfileDirectory && controller.layoutMode == EXPLORE_LAYOUT_GRID) {
+                                DropdownMenuItem(text = { Text("调整网格列数") }, onClick = {
+                                    showMore = false
+                                    actions.onColumnPick(controller.columnGrid) { controller.selectColumnCount(it) }
+                                })
+                            }
+                            if (!controller.isProfileDirectory) {
+                                DropdownMenuItem(text = { Text("屏蔽规则") }, onClick = { showMore = false; actions.onShowBlockRuleClick() })
+                            }
+                        }
+                    }
+                },
             )
+        }) { padding ->
+            Column(Modifier.fillMaxSize().padding(padding)) {
+                val actionKinds = sourceKinds.filter { it.type == ExploreKind.Type.button && !it.action.isNullOrBlank() }
+                if (actionKinds.isNotEmpty()) {
+                    Row(
+                        Modifier.fillMaxWidth().horizontalScroll(rememberScrollState()).padding(horizontal = 12.dp, vertical = 5.dp),
+                        horizontalArrangement = Arrangement.spacedBy(8.dp),
+                    ) {
+                        actionKinds.forEach { kind ->
+                            AssistChip(
+                                onClick = { kindsController.evalAction(sourceUrl, kind.action!!, kind.title) },
+                                label = { Text(kind.title, maxLines = 1, overflow = TextOverflow.Ellipsis) },
+                            )
+                        }
+                    }
+                }
+                WorkListContent(
+                    controller = controller,
+                    onOpenBook = actions.onOpenBook,
+                    onOpenProfile = actions.onOpenProfile,
+                    filterKinds = sourceKinds,
+                    filterSourceUrl = sourceUrl,
+                    kindsController = kindsController,
+                    filterKindsLoading = sourceKindsLoading,
+                    filterKindsError = sourceKindsError,
+                    onBookLongClick = { book ->
+                        selectedBook = book
+                        selectedShelfState = controller.getBookShelfState(book)
+                        showBookSheet = true
+                    },
+                    onShowBlockRuleClick = actions.onShowBlockRuleClick,
+                    modifier = Modifier.weight(1f),
+                )
+            }
         }
     }
 
