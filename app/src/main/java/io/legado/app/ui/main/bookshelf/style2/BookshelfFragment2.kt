@@ -247,7 +247,7 @@ class BookshelfFragment2() :
             tagFilter = null
             if (isAdded) {
                 binding.titleBar.title = getString(R.string.bookshelf)
-                binding.refreshLayout.isEnabled = true
+                binding.refreshLayout.isEnabled = !showProfiles
                 enableRefresh = true
             }
         } else {
