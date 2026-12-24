@@ -81,11 +81,12 @@ fun WorkListContent(
     filterKindsLoading: Boolean = false,
     filterKindsError: String? = null,
     onPagePick: ((Int) -> Unit)? = null,
-    onColumnPick: (() -> Unit)? = null,
 ) {
     var showSortDialog by remember { mutableStateOf(false) }
     var showFilterDialog by remember { mutableStateOf(false) }
     var showPageSheet by remember { mutableStateOf(false) }
+    var showColumnSheet by remember { mutableStateOf(false) }
+    var columnDraft by remember(controller.columnGrid) { mutableIntStateOf(controller.columnGrid) }
     var pageDraft by remember(controller.currentPage) { mutableStateOf(controller.currentPage.toString()) }
     val selectKinds = remember(filterKinds) {
         filterKinds.filter { it.type == ExploreKind.Type.select || it.type == ExploreKind.Type.multiSelect }
@@ -199,8 +200,11 @@ fun WorkListContent(
                             modifier = Modifier.padding(start = 5.dp),
                             style = MaterialTheme.typography.labelLarge,
                         )
-                        if (controller.layoutMode == EXPLORE_LAYOUT_GRID && onColumnPick != null) {
-                            TextButton(onClick = onColumnPick) {
+                        if (controller.layoutMode == EXPLORE_LAYOUT_GRID) {
+                            TextButton(onClick = {
+                                columnDraft = controller.columnGrid
+                                showColumnSheet = true
+                            }) {
                                 Row(verticalAlignment = Alignment.CenterVertically, horizontalArrangement = Arrangement.spacedBy(4.dp)) {
                                     Icon(Icons.Default.GridView, contentDescription = null, modifier = Modifier.size(16.dp))
                                     Text("${controller.columnGrid}列")
@@ -264,7 +268,10 @@ fun WorkListContent(
                     onApplyFilters = controller::applyProfileFilters,
                     onLoadMore = controller::loadNextProfilePage,
                     columnCount = controller.columnGrid,
-                    onColumnPick = onColumnPick,
+                    onColumnPick = {
+                        columnDraft = controller.columnGrid
+                        showColumnSheet = true
+                    },
                 )
             } else when (controller.layoutMode) {
                 EXPLORE_LAYOUT_GRID -> NewWorkGridContent(controller, sortedBooks, cards, onOpenBook, onBookLongClick, bottomInset)
@@ -498,6 +505,17 @@ fun WorkListContent(
             }
         }
     }
+    if (showColumnSheet) {
+        ColumnCountBottomSheet(
+            current = columnDraft,
+            description = "选择作品网格每行显示的列数。",
+            onDismiss = { showColumnSheet = false },
+            onApply = {
+                controller.selectColumnCount(it)
+                showColumnSheet = false
+            },
+        )
+    }
     if (onPagePick != null && showPageSheet) {
         ModalBottomSheet(
             onDismissRequest = { showPageSheet = false },
@@ -542,6 +560,50 @@ fun WorkListContent(
     }
 }
 
+
+
+@OptIn(ExperimentalMaterial3Api::class)
+@Composable
+private fun ColumnCountBottomSheet(
+    current: Int,
+    description: String,
+    onDismiss: () -> Unit,
+    onApply: (Int) -> Unit,
+) {
+    var draft by remember(current) { mutableIntStateOf(current.coerceIn(1, 10)) }
+    ModalBottomSheet(
+        onDismissRequest = onDismiss,
+        sheetState = rememberModalBottomSheetState(skipPartiallyExpanded = true),
+        containerColor = MaterialTheme.colorScheme.surface,
+        dragHandle = { BottomSheetDefaults.DragHandle() },
+    ) {
+        Column(
+            Modifier.fillMaxWidth().navigationBarsPadding()
+                .padding(horizontal = 20.dp).padding(bottom = 24.dp),
+            verticalArrangement = Arrangement.spacedBy(14.dp),
+        ) {
+            Text("调整列数", style = MaterialTheme.typography.titleLarge, fontWeight = FontWeight.Bold)
+            Text(description, style = MaterialTheme.typography.bodySmall, color = MaterialTheme.colorScheme.onSurfaceVariant)
+            FlowRow(
+                modifier = Modifier.fillMaxWidth(),
+                horizontalArrangement = Arrangement.spacedBy(8.dp),
+                verticalArrangement = Arrangement.spacedBy(8.dp),
+            ) {
+                (1..10).forEach { count ->
+                    FilterChip(
+                        selected = draft == count,
+                        onClick = { draft = count },
+                        label = { Text("${count}列") },
+                    )
+                }
+            }
+            Row(Modifier.fillMaxWidth(), horizontalArrangement = Arrangement.End) {
+                TextButton(onClick = onDismiss) { Text("取消") }
+                Button(onClick = { onApply(draft) }) { Text("应用") }
+            }
+        }
+    }
+}
 
 @Composable
 private fun ProfileDirectoryList(
@@ -1107,48 +1169,15 @@ fun WorkListScreen(
     }
 
     if (showColumnSheet) {
-        ModalBottomSheet(
-            onDismissRequest = { showColumnSheet = false },
-            sheetState = rememberModalBottomSheetState(skipPartiallyExpanded = true),
-            containerColor = MaterialTheme.colorScheme.surface,
-            dragHandle = { BottomSheetDefaults.DragHandle() },
-        ) {
-            Column(
-                Modifier.fillMaxWidth().navigationBarsPadding()
-                    .padding(horizontal = 20.dp).padding(bottom = 24.dp),
-                verticalArrangement = Arrangement.spacedBy(14.dp),
-            ) {
-                Text("调整列数", style = MaterialTheme.typography.titleLarge, fontWeight = FontWeight.Bold)
-                Text(
-                    "选择${if (controller.isProfileDirectory) "人物目录" else "作品网格"}每行显示的列数。",
-                    style = MaterialTheme.typography.bodySmall,
-                    color = MaterialTheme.colorScheme.onSurfaceVariant,
-                )
-                FlowRow(
-                    modifier = Modifier.fillMaxWidth(),
-                    horizontalArrangement = Arrangement.spacedBy(8.dp),
-                    verticalArrangement = Arrangement.spacedBy(8.dp),
-                ) {
-                    (1..10).forEach { count ->
-                        FilterChip(
-                            selected = columnDraft == count,
-                            onClick = { columnDraft = count },
-                            label = { Text("${count}列") },
-                        )
-                    }
-                }
-                Row(
-                    Modifier.fillMaxWidth(),
-                    horizontalArrangement = Arrangement.End,
-                ) {
-                    TextButton(onClick = { showColumnSheet = false }) { Text("取消") }
-                    Button(onClick = {
-                        controller.selectColumnCount(columnDraft)
-                        showColumnSheet = false
-                    }) { Text("应用") }
-                }
-            }
-        }
+        ColumnCountBottomSheet(
+            current = columnDraft,
+            description = if (controller.isProfileDirectory) "选择人物目录每行显示的列数。" else "选择作品网格每行显示的列数。",
+            onDismiss = { showColumnSheet = false },
+            onApply = {
+                controller.selectColumnCount(it)
+                showColumnSheet = false
+            },
+        )
     }
 
     if (showBookSheet) {
