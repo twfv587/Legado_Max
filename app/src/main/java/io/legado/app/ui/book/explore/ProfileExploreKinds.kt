@@ -8,14 +8,21 @@ import io.legado.app.model.jsSource.JsSourceBook
 import io.legado.app.model.jsSource.isJsSource
 
 /**
- * 将书源明确声明的人物目录合并进发现分类。
+ * 将纯 JS 书源动态发现分类及其明确声明的人物目录合并进发现分类。
  *
- * 旧 JSON、旧纯 JS，以及未声明 legado.profile v1/profileList 的 JS 书源
- * 均只返回原有作品分类，保持旧书源兼容性。
+ * getExploreCategories() 是可选接口；旧 JSON、旧纯 JS 未实现时继续使用原有 exploreUrl。
+ * 人物目录仍必须明确声明 legado.profile v1/profileList，不能把普通分类伪装成人物目录。
  */
 internal suspend fun BookSource.exploreKindsWithProfiles(): List<ExploreKind> {
-    val kinds = exploreKinds().filter { !it.url.isNullOrBlank() }
-    if (!isJsSource()) return kinds
+    val configuredKinds = exploreKinds().filter { !it.url.isNullOrBlank() }
+    if (!isJsSource()) return configuredKinds
+
+    // 先保留书源原有分类，再追加动态菜单项；相同 URL 只保留原有配置项。
+    val dynamicKinds = JsSourceBook.getExploreCategoriesAwait(this)
+    val kinds = configuredKinds + dynamicKinds.filterNot { dynamic ->
+        configuredKinds.any { it.url == dynamic.url }
+    }
+
     val capabilities = JsSourceBook.getProfileCapabilitiesAwait(this) ?: return kinds
     if (!capabilities.capabilities.profileList) return kinds
 
