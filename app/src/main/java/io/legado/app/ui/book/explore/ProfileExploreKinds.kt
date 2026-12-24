@@ -4,6 +4,7 @@ import io.legado.app.data.entities.BookSource
 import io.legado.app.data.entities.rule.ExploreKind
 import io.legado.app.data.entities.rule.ExploreProfileFilter
 import io.legado.app.help.source.exploreKinds
+import io.legado.app.model.Debug
 import io.legado.app.model.jsSource.JsSourceBook
 import io.legado.app.model.jsSource.isJsSource
 
@@ -18,7 +19,11 @@ internal suspend fun BookSource.exploreKindsWithProfiles(): List<ExploreKind> {
     if (!isJsSource()) return configuredKinds
 
     // 先保留书源原有分类，再追加动态菜单项；相同 URL 只保留原有配置项。
-    val dynamicKinds = JsSourceBook.getExploreCategoriesAwait(this)
+    val dynamicKinds = runCatching {
+        JsSourceBook.getExploreCategoriesAwait(this)
+    }.onFailure {
+        Debug.log(bookSourceUrl, "⇒getExploreCategories 执行失败，继续使用原有发现分类：${it.localizedMessage}")
+    }.getOrDefault(emptyList())
     val kinds = configuredKinds + dynamicKinds.filterNot { dynamic ->
         configuredKinds.any { it.url == dynamic.url }
     }
