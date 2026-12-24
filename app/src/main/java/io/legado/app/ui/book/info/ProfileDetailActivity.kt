@@ -75,9 +75,10 @@ class ProfileDetailActivity : BaseComposeActivity() {
                         ?: throw NoStackTraceException("书源未声明人物能力")
 
                     // 资料与作品是独立能力：任一接口失败都不能阻断另一项。
-                    val detailResult = if (capabilities.capabilities.profileDetail) {
+                    val detailResult = if (capabilities.capabilities.profileDetail && initial.profileType != "maker") {
                         runCatching { JsSourceBook.getProfileAwait(source, initial) }
                     } else {
+                        // 发行商只是借用 Profile 列表/作品协议，不请求女优资料页。
                         Result.success(initial)
                     }
                     // 人物类型来自目录条目；详情接口未返回类型时必须保留初始类型，确保收藏身份稳定。
