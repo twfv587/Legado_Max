@@ -956,20 +956,13 @@ fun WorkListScreen(
                     }
                 }
             }
-            if (controller.kinds.isNotEmpty()) {
-                Row(
-                    Modifier.fillMaxWidth().horizontalScroll(rememberScrollState()).padding(horizontal = 12.dp, vertical = 9.dp),
-                    horizontalArrangement = Arrangement.spacedBy(8.dp),
-                ) {
-                    controller.kinds.forEachIndexed { index, kind ->
-                        FilterChip(
-                            selected = controller.currentCategoryIndex == index,
-                            onClick = { controller.selectCategory(index) },
-                            label = { Text(kind.title, maxLines = 1, overflow = TextOverflow.Ellipsis) },
-                        )
-                    }
-                }
-            }
+            ExploreCategoryGroups(
+                sourceUrl = sourceUrl,
+                sourceKinds = sourceKinds,
+                selectableKinds = controller.kinds,
+                selectedIndex = controller.currentCategoryIndex,
+                onCategorySelected = controller::selectCategory,
+            )
             WorkListContent(
                 controller = controller,
                 onOpenBook = actions.onOpenBook,
