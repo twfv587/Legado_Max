@@ -9,6 +9,8 @@ import io.legado.app.R
 import io.legado.app.data.entities.SearchBook
 import io.legado.app.data.entities.rule.ExploreKind
 import io.legado.app.model.jsSource.Profile
+import io.legado.app.model.jsSource.JsProfileFilter
+import io.legado.app.model.jsSource.JsProfileSortOption
 import io.legado.app.ui.book.explore.ExploreShowViewModel
 import kotlinx.coroutines.CoroutineScope
 import kotlinx.coroutines.delay
@@ -150,6 +152,14 @@ class ExploreShowController(
         private set
     var isProfileDirectory by mutableStateOf(false)
         private set
+    var exploreSortOptions by mutableStateOf<List<JsProfileSortOption>>(emptyList())
+        private set
+    var exploreFilterOptions by mutableStateOf<List<JsProfileFilter>>(emptyList())
+        private set
+    var selectedExploreSortKey by mutableStateOf<String?>(null)
+        private set
+    var selectedExploreFilters by mutableStateOf<Map<String, String>>(emptyMap())
+        private set
     var currentCategoryIndex by mutableIntStateOf(0)
         private set
     var pageTitle by mutableStateOf(initialArgs.exploreName)
@@ -258,6 +268,28 @@ class ExploreShowController(
 
     fun onProfilesLoaded(loaded: List<Profile>) {
         profiles = loaded
+    }
+
+    fun onExploreSortOptionsLoaded(loaded: List<JsProfileSortOption>) {
+        exploreSortOptions = loaded
+    }
+
+    fun onExploreFilterOptionsLoaded(loaded: List<JsProfileFilter>) {
+        exploreFilterOptions = loaded
+    }
+
+    fun applyExploreQuery(sortKey: String?, filters: Map<String, String>) {
+        if (isProfileDirectory) return
+        if (selectedExploreSortKey == sortKey && selectedExploreFilters == filters) return
+        selectedExploreSortKey = sortKey
+        selectedExploreFilters = filters
+        updateBooks(emptyList())
+        footer = ExploreLoadMoreState(isLoading = true)
+        topFooter = ExploreLoadMoreState(visible = false)
+        oldPage = -1
+        restorePendingUrl = currentExploreUrl
+        clearAllPending = false
+        viewModel.setExploreQuery(sortKey, filters)
     }
 
     fun onProfilePageStateChanged(state: ExploreShowViewModel.ProfilePageState) {
@@ -495,6 +527,10 @@ class ExploreShowController(
         // LaunchedEffect(controller.currentExploreUrl) 也会重启等待新值
         currentExploreUrl = null
         isProfileDirectory = false
+        exploreSortOptions = emptyList()
+        exploreFilterOptions = emptyList()
+        selectedExploreSortKey = null
+        selectedExploreFilters = emptyMap()
         profiles = emptyList()
         profilePageState = ExploreShowViewModel.ProfilePageState(1, false)
         restorePendingUrl = null
@@ -521,6 +557,10 @@ class ExploreShowController(
         val kind = kinds[position]
         val url = kind.url ?: return null
         isProfileDirectory = kind.itemType == "profile"
+        exploreSortOptions = emptyList()
+        exploreFilterOptions = emptyList()
+        selectedExploreSortKey = null
+        selectedExploreFilters = emptyMap()
         profiles = emptyList()
         profilePageState = ExploreShowViewModel.ProfilePageState(1, false)
         saveCurrentScrollPosition()
@@ -572,6 +612,10 @@ class ExploreShowController(
         viewModel.clearPreloadCache()
         currentCategoryIndex = kinds.indexOfFirst { it.url == url }.coerceAtLeast(0)
         isProfileDirectory = kinds.getOrNull(currentCategoryIndex)?.itemType == "profile"
+        exploreSortOptions = emptyList()
+        exploreFilterOptions = emptyList()
+        selectedExploreSortKey = null
+        selectedExploreFilters = emptyMap()
         profiles = emptyList()
         profilePageState = ExploreShowViewModel.ProfilePageState(1, false)
         books = emptyList()
