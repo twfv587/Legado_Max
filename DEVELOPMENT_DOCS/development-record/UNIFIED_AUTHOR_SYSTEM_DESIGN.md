@@ -917,3 +917,20 @@ JSON 与 JS 最终应进入相同的业务模型和页面状态，不让 UI 感�
 - `ca051dd96655e2f9eecb458ae6ed64095eaaa9f8`
 
 **验证状态**：以上修改已提交到 `docs/app-manual-and-history`。尚未确认新的 Kotlin 编译、Spotless、Android Lint 或 Release S APK 构建结果；需要检查提交后自动触发的 Actions。真机验证尚未进行。
+
+
+### 17.15 普通作品列表排序与筛选弹窗统一（2026-12-24）
+
+根据用户要求，仅调整普通作品列表的排序与筛选 UI/交互，使其与人物详情页的选择方式保持一致；本轮不涉及书源适配。
+
+1. **排序弹窗**：普通作品列表排序入口由下拉菜单改为 Material 3 `AlertDialog`，包含默认顺序、标题 A-Z、作者 A-Z、标题 Z-A；当前选项使用 `✓` 标记，弹窗提供关闭操作。
+2. **筛选入口**：移除原先集中展示全部筛选项的 `ModalBottomSheet`。普通作品列表改为按筛选项分别显示“筛选项名称：当前值”的入口，点击某一项后打开独立 `AlertDialog`。
+3. **单选筛选**：选项逐项显示，当前值使用 `✓` 标记；选择后立即调用原有 `ExploreKindsController.applySelectFilters` 应用，并关闭弹窗。“全部 / 清除”恢复该筛选项原有默认值语义。
+4. **多选筛选**：继续保留原有多选能力。弹窗内可逐项切换，点击“确定”后统一应用；“取消”或关闭弹窗不提交未确认的草稿。默认选项与其他选项的互斥处理沿用原有规则。
+5. **业务边界**：继续读取原有 `ExploreKind` 选项、`infoMap` 当前值及 `kind.action`；仍通过原有 `applySelectFilters` 写入筛选值并执行 action。没有修改书源接口、数据解析、请求参数、分页加载、作品列表布局、人物详情页或书源仓库。
+6. **排序边界**：保留原有四种本地排序模式及其排序算法，仅将下拉菜单替换为与人物详情页一致的确认弹窗样式。
+
+涉及文件：
+- `app/src/main/java/io/legado/app/ui/book/explore/compose/WorkListScreen.kt`
+
+**验证状态**：代码已提交到 `docs/app-manual-and-history` 分支。尚未运行 Kotlin 编译、Spotless、Android Lint、GitHub Actions、Release S APK 构建或真机验证；本轮未启动构建。需后续通过编译与设备测试确认弹窗显示、单选即时应用、多选确认/取消及默认值清除行为。
