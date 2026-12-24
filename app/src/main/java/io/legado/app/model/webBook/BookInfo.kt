@@ -98,6 +98,7 @@ object BookInfo {
         baseUrl: String,
         redirectUrl: String,
         canReName: Boolean,
+        onAuthorParsed: ((Book) -> Unit)? = null,
     ) {
         val infoRule = bookSource.getBookInfoRule()
         infoRule.init?.let {
