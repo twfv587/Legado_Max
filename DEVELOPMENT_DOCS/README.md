@@ -20,6 +20,7 @@
 - [搜索页盘点](development-record/PAGE_AUDIT_SEARCH.md)
 - [视频播放器盘点](development-record/PAGE_AUDIT_VIDEO_PLAYER.md)
 - [搜索与新版书源能力待办](roadmap/SEARCH_AND_SOURCE_CAPABILITIES_BACKLOG.md)
+- [作品封面双角标字段接口归档](archive/作品封面双角标字段接口.md)：`coverBadge` 分类角标与 `duration` 视频时长字段的来源、返回结构、展示约定和验证状态。
 - [分支与 main 差异盘点（2026-12-24）](development-record/BRANCH_AUDIT_2026-12-24.md)
 
 ## 目录说明
