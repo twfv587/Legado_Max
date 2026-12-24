@@ -106,6 +106,7 @@ import io.legado.app.help.book.isVideo
 import io.legado.app.help.glide.CoverLoader
 import io.legado.app.ui.book.explore.compose.NewWorkGridCard
 import io.legado.app.ui.book.explore.compose.NewWorkRowCard
+import io.legado.app.ui.widgets.work.resolveWorkCoverUrl
 import io.legado.app.ui.widgets.work.toWorkCardData
 import kotlinx.coroutines.flow.collect
 import kotlinx.coroutines.flow.distinctUntilChanged
