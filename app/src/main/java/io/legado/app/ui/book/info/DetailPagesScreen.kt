@@ -807,10 +807,12 @@ internal fun ProfileDetailPage(
                     style = MaterialTheme.typography.titleLarge,
                     fontWeight = FontWeight.Bold,
                 )
-                TextButton(onClick = {
-                    pageInput = page.toString()
-                    showPageDialog = true
-                }) { Text("第 $page 页") }
+                if (onPageChange != null) {
+                    TextButton(onClick = {
+                        pageInput = page.toString()
+                        showPageDialog = true
+                    }) { Text("第 $page 页") }
+                }
                 if (worksLayout == "grid") {
                     TextButton(onClick = { showColumnDialog = true }) { Text("$workColumnCount 列") }
                 }
