@@ -34,6 +34,7 @@ import androidx.compose.foundation.shape.RoundedCornerShape
 import androidx.compose.material.icons.Icons
 import androidx.compose.material.icons.filled.Bookmark
 import androidx.compose.material.icons.filled.ChevronRight
+import androidx.compose.material.icons.filled.Close
 import androidx.compose.material.icons.filled.ExpandLess
 import androidx.compose.material.icons.filled.ExpandMore
 import androidx.compose.material.icons.filled.Favorite
@@ -435,7 +436,9 @@ private fun ImagePreviewDialog(url: String, onDismiss: () -> Unit) {
                 update = { image -> Glide.with(context).load(url).into(image) },
                 modifier = Modifier.fillMaxWidth().fillMaxHeight(0.92f),
             )
-            Text("点击任意位置关闭", modifier = Modifier.align(Alignment.BottomCenter).padding(20.dp), color = androidx.compose.ui.graphics.Color.White, style = MaterialTheme.typography.labelMedium)
+            IconButton(onClick = onDismiss, modifier = Modifier.align(Alignment.TopEnd).padding(12.dp)) {
+                Icon(Icons.Default.Close, contentDescription = "关闭图片预览", tint = androidx.compose.ui.graphics.Color.White)
+            }
         }
     }
 }
@@ -628,7 +631,7 @@ internal fun ProfileDetailPage(
                         }
                     } else Spacer(Modifier.width(1.dp))
                     if (filterOptions.isNotEmpty()) {
-                        Row(horizontalArrangement = Arrangement.spacedBy(2.dp)) {
+                        Row(Modifier.horizontalScroll(rememberScrollState()), horizontalArrangement = Arrangement.spacedBy(2.dp)) {
                             filterOptions.forEach { filter ->
                                 val value = selectedFilters[filter.key]
                                 TextButton(onClick = { activeFilterKey = filter.key }) {
