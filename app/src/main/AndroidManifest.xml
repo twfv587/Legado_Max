@@ -258,6 +258,10 @@
             android:name=".ui.book.info.RecommendedVideoRuleEditActivity"
             android:exported="false" />
         <activity
+            android:name=".ui.book.info.ProfileFavoritesActivity"
+            android:launchMode="standard"
+            android:exported="false" />
+        <activity
             android:name=".ui.book.info.ProfileDetailActivity"
             android:launchMode="standard"
             android:exported="false" />
