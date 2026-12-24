@@ -302,8 +302,15 @@ class BookInfoViewModel(application: Application) : BaseViewModel(application) {
                 return
             }
             AppLog.putReaderDebug("[TOC] loadBookInfo开始: bookUrl=${book.bookUrl}")
-            WebBook.getBookInfo(scope, bookSource, book, canReName = canReName)
-                .onSuccess(IO) {
+            WebBook.getBookInfo(
+                scope = scope,
+                bookSource = bookSource,
+                book = book,
+                canReName = canReName,
+                onAuthorParsed = { parsedBook ->
+                    bookData.postValue(parsedBook)
+                },
+            ).onSuccess(IO) {
                     try {
                         AppLog.putReaderDebug(
                             "[TOC] loadBookInfo成功: bookUrl=${book.bookUrl}, isWebFile=${it.isWebFile}, " +
