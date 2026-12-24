@@ -159,8 +159,7 @@ val appDb by lazy {
         AutoMigration(from = 100, to = 101),
         // 103：auto_task_rules 定时任务规则表，自动迁移
         AutoMigration(from = 102, to = 103),
-        // 104：新增独立章节永久身份映射表及 chapters.stableId 字段
-        AutoMigration(from = 103, to = 104),
+        // 103 -> 104 使用 DatabaseMigrations 中的显式迁移，避免依赖缺失的 104.json。
     ],
 )
 abstract class AppDatabase : RoomDatabase() {
