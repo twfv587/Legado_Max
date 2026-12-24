@@ -242,7 +242,6 @@ fun ModernExploreContent(
             onRefreshSource = onRefreshSource,
             onLogin = onLogin,
             onEditSource = onEditSource,
-            onSearchSource = onSearchSource,
             onViewCurrentAddress = onViewCurrentAddress,
             modifier = Modifier.fillMaxWidth(),
         )
@@ -509,7 +508,6 @@ private fun ModernExploreHeader(
     onRefreshSource: () -> Unit,
     onLogin: () -> Unit,
     onEditSource: () -> Unit,
-    onSearchSource: () -> Unit,
     onViewCurrentAddress: () -> Unit,
     modifier: Modifier = Modifier,
 ) {
