@@ -216,7 +216,7 @@ fun WorkListContent(
                                 Icon(
                                     Icons.Default.ViewColumn,
                                     contentDescription = null,
-                                    modifier = Modifier.size(15.dp),
+                                    modifier = Modifier.size(17.dp),
                                     tint = Color(0xFF5B7BA8),
                                 )
                                 Text(
