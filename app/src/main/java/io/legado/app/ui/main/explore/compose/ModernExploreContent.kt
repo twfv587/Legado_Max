@@ -113,7 +113,7 @@ fun ModernExploreContent(
     /** 三点菜单「编辑书源」：与旧版长按书源菜单的「编辑」同一动作 */
     onEditSource: () -> Unit = {},
     /** 三点菜单「搜索书籍」：与旧版长按书源菜单的「搜索」同一动作 */
-    onSearchSource: () -> Unit = {},
+    onSearchSource: (String) -> Unit = {},
     onViewCurrentAddress: () -> Unit = {},
 ) {
     var showSourcePicker by remember { mutableStateOf(false) }
@@ -294,8 +294,31 @@ fun ModernExploreContent(
                         onValueChange = { categoryQuery = it },
                         modifier = Modifier.fillMaxWidth().padding(horizontal = 14.dp),
                         singleLine = true,
-                        placeholder = { Text("搜索分类 / 标签") },
+                        placeholder = { Text("搜索当前书源内容") },
                         leadingIcon = { Icon(painterResource(R.drawable.ic_search), contentDescription = null) },
+                        keyboardOptions = androidx.compose.foundation.text.KeyboardOptions(
+                            imeAction = androidx.compose.ui.text.input.ImeAction.Search,
+                        ),
+                        keyboardActions = androidx.compose.foundation.text.KeyboardActions(
+                            onSearch = {
+                                val query = categoryQuery.trim()
+                                if (query.isNotEmpty()) {
+                                    showCategoryDialog = false
+                                    onSearchSource(query)
+                                }
+                            },
+                        ),
+                        trailingIcon = {
+                            IconButton(onClick = {
+                                val query = categoryQuery.trim()
+                                if (query.isNotEmpty()) {
+                                    showCategoryDialog = false
+                                    onSearchSource(query)
+                                }
+                            }) {
+                                Icon(Icons.Default.Menu, contentDescription = "站内搜索")
+                            }
+                        },
                     )
                     Column(
                         Modifier.weight(1f).fillMaxWidth().verticalScroll(rememberScrollState())
@@ -365,7 +388,7 @@ fun ModernExploreContent(
                         Modifier.fillMaxWidth().padding(horizontal = 14.dp, vertical = 12.dp),
                         horizontalArrangement = androidx.compose.foundation.layout.Arrangement.End,
                     ) {
-                        TextButton(onClick = { categoryQuery = "" }) { Text("重置搜索") }
+                        TextButton(onClick = { categoryQuery = "" }) { Text("清空输入") }
                         TextButton(onClick = { showCategoryDialog = false }) { Text("关闭") }
                     }
                 }
