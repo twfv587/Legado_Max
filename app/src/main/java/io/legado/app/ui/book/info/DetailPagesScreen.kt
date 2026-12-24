@@ -104,6 +104,7 @@ import io.legado.app.ui.widgets.work.WorkCover
 import io.legado.app.ui.widgets.work.WorkMediaKind
 import io.legado.app.ui.widgets.work.resolveWorkCoverUrl
 import io.legado.app.ui.widgets.work.toWorkCardData
+import kotlinx.coroutines.flow.collect
 import kotlinx.coroutines.flow.distinctUntilChanged
 
 /** Hentai-Park-inspired information hierarchy, rendered with Legado's Material 3 theme. */
