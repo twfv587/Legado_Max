@@ -561,6 +561,8 @@ internal fun ProfileDetailPage(
     selectedSortKey: String? = null,
     selectedFilters: Map<String, String> = emptyMap(),
     onWorkQueryChanged: (String?, Map<String, String>) -> Unit = { _, _ -> },
+    isFavorited: Boolean = false,
+    onToggleFavorite: (() -> Unit)? = null,
 ) {
     var worksLayout by rememberSaveable(profile?.sourceUrl + profile?.sourceProfileId + name) { mutableStateOf("grid") }
     var showSortDialog by remember { mutableStateOf(false) }
@@ -675,23 +677,37 @@ internal fun ProfileDetailPage(
                             style = MaterialTheme.typography.labelMedium,
                             color = MaterialTheme.colorScheme.primary,
                         )
-                        val context = LocalContext.current
+                        if (profile != null && onToggleFavorite != null) {
+                            OutlinedButton(
+                                onClick = onToggleFavorite,
+                                contentPadding = PaddingValues(horizontal = 12.dp, vertical = 6.dp),
+                            ) {
+                                Icon(
+                                    if (isFavorited) Icons.Default.Bookmark else Icons.Default.BookmarkBorder,
+                                    contentDescription = null,
+                                    modifier = Modifier.size(18.dp),
+                                )
+                                Spacer(Modifier.width(6.dp))
+                                Text(if (isFavorited) "已在人物书架" else "加入人物书架")
+                            }
+                        } else {
+                            // 旧书源没有稳定人物实体，只保留原有本地收藏行为，不伪造人物书架条目。
+                            val context = LocalContext.current
                             val prefs = remember(context) { context.getSharedPreferences("detail_author_favorites", android.content.Context.MODE_PRIVATE) }
-                            val favoriteKey = profile?.let {
-                                "profile_${it.sourceUrl}_${it.sourceProfileId ?: it.profileUrl}".lowercase()
-                            } ?: ("author_" + name.trim().lowercase())
-                            var isFavorited by rememberSaveable(favoriteKey) { mutableStateOf(prefs.getBoolean(favoriteKey, false)) }
+                            val favoriteKey = "author_" + name.trim().lowercase()
+                            var legacyFavorited by rememberSaveable(favoriteKey) { mutableStateOf(prefs.getBoolean(favoriteKey, false)) }
                             FilledTonalButton(
                                 onClick = {
-                                    isFavorited = !isFavorited
-                                    prefs.edit().putBoolean(favoriteKey, isFavorited).apply()
+                                    legacyFavorited = !legacyFavorited
+                                    prefs.edit().putBoolean(favoriteKey, legacyFavorited).apply()
                                 },
                                 contentPadding = PaddingValues(horizontal = 12.dp, vertical = 6.dp),
                             ) {
-                                Icon(if (isFavorited) Icons.Default.Favorite else Icons.Default.FavoriteBorder, contentDescription = null, modifier = Modifier.size(18.dp))
+                                Icon(if (legacyFavorited) Icons.Default.Favorite else Icons.Default.FavoriteBorder, contentDescription = null, modifier = Modifier.size(18.dp))
                                 Spacer(Modifier.width(6.dp))
-                                Text(if (isFavorited) "已收藏作者" else "收藏作者")
+                                Text(if (legacyFavorited) "已收藏作者" else "收藏作者")
                             }
+                        }
                     }
                 }
             }
