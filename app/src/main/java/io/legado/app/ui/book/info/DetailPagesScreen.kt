@@ -446,7 +446,7 @@ private fun DetailCover(book: Book, label: String, modifier: Modifier = Modifier
         contentAlignment = Alignment.Center,
     ) {
         // Pass the complete Book so CoverLoader can apply sourceOrigin and standard fallback handling.
-        key(book.bookUrl, book.getDisplayCover(), book.origin) {
+        key(book.bookUrl, book.getDisplayCover(), book.origin, book.name, book.author) {
             AndroidView(
                 factory = { context ->
                     ImageView(context).apply {
