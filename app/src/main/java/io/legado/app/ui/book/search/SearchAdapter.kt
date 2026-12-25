@@ -42,7 +42,8 @@ class SearchAdapter(context: Context, val callBack: CallBack) :
             override fun getChangePayload(oldItem: SearchBook, newItem: SearchBook): Any {
                 val payload = Bundle()
                 payload.putInt("origins", newItem.origins.size)
-                if (oldItem.coverUrl != newItem.coverUrl)
+                // 来源会影响请求头/解密上下文；即使 URL 不变也必须重新绑定封面。
+                if (oldItem.coverUrl != newItem.coverUrl || oldItem.origin != newItem.origin)
                     payload.putString("cover", newItem.coverUrl)
                 if (oldItem.kind != newItem.kind)
                     payload.putString("kind", newItem.kind)
@@ -142,7 +143,7 @@ class SearchAdapter(context: Context, val callBack: CallBack) :
                     }
                     "cover" -> ivCover.load(
                         searchBook,
-                        false
+                        AppConfig.loadCoverOnlyWifi
                     )
                 }
             }
