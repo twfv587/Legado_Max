@@ -82,6 +82,7 @@ object CoverLoader {
      * 取消 ImageView 上正在运行的 Job
      */
     private fun cancelJob(imageView: ImageView) {
+        CoverRequestRetry.cancel(imageView)
         val job = imageView.getTag(R.id.tag_cover_loader_job) as? Job
         job?.cancel()
         imageView.setTag(R.id.tag_cover_loader_job, null)
@@ -281,7 +282,7 @@ object CoverLoader {
             builder.centerCrop()
         }
 
-        builder.into(imageView)
+        CoverRequestRetry.load(builder, imageView)
     }
 
     /**
