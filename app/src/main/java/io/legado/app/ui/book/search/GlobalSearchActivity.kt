@@ -5,6 +5,7 @@ import android.content.Intent
 import android.os.Bundle
 import androidx.compose.foundation.layout.*
 import androidx.compose.foundation.lazy.LazyColumn
+import androidx.compose.foundation.lazy.LazyRow
 import androidx.compose.foundation.lazy.items
 import androidx.compose.material.icons.Icons
 import androidx.compose.material.icons.automirrored.filled.ArrowBack
@@ -26,7 +27,7 @@ import io.legado.app.data.entities.SearchKeyword
 import io.legado.app.model.webBook.WebBook
 import io.legado.app.ui.book.info.NewBookDetailActivity
 import io.legado.app.model.VideoPlay
-import io.legado.app.ui.widgets.work.WorkCarousel
+import io.legado.app.ui.book.explore.compose.NewWorkGridCard
 import io.legado.app.ui.widgets.work.toWorkCardData
 import io.legado.app.utils.getPrefBoolean
 import io.legado.app.utils.startActivity
@@ -316,12 +317,19 @@ private fun GlobalSearchScreen(
                                 }
                             }
                             if (group.books.isNotEmpty()) {
-                                WorkCarousel(
-                                    items = group.books.map { it.toWorkCardData() },
-                                    onItemClick = { card ->
-                                        group.books.firstOrNull { it.bookUrl == card.id }?.let(onOpenBook)
-                                    },
-                                )
+                                LazyRow(
+                                    contentPadding = PaddingValues(horizontal = 2.dp),
+                                    horizontalArrangement = Arrangement.spacedBy(12.dp),
+                                ) {
+                                    items(group.books, key = { "${it.origin}_${it.bookUrl}" }) { book ->
+                                        NewWorkGridCard(
+                                            book = book,
+                                            data = book.toWorkCardData(),
+                                            modifier = Modifier.width(148.dp),
+                                            onClick = { onOpenBook(book) },
+                                        )
+                                    }
+                                }
                             } else if (group.loading || !group.finished) {
                                 Surface(color = MaterialTheme.colorScheme.surfaceContainerLow, shape = MaterialTheme.shapes.medium) {
                                     Text("正在从此书源获取作品…", Modifier.padding(14.dp), style = MaterialTheme.typography.bodySmall)
