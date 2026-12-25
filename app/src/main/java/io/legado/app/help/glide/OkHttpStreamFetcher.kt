@@ -80,15 +80,17 @@ class OkHttpStreamFetcher(
     }
 
     override fun cleanup() {
+        callback = null
         kotlin.runCatching {
             stream?.close()
         }
         responseBody?.close()
         coroutineContext.cancel()
-        callback = null
     }
 
     override fun cancel() {
+        // Glide 取消请求后不应再收到异步解密协程的迟到回调。
+        callback = null
         call?.cancel()
         coroutineContext.cancel()
     }
