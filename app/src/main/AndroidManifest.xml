@@ -352,9 +352,6 @@
             android:name=".ui.config.ShareNoteTemplateManageActivity"
             android:launchMode="standard" />
         <activity
-            android:name=".ui.book.search.SearchActivity"
-            android:launchMode="standard" />
-        <activity
             android:name=".ui.book.search.ModernSourceSearchActivity"
             android:launchMode="standard"
             android:exported="false" />
