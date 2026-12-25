@@ -18,6 +18,7 @@ import android.widget.Toast
 import androidx.activity.result.contract.ActivityResultContracts
 import androidx.activity.viewModels
 import androidx.compose.runtime.getValue
+import androidx.compose.runtime.mutableIntStateOf
 import androidx.compose.runtime.mutableStateOf
 import androidx.compose.runtime.referentialEqualityPolicy
 import androidx.compose.runtime.setValue
@@ -78,6 +79,7 @@ class NewBookDetailActivity : VMBaseActivity<ComposeOnlyBinding, BookInfoViewMod
     override val viewModel: BookInfoViewModel by viewModels()
 
     private var detailBook by mutableStateOf<Book?>(null, referentialEqualityPolicy())
+    private var detailBookRevision by mutableIntStateOf(0)
     private var detailAuthor by mutableStateOf("")
     private var isInBookshelf by mutableStateOf(false)
     private var detailChapters by mutableStateOf<List<BookChapter>>(emptyList(), referentialEqualityPolicy())
@@ -128,6 +130,7 @@ class NewBookDetailActivity : VMBaseActivity<ComposeOnlyBinding, BookInfoViewMod
                     when {
                         detailBook != null -> DetailPagesScreen(
                             book = detailBook!!,
+                            coverRevision = detailBookRevision,
                             author = detailAuthor,
                             chapters = detailChapters,
                             authorWorks = authorWorks,
@@ -191,6 +194,7 @@ class NewBookDetailActivity : VMBaseActivity<ComposeOnlyBinding, BookInfoViewMod
         viewModel.bookData.observe(this) { book ->
             detailAuthor = book.author
             detailBook = book
+            detailBookRevision++
             isInBookshelf = viewModel.inBookshelf
             loading = false
             loadError = null
