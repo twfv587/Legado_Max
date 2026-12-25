@@ -37,7 +37,7 @@ object OkHttpModelLoader : ModelLoader<GlideUrl?, InputStream?> {
 
     private fun headersFingerprint(model: GlideUrl): String {
         val digest = MessageDigest.getInstance("SHA-256")
-        model.headers.headers.toSortedMap().forEach { (name, value) ->
+        model.getHeaders().toSortedMap().forEach { (name, value) ->
             updateString(digest, name)
             updateString(digest, value)
         }
