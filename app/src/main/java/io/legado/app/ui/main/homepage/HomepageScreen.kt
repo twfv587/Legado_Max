@@ -97,6 +97,8 @@ import io.legado.app.ui.main.homepage.modules.GridRankingModule
 import io.legado.app.ui.main.homepage.modules.HomepageModuleSkeleton
 import io.legado.app.ui.main.homepage.modules.HomepageBookCover
 import io.legado.app.ui.book.search.GlobalSearchActivity
+import io.legado.app.ui.book.explore.compose.NewWorkRowCard
+import io.legado.app.ui.widgets.work.toWorkCardData
 import io.legado.app.ui.rss.read.ReadRssActivity
 import io.legado.app.ui.main.homepage.modules.RankingModule
 import io.legado.app.ui.main.homepage.modules.WaterfallItem
@@ -1245,16 +1247,11 @@ private fun HomepageQuickAccessHeader(
     onRecentBookClick: (BookShelfDisplay) -> Unit,
 ) {
     Column(
-        modifier = Modifier
-            .fillMaxWidth()
-            .padding(horizontal = 16.dp, vertical = 8.dp),
+        modifier = Modifier.fillMaxWidth().padding(horizontal = 16.dp, vertical = 8.dp),
         verticalArrangement = Arrangement.spacedBy(16.dp),
     ) {
         Surface(
-            modifier = Modifier
-                .fillMaxWidth()
-                .height(48.dp)
-                .clickable(onClick = onSearchClick),
+            modifier = Modifier.fillMaxWidth().height(48.dp).clickable(onClick = onSearchClick),
             shape = RoundedCornerShape(16.dp),
             color = MaterialTheme.colorScheme.surfaceVariant.copy(alpha = 0.48f),
             tonalElevation = 1.dp,
@@ -1263,32 +1260,18 @@ private fun HomepageQuickAccessHeader(
                 modifier = Modifier.padding(horizontal = 16.dp),
                 verticalAlignment = Alignment.CenterVertically,
             ) {
-                Icon(
-                    imageVector = Icons.Default.Search,
-                    contentDescription = null,
-                    tint = MaterialTheme.colorScheme.onSurfaceVariant,
-                )
+                Icon(Icons.Default.Search, contentDescription = null, tint = MaterialTheme.colorScheme.onSurfaceVariant)
                 Text(
                     text = "搜索作品、作者或关键词",
-                    modifier = Modifier
-                        .weight(1f)
-                        .padding(start = 12.dp),
+                    modifier = Modifier.weight(1f).padding(start = 12.dp),
                     style = MaterialTheme.typography.bodyMedium,
                     color = MaterialTheme.colorScheme.onSurfaceVariant,
                 )
-                Text(
-                    text = "全局搜索",
-                    style = MaterialTheme.typography.labelSmall,
-                    color = MaterialTheme.colorScheme.primary,
-                )
+                Text("全局搜索", style = MaterialTheme.typography.labelSmall, color = MaterialTheme.colorScheme.primary)
             }
         }
-
         val viewed = remember(recentBooks) {
-            recentBooks.asSequence()
-                .filter { it.durChapterTime > 0L }
-                .take(8)
-                .toList()
+            recentBooks.asSequence().filter { it.durChapterTime > 0L }.take(8).toList()
         }
         if (viewed.isNotEmpty()) {
             Column(verticalArrangement = Arrangement.spacedBy(10.dp)) {
@@ -1298,86 +1281,36 @@ private fun HomepageQuickAccessHeader(
                     horizontalArrangement = Arrangement.SpaceBetween,
                 ) {
                     Column(verticalArrangement = Arrangement.spacedBy(2.dp)) {
-                        Text(
-                            text = "继续浏览",
-                            style = MaterialTheme.typography.titleMedium,
-                            fontWeight = FontWeight.Bold,
-                            color = MaterialTheme.colorScheme.onSurface,
-                        )
-                        Text(
-                            text = "从上次停下的地方继续",
-                            style = MaterialTheme.typography.labelSmall,
-                            color = MaterialTheme.colorScheme.onSurfaceVariant,
-                        )
+                        Text("继续浏览", style = MaterialTheme.typography.titleMedium, fontWeight = FontWeight.Bold, color = MaterialTheme.colorScheme.onSurface)
+                        Text("从上次停下的地方继续", style = MaterialTheme.typography.labelSmall, color = MaterialTheme.colorScheme.onSurfaceVariant)
                     }
-                    Text(
-                        text = "最近阅读",
-                        style = MaterialTheme.typography.labelMedium,
-                        color = MaterialTheme.colorScheme.primary,
-                    )
+                    Text("最近阅读", style = MaterialTheme.typography.labelMedium, color = MaterialTheme.colorScheme.primary)
                 }
                 Row(
-                    modifier = Modifier
-                        .fillMaxWidth()
-                        .horizontalScroll(rememberScrollState()),
+                    modifier = Modifier.fillMaxWidth().horizontalScroll(rememberScrollState()),
                     horizontalArrangement = Arrangement.spacedBy(10.dp),
                 ) {
-                    viewed.forEach { book ->
-                        Surface(
-                            modifier = Modifier
-                                .width(224.dp)
-                                .clickable { onRecentBookClick(book) },
-                            shape = RoundedCornerShape(16.dp),
-                            color = MaterialTheme.colorScheme.surfaceVariant.copy(alpha = 0.36f),
-                            border = BorderStroke(
-                                1.dp,
-                                MaterialTheme.colorScheme.outlineVariant.copy(alpha = 0.45f),
-                            ),
-                        ) {
-                            Row(
-                                modifier = Modifier.padding(10.dp),
-                                horizontalArrangement = Arrangement.spacedBy(12.dp),
-                                verticalAlignment = Alignment.CenterVertically,
-                            ) {
-                                HomepageBookCover(
-                                    name = book.name,
-                                    author = book.author,
-                                    coverUrl = book.getDisplayCover(),
-                                    identity = "${book.origin}:${book.bookUrl}",
-                                    modifier = Modifier
-                                        .width(58.dp)
-                                        .height(78.dp),
-                                    cornerRadius = 10.dp,
-                                )
-                                Column(
-                                    modifier = Modifier.weight(1f),
-                                    verticalArrangement = Arrangement.spacedBy(5.dp),
-                                ) {
-                                    Text(
-                                        text = book.name,
-                                        style = MaterialTheme.typography.bodyMedium,
-                                        fontWeight = FontWeight.SemiBold,
-                                        color = MaterialTheme.colorScheme.onSurface,
-                                        maxLines = 2,
-                                        overflow = TextOverflow.Ellipsis,
-                                    )
-                                    Text(
-                                        text = book.durChapterTitle.orEmpty().ifBlank { "继续上次浏览" },
-                                        style = MaterialTheme.typography.labelSmall,
-                                        color = MaterialTheme.colorScheme.onSurfaceVariant,
-                                        maxLines = 2,
-                                        overflow = TextOverflow.Ellipsis,
-                                    )
-                                    Text(
-                                        text = book.originName,
-                                        style = MaterialTheme.typography.labelSmall,
-                                        color = MaterialTheme.colorScheme.primary,
-                                        maxLines = 1,
-                                        overflow = TextOverflow.Ellipsis,
-                                    )
-                                }
-                            }
+                    viewed.forEach { shelfBook ->
+                        val cardBook = remember(shelfBook) {
+                            SearchBook(
+                                bookUrl = shelfBook.bookUrl,
+                                origin = shelfBook.origin,
+                                originName = shelfBook.originName,
+                                type = shelfBook.type,
+                                name = shelfBook.name,
+                                author = shelfBook.author,
+                                kind = shelfBook.kind,
+                                coverUrl = shelfBook.getDisplayCover(),
+                                intro = shelfBook.durChapterTitle,
+                                wordCount = shelfBook.wordCount,
+                            )
                         }
+                        NewWorkRowCard(
+                            book = cardBook,
+                            data = cardBook.toWorkCardData(),
+                            modifier = Modifier.width(244.dp),
+                            onClick = { onRecentBookClick(shelfBook) },
+                        )
                     }
                 }
             }
