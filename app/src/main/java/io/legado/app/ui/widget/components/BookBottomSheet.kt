@@ -40,7 +40,10 @@ import androidx.compose.material3.rememberModalBottomSheetState
 import androidx.compose.runtime.Composable
 import androidx.compose.runtime.DisposableEffect
 import androidx.compose.runtime.LaunchedEffect
+import androidx.compose.runtime.getValue
+import androidx.compose.runtime.mutableStateOf
 import androidx.compose.runtime.remember
+import androidx.compose.runtime.setValue
 import androidx.compose.ui.Alignment
 import androidx.compose.ui.Modifier
 import androidx.compose.ui.draw.clip
@@ -55,9 +58,11 @@ import androidx.compose.ui.viewinterop.AndroidView
 import io.legado.app.R
 import io.legado.app.constant.BookType
 import io.legado.app.constant.SourceType
+import io.legado.app.data.appDb
 import io.legado.app.data.entities.SearchBook
 import io.legado.app.domain.model.BookShelfState
 import io.legado.app.help.config.AppConfig
+import io.legado.app.help.source.getBookType
 import io.legado.app.model.VideoPlay
 import io.legado.app.ui.video.player.VideoPlayer
 import io.legado.app.ui.widget.image.CoverImageView
@@ -108,7 +113,19 @@ fun BookBottomSheet(
     val viewContentText = stringResource(R.string.view_content)
 
     if (show && book != null) {
-        val isVideoPreview = enableVideoPreview && !isRssArticle && (book.type and BookType.video) != 0
+        // 部分 JS/旧书源的 SearchBook.type 可能仍是默认 text；
+        // 以书源自身声明的类型作为兜底，避免视频作品被误判成普通封面。
+        var sourceIsVideo by remember(book.origin) { mutableStateOf(false) }
+        LaunchedEffect(book.origin, enableVideoPreview, isRssArticle) {
+            sourceIsVideo = enableVideoPreview && !isRssArticle && withContext(Dispatchers.IO) {
+                appDb.bookSourceDao.getBookSource(book.origin)
+                    ?.getBookType()
+                    ?.let { (it and BookType.video) != 0 }
+                    ?: false
+            }
+        }
+        val isVideoPreview = enableVideoPreview && !isRssArticle &&
+            ((book.type and BookType.video) != 0 || sourceIsVideo)
         val previewPlayer = remember(book.origin, book.bookUrl, isVideoPreview) {
             if (isVideoPreview) VideoPlayer(context) else null
         }
