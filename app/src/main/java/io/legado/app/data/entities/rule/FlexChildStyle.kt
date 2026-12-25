@@ -10,7 +10,13 @@ data class FlexChildStyle(
     val layout_flexBasisPercent: Float = -1F,
     val layout_wrapBefore: Boolean = false,
     /** 自定义的内部水平对齐属性 **/
-    val layout_justifySelf: String = "auto"
+    val layout_justifySelf: String = "auto",
+    /**
+     * 每行放几项（1~12）。普通百分比声明存在时，cols 优先；flexBasisPercent >= 1 仍表示整行。
+     */
+    val cols: Int? = null,
+    /** 纵向跨几行（1~12），默认 1；跨行占用的格子会被后续分类避开。 */
+    val rows: Int = 1
 ) {
 
     fun alignSelf(): Int {

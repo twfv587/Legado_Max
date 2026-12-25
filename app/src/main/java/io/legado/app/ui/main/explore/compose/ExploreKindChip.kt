@@ -17,6 +17,7 @@ import androidx.compose.ui.text.style.TextOverflow
 import io.legado.app.data.entities.rule.ExploreKind
 import io.legado.app.ui.theme.AppDimens
 import io.legado.app.ui.theme.composeActionShape
+import io.legado.app.ui.widget.components.explore.LocalExploreKindChipPadding
 
 /**
  * 发现页分类胶囊（url / button / toggle 三类共用的外观）。
@@ -37,7 +38,7 @@ internal fun ExploreKindChip(
             .background(MaterialTheme.colorScheme.surfaceVariant)
             .clickable(onClick = onClick)
             .padding(
-                horizontal = AppDimens.exploreKindHorizontalPadding,
+                horizontal = LocalExploreKindChipPadding.current,
                 vertical = AppDimens.exploreKindVerticalPadding,
             ),
         contentAlignment = horizontalAlignment.toBoxAlignment(),
