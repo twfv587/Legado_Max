@@ -5,6 +5,7 @@ import androidx.compose.foundation.layout.Arrangement
 import androidx.compose.foundation.layout.Box
 import androidx.compose.foundation.layout.Column
 import androidx.compose.foundation.layout.ColumnScope
+import androidx.compose.foundation.layout.FlowRow
 import androidx.compose.foundation.layout.Row
 import androidx.compose.foundation.layout.RowScope
 import androidx.compose.foundation.layout.fillMaxWidth
@@ -17,6 +18,7 @@ import androidx.compose.foundation.layout.heightIn
 import androidx.compose.foundation.verticalScroll
 import androidx.compose.foundation.rememberScrollState
 import androidx.compose.material3.Button
+import androidx.compose.material3.FilterChip
 import androidx.compose.material3.ExperimentalMaterial3Api
 import androidx.compose.material3.Icon
 import androidx.compose.material3.IconButton
@@ -207,6 +209,53 @@ internal fun UnifiedListFilterSheet(
                 content = content,
             )
             Row(Modifier.fillMaxWidth(), horizontalArrangement = Arrangement.End, content = actions)
+        }
+    }
+}
+
+
+/** 所有新版列表共用的列数选择弹窗。 */
+@OptIn(ExperimentalMaterial3Api::class)
+@Composable
+internal fun UnifiedColumnCountSheet(
+    current: Int,
+    description: String,
+    onDismiss: () -> Unit,
+    onApply: (Int) -> Unit,
+) {
+    var draft by androidx.compose.runtime.remember(current) {
+        androidx.compose.runtime.mutableIntStateOf(current.coerceIn(1, 10))
+    }
+    ModalBottomSheet(
+        onDismissRequest = onDismiss,
+        sheetState = rememberModalBottomSheetState(skipPartiallyExpanded = true),
+        containerColor = MaterialTheme.colorScheme.surface,
+        dragHandle = { BottomSheetDefaults.DragHandle() },
+    ) {
+        Column(
+            Modifier.fillMaxWidth().navigationBarsPadding()
+                .padding(horizontal = 20.dp).padding(bottom = 24.dp),
+            verticalArrangement = Arrangement.spacedBy(14.dp),
+        ) {
+            Text("调整列数", style = MaterialTheme.typography.titleLarge, fontWeight = FontWeight.Bold)
+            Text(description, style = MaterialTheme.typography.bodySmall, color = MaterialTheme.colorScheme.onSurfaceVariant)
+            FlowRow(
+                modifier = Modifier.fillMaxWidth(),
+                horizontalArrangement = Arrangement.spacedBy(8.dp),
+                verticalArrangement = Arrangement.spacedBy(8.dp),
+            ) {
+                (1..10).forEach { count ->
+                    FilterChip(
+                        selected = draft == count,
+                        onClick = { draft = count },
+                        label = { Text("${count}列") },
+                    )
+                }
+            }
+            Row(Modifier.fillMaxWidth(), horizontalArrangement = Arrangement.End) {
+                TextButton(onClick = onDismiss) { Text("取消") }
+                Button(onClick = { onApply(draft) }) { Text("应用") }
+            }
         }
     }
 }
