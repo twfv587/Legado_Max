@@ -458,49 +458,6 @@ fun WorkListContent(
 
 
 
-@OptIn(ExperimentalMaterial3Api::class)
-@Composable
-private fun ColumnCountBottomSheet(
-    current: Int,
-    description: String,
-    onDismiss: () -> Unit,
-    onApply: (Int) -> Unit,
-) {
-    var draft by remember(current) { mutableIntStateOf(current.coerceIn(1, 10)) }
-    ModalBottomSheet(
-        onDismissRequest = onDismiss,
-        sheetState = rememberModalBottomSheetState(skipPartiallyExpanded = true),
-        containerColor = MaterialTheme.colorScheme.surface,
-        dragHandle = { BottomSheetDefaults.DragHandle() },
-    ) {
-        Column(
-            Modifier.fillMaxWidth().navigationBarsPadding()
-                .padding(horizontal = 20.dp).padding(bottom = 24.dp),
-            verticalArrangement = Arrangement.spacedBy(14.dp),
-        ) {
-            Text("调整列数", style = MaterialTheme.typography.titleLarge, fontWeight = FontWeight.Bold)
-            Text(description, style = MaterialTheme.typography.bodySmall, color = MaterialTheme.colorScheme.onSurfaceVariant)
-            FlowRow(
-                modifier = Modifier.fillMaxWidth(),
-                horizontalArrangement = Arrangement.spacedBy(8.dp),
-                verticalArrangement = Arrangement.spacedBy(8.dp),
-            ) {
-                (1..10).forEach { count ->
-                    FilterChip(
-                        selected = draft == count,
-                        onClick = { draft = count },
-                        label = { Text("${count}列") },
-                    )
-                }
-            }
-            Row(Modifier.fillMaxWidth(), horizontalArrangement = Arrangement.End) {
-                TextButton(onClick = onDismiss) { Text("取消") }
-                Button(onClick = { onApply(draft) }) { Text("应用") }
-            }
-        }
-    }
-}
-
 @Composable
 private fun ProfileDirectoryList(
     profiles: List<Profile>,
@@ -1028,7 +985,7 @@ fun WorkListScreen(
     }
 
     if (showColumnSheet) {
-        ColumnCountBottomSheet(
+        UnifiedColumnCountSheet(
             current = columnDraft,
             description = if (controller.isProfileDirectory) "选择人物目录每行显示的列数。" else "选择作品网格每行显示的列数。",
             onDismiss = { showColumnSheet = false },
