@@ -6,11 +6,43 @@ import android.widget.ImageView
 import com.bumptech.glide.Glide
 import com.bumptech.glide.RequestBuilder
 import com.bumptech.glide.load.DataSource
+import com.bumptech.glide.load.HttpException
 import com.bumptech.glide.load.engine.GlideException
 import com.bumptech.glide.request.RequestListener
 import com.bumptech.glide.request.target.Target
+import java.io.IOException
 import java.lang.ref.WeakReference
 import java.util.WeakHashMap
+
+/**
+ * 封面失败分类与重试退避策略。
+ *
+ * 永久性 HTTP 4xx、Wi-Fi 限制和解密失败不重试；连接异常、超时、
+ * 408/425、429 与 5xx 可有限重试。429 使用较长退避，避免继续触发限流。
+ */
+internal object CoverRetryPolicy {
+    private const val IO_RETRY_DELAY_MS = 1_000L
+    private const val SERVER_RETRY_DELAY_MS = 5_000L
+    private const val RATE_LIMIT_RETRY_DELAY_MS = 30_000L
+
+    fun retryDelay(error: Throwable?): Long? {
+        val causes = when (error) {
+            is GlideException -> error.rootCauses
+            null -> emptyList()
+            else -> listOf(error)
+        }
+        val httpError = causes.filterIsInstance<HttpException>().firstOrNull()
+        if (httpError != null) {
+            return when (httpError.statusCode) {
+                408, 425 -> IO_RETRY_DELAY_MS
+                429 -> RATE_LIMIT_RETRY_DELAY_MS
+                in 500..599 -> SERVER_RETRY_DELAY_MS
+                else -> null
+            }
+        }
+        return if (causes.any { it is IOException }) IO_RETRY_DELAY_MS else null
+    }
+}
 
 /**
  * 对 ImageView 的 Glide 封面请求提供有限次重试和统一生命周期管理。
@@ -20,7 +52,6 @@ import java.util.WeakHashMap
  */
 internal object CoverRequestRetry {
     private const val MAX_ATTEMPTS = 2
-    private const val RETRY_DELAY_MS = 1_000L
 
     private data class RequestState(
         var generation: Long = 0L,
@@ -97,7 +128,8 @@ internal object CoverRequestRetry {
                             isFirstResource: Boolean,
                         ): Boolean {
                             if (!isCurrent()) return true
-                            if (attempt >= MAX_ATTEMPTS) {
+                            val retryDelay = CoverRetryPolicy.retryDelay(e)
+                            if (attempt >= MAX_ATTEMPTS || retryDelay == null) {
                                 clearPending()
                                 return false
                             }
@@ -117,9 +149,9 @@ internal object CoverRequestRetry {
                                 }
                             }
                             if (stored) {
-                                view.postDelayed(retry, RETRY_DELAY_MS)
+                                view.postDelayed(retry, retryDelay)
                             }
-                            // 保留占位图，避免第一次失败时立即闪现错误图。
+                            // 保留占位图，避免首次失败时立即闪现错误图。
                             return true
                         }
 
