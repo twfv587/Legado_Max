@@ -15,6 +15,7 @@ import androidx.compose.foundation.layout.size
 import androidx.compose.foundation.shape.RoundedCornerShape
 import androidx.compose.material3.MaterialTheme
 import androidx.compose.runtime.Composable
+import androidx.compose.runtime.collectAsState
 import androidx.compose.runtime.LaunchedEffect
 import androidx.compose.runtime.getValue
 import androidx.compose.runtime.mutableStateOf
@@ -41,6 +42,7 @@ import com.bumptech.glide.request.target.Target
 import com.bumptech.glide.request.target.CustomTarget
 import com.bumptech.glide.request.transition.Transition
 import io.legado.app.help.config.AppConfig
+import io.legado.app.help.glide.CoverNetworkRetrySignal
 import io.legado.app.help.glide.CoverRetryPolicy
 import io.legado.app.help.glide.HtmlCoverRenderer
 import io.legado.app.help.glide.ImageLoader
@@ -112,6 +114,7 @@ fun AppBookCover(
     loadOnlyWifi: Boolean = false,
 ) {
     val context = LocalContext.current
+    val networkRetryVersion by CoverNetworkRetrySignal.observe(context).collectAsState()
     // 图集取图是"库查询 + 文件读取"（顺序模式还要回写缓存）：必须按取图身份记忆。
     // 放在组合里裸调会在每次重组时都查一次库，列表滚动时把主线程压满，封面迟迟画不出来
     val galleryCover = remember(galleryIdentity, coverPath) {
@@ -136,7 +139,7 @@ fun AppBookCover(
     var drawable by remember(requestKey) { mutableStateOf(defaultCoverDrawable()) }
     var loadFailed by remember(requestKey) { mutableStateOf(false) }
 
-    LaunchedEffect(requestKey, bounds) {
+    LaunchedEffect(requestKey, bounds, networkRetryVersion) {
         // 等控件测量出尺寸后再发请求，保证 override 的是真实显示尺寸
         if (bounds.width <= 0 || bounds.height <= 0) return@LaunchedEffect
         val loaded = when {
