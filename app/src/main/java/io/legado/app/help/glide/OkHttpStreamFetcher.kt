@@ -31,8 +31,6 @@ import splitties.init.appCtx
 import java.io.ByteArrayInputStream
 import java.io.IOException
 import java.io.InputStream
-import java.util.Collections
-import java.util.concurrent.ConcurrentHashMap
 
 
 class OkHttpStreamFetcher(
@@ -52,22 +50,7 @@ class OkHttpStreamFetcher(
     @Volatile
     private var call: Call? = null
 
-    companion object {
-        /**
-         * 明确失败过的图片地址：命中即跳过，避免反复请求必然失败的图片。
-         *
-         * 必须线程安全：Glide 在多个工作线程上并发跑请求，非线程安全的 HashSet 并发写入
-         * 可能把桶链写坏，之后的 contains 会一直循环（加载线程被卡死、图片再也加载不出来）。
-         */
-        private val failUrl: MutableSet<String> =
-            Collections.newSetFromMap(ConcurrentHashMap<String, Boolean>())
-    }
-
     override fun loadData(priority: Priority, callback: DataFetcher.DataCallback<in InputStream>) {
-        if (failUrl.contains(url.toStringUrl())) {
-            callback.onLoadFailed(NoStackTraceException("跳过加载失败的图片"))
-            return
-        }
         val loadOnlyWifi = options.get(OkHttpModelLoader.loadOnlyWifiOption) ?: false
         if (loadOnlyWifi && !appCtx.isWifiConnect) {
             callback.onLoadFailed(NoStackTraceException("只在wifi加载图片"))
@@ -125,9 +108,6 @@ class OkHttpStreamFetcher(
     override fun onResponse(call: Call, response: Response) {
         responseBody = response.body
         if (!response.isSuccessful) {
-            if (!manga) {
-                failUrl.add(url.toStringUrl())
-            }
             callback?.onLoadFailed(HttpException(response.message, response.code))
             return
         }
@@ -165,9 +145,6 @@ class OkHttpStreamFetcher(
 
     private fun onStreamReady(inputStream: InputStream?) {
         if (inputStream == null) {
-            if (!manga) {
-                failUrl.add(url.toStringUrl())
-            }
             callback?.onLoadFailed(NoStackTraceException("封面二次解密失败"))
         } else {
             val contentLength: Long =
