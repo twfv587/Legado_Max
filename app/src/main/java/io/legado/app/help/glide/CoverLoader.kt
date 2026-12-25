@@ -7,6 +7,7 @@ import android.graphics.Paint
 import android.graphics.Typeface
 import android.graphics.drawable.Drawable
 import android.text.TextPaint
+import android.view.View
 import android.widget.ImageView
 import androidx.core.graphics.createBitmap
 import androidx.core.graphics.drawable.toDrawable
@@ -37,6 +38,8 @@ import kotlinx.coroutines.delay
 import kotlinx.coroutines.launch
 import kotlinx.coroutines.withContext
 import kotlinx.coroutines.withTimeoutOrNull
+import java.lang.ref.WeakReference
+import java.util.WeakHashMap
 import splitties.init.appCtx
 
 /**
@@ -81,6 +84,18 @@ object CoverLoader {
     /**
      * 取消 ImageView 上正在运行的 Job
      */
+    private val detachListeners = WeakHashMap<ImageView, View.OnAttachStateChangeListener>()
+
+    /**
+     * 普通 ImageView 不一定是 CoverImageView，因此在这里补齐 detach 清理。
+     * Listener 使用弱引用，不会因长期注册而反向持有 ImageView。
+     */
+    private fun observeDetach(imageView: ImageView) {
+        CoverRequestRetry.observeDetach(imageView) { detachedView ->
+            cancelJob(detachedView)
+        }
+    }
+
     private fun cancelJob(imageView: ImageView) {
         CoverRequestRetry.cancel(imageView)
         val job = imageView.getTag(R.id.tag_cover_loader_job) as? Job
@@ -215,6 +230,8 @@ object CoverLoader {
         fixedRatio: Boolean = false,
         onLoadFinish: (() -> Unit)? = null
     ) {
+        // 普通 ImageView 与 CoverImageView 都在 detach 时取消请求和异步任务。
+        observeDetach(imageView)
         // 取消之前的 Job
         cancelJob(imageView)
 
