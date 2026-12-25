@@ -19,6 +19,7 @@ import androidx.activity.result.contract.ActivityResultContracts
 import androidx.activity.viewModels
 import androidx.compose.runtime.getValue
 import androidx.compose.runtime.mutableStateOf
+import androidx.compose.runtime.referentialEqualityPolicy
 import androidx.compose.runtime.setValue
 import androidx.viewbinding.ViewBinding
 import androidx.compose.ui.platform.ComposeView
@@ -76,7 +77,7 @@ class NewBookDetailActivity : VMBaseActivity<ComposeOnlyBinding, BookInfoViewMod
 
     override val viewModel: BookInfoViewModel by viewModels()
 
-    private var detailBook by mutableStateOf<Book?>(null)
+    private var detailBook by mutableStateOf<Book?>(null, referentialEqualityPolicy())
     private var isInBookshelf by mutableStateOf(false)
     private var detailChapters by mutableStateOf<List<BookChapter>>(emptyList())
     private var authorWorks by mutableStateOf<List<SearchBook>>(emptyList())
