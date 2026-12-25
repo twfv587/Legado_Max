@@ -46,10 +46,6 @@ import androidx.compose.material.icons.filled.ExpandLess
 import androidx.compose.material.icons.filled.ExpandMore
 import androidx.compose.material.icons.filled.Favorite
 import androidx.compose.material.icons.filled.FavoriteBorder
-import androidx.compose.material.icons.filled.GridView
-import androidx.compose.material.icons.filled.ViewList
-import androidx.compose.material.icons.filled.TextFields
-import androidx.compose.material.icons.filled.ViewColumn
 import androidx.compose.material.icons.filled.Pages
 import androidx.compose.material.icons.filled.SwapHoriz
 import androidx.compose.material.icons.filled.Image
@@ -58,8 +54,6 @@ import androidx.compose.material.icons.filled.Download
 import androidx.compose.material.icons.filled.MoreHoriz
 import androidx.compose.material.icons.filled.PlayArrow
 import androidx.compose.material.icons.filled.Refresh
-import androidx.compose.material.icons.filled.FilterList
-import androidx.compose.material.icons.filled.Sort
 import androidx.compose.material.icons.filled.VideoLibrary
 import androidx.compose.material3.AlertDialog
 import androidx.compose.material3.Button
@@ -110,7 +104,6 @@ import io.legado.app.help.book.isAudio
 import io.legado.app.help.book.isImage
 import io.legado.app.help.book.isVideo
 import io.legado.app.help.glide.CoverLoader
-import io.legado.app.ui.book.explore.compose.UnifiedListToolbar
 import io.legado.app.ui.book.explore.compose.UnifiedListControlBar
 import io.legado.app.ui.book.explore.compose.UnifiedListFilterSheet
 import io.legado.app.ui.book.explore.compose.UnifiedColumnCountSheet
