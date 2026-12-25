@@ -8,6 +8,7 @@ import androidx.compose.runtime.referentialEqualityPolicy
 import androidx.compose.runtime.setValue
 import io.legado.app.R
 import io.legado.app.data.entities.SearchBook
+import io.legado.app.help.glide.CoverNetworkRetrySignal
 import io.legado.app.data.entities.rule.ExploreKind
 import io.legado.app.model.jsSource.Profile
 import io.legado.app.model.jsSource.JsProfileFilter
@@ -234,6 +235,7 @@ class ExploreShowController(
      * "书源没有返回新增数据"直接丢弃，于是刷新看起来毫无效果、列表还停在旧内容上。
      */
     fun refreshCurrent() {
+        CoverNetworkRetrySignal.requestReload()
         updateBooks(emptyList())
         footer = ExploreLoadMoreState(isLoading = true)
         topFooter = ExploreLoadMoreState(visible = false)
