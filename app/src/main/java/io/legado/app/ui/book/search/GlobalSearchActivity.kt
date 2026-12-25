@@ -377,10 +377,17 @@ private fun GlobalSearchScreen(
                             Row(Modifier.fillMaxWidth(), horizontalArrangement = Arrangement.spacedBy(7.dp)) {
                                 rowItems.forEach { item ->
                                     Surface(
-                                        modifier = Modifier.weight(1f).clickable { onHistoryClick(item) },
-                                        shape = RoundedCornerShape(18.dp),
-                                        color = MaterialTheme.colorScheme.surfaceContainerHigh,
+                                        modifier = Modifier.weight(1f).heightIn(min = 42.dp)
+                                            .clickable { onHistoryClick(item) },
+                                        shape = RoundedCornerShape(14.dp),
+                                        color = MaterialTheme.colorScheme.surfaceContainerHighest,
                                         contentColor = MaterialTheme.colorScheme.onSurface,
+                                        tonalElevation = 2.dp,
+                                        shadowElevation = 1.dp,
+                                        border = androidx.compose.foundation.BorderStroke(
+                                            1.dp,
+                                            MaterialTheme.colorScheme.outlineVariant,
+                                        ),
                                     ) {
                                         Text(
                                             item,
