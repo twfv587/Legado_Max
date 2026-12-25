@@ -433,9 +433,10 @@ internal fun DetailPagesScreen(
                             style = MaterialTheme.typography.bodySmall,
                         )
                         else -> authorWorks.take(6).forEach { work ->
-                            NewWorkRowCard(
+                            UnifiedWorkCard(
                                 book = work,
                                 data = work.toWorkCardData(),
+                                layout = UnifiedWorkLayout.ROW,
                                 modifier = Modifier.fillMaxWidth(),
                                 onClick = { onOpenWork(work) },
                                 onLongClick = {},
