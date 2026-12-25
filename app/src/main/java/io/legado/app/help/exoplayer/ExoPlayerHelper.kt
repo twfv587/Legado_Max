@@ -841,21 +841,6 @@ object ExoPlayerHelper {
                 } else {
                     mediaCacheKeyForIdentity(normalizedKey, cacheIdentity)
                 }
-                val safePath = runCatching { Uri.parse(mediaCacheKey(sourceKey, normalizeHost)).encodedPath.orEmpty() }
-                    .getOrDefault("")
-                val cachedBytes = runCatching {
-                    dataCache.getCachedBytes(cacheKey, dataSpec.position, Long.MAX_VALUE)
-                }.getOrDefault(-1L)
-                val resourceType = when {
-                    isPlaylist -> "playlist"
-                    safePath.contains("/hls/") -> "segment"
-                    else -> "media"
-                }
-                AppLog.put(
-                    "VideoLocalCacheIdentity type=$resourceType selectedKey=${MD5Utils.md5Encode(cacheKey)} " +
-                        "scope=${cacheIdentity?.let { MD5Utils.md5Encode(it) } ?: "none"} " +
-                        "cacheHit=${cachedBytes > 0} cachedBytes=$cachedBytes position=${dataSpec.position}",
-                )
                 cacheKey
             }
         }
