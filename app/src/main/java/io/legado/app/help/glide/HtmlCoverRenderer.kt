@@ -12,6 +12,7 @@ import io.legado.app.constant.PreferKey
 import io.legado.app.help.config.CoverHtmlTemplateConfig
 import io.legado.app.model.BookCover
 import io.legado.app.utils.getPrefBoolean
+import kotlinx.coroutines.CancellationException
 import kotlinx.coroutines.Dispatchers
 import kotlinx.coroutines.delay
 import kotlinx.coroutines.withContext
@@ -112,6 +113,8 @@ object HtmlCoverRenderer {
             val bitmap = createBitmap(RENDER_WIDTH, RENDER_HEIGHT)
             webView.draw(Canvas(bitmap))
             bitmap
+        } catch (e: CancellationException) {
+            throw e
         } catch (e: Exception) {
             e.printStackTrace()
             null
