@@ -399,7 +399,7 @@ private suspend fun loadCoverDrawableOnce(
 private fun defaultCoverDrawable(): Drawable? = runCatching { BookCover.defaultDrawable }.getOrNull()
 
 /** HTML 模板封面使用与网络封面一致的有界超时和重试。 */
-private suspend fun htmlCoverDrawable(context: Context, name: String, author: String?): Drawable? {
+internal suspend fun htmlCoverDrawable(context: Context, name: String, author: String?): Drawable? {
     repeat(COVER_LOAD_ATTEMPTS) { attempt ->
         val bitmap = withTimeoutOrNull(COVER_LOAD_TIMEOUT_MS) {
             HtmlCoverRenderer.load(name, author)
