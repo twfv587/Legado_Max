@@ -57,9 +57,9 @@ object OkHttpModelLoader : ModelLoader<GlideUrl?, InputStream?> {
         private val headerFingerprint: String,
     ) : Key {
         override fun updateDiskCacheKey(messageDigest: MessageDigest) {
-            updateString(messageDigest, url)
-            updateString(messageDigest, sourceOrigin.orEmpty())
-            updateString(messageDigest, headerFingerprint)
+            OkHttpModelLoader.updateString(messageDigest, url)
+            OkHttpModelLoader.updateString(messageDigest, sourceOrigin.orEmpty())
+            OkHttpModelLoader.updateString(messageDigest, headerFingerprint)
             messageDigest.update((if (manga) 1 else 0).toByte())
         }
     }
