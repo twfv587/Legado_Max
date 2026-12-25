@@ -545,6 +545,7 @@ private fun SourceTabLayout(
     bottomPaddingPx: Int,
     recentBooks: List<BookShelfDisplay>,
     onSearchClick: () -> Unit,
+    onRecentAllClick: () -> Unit,
     onRecentBookClick: (BookShelfDisplay) -> Unit,
     viewModel: HomepageViewModel,
     context: android.content.Context,
@@ -697,6 +698,7 @@ private fun SourceTabLayout(
                             HomepageQuickAccessHeader(
                                 recentBooks = recentBooks,
                                 onSearchClick = onSearchClick,
+                                onRecentAllClick = onRecentAllClick,
                                 onRecentBookClick = onRecentBookClick,
                             )
                         }
