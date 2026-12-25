@@ -4,21 +4,32 @@ import android.content.Context
 import android.content.Intent
 import android.os.Bundle
 import androidx.compose.foundation.layout.*
+import androidx.compose.foundation.rememberScrollState
+import androidx.compose.foundation.verticalScroll
+import androidx.compose.foundation.shape.RoundedCornerShape
+import androidx.compose.ui.focus.onFocusChanged
+import androidx.compose.foundation.clickable
 import androidx.compose.foundation.lazy.LazyColumn
+import androidx.compose.foundation.lazy.LazyRow
 import androidx.compose.foundation.lazy.items
 import androidx.compose.material.icons.Icons
 import androidx.compose.material.icons.automirrored.filled.ArrowBack
 import androidx.compose.material.icons.filled.Clear
 import androidx.compose.material.icons.filled.Search
+import androidx.compose.material.icons.filled.Tune
 import androidx.compose.material3.*
 import androidx.compose.runtime.*
 import androidx.compose.ui.Alignment
 import androidx.compose.ui.Modifier
 import androidx.compose.ui.text.font.FontWeight
+import androidx.compose.ui.text.input.ImeAction
+import androidx.compose.foundation.text.KeyboardActions
+import androidx.compose.foundation.text.KeyboardOptions
 import androidx.compose.ui.unit.dp
 import androidx.lifecycle.lifecycleScope
 import io.legado.app.base.BaseComposeActivity
 import io.legado.app.constant.PreferKey
+import io.legado.app.constant.BookSourceType
 import io.legado.app.data.appDb
 import io.legado.app.data.entities.BookSourcePart
 import io.legado.app.data.entities.SearchBook
@@ -26,11 +37,14 @@ import io.legado.app.data.entities.SearchKeyword
 import io.legado.app.model.webBook.WebBook
 import io.legado.app.ui.book.info.NewBookDetailActivity
 import io.legado.app.model.VideoPlay
-import io.legado.app.ui.widgets.work.WorkCarousel
+import io.legado.app.ui.book.explore.compose.NewWorkGridCard
 import io.legado.app.ui.widgets.work.toWorkCardData
 import io.legado.app.utils.getPrefBoolean
+import io.legado.app.utils.putPrefBoolean
 import io.legado.app.utils.startActivity
+import kotlinx.coroutines.CancellationException
 import kotlinx.coroutines.Dispatchers
+import kotlinx.coroutines.Job
 import kotlinx.coroutines.async
 import kotlinx.coroutines.awaitAll
 import kotlinx.coroutines.launch
@@ -51,11 +65,19 @@ class GlobalSearchActivity : BaseComposeActivity() {
     private var keyword by mutableStateOf("")
     private var sources by mutableStateOf<List<BookSourcePart>>(emptyList())
     private var selectedSourceUrl by mutableStateOf("")
+    private var selectedScopeMode by mutableStateOf("all")
+    private var selectedSourceType by mutableIntStateOf(BookSourceType.default)
+    private var selectedGroup by mutableStateOf("")
+    private var sourceGroups by mutableStateOf<List<String>>(emptyList())
+    private var precisionSearch by mutableStateOf(false)
     private var results by mutableStateOf<List<GlobalSourceResult>>(emptyList())
     private var history by mutableStateOf<List<String>>(emptyList())
     private var searching by mutableStateOf(false)
+    private var searchJob: Job? = null
+    private var searchGeneration = 0L
     private var hasSearched by mutableStateOf(false)
     private var sourceMenuExpanded by mutableStateOf(false)
+    private var historyFocused by mutableStateOf(false)
     private var categoryKey by mutableStateOf<String?>(null)
     private var mediaFilterKey by mutableStateOf("all")
     private var scopeLabel by mutableStateOf("全部分类 · 全部类型")
@@ -66,75 +88,108 @@ class GlobalSearchActivity : BaseComposeActivity() {
         mediaFilterKey = intent.getStringExtra(EXTRA_MEDIA_FILTER_KEY) ?: "all"
         // 全局搜索独立于已移除的新版首页分类配置；保留类型筛选参数的兼容入口。
         scopeLabel = "全部书源 · ${mediaFilterTitle(mediaFilterKey)}"
+        precisionSearch = getPrefBoolean(PreferKey.precisionSearch)
         lifecycleScope.launch {
             val data = withContext(Dispatchers.IO) {
-                appDb.bookSourceDao.allEnabledPart to appDb.searchKeywordDao.all
+                Triple(appDb.bookSourceDao.allEnabledPart, appDb.searchKeywordDao.all, appDb.bookSourceDao.allEnabledGroups())
             }
             sources = data.first
-            history = data.second.sortedByDescending { it.lastUseTime }.take(12).map { it.word }
+            history = data.second.sortedByDescending { it.lastUseTime }.take(30).map { it.word }
+            sourceGroups = data.third
             if (keyword.isNotBlank()) runSearch()
         }
     }
 
     private fun runSearch(value: String = keyword) {
         val key = value.trim()
-        if (key.isEmpty() || searching) return
+        if (key.isEmpty()) return
+
+        // 新搜索优先：取消上一轮，避免旧请求继续占用资源或覆盖新结果。
+        searchJob?.cancel()
+        val generation = ++searchGeneration
         keyword = key
         searching = true
         hasSearched = true
-        val targets = sources.filter { selectedSourceUrl.isEmpty() || it.bookSourceUrl == selectedSourceUrl }
-        val precision = getPrefBoolean(PreferKey.precisionSearch)
+        val targets = sources.filter { part ->
+            when (selectedScopeMode) {
+                "source" -> part.bookSourceUrl == selectedSourceUrl
+                "type" -> part.bookSourceType == selectedSourceType
+                "group" -> part.bookSourceGroup.orEmpty().split(Regex("[,，;；、]")).map(String::trim).contains(selectedGroup)
+                else -> true
+            }
+        }
+        val precision = precisionSearch
+        val filterKey = mediaFilterKey
         results = targets.map { GlobalSourceResult(it, loading = true) }
-        lifecycleScope.launch {
-            withContext(Dispatchers.IO) {
-                val old = appDb.searchKeywordDao.get(key)
-                if (old == null) appDb.searchKeywordDao.insert(SearchKeyword(key, 1))
-                else {
-                    old.usage += 1
-                    old.lastUseTime = System.currentTimeMillis()
-                    appDb.searchKeywordDao.update(old)
+        searchJob = lifecycleScope.launch {
+            try {
+                withContext(Dispatchers.IO) {
+                    val old = appDb.searchKeywordDao.get(key)
+                    if (old == null) appDb.searchKeywordDao.insert(SearchKeyword(key, 1))
+                    else {
+                        old.usage += 1
+                        old.lastUseTime = System.currentTimeMillis()
+                        appDb.searchKeywordDao.update(old)
+                    }
                 }
-            }
-            history = withContext(Dispatchers.IO) {
-                appDb.searchKeywordDao.all.sortedByDescending { it.lastUseTime }.take(12).map { it.word }
-            }
-            val gate = Semaphore(4)
-            targets.mapIndexed { index, part ->
-                async(Dispatchers.IO) {
-                    gate.withPermit {
-                        try {
-                            val source = withContext(Dispatchers.IO) { part.getBookSource() }
-                                ?: throw IllegalStateException("书源不存在或已删除")
-                            val books = withTimeout(30_000L) {
-                                WebBook.searchBookAwait(
-                                    source, key, 1,
-                                    filter = { name, author, kind ->
-                                        !precision || name.contains(key) || author.contains(key) || kind?.contains(key) == true
-                                    },
-                                ).filter { mediaFilterKey.matches(it) }
-                            }
-                            books.forEach { it.releaseHtmlData() }
-                            withContext(Dispatchers.Main) {
-                                results = results.toMutableList().also {
-                                    if (index in it.indices) it[index] = GlobalSourceResult(part, books, finished = true)
+                if (generation != searchGeneration) return@launch
+                history = withContext(Dispatchers.IO) {
+                    appDb.searchKeywordDao.all.sortedByDescending { it.lastUseTime }.take(30).map { it.word }
+                }
+                val gate = Semaphore(4)
+                targets.mapIndexed { index, part ->
+                    async(Dispatchers.IO) {
+                        gate.withPermit {
+                            try {
+                                val source = withContext(Dispatchers.IO) { part.getBookSource() }
+                                    ?: throw IllegalStateException("书源不存在或已删除")
+                                val books = withTimeout(30_000L) {
+                                    WebBook.searchBookAwait(
+                                        source, key, 1,
+                                        filter = { name, author, kind ->
+                                            !precision || name.contains(key) || author.contains(key) || kind?.contains(key) == true
+                                        },
+                                    ).filter { filterKey.matches(it) }
                                 }
-                            }
-                        } catch (e: Exception) {
-                            withContext(Dispatchers.Main) {
-                                results = results.toMutableList().also {
-                                    if (index in it.indices) it[index] = GlobalSourceResult(
-                                        part, error = e.localizedMessage ?: "搜索失败", finished = true
-                                    )
+                                books.forEach { it.releaseHtmlData() }
+                                withContext(Dispatchers.Main) {
+                                    if (generation == searchGeneration) {
+                                        results = results.toMutableList().also {
+                                            if (index in it.indices) it[index] = GlobalSourceResult(part, books, finished = true)
+                                        }
+                                    }
+                                }
+                            } catch (e: CancellationException) {
+                                throw e
+                            } catch (e: Exception) {
+                                withContext(Dispatchers.Main) {
+                                    if (generation == searchGeneration) {
+                                        results = results.toMutableList().also {
+                                            if (index in it.indices) it[index] = GlobalSourceResult(
+                                                part, error = e.localizedMessage ?: "搜索失败", finished = true
+                                            )
+                                        }
+                                    }
                                 }
                             }
                         }
                     }
+                }.awaitAll()
+            } catch (e: CancellationException) {
+                throw e
+            } catch (e: Exception) {
+                if (generation == searchGeneration) {
+                    // 历史记录或调度环节异常时，也不能让搜索按钮永久处于忙碌状态。
+                    android.util.Log.e("GlobalSearch", "Global search failed", e)
                 }
-            }.awaitAll()
-            searching = false
+            } finally {
+                if (generation == searchGeneration) {
+                    searching = false
+                    searchJob = null
+                }
+            }
         }
     }
-
     private fun openBook(book: SearchBook) {
         val playlistId = VideoPlay.registerVideoPlaylist(results.flatMap { it.books }, book.bookUrl, book.origin)
         startActivity<NewBookDetailActivity> {
@@ -147,21 +202,39 @@ class GlobalSearchActivity : BaseComposeActivity() {
     }
 
     private fun openSourceSearch(source: BookSourcePart) {
-        source.getBookSource()?.let { SearchActivity.start(this, it, keyword) }
+        source.getBookSource()?.let { ModernSourceSearchActivity.start(this, it, keyword) }
     }
 
     @Composable
     override fun ComposeContent() {
         GlobalSearchScreen(
             keyword, history, sources, selectedSourceUrl, results, searching, hasSearched,
-            sourceMenuExpanded, scopeLabel,
+            sourceMenuExpanded, scopeLabel, selectedScopeMode, selectedSourceType, selectedGroup,
+            sourceGroups, precisionSearch, historyFocused,
             onBack = { finish() },
             onKeywordChange = { keyword = it },
             onSearch = { runSearch() },
             onHistoryClick = { keyword = it; runSearch(it) },
             onClearKeyword = { keyword = "" },
             onSourceMenu = { sourceMenuExpanded = it },
-            onSelectSource = { selectedSourceUrl = it; sourceMenuExpanded = false },
+            onSelectScope = { mode, value ->
+                selectedScopeMode = mode
+                when (mode) {
+                    "source" -> selectedSourceUrl = value
+                    "type" -> selectedSourceType = value.toIntOrNull() ?: BookSourceType.default
+                    "group" -> selectedGroup = value
+                }
+                sourceMenuExpanded = false
+            },
+            onPrecisionToggle = {
+                precisionSearch = !precisionSearch
+                putPrefBoolean(PreferKey.precisionSearch, precisionSearch)
+            },
+            onHistoryFocus = { historyFocused = it },
+            onClearHistory = {
+                lifecycleScope.launch(Dispatchers.IO) { appDb.searchKeywordDao.deleteAll() }
+                history = emptyList()
+            },
             onOpenBook = ::openBook,
             onOpenSourceSearch = ::openSourceSearch,
         )
@@ -219,16 +292,38 @@ private fun GlobalSearchScreen(
     hasSearched: Boolean,
     sourceMenuExpanded: Boolean,
     scopeLabel: String,
+    selectedScopeMode: String,
+    selectedSourceType: Int,
+    selectedGroup: String,
+    sourceGroups: List<String>,
+    precisionSearch: Boolean,
+    historyFocused: Boolean,
     onBack: () -> Unit,
     onKeywordChange: (String) -> Unit,
     onSearch: () -> Unit,
     onHistoryClick: (String) -> Unit,
     onClearKeyword: () -> Unit,
     onSourceMenu: (Boolean) -> Unit,
-    onSelectSource: (String) -> Unit,
+    onSelectScope: (String, String) -> Unit,
+    onPrecisionToggle: () -> Unit,
+    onHistoryFocus: (Boolean) -> Unit,
+    onClearHistory: () -> Unit,
     onOpenBook: (SearchBook) -> Unit,
     onOpenSourceSearch: (BookSourcePart) -> Unit,
 ) {
+    val typeOptions = listOf(
+        BookSourceType.default to "文本书源",
+        BookSourceType.audio to "音频书源",
+        BookSourceType.image to "图片/漫画书源",
+        BookSourceType.file to "文件书源",
+        BookSourceType.video to "视频书源",
+    )
+    val scopeTitle = when (selectedScopeMode) {
+        "source" -> sources.firstOrNull { it.bookSourceUrl == selectedSourceUrl }?.bookSourceName ?: "单个书源"
+        "type" -> typeOptions.firstOrNull { it.first == selectedSourceType }?.second ?: "书源分类"
+        "group" -> selectedGroup.ifBlank { "书源分组" }
+        else -> "全部书源"
+    }
     Scaffold(topBar = {
         TopAppBar(
             title = { Text("全局搜索") },
@@ -237,17 +332,26 @@ private fun GlobalSearchScreen(
                     Icon(Icons.AutoMirrored.Filled.ArrowBack, contentDescription = "返回")
                 }
             },
+            actions = {
+                TextButton(onClick = onPrecisionToggle) {
+                    Icon(Icons.Default.Tune, contentDescription = null)
+                    Spacer(Modifier.width(4.dp))
+                    Text(if (precisionSearch) "精确搜索：开" else "精确搜索")
+                }
+            },
         )
     }) { padding ->
         Column(
             Modifier.fillMaxSize().padding(padding).padding(horizontal = 14.dp),
-            verticalArrangement = Arrangement.spacedBy(12.dp),
+            verticalArrangement = Arrangement.spacedBy(10.dp),
         ) {
             OutlinedTextField(
                 value = keyword,
                 onValueChange = onKeywordChange,
-                modifier = Modifier.fillMaxWidth(),
+                modifier = Modifier.fillMaxWidth().onFocusChanged { onHistoryFocus(it.isFocused) },
                 singleLine = true,
+                keyboardOptions = KeyboardOptions(imeAction = ImeAction.Search),
+                keyboardActions = KeyboardActions(onSearch = { onSearch() }),
                 placeholder = { Text("搜索作品、作者或关键词") },
                 trailingIcon = {
                     Row(verticalAlignment = Alignment.CenterVertically) {
@@ -260,31 +364,76 @@ private fun GlobalSearchScreen(
                     }
                 },
             )
-            Text(
-                scopeLabel,
-                style = MaterialTheme.typography.labelSmall,
-                color = MaterialTheme.colorScheme.onSurfaceVariant,
-            )
             Row(verticalAlignment = Alignment.CenterVertically) {
                 Text("搜索范围", style = MaterialTheme.typography.labelLarge)
                 Spacer(Modifier.width(8.dp))
-                TextButton(onClick = { onSourceMenu(true) }) {
-                    Text(if (selectedSourceUrl.isEmpty()) "全部书源" else sources.firstOrNull { it.bookSourceUrl == selectedSourceUrl }?.bookSourceName ?: "选择书源")
-                }
-                DropdownMenu(expanded = sourceMenuExpanded, onDismissRequest = { onSourceMenu(false) }) {
-                    DropdownMenuItem(text = { Text("全部书源") }, onClick = { onSelectSource("") })
-                    sources.forEach { source ->
-                        DropdownMenuItem(text = { Text(source.bookSourceName) }, onClick = { onSelectSource(source.bookSourceUrl) })
+                Box {
+                    TextButton(onClick = { onSourceMenu(true) }) {
+                        Text(scopeTitle, maxLines = 1)
+                    }
+                    DropdownMenu(expanded = sourceMenuExpanded, onDismissRequest = { onSourceMenu(false) }) {
+                        DropdownMenuItem(text = { Text("全部书源") }, onClick = { onSelectScope("all", "") })
+                        HorizontalDivider()
+                        typeOptions.forEach { (type, label) ->
+                            DropdownMenuItem(text = { Text("分类 · $label") }, onClick = { onSelectScope("type", type.toString()) })
+                        }
+                        if (sourceGroups.isNotEmpty()) {
+                            HorizontalDivider()
+                            sourceGroups.forEach { group ->
+                                DropdownMenuItem(text = { Text("分组 · $group") }, onClick = { onSelectScope("group", group) })
+                            }
+                        }
+                        HorizontalDivider()
+                        sources.forEach { source ->
+                            DropdownMenuItem(
+                                text = { Text("书源 · ${source.bookSourceName}", maxLines = 1) },
+                                onClick = { onSelectScope("source", source.bookSourceUrl) },
+                            )
+                        }
                     }
                 }
                 Spacer(Modifier.weight(1f))
                 if (searching) Text("搜索中…", color = MaterialTheme.colorScheme.primary)
             }
-            if (!hasSearched && history.isNotEmpty()) {
-                Text("最近搜索", style = MaterialTheme.typography.titleSmall, fontWeight = FontWeight.SemiBold)
-                history.forEach { item ->
-                    TextButton(onClick = { onHistoryClick(item) }, contentPadding = PaddingValues(horizontal = 4.dp, vertical = 2.dp)) {
-                        Text(item)
+            if ((!hasSearched || historyFocused) && history.isNotEmpty()) {
+                Column(verticalArrangement = Arrangement.spacedBy(6.dp)) {
+                    Row(verticalAlignment = Alignment.CenterVertically) {
+                        Text("最近搜索", style = MaterialTheme.typography.titleSmall, fontWeight = FontWeight.SemiBold)
+                        Spacer(Modifier.weight(1f))
+                        TextButton(onClick = onClearHistory) { Text("清空记录") }
+                    }
+                    Column(
+                        Modifier.fillMaxWidth().heightIn(max = 190.dp).verticalScroll(rememberScrollState()),
+                        verticalArrangement = Arrangement.spacedBy(7.dp),
+                    ) {
+                        history.chunked(3).forEach { rowItems ->
+                            Row(Modifier.fillMaxWidth(), horizontalArrangement = Arrangement.spacedBy(7.dp)) {
+                                rowItems.forEach { item ->
+                                    Surface(
+                                        modifier = Modifier.weight(1f).heightIn(min = 42.dp)
+                                            .clickable { onHistoryClick(item) },
+                                        shape = RoundedCornerShape(14.dp),
+                                        color = MaterialTheme.colorScheme.surfaceContainerHighest,
+                                        contentColor = MaterialTheme.colorScheme.onSurface,
+                                        tonalElevation = 2.dp,
+                                        shadowElevation = 1.dp,
+                                        border = androidx.compose.foundation.BorderStroke(
+                                            1.dp,
+                                            MaterialTheme.colorScheme.outlineVariant,
+                                        ),
+                                    ) {
+                                        Text(
+                                            item,
+                                            Modifier.padding(horizontal = 12.dp, vertical = 9.dp),
+                                            maxLines = 1,
+                                            overflow = androidx.compose.ui.text.style.TextOverflow.Ellipsis,
+                                            style = MaterialTheme.typography.bodySmall,
+                                        )
+                                    }
+                                }
+                                repeat(3 - rowItems.size) { Spacer(Modifier.weight(1f)) }
+                            }
+                        }
                     }
                 }
             }
@@ -316,12 +465,19 @@ private fun GlobalSearchScreen(
                                 }
                             }
                             if (group.books.isNotEmpty()) {
-                                WorkCarousel(
-                                    items = group.books.map { it.toWorkCardData() },
-                                    onItemClick = { card ->
-                                        group.books.firstOrNull { it.bookUrl == card.id }?.let(onOpenBook)
-                                    },
-                                )
+                                LazyRow(
+                                    contentPadding = PaddingValues(horizontal = 2.dp),
+                                    horizontalArrangement = Arrangement.spacedBy(12.dp),
+                                ) {
+                                    items(group.books, key = { "${it.origin}_${it.bookUrl}" }) { book ->
+                                        NewWorkGridCard(
+                                            book = book,
+                                            data = book.toWorkCardData(),
+                                            modifier = Modifier.width(148.dp),
+                                            onClick = { onOpenBook(book) },
+                                        )
+                                    }
+                                }
                             } else if (group.loading || !group.finished) {
                                 Surface(color = MaterialTheme.colorScheme.surfaceContainerLow, shape = MaterialTheme.shapes.medium) {
                                     Text("正在从此书源获取作品…", Modifier.padding(14.dp), style = MaterialTheme.typography.bodySmall)

@@ -283,7 +283,7 @@ object VideoPlay : CoroutineScope by MainScope() {
         return book
     }
 
-    private suspend fun prepareSearchBookForPlayback(item: SearchBook): Pair<Book, Boolean> {
+    suspend fun prepareSearchBookForPlayback(item: SearchBook): Pair<Book, Boolean> {
         val source = appDb.bookSourceDao.getBookSource(item.origin)
             ?: throw IllegalStateException("找不到视频书源")
         val existingBook = appDb.bookDao.getBook(item.bookUrl)
@@ -681,7 +681,6 @@ object VideoPlay : CoroutineScope by MainScope() {
     fun videoCacheIdentity(
         book: Book,
         chapter: BookChapter,
-        logIdentity: Boolean = false,
     ): String {
         // 清晰度由媒体资源路径区分，不参与章节身份。
         // 缓存身份严格由书源 + 书籍 + 章节永久编号组成，不再依赖会变化的章节 URL。
@@ -698,13 +697,6 @@ object VideoPlay : CoroutineScope by MainScope() {
             "${book.origin}\n${book.bookUrl}\n$stableChapterId",
         )
         val videoIdentity = "video-$stableVideoId"
-        if (logIdentity) {
-            AppLog.put(
-                "VideoCacheIdentity source=${book.origin} bookName=${book.name} " +
-                    "bookId=${MD5Utils.md5Encode(book.bookUrl)} chapterTitle=${chapter.title} " +
-                    "chapterStableId=$stableChapterId identity=$videoIdentity",
-            )
-        }
         return videoIdentity
     }
 
@@ -1190,7 +1182,7 @@ object VideoPlay : CoroutineScope by MainScope() {
         pendingResourceGeneration = requestId
         isLoading = true
         currentVideoCacheIdentity = chapter?.let {
-            book?.let { currentBook -> videoCacheIdentity(currentBook, it, logIdentity = true) }
+            book?.let { currentBook -> videoCacheIdentity(currentBook, it) }
         }
         player.seekOnStart = position
         player.mapHeadData = target.headers.toMutableMap()
@@ -1229,7 +1221,6 @@ object VideoPlay : CoroutineScope by MainScope() {
         currentVideoCacheIdentity = videoCacheIdentity(
             book,
             chapter,
-            logIdentity = true,
         )
         val activePlayer = resolveActivePlayer(player)
         activePlayer.seekOnStart = startPosition ?: 0L

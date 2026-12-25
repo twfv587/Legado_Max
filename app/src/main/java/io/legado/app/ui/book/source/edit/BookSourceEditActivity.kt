@@ -34,7 +34,7 @@ import io.legado.app.lib.theme.accentColor
 import io.legado.app.lib.theme.backgroundColor
 import io.legado.app.lib.theme.primaryColor
 import io.legado.app.ui.about.AppLogDialog
-import io.legado.app.ui.book.search.SearchActivity
+import io.legado.app.ui.book.search.ModernSourceSearchActivity
 import io.legado.app.ui.book.source.debug.BookSourceDebugActivity
 import io.legado.app.ui.book.source.usedapi.SourceUsedApiActivity
 import io.legado.app.ui.code.CodeEditActivity
@@ -564,7 +564,7 @@ class BookSourceEditActivity :
 
             R.id.menu_set_source_variable -> setSourceVariable()
             R.id.menu_search -> saveSource(getSource()) { source ->
-                SearchActivity.start(this, source)
+                ModernSourceSearchActivity.start(this, source)
             }
 
         }

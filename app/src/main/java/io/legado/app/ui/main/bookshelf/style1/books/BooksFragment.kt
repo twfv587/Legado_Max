@@ -26,6 +26,7 @@ import io.legado.app.databinding.FragmentBooksBinding
 import io.legado.app.help.book.BookTagMatcher
 import io.legado.app.help.book.toSmartTagSnapshot
 import io.legado.app.help.config.AppConfig
+import io.legado.app.help.glide.CoverNetworkRetrySignal
 import io.legado.app.lib.theme.accentColor
 import io.legado.app.ui.book.info.BookInfoActivity
 import io.legado.app.ui.main.MainActivity
@@ -93,6 +94,7 @@ class BooksFragment() : BaseFragment(R.layout.fragment_books) {
 
     /** 当前展示的书籍（已按标签筛选，供目录更新与重新构建条目复用） */
     private var shelfDisplays: List<BookShelfDisplay> = emptyList()
+    private var shelfItemsRevision = 0L
     private var displayConfig by mutableStateOf(BookshelfDisplayConfig.fromAppConfig())
     private var shelfItems by mutableStateOf<List<BookshelfBookItem>>(emptyList())
     private var bottomPaddingPx by mutableIntStateOf(0)
@@ -122,6 +124,7 @@ class BooksFragment() : BaseFragment(R.layout.fragment_books) {
         binding.refreshLayout.setOnChildScrollUpCallback { _, _ -> canScrollBackward }
         binding.refreshLayout.setOnRefreshListener {
             binding.refreshLayout.isRefreshing = false
+            CoverNetworkRetrySignal.requestReload()
             activityViewModel.upToc(getBooks(), onlyUpdateRead)
         }
         binding.composeBookshelf.setViewCompositionStrategy(
@@ -200,6 +203,7 @@ class BooksFragment() : BaseFragment(R.layout.fragment_books) {
             ).catch {
                 AppLog.put("书架更新出错", it)
             }.conflate().flowOn(Dispatchers.Default).collect { (filtered, items) ->
+                shelfItemsRevision++
                 shelfDisplays = filtered
                 binding.tvEmptyMsg.isGone = filtered.isNotEmpty()
                 binding.refreshLayout.isEnabled = enableRefresh && filtered.isNotEmpty()
@@ -238,13 +242,31 @@ class BooksFragment() : BaseFragment(R.layout.fragment_books) {
         if (!displayConfig.showLastUpdateTime || displayConfig.isGrid) {
             return
         }
+        val appContext = requireContext().applicationContext
         upLastUpdateTimeJob = viewLifecycleOwner.lifecycleScope.launch {
             repeatOnLifecycle(Lifecycle.State.RESUMED) {
                 while (isActive) {
                     if (shelfDisplays.isNotEmpty()) {
-                        // 相对时间刷新是 O(书籍数) 的逐本计算，放后台做
+                        // 相对时间刷新是 O(书籍数) 的逐本计算，放后台做。
+                        // 若期间数据库流提交了新列表，丢弃这次旧快照，避免覆盖较新的条目。
+                        val revision = shelfItemsRevision
                         val displays = shelfDisplays
-                        shelfItems = withContext(Dispatchers.Default) { buildItems(displays) }
+                        val config = displayConfig
+                        val refreshed = withContext(Dispatchers.Default) {
+                            buildBookshelfBookItems(
+                                context = appContext,
+                                displays = displays,
+                                displayConfig = config,
+                                isUpdating = ::isUpdate,
+                            )
+                        }
+                        if (
+                            revision == shelfItemsRevision &&
+                            displays === shelfDisplays &&
+                            config == displayConfig
+                        ) {
+                            shelfItems = refreshed
+                        }
                     }
                     delay(30 * 1000)
                 }

@@ -1,6 +1,13 @@
 ﻿package io.legado.app.ui.main.bookshelf.style2
 
 import android.os.Bundle
+import io.legado.app.model.jsSource.Profile
+import io.legado.app.ui.book.info.ProfileDetailActivity
+import io.legado.app.ui.book.info.ProfileFavoritesShelfContent
+import io.legado.app.ui.book.info.ProfileFavoritesStore
+import io.legado.app.ui.main.bookshelf.BookshelfContentMode
+import io.legado.app.ui.main.bookshelf.compose.BookshelfContentSwitcher
+import io.legado.app.utils.GSON
 import android.view.View
 import androidx.appcompat.widget.SearchView
 import androidx.compose.runtime.getValue
@@ -24,10 +31,11 @@ import io.legado.app.help.book.BookTagManagement
 import io.legado.app.help.book.BookTagMatcher
 import io.legado.app.help.book.toSmartTagSnapshot
 import io.legado.app.help.config.AppConfig
+import io.legado.app.help.glide.CoverNetworkRetrySignal
 import io.legado.app.lib.theme.accentColor
 import io.legado.app.ui.book.group.GroupEditDialog
 import io.legado.app.ui.book.info.BookInfoActivity
-import io.legado.app.ui.book.search.SearchActivity
+import io.legado.app.ui.book.search.GlobalSearchActivity
 import io.legado.app.ui.main.MainActivity
 import io.legado.app.ui.main.bookshelf.BaseBookshelfFragment
 import io.legado.app.ui.main.bookshelf.BookshelfTagSelection
@@ -80,6 +88,7 @@ class BookshelfFragment2() :
     private val binding by viewBinding(FragmentBookshelf2Binding::bind)
     private var bookGroups: List<BookGroup> = emptyList()
     private var booksFlowJob: Job? = null
+    private var rebuildEntriesJob: Job? = null
     override var groupId = BookGroup.IdRoot
     override var books: List<Book> = emptyList()
     override var onlyUpdateRead = false
@@ -104,6 +113,8 @@ class BookshelfFragment2() :
     /** 当前展示的书籍（已按标签筛选），用于重建条目与目录更新 */
     private var shelfDisplays: List<BookShelfDisplay> = emptyList()
     private var displayConfig by mutableStateOf(BookshelfDisplayConfig.fromAppConfig())
+    private var showProfiles by mutableStateOf(false)
+    private var profiles by mutableStateOf<List<Profile>>(emptyList())
     private var shelfEntries by mutableStateOf<List<BookshelfEntry>>(emptyList())
     private var bottomPaddingPx by mutableIntStateOf(0)
     private var canScrollBackward by mutableStateOf(false)
@@ -111,6 +122,8 @@ class BookshelfFragment2() :
     private var immediateScrollToTopTick by mutableIntStateOf(0)
 
     override fun onFragmentCreated(view: View, savedInstanceState: Bundle?) {
+        showProfiles = BookshelfContentMode.showProfiles(requireContext())
+        profiles = ProfileFavoritesStore.all(requireContext())
         setSupportToolbar(binding.titleBar.toolbar)
         tagBar = binding.tagBar
         tagBar?.setOnTagClickListener { index ->
@@ -133,7 +146,19 @@ class BookshelfFragment2() :
         binding.refreshLayout.setOnChildScrollUpCallback { _, _ -> canScrollBackward }
         binding.refreshLayout.setOnRefreshListener {
             binding.refreshLayout.isRefreshing = false
+            CoverNetworkRetrySignal.requestReload()
             activityViewModel.upToc(books, onlyUpdateRead)
+        }
+        binding.composeContentSwitch.setViewCompositionStrategy(
+            ViewCompositionStrategy.DisposeOnViewTreeLifecycleDestroyed
+        )
+        binding.composeContentSwitch.setContent {
+            LegadoTheme {
+                BookshelfContentSwitcher(
+                    showProfiles = showProfiles,
+                    onSelect = ::setProfileMode,
+                )
+            }
         }
         binding.composeBookshelf.setViewCompositionStrategy(
             ViewCompositionStrategy.DisposeOnViewTreeLifecycleDestroyed
@@ -141,19 +166,62 @@ class BookshelfFragment2() :
         binding.composeBookshelf.setContent {
             // 与 style1 一致：只注入主题色板，不带背景（壁纸由外壳承载）
             LegadoTheme {
-                BookshelfShelfTreeContent(
-                    shelfEntries = shelfEntries,
-                    displayConfig = displayConfig,
-                    groupId = groupId,
-                    bottomPaddingPx = bottomPaddingPx,
-                    scrollToTopTick = scrollToTopTick,
-                    immediateScrollToTopTick = immediateScrollToTopTick,
-                    onScrollBackwardChange = { canScrollBackward = it },
-                    onEntryClick = ::onEntryClick,
-                    onEntryLongClick = ::onEntryLongClick,
-                )
+                if (showProfiles) {
+                    ProfileFavoritesShelfContent(
+                        profiles = profiles,
+                        onOpen = { profile ->
+                            startActivity<ProfileDetailActivity> {
+                                putExtra(ProfileDetailActivity.EXTRA_PROFILE, GSON.toJson(profile))
+                            }
+                        },
+                        onRemove = { profile ->
+                            ProfileFavoritesStore.remove(requireContext(), profile)
+                            reloadProfiles()
+                        },
+                    )
+                } else {
+                    BookshelfShelfTreeContent(
+                        shelfEntries = shelfEntries,
+                        displayConfig = displayConfig,
+                        groupId = groupId,
+                        bottomPaddingPx = bottomPaddingPx,
+                        scrollToTopTick = scrollToTopTick,
+                        immediateScrollToTopTick = immediateScrollToTopTick,
+                        onScrollBackwardChange = { canScrollBackward = it },
+                        onEntryClick = ::onEntryClick,
+                        onEntryLongClick = ::onEntryLongClick,
+                    )
+                }
             }
         }
+    }
+
+    private fun reloadProfiles() {
+        if (isAdded) profiles = ProfileFavoritesStore.all(requireContext())
+    }
+
+    private fun setProfileMode(show: Boolean) {
+        if (showProfiles == show) return
+        showProfiles = show
+        BookshelfContentMode.setShowProfiles(requireContext(), show)
+        if (show && groupId != BookGroup.IdRoot) {
+            groupId = BookGroup.IdRoot
+            tagFilter = null
+            initBooksData()
+        }
+        if (show) {
+            tagBar?.visibility = View.GONE
+            binding.tvEmptyMsg.isGone = true
+            binding.refreshLayout.isEnabled = false
+        } else {
+            initBooksData()
+            rebuildEntries()
+        }
+    }
+
+    override fun onResume() {
+        super.onResume()
+        reloadProfiles()
     }
 
     override fun updateMainBottomPadding(bottomPadding: Int) {
@@ -179,7 +247,7 @@ class BookshelfFragment2() :
             tagFilter = null
             if (isAdded) {
                 binding.titleBar.title = getString(R.string.bookshelf)
-                binding.refreshLayout.isEnabled = true
+                binding.refreshLayout.isEnabled = !showProfiles
                 enableRefresh = true
             }
         } else {
@@ -242,7 +310,8 @@ class BookshelfFragment2() :
         val config = displayConfig
         val groups = bookGroups
         val appContext = requireContext().applicationContext
-        viewLifecycleOwner.lifecycleScope.launch {
+        rebuildEntriesJob?.cancel()
+        rebuildEntriesJob = viewLifecycleOwner.lifecycleScope.launch {
             val entries = withContext(Dispatchers.Default) {
                 val bookItems = buildBookshelfBookItems(
                     context = appContext,
@@ -257,19 +326,25 @@ class BookshelfFragment2() :
                     bookItems.forEach { add(BookshelfBookEntry(it)) }
                 }
             }
-            if (groupId != targetGroupId) return@launch
+            // 同一分组内也可能连续收到数据库/配置更新；旧的后台建模结果不能覆盖新列表。
+            if (
+                groupId != targetGroupId ||
+                displays !== shelfDisplays ||
+                config != displayConfig ||
+                groups !== bookGroups
+            ) return@launch
             shelfEntries = entries
             lastCommittedGroupId = targetGroupId
             updateTagBarVisibility()
             val count = entries.size
-            binding.tvEmptyMsg.isGone = count > 0
-            binding.refreshLayout.isEnabled = enableRefresh && count > 0
+            binding.tvEmptyMsg.isGone = showProfiles || count > 0
+            binding.refreshLayout.isEnabled = !showProfiles && enableRefresh && count > 0
         }
     }
 
     private fun updateTagBarVisibility() {
         tagBar?.visibility =
-            if (lastCommittedGroupId != BookGroup.IdRoot && tagBarLoaded) View.VISIBLE else View.GONE
+            if (!showProfiles && lastCommittedGroupId != BookGroup.IdRoot && tagBarLoaded) View.VISIBLE else View.GONE
     }
 
     fun back(): Boolean {
@@ -288,7 +363,7 @@ class BookshelfFragment2() :
     }
 
     override fun onQueryTextSubmit(query: String?): Boolean {
-        SearchActivity.start(requireContext(), query)
+        GlobalSearchActivity.start(requireContext(), query)
         return false
     }
 
@@ -340,6 +415,10 @@ class BookshelfFragment2() :
      * 本方法不会回调 [initBooksData]，避免循环调用。
      */
     private fun loadTagBar() {
+        if (showProfiles) {
+            tagBar?.visibility = View.GONE
+            return
+        }
         if (!AppConfig.showBookshelfTagBar) {
             // 仅复位数据态，显隐由 rebuildEntries 在列表提交时处理，避免与内容切换脱节
             tagBarLoaded = false
@@ -363,8 +442,11 @@ class BookshelfFragment2() :
         viewLifecycleOwner.lifecycleScope.launch {
             val allText = getString(R.string.bookshelf_tag_all)
             val (tags, tagCounts) = loadBookshelfTagBarData(context, currentGroupId)
-            // 查询期间已切换分组（如快速进出分组），丢弃过期结果
-            if (currentGroupId != groupId) return@launch
+            // 查询期间已切换分组或内容模式，丢弃过期结果
+            if (showProfiles || currentGroupId != groupId) {
+                tagBar?.visibility = View.GONE
+                return@launch
+            }
             // 在标签列表前插入空字符串作为"全部"标签
             val newTagList = listOf("") + tags
             val selectedIndex = newTagList.restoreTagSelection(previousTag)

@@ -1,5 +1,13 @@
 package io.legado.app.data.entities.rule
 
+/** 人物目录专用筛选项，由 JS 人物能力声明提供。 */
+data class ExploreProfileFilter(
+    val key: String,
+    val label: String,
+    val type: String,
+    val values: List<String> = emptyList(),
+)
+
 /**
  * 发现分类
  */
@@ -15,7 +23,12 @@ data class ExploreKind(
     /** 当前 URL 分类专属的作品列表筛选配置；其中 select/multiselect 的 action 在分类作用域内执行。null 表示沿用书源级旧筛选配置。 */
     val filters: List<ExploreKind>? = null,
     /** 分类筛选状态作用域；为空时使用该分类 URL。 */
-    val filterScope: String? = null
+    val filterScope: String? = null,
+    /** 目录条目类型；默认 work，只有显式声明人物能力的 JS 目录才设为 profile。 */
+    val itemType: String = "work",
+    /** 人物目录在 legado.profile 声明中的稳定 ID。 */
+    val profileDirectoryId: String? = null,
+    val profileFilters: List<ExploreProfileFilter> = emptyList(),
 ) {
 
     @Suppress("ConstPropertyName")
@@ -27,9 +40,9 @@ data class ExploreKind(
         const val button = "button"
         const val toggle = "toggle"
         const val select = "select"
+
         /** 多选筛选项；infoMap 中以逗号分隔保存已选 chars。 */
         const val multiSelect = "multiselect"
-
     }
 
     fun style(): FlexChildStyle {
@@ -57,6 +70,9 @@ data class ExploreKind(
                     && other.style == style
                     && other.filters == filters
                     && other.filterScope == filterScope
+                    && other.itemType == itemType
+                    && other.profileDirectoryId == profileDirectoryId
+                    && other.profileFilters == profileFilters
         }
         return false
     }
@@ -70,6 +86,9 @@ data class ExploreKind(
         result = 31 * result + (style?.hashCode() ?: 0)
         result = 31 * result + (filters?.hashCode() ?: 0)
         result = 31 * result + (filterScope?.hashCode() ?: 0)
+        result = 31 * result + itemType.hashCode()
+        result = 31 * result + (profileDirectoryId?.hashCode() ?: 0)
+        result = 31 * result + profileFilters.hashCode()
         return result
     }
 

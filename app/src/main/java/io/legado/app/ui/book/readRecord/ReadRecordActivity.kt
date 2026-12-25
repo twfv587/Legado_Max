@@ -5,7 +5,7 @@ import androidx.compose.runtime.Composable
 import androidx.lifecycle.lifecycleScope
 import io.legado.app.base.BaseComposeActivity
 import io.legado.app.data.appDb
-import io.legado.app.ui.book.search.SearchActivity
+import io.legado.app.ui.book.search.GlobalSearchActivity
 import io.legado.app.utils.startActivityForBook
 import kotlinx.coroutines.Dispatchers
 import kotlinx.coroutines.flow.first
@@ -25,7 +25,7 @@ class ReadRecordActivity : BaseComposeActivity() {
                             ?: appDb.bookDao.findByName(bookName).firstOrNull()
                     }
                     if (book == null) {
-                        SearchActivity.start(this@ReadRecordActivity, bookName)
+                        GlobalSearchActivity.start(this@ReadRecordActivity, bookName)
                     } else {
                         startActivityForBook(book)
                     }

@@ -31,8 +31,6 @@ import splitties.init.appCtx
 import java.io.ByteArrayInputStream
 import java.io.IOException
 import java.io.InputStream
-import java.util.Collections
-import java.util.concurrent.ConcurrentHashMap
 
 
 class OkHttpStreamFetcher(
@@ -42,6 +40,7 @@ class OkHttpStreamFetcher(
     DataFetcher<InputStream>, okhttp3.Callback {
     private var stream: InputStream? = null
     private var responseBody: ResponseBody? = null
+    @Volatile
     private var callback: DataFetcher.DataCallback<in InputStream>? = null
     private var source: BaseSource? = null
     private val manga = options.get(OkHttpModelLoader.mangaOption) == true
@@ -51,23 +50,11 @@ class OkHttpStreamFetcher(
 
     @Volatile
     private var call: Call? = null
-
-    companion object {
-        /**
-         * 明确失败过的图片地址：命中即跳过，避免反复请求必然失败的图片。
-         *
-         * 必须线程安全：Glide 在多个工作线程上并发跑请求，非线程安全的 HashSet 并发写入
-         * 可能把桶链写坏，之后的 contains 会一直循环（加载线程被卡死、图片再也加载不出来）。
-         */
-        private val failUrl: MutableSet<String> =
-            Collections.newSetFromMap(ConcurrentHashMap<String, Boolean>())
-    }
+    @Volatile
+    private var isCancelled = false
 
     override fun loadData(priority: Priority, callback: DataFetcher.DataCallback<in InputStream>) {
-        if (failUrl.contains(url.toStringUrl())) {
-            callback.onLoadFailed(NoStackTraceException("跳过加载失败的图片"))
-            return
-        }
+        if (isCancelled) return
         val loadOnlyWifi = options.get(OkHttpModelLoader.loadOnlyWifiOption) ?: false
         if (loadOnlyWifi && !appCtx.isWifiConnect) {
             callback.onLoadFailed(NoStackTraceException("只在wifi加载图片"))
@@ -87,26 +74,42 @@ class OkHttpStreamFetcher(
         val requestBuilder = Request.Builder().url(analyzedUrl.toStringUrl())
         requestBuilder.addHeaders(analyzedUrl.headers)
         val request: Request = requestBuilder.build()
-        this.callback = callback
-        call = if (manga) {
+        val newCall = if (manga) {
             okHttpClientManga.newCall(request)
         } else {
             okHttpClient.newCall(request)
         }
-        call?.enqueue(this)
+        synchronized(this) {
+            if (isCancelled) {
+                newCall.cancel()
+                return
+            }
+            this.callback = callback
+            call = newCall
+        }
+        newCall.enqueue(this)
     }
 
     override fun cleanup() {
+        synchronized(this) {
+            isCancelled = true
+            callback = null
+        }
         kotlin.runCatching {
             stream?.close()
         }
         responseBody?.close()
         coroutineContext.cancel()
-        callback = null
     }
 
     override fun cancel() {
-        call?.cancel()
+        // Glide 取消请求后不应再收到异步解密协程的迟到回调。
+        val currentCall = synchronized(this) {
+            isCancelled = true
+            callback = null
+            call
+        }
+        currentCall?.cancel()
         coroutineContext.cancel()
     }
 
@@ -119,16 +122,18 @@ class OkHttpStreamFetcher(
     }
 
     override fun onFailure(call: Call, e: IOException) {
-        callback?.onLoadFailed(e)
+        synchronized(this) {
+            callback?.onLoadFailed(e)
+        }
     }
 
     override fun onResponse(call: Call, response: Response) {
         responseBody = response.body
         if (!response.isSuccessful) {
-            if (!manga) {
-                failUrl.add(url.toStringUrl())
+            responseBody?.close()
+            synchronized(this) {
+                callback?.onLoadFailed(HttpException(response.message, response.code))
             }
-            callback?.onLoadFailed(HttpException(response.message, response.code))
             return
         }
         if (ImageUtils.skipDecode(source, !manga)) {
@@ -164,17 +169,22 @@ class OkHttpStreamFetcher(
     }
 
     private fun onStreamReady(inputStream: InputStream?) {
-        if (inputStream == null) {
-            if (!manga) {
-                failUrl.add(url.toStringUrl())
+        synchronized(this) {
+            val currentCallback = callback
+            if (currentCallback == null) {
+                // 请求已取消；关闭迟到的解密结果，不再回调 Glide。
+                inputStream?.close()
+                return
             }
-            callback?.onLoadFailed(NoStackTraceException("封面二次解密失败"))
-        } else {
-            val contentLength: Long =
-                if (inputStream is ByteArrayInputStream) inputStream.available().toLong()
-                else responseBody!!.contentLength()
-            stream = ContentLengthInputStream.obtain(inputStream, contentLength)
-            callback?.onDataReady(stream)
+            if (inputStream == null) {
+                currentCallback.onLoadFailed(NoStackTraceException("封面二次解密失败"))
+            } else {
+                val contentLength: Long =
+                    if (inputStream is ByteArrayInputStream) inputStream.available().toLong()
+                    else responseBody!!.contentLength()
+                stream = ContentLengthInputStream.obtain(inputStream, contentLength)
+                currentCallback.onDataReady(stream)
+            }
         }
     }
 

@@ -35,6 +35,12 @@
         app:showAsAction="never" />
 
     <item
+        android:id="@+id/menu_profile_favorites"
+        android:icon="@drawable/ic_bookmark"
+        android:title="人物收藏"
+        app:showAsAction="never" />
+
+    <item
         android:id="@+id/menu_bookshelf_manage"
         android:icon="@drawable/ic_arrange"
         android:title="@string/bookshelf_management"

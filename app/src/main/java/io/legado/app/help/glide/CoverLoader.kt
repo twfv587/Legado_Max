@@ -81,7 +81,18 @@ object CoverLoader {
     /**
      * 取消 ImageView 上正在运行的 Job
      */
+    /**
+     * 普通 ImageView 不一定是 CoverImageView，因此在这里补齐 detach 清理。
+     * Listener 使用弱引用，不会因长期注册而反向持有 ImageView。
+     */
+    private fun observeDetach(imageView: ImageView) {
+        CoverRequestRetry.observeDetach(imageView) { detachedView ->
+            cancelJob(detachedView)
+        }
+    }
+
     private fun cancelJob(imageView: ImageView) {
+        CoverRequestRetry.cancel(imageView)
         val job = imageView.getTag(R.id.tag_cover_loader_job) as? Job
         job?.cancel()
         imageView.setTag(R.id.tag_cover_loader_job, null)
@@ -214,6 +225,8 @@ object CoverLoader {
         fixedRatio: Boolean = false,
         onLoadFinish: (() -> Unit)? = null
     ) {
+        // 普通 ImageView 与 CoverImageView 都在 detach 时取消请求和异步任务。
+        observeDetach(imageView)
         // 取消之前的 Job
         cancelJob(imageView)
 
@@ -281,7 +294,7 @@ object CoverLoader {
             builder.centerCrop()
         }
 
-        builder.into(imageView)
+        CoverRequestRetry.load(builder, imageView)
     }
 
     /**

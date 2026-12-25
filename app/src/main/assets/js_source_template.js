@@ -164,6 +164,40 @@ function getContent(chapter, book, nextChapterUrl) {
 }
 
 /**
+ * ── 人物主页作品列表扩展（可选，legado.profile v1）──────────────────
+ * 只有确实支持人物数据的书源才声明此协议。排序/过滤是独立可选能力：
+ *
+ * function getProfileCapabilities() {
+ *     return {
+ *         protocol: "legado.profile",
+ *         version: 1,
+ *         capabilities: {
+ *             profileList: true,
+ *             profileDetail: true,
+ *             profileWorks: true,
+ *             profileWorkSorts: true,   // 只有网站真实支持排序时才为 true
+ *             profileWorkFilters: true   // 只有网站真实支持筛选时才为 true
+ *         },
+ *         directories: []
+ *     };
+ * }
+ *
+ * 排序选项函数返回数组：[{key:"latest", label:"最新发布", default:true}, ...]
+ * 过滤选项函数返回数组：[{key:"year", label:"年份", type:"select", values:["2026","2025"]}, ...]
+ * 两个函数都接收 (profile, profileUrl)，必须返回该人物主页实际支持的选项。
+ *
+ * getProfileWorks(profile, page, cursor, profileUrl, sortKey, filters)
+ *   - 前四个参数保持原协议顺序，旧书源可忽略新增的 sortKey / filters 参数。
+ *   - sortKey 是 getProfileWorkSorts 返回的 key；未选择时为 null。
+ *   - filters 是 {过滤项key: 选中值}；清除的过滤项不会出现在对象中。
+ *   - 书源必须把 sortKey / filters 转换成网站真实请求参数并重新请求网站，
+ *     不得只对已抓取的 items 在 App 或脚本内本地排序/过滤。
+ *   - 返回 {items:[作品对象...], page:1, nextPageUrl:"...", hasNext:true}。
+ *
+ * 未声明排序/过滤能力或函数不存在时，App 不显示对应控件；传统 JSON / 旧 JS 源不受影响。
+ */
+
+/**
  * ── 登录界面 v2（可选）────────────────────────────────────
  * 在脚本里成对声明 loginUi(state) / loginAction(action, state, form) 即启用；
  * 不要再填 config.loginUi，也不需要 config.loginUrl。无 loginUrl 也能显示登录入口。

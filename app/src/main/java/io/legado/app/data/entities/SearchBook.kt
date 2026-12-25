@@ -11,6 +11,7 @@ import androidx.room.PrimaryKey
 import io.legado.app.R
 import io.legado.app.constant.BookType
 import io.legado.app.utils.GSON
+import com.google.gson.annotations.SerializedName
 import io.legado.app.utils.fromJsonObject
 import kotlinx.parcelize.IgnoredOnParcel
 import kotlinx.parcelize.Parcelize
@@ -46,6 +47,16 @@ data class SearchBook(
     override var author: String = "",
     override var kind: String? = null,
     var coverUrl: String? = null,
+    /** 封面左下角分类角标；仅作为列表展示元数据，不写入 Room。 */
+    @Ignore
+    @IgnoredOnParcel
+    @field:SerializedName(value = "coverBadge", alternate = ["badge", "categoryBadge"])
+    var coverBadge: String? = null,
+    /** 视频时长（例如 2:32:49）；仅作为列表展示元数据，不写入 Room。 */
+    @Ignore
+    @IgnoredOnParcel
+    @field:SerializedName(value = "duration", alternate = ["videoDuration"])
+    var duration: String? = null,
     var intro: String? = null,
     override var wordCount: String? = null,
     var latestChapterTitle: String? = null,

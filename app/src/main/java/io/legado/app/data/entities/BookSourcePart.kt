@@ -13,7 +13,9 @@ import io.legado.app.utils.splitNotBlank
         or (instr(ifnull(mainJs, ''), 'loginUi') > 0 and instr(ifnull(mainJs, ''), 'loginAction') > 0))
         hasLoginUrl,
     lastUpdateTime, respondTime, weight,
-    (exploreUrl is not null and trim(exploreUrl) <> '') hasExploreUrl, eventListener, bookSourceType
+    (exploreUrl is not null and trim(exploreUrl) <> '') hasExploreUrl,
+    (instr(ifnull(mainJs, ''), 'getExploreCategories') > 0) hasDynamicExplore,
+    eventListener, bookSourceType
     from book_sources""",
     viewName = "book_sources_part"
 )
@@ -38,12 +40,14 @@ data class BookSourcePart(
     var respondTime: Long = 180000L,
     // 智能排序权重
     var weight: Int = 0,
-    // 是否有发现 url
+    // 是否有静态发现 url
     var hasExploreUrl: Boolean = false,
     // 是否启用事件监听
     var eventListener: Boolean = false,
     // 书源类型
-    var bookSourceType: Int = 0
+    var bookSourceType: Int = 0,
+    // 主脚本是否声明动态发现分类接口
+    var hasDynamicExplore: Boolean = false
 ) {
 
     override fun hashCode(): Int {
@@ -77,6 +81,7 @@ data class BookSourcePart(
             && respondTime == other.respondTime
             && weight == other.weight
             && hasExploreUrl == other.hasExploreUrl
+            && hasDynamicExplore == other.hasDynamicExplore
             && eventListener == other.eventListener
             && bookSourceType == other.bookSourceType
     }

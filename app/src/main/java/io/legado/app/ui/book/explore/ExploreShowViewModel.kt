@@ -24,9 +24,14 @@ import kotlinx.coroutines.Dispatchers.IO
 import kotlinx.coroutines.ExperimentalCoroutinesApi
 import kotlinx.coroutines.launch
 import kotlinx.coroutines.withContext
-import io.legado.app.help.source.exploreKinds
+import io.legado.app.ui.book.explore.exploreKindsWithProfiles
 import io.legado.app.help.source.obtainExploreInfoMap
 import io.legado.app.data.entities.rule.ExploreKind
+import io.legado.app.model.jsSource.JsSourceBook
+import io.legado.app.model.jsSource.JsProfileFilter
+import io.legado.app.model.jsSource.JsProfileSortOption
+import io.legado.app.model.jsSource.Profile
+import io.legado.app.model.jsSource.isJsSource
 import java.util.concurrent.ConcurrentHashMap
 
 
@@ -54,11 +59,23 @@ class ExploreShowViewModel(application: Application) : BaseViewModel(application
     val booksCount: Int get() = books.size
     /** 所有发现分类列表，用于Tab显示 */
     val exploreKindsData = MutableLiveData<List<ExploreKind>>()
+    /** 人物目录结果独立于 SearchBook，禁止进入书架和作品详情数据链路。 */
+    val profileItemsData = MutableLiveData<List<Profile>>()
+    val profilePageStateData = MutableLiveData<ProfilePageState>()
+    /** 普通作品发现列表由书源声明的服务端排序/筛选选项。 */
+    val exploreSortOptionsData = MutableLiveData<List<JsProfileSortOption>>()
+    val exploreFilterOptionsData = MutableLiveData<List<JsProfileFilter>>()
     /** 预加载的分类数据缓存（分类URL -> 书籍列表） */
     private val preloadCache = ConcurrentHashMap<String, List<SearchBook>>()
     private var bookSource: BookSource? = null
     private var exploreUrl: String? = null
     private var page = 1
+    private var profileItems = linkedSetOf<Profile>()
+    private var profileNextPageUrl: String? = null
+    private var profileHasNext = false
+    private var profileFilters: Map<String, String> = emptyMap()
+    private var exploreSortKey: String? = null
+    private var exploreFilters: Map<String, String> = emptyMap()
     private var books = linkedSetOf<SearchBook>()
     /** 原始未过滤的书籍列表，用于屏蔽规则变化时重新过滤 */
     private var allBooks = linkedSetOf<SearchBook>()
@@ -124,6 +141,15 @@ class ExploreShowViewModel(application: Application) : BaseViewModel(application
         // 新版发现复用常驻 VM 按源切换：先清上一源的数据，避免新旧源串流
         books.clear()
         allBooks.clear()
+        profileItems.clear()
+        profileNextPageUrl = null
+        profileHasNext = false
+        profileItemsData.postValue(emptyList())
+        profilePageStateData.postValue(ProfilePageState(1, false))
+        exploreSortKey = null
+        exploreFilters = emptyMap()
+        exploreSortOptionsData.postValue(emptyList())
+        exploreFilterOptionsData.postValue(emptyList())
         preloadCache.clear()
         if (bookSource == null && sourceUrl != null) {
             bookSource = appDb.bookSourceDao.getBookSource(sourceUrl)
@@ -133,39 +159,44 @@ class ExploreShowViewModel(application: Application) : BaseViewModel(application
         // 后台异步预下载 jsLib URL，避免首次 useweb 渲染时主线程 runBlocking 卡住
         SharedJsScope.prefetch(bookSource?.jsLib)
         if (newExploreUrl != null) {
+            val loadedKinds = withContext(IO) {
+                bookSource?.let { getExploreKindsWithProfiles(it) }.orEmpty()
+            }
+            exploreKindsData.postValue(loadedKinds)
+            activeExploreKind = loadedKinds.firstOrNull { it.url == newExploreUrl }
             exploreUrl = newExploreUrl
             // 记住分类的基准 URL：explore() 会把 exploreUrl 原地改写成带页码的请求地址，
             // 刷新必须回到未改写的基准，否则字面 ?page=N 的源会从第 N 页起载
             currentKindBaseUrl = newExploreUrl
             page = parsePageFromUrl(newExploreUrl)
             pageLiveData.postValue(page)
-            // 加载所有发现分类（用于Tab显示）
-            loadExploreKinds()
-            currentFilterScope = withContext(IO) {
-                bookSource?.exploreKinds()
-                    ?.firstOrNull { it.type == ExploreKind.Type.url && it.url == newExploreUrl }
-                    ?.takeIf { it.filters != null }
-                    ?.let { it.filterScope?.takeIf(String::isNotBlank) ?: it.url }
-            }
-            explore()
+            currentFilterScope = activeExploreKind
+                ?.takeIf { it.filters != null }
+                ?.let { it.filterScope?.takeIf(String::isNotBlank) ?: it.url }
+            loadExploreQueryOptions(newExploreUrl)
+            if (currentProfileKind() != null) loadProfileDirectoryPage(page) else explore()
         } else {
             val kinds = runCatching {
                 withContext(IO) {
-                    bookSource?.exploreKinds().orEmpty().filter { !it.url.isNullOrBlank() }
+                    bookSource?.let { getExploreKindsWithProfiles(it) }.orEmpty()
                 }
             }.getOrDefault(emptyList())
             exploreKindsData.postValue(kinds)
             // 初始分类必须是可直接访问的 url 类：select/button 类的 url 是模板/脚本，
             // 依赖 infoMap 求值，不能直接当 exploreUrl 加载
             val firstKind = kinds.firstOrNull { it.type == ExploreKind.Type.url }
+            activeExploreKind = firstKind
             val firstUrl = firstKind?.url
             currentFilterScope = firstKind?.takeIf { it.filters != null }
                 ?.let { it.filterScope?.takeIf(String::isNotBlank) ?: it.url }
+            exploreSortKey = null
+            exploreFilters = emptyMap()
             exploreUrl = firstUrl
             currentKindBaseUrl = firstUrl
             page = parsePageFromUrl(firstUrl)
             pageLiveData.postValue(page)
-            explore()
+            loadExploreQueryOptions(firstUrl.orEmpty())
+            if (currentProfileKind() != null) loadProfileDirectoryPage(page) else explore()
         }
     }
 
@@ -176,9 +207,19 @@ class ExploreShowViewModel(application: Application) : BaseViewModel(application
 
     /** 当前分类的基准 URL（未经页码改写）：刷新用它，避免页码漂移 */
     private var currentKindBaseUrl: String? = null
+    private var activeExploreKind: ExploreKind? = null
 
     /** 仅对显式声明了 filters 的分类使用独立 infoMap；旧分类继续共用书源级 infoMap。 */
     private var currentFilterScope: String? = null
+
+    data class ProfilePageState(val page: Int, val hasNext: Boolean, val loading: Boolean = false, val error: String? = null)
+
+    private fun currentProfileKind(): ExploreKind? =
+        activeExploreKind?.takeIf { it.url == currentKindBaseUrl && it.itemType == "profile" }
+
+    /** 人物目录合并逻辑与旧版发现分类控制器共用，确保所有发现入口一致。 */
+    private suspend fun getExploreKindsWithProfiles(source: BookSource): List<ExploreKind> =
+        source.exploreKindsWithProfiles()
 
     /**
      * 加载书源的所有发现分类
@@ -191,7 +232,7 @@ class ExploreShowViewModel(application: Application) : BaseViewModel(application
         }
         withContext(IO) {
             kotlin.runCatching {
-                source.exploreKinds().filter { !it.url.isNullOrBlank() }
+                getExploreKindsWithProfiles(source)
             }.onSuccess { kinds ->
                 exploreKindsData.postValue(kinds)
             }.onFailure {
@@ -205,10 +246,20 @@ class ExploreShowViewModel(application: Application) : BaseViewModel(application
      */
     fun explore(page: Int) {
         val source = bookSource
+        if (source == null) return
+        if (currentProfileKind() != null) {
+            loadProfileDirectoryPage(page)
+            return
+        }
         val url = buildExploreUrl(page)
-        if (source == null || url == null) return
+        if (url == null) return
         val generation = loadGeneration
-        WebBook.exploreBook(viewModelScope, source, url, page, infoMap = currentFilterScope?.let { obtainExploreInfoMap(source.bookSourceUrl, it) })
+        WebBook.exploreBook(
+            viewModelScope, source, url, page,
+            infoMap = currentFilterScope?.let { obtainExploreInfoMap(source.bookSourceUrl, it) },
+            sortKey = exploreSortKey,
+            filters = exploreFilters,
+        )
             .timeout(if (BuildConfig.DEBUG) 0L else 60000L)
             .onSuccess(IO) { searchBooks ->
                 if (generation != loadGeneration) return@onSuccess
@@ -253,10 +304,20 @@ class ExploreShowViewModel(application: Application) : BaseViewModel(application
     fun explore() {
         val source = bookSource
         val requestPage = page
+        if (source == null) return
+        if (currentProfileKind() != null) {
+            loadProfileDirectoryPage(requestPage)
+            return
+        }
         val url = buildExploreUrl(requestPage)
-        if (source == null || url == null) return
+        if (url == null) return
         val generation = loadGeneration
-        WebBook.exploreBook(viewModelScope, source, url, requestPage, infoMap = currentFilterScope?.let { obtainExploreInfoMap(source.bookSourceUrl, it) })
+        WebBook.exploreBook(
+            viewModelScope, source, url, requestPage,
+            infoMap = currentFilterScope?.let { obtainExploreInfoMap(source.bookSourceUrl, it) },
+            sortKey = exploreSortKey,
+            filters = exploreFilters,
+        )
             .timeout(if (BuildConfig.DEBUG) 0L else 60000L)
             .onSuccess(IO) { searchBooks ->
                 if (generation != loadGeneration) return@onSuccess
@@ -279,6 +340,108 @@ class ExploreShowViewModel(application: Application) : BaseViewModel(application
                 it.printOnDebug()
                 errorLiveData.postValue(it.stackTraceStr)
             }
+    }
+
+
+    /** 普通 JS 作品列表的排序/筛选声明是可选函数；旧 JS 与声明式书源保持原行为。 */
+    private suspend fun loadExploreQueryOptions(url: String) {
+        val generation = loadGeneration
+        exploreSortOptionsData.postValue(emptyList())
+        exploreFilterOptionsData.postValue(emptyList())
+        val source = bookSource
+        if (source == null || !source.isJsSource() || url.isBlank() || currentProfileKind() != null) {
+            return
+        }
+        val sorts = runCatching { JsSourceBook.getExploreSortsAwait(source, url) }
+            .getOrDefault(emptyList())
+        val filters = runCatching { JsSourceBook.getExploreFiltersAwait(source, url) }
+            .getOrDefault(emptyList())
+        if (generation != loadGeneration) return
+        exploreSortOptionsData.postValue(sorts)
+        exploreFilterOptionsData.postValue(filters)
+    }
+
+    /** 切换普通作品排序/筛选后，清空旧数据并从当前分类第一页重新请求。 */
+    fun setExploreQuery(sortKey: String?, filters: Map<String, String>) {
+        if (currentProfileKind() != null) return
+        if (exploreSortKey == sortKey && exploreFilters == filters) return
+        exploreSortKey = sortKey
+        exploreFilters = filters
+        loadGeneration++
+        books.clear()
+        allBooks.clear()
+        page = 1
+        exploreUrl = currentKindBaseUrl
+        pageLiveData.postValue(1)
+        explore()
+    }
+
+    /** Profile 目录页码跳转：清空旧条目与游标，从目标页重新请求。 */
+    fun skipProfileDirectoryPage(targetPage: Int) {
+        if (targetPage < 1 || currentProfileKind() == null) return
+        loadGeneration++
+        profileItems.clear()
+        profileNextPageUrl = null
+        profileHasNext = false
+        profileItemsData.postValue(emptyList())
+        page = targetPage
+        pageLiveData.postValue(targetPage)
+        profilePageStateData.postValue(ProfilePageState(targetPage, false, loading = true))
+        loadProfileDirectoryPage(targetPage)
+    }
+
+    /** 人物目录专用加载链路；结果始终是 Profile，不进入作品屏蔽、书架和 SearchBook 缓存。 */
+    fun setProfileDirectoryFilters(filters: Map<String, String>) {
+        if (filters == profileFilters) return
+        profileFilters = filters
+        profileItems.clear()
+        profileNextPageUrl = null
+        profileHasNext = false
+        profileItemsData.postValue(emptyList())
+        loadGeneration++
+        loadProfileDirectoryPage(1)
+    }
+
+    private fun profileIdentity(profile: Profile): String {
+        val sourceProfileId = profile.sourceProfileId?.takeIf(String::isNotBlank)
+        val entityId = sourceProfileId?.let { "id:$it" } ?: "url:${profile.profileUrl.trim()}"
+        return "${profile.sourceUrl.trim()}|${profile.profileType.trim().lowercase()}|$entityId"
+    }
+
+    private fun loadProfileDirectoryPage(requestPage: Int) {
+        val source = bookSource ?: return
+        val kind = currentProfileKind() ?: return
+        if (!source.isJsSource()) return
+        val generation = loadGeneration
+        profilePageStateData.postValue(ProfilePageState(requestPage, profileHasNext, loading = true, error = null))
+        viewModelScope.launch(IO) {
+            runCatching {
+                JsSourceBook.getProfileListAwait(
+                    source = source,
+                    url = kind.url.orEmpty(),
+                    page = requestPage,
+                    filters = profileFilters,
+                    cursor = profileNextPageUrl,
+                )
+            }.onSuccess { result ->
+                if (generation != loadGeneration) return@onSuccess
+                if (requestPage <= 1) profileItems.clear()
+                val knownProfileKeys = profileItems.mapTo(HashSet()) { profileIdentity(it) }
+                result.items.forEach { item ->
+                    if (knownProfileKeys.add(profileIdentity(item))) profileItems.add(item)
+                }
+                profileNextPageUrl = result.nextPageUrl
+                profileHasNext = result.hasNext
+                page = requestPage + 1
+                profileItemsData.postValue(profileItems.toList())
+                profilePageStateData.postValue(ProfilePageState(result.page, result.hasNext, loading = false, error = null))
+                pageLiveData.postValue(result.page)
+            }.onFailure { error ->
+                if (generation != loadGeneration) return@onFailure
+                profilePageStateData.postValue(ProfilePageState((requestPage - 1).coerceAtLeast(0), profileHasNext, loading = false, error = error.localizedMessage ?: error.javaClass.simpleName))
+                errorLiveData.postValue(error.stackTraceStr)
+            }
+        }
     }
 
     private fun parsePageFromUrl(url: String?): Int {
@@ -377,11 +540,24 @@ class ExploreShowViewModel(application: Application) : BaseViewModel(application
         exploreName: String? = null,
         preload: Boolean = false,
         allKinds: List<ExploreKind>? = null,
-        filterScope: String? = null
+        filterScope: String? = null,
+        selectedKind: ExploreKind? = null
     ) {
         execute {
             currentFilterScope = filterScope
+            currentKindBaseUrl = newUrl
+            activeExploreKind = selectedKind ?: exploreKindsData.value?.firstOrNull { it.url == newUrl }
+            profileItems.clear()
+            profileNextPageUrl = null
+            profileHasNext = false
+            profileFilters = emptyMap()
+            exploreSortKey = null
+            exploreFilters = emptyMap()
+            exploreSortOptionsData.postValue(emptyList())
+            exploreFilterOptionsData.postValue(emptyList())
+            profileItemsData.postValue(emptyList())
             loadGeneration++
+            loadExploreQueryOptions(newUrl)
             // 检查是否有预加载缓存
             val cachedData = preloadCache[newUrl]
             if (cachedData != null) {
@@ -404,8 +580,8 @@ class ExploreShowViewModel(application: Application) : BaseViewModel(application
                 page = parsePageFromUrl(newUrl)
                 exploreUrl = newUrl
                 pageLiveData.postValue(page)
-                // 开始加载新分类的书籍
-                explore()
+                // 人物目录与作品目录走各自独立的数据解析链路
+                if (currentProfileKind() != null) loadProfileDirectoryPage(page) else explore()
             }
 
             // 预加载相邻分类
@@ -454,6 +630,7 @@ class ExploreShowViewModel(application: Application) : BaseViewModel(application
             val generation = loadGeneration
             indicesToPreload.forEach { index ->
                 val kind = allKinds[index]
+                if (kind.itemType == "profile") return@forEach
                 val url = kind.url ?: return@forEach
                 // 检查是否已缓存
                 if (preloadCache.containsKey(url)) return@forEach

@@ -19,7 +19,10 @@ import io.legado.app.ui.book.explore.compose.ExploreShowInitArgs
 import io.legado.app.ui.book.explore.compose.WorkListScreen
 import io.legado.app.ui.book.group.GroupSelectDialog
 import io.legado.app.ui.book.info.NewBookDetailActivity
-import io.legado.app.ui.book.search.SearchActivity
+import io.legado.app.ui.book.info.ProfileDetailActivity
+import io.legado.app.ui.browser.WebViewActivity
+import io.legado.app.model.jsSource.Profile
+import io.legado.app.utils.GSON
 import io.legado.app.model.VideoPlay
 import io.legado.app.ui.blockrule.BlockRuleConfigDialog
 import io.legado.app.ui.widget.number.NumberPickerDialog
@@ -72,6 +75,10 @@ class WorkListActivity : BaseComposeActivity(), GroupSelectDialog.CallBack {
         viewModel.blockRulesRefreshData.observe(this) { controller.refreshAfterBlock(it) }
         viewModel.blockedCountData.observe(this) { controller.onBlockedCountChanged(it) }
         viewModel.exploreKindsData.observe(this) { controller.onKindsLoaded(it) }
+        viewModel.profileItemsData.observe(this) { controller.onProfilesLoaded(it) }
+        viewModel.profilePageStateData.observe(this) { controller.onProfilePageStateChanged(it) }
+        viewModel.exploreSortOptionsData.observe(this) { controller.onExploreSortOptionsLoaded(it) }
+        viewModel.exploreFilterOptionsData.observe(this) { controller.onExploreFilterOptionsLoaded(it) }
         viewModel.errorLiveData.observe(this) { controller.onFooterError(it) }
         viewModel.errorTopLiveData.observe(this) { controller.onTopFooterError(it) }
         viewModel.upAdapterLiveData.observe(this) { controller.onShelfStateChanged() }
@@ -86,17 +93,24 @@ class WorkListActivity : BaseComposeActivity(), GroupSelectDialog.CallBack {
         viewModel.initData(intent)
     }
 
-    private fun buildInitArgs(): ExploreShowInitArgs = ExploreShowInitArgs(
-        exploreName = intent.getStringExtra("exploreName") ?: getString(R.string.discovery),
-        exploreUrl = intent.getStringExtra("exploreUrl") ?: "",
-        // 布局与列数按书源记忆，与主界面新版发现共用同一组 key（新旧版切换互相同步）
-        layoutMode = getPrefInt("workListLayout_$sourceUrl", 1),
-        columnGrid = getPrefInt("workListColumns_$sourceUrl", 2),
-        columnWaterfall = getPrefInt("workListColumns_$sourceUrl", 2),
-        showCategoryTab = true,
-        preloadMode = 0,
-        showBlockProgress = getPrefBoolean(PreferKey.blockRuleShowProgress, false)
-    )
+    private fun workListColumnKey(categoryUrl: String?): String =
+        "workListColumns_${sourceUrl}_${categoryUrl?.takeIf { it.isNotBlank() } ?: "default"}"
+
+    private fun buildInitArgs(): ExploreShowInitArgs {
+        val detailWorkListStyle = intent.getBooleanExtra("detailWorkListStyle", false)
+        return ExploreShowInitArgs(
+            exploreName = intent.getStringExtra("exploreName") ?: getString(R.string.discovery),
+            exploreUrl = intent.getStringExtra("exploreUrl") ?: "",
+            // 详情页分类标签列表默认采用人物/发行商作品列表的双列网格；
+            // 普通作品列表仍按书源记忆布局与列数。
+            layoutMode = if (detailWorkListStyle) 1 else getPrefInt("workListLayout_$sourceUrl", 1),
+            columnGrid = getPrefInt(workListColumnKey(intent.getStringExtra("exploreUrl")), 2),
+            columnWaterfall = getPrefInt(workListColumnKey(intent.getStringExtra("exploreUrl")), 2),
+            showCategoryTab = true,
+            preloadMode = 0,
+            showBlockProgress = getPrefBoolean(PreferKey.blockRuleShowProgress, false)
+        )
+    }
 
     private fun buildActions() = ExploreShowActions(
         onBackClick = { finish() },
@@ -122,14 +136,20 @@ class WorkListActivity : BaseComposeActivity(), GroupSelectDialog.CallBack {
         onShowBlockRuleClick = { showBlockRuleConfig() },
         onShowBookInfo = { book -> showBookInfo(book) },
         onOpenBook = { book -> showBookInfo(book) },
+        onOpenProfile = { profile -> openProfile(profile) },
         onSearchClick = {
-            appDb.bookSourceDao.getBookSource(sourceUrl)?.let { SearchActivity.start(this, it) }
+            appDb.bookSourceDao.getBookSource(sourceUrl)?.let { io.legado.app.ui.book.search.ModernSourceSearchActivity.start(this, it) }
         },
         addToShelf = { viewModel.addToShelf(it) },
         persistLayoutMode = { putPrefInt("workListLayout_$sourceUrl", it) },
-        persistColumnGrid = { putPrefInt("workListColumns_$sourceUrl", it) },
-        persistColumnWaterfall = {
-            putPrefInt("workListColumns_$sourceUrl", it)
+        loadColumnGrid = { categoryUrl, fallback ->
+            getPrefInt(workListColumnKey(categoryUrl), fallback)
+        },
+        persistColumnGrid = { categoryUrl, count ->
+            putPrefInt(workListColumnKey(categoryUrl), count)
+        },
+        persistColumnWaterfall = { categoryUrl, count ->
+            putPrefInt(workListColumnKey(categoryUrl), count)
         },
         persistShowCategoryTab = {
             Unit
@@ -137,6 +157,13 @@ class WorkListActivity : BaseComposeActivity(), GroupSelectDialog.CallBack {
         persistPreloadMode = { putPrefInt("${PreferKey.exploreShowPreload}_$sourceUrl", it) },
         persistShowBlockProgress = { putPrefBoolean(PreferKey.blockRuleShowProgress, it) }
     )
+
+
+    private fun openProfile(profile: Profile) {
+        startActivity<ProfileDetailActivity> {
+            putExtra(ProfileDetailActivity.EXTRA_PROFILE, GSON.toJson(profile))
+        }
+    }
 
     private fun showBookInfo(book: SearchBook) {
         val playlistId = VideoPlay.registerVideoPlaylist(controller.books, book.bookUrl, book.origin)
@@ -179,7 +206,8 @@ class WorkListActivity : BaseComposeActivity(), GroupSelectDialog.CallBack {
         kindsController.pauseWebViews()
         if (isFinishing.not()) {
             putPrefInt("workListLayout_$sourceUrl", controller.layoutMode)
-            putPrefInt("workListColumns_$sourceUrl", controller.columnGrid)
+            // 列数在 controller.selectColumnCount() 中按当前分类即时保存。
+            // onPause 不再重复写入，避免用非当前布局的旧字段覆盖有效列数。
         }
         super.onPause()
     }
@@ -198,6 +226,17 @@ class WorkListActivity : BaseComposeActivity(), GroupSelectDialog.CallBack {
             sourceName = intent.getStringExtra("exploreName") ?: "作品列表",
             sourceUrl = sourceUrl,
             kindsController = kindsController,
+            onOpenCurrentAddress = {
+                val currentUrl = controller.currentExploreUrl?.takeIf { it.isNotBlank() }
+                if (currentUrl != null) {
+                    startActivity<WebViewActivity> {
+                        putExtra("url", currentUrl)
+                        putExtra("title", controller.pageTitle.ifBlank { "作品列表" })
+                    }
+                } else {
+                    toastOnUi("当前列表 URL 为空")
+                }
+            },
         )
     }
 }

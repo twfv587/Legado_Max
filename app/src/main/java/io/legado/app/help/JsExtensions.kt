@@ -1263,3 +1263,30 @@ interface JsExtensions : JsEncodeUtils {
     }
 
 }
+
+/**
+ * 网络访问 GET/POST/HEAD 的 JSON 字符串请求头重载（`java.get/post/head(url, headerJson)`）。
+ *
+ * 不直接放进 [JsExtensions]：WebView 相关扩展也会使用同名 get/post/head，
+ * 将重载放进父接口会干扰其 Rhino 方法分派。
+ */
+@Keep
+@Suppress("unused")
+interface JsHttpExtensions : JsExtensions {
+    fun get(urlStr: String, header: String?): Connection.Response {
+        return get(urlStr, parseJsHeaderMap(header))
+    }
+
+    fun head(urlStr: String, header: String?): Connection.Response {
+        return head(urlStr, parseJsHeaderMap(header))
+    }
+
+    fun post(urlStr: String, body: String, header: String?): Connection.Response {
+        return post(urlStr, body, parseJsHeaderMap(header))
+    }
+}
+
+private fun parseJsHeaderMap(header: String?): Map<String, String> {
+    return GSON.fromJsonObject<Map<String, String>>(header).getOrNull() ?: emptyMap()
+}
+

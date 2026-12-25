@@ -6,6 +6,7 @@ import io.legado.app.data.entities.Book
 import io.legado.app.data.entities.BookChapter
 import io.legado.app.data.entities.BookSource
 import io.legado.app.data.entities.SearchBook
+import io.legado.app.data.entities.rule.ExploreKind
 import io.legado.app.utils.InfoMap
 import io.legado.app.exception.ContentEmptyException
 import io.legado.app.exception.NoStackTraceException
@@ -33,18 +34,65 @@ import kotlin.coroutines.coroutineContext
 object JsSourceBook {
 
     /**
+     * 获取网站侧边分类菜单。函数可选；旧 JS 书源未实现时返回空列表。
+     */
+    suspend fun getExploreCategoriesAwait(source: BookSource): List<ExploreKind> {
+        val json = JsSourceEngine(source, coroutineContext).callFunctionIfExists(
+            "getExploreCategories",
+            emptyList(),
+        )
+        Debug.log(source.bookSourceUrl, json.orEmpty(), state = 10)
+        return JsSourceMarshaller.parseExploreCategories(json, source)
+    }
+
+
+    /**
      * 搜索。`filter` 与声明式书源一致，用于「精准搜索」等场景的二次过滤。
+     */
+    suspend fun getSearchSortsAwait(source: BookSource, key: String): List<JsProfileSortOption> {
+        val json = JsSourceEngine(source, coroutineContext).callFunctionIfExists(
+            "getSearchSorts",
+            listOf("key" to key),
+        )
+        return JsProfileMarshaller.parseProfileWorkSorts(json)
+    }
+
+    suspend fun getSearchFiltersAwait(source: BookSource, key: String): List<JsProfileFilter> {
+        val json = JsSourceEngine(source, coroutineContext).callFunctionIfExists(
+            "getSearchFilters",
+            listOf("key" to key),
+        )
+        return JsProfileMarshaller.parseProfileWorkFilters(json)
+    }
+
+    /**
+     * 搜索。旧 JS 源仍按 search(key, page) 调用；只有用户选择查询条件时才使用扩展签名。
      */
     suspend fun searchAwait(
         source: BookSource,
         key: String,
         page: Int? = 1,
         filter: ((name: String, author: String, kind: String?) -> Boolean)? = null,
+        sortKey: String? = null,
+        filters: Map<String, String> = emptyMap(),
     ): ArrayList<SearchBook> {
-        val json = JsSourceEngine(source, coroutineContext).callFunction(
-            "search",
-            listOf("key" to key, "page" to (page ?: 1)),
-        )
+        val engine = JsSourceEngine(source, coroutineContext)
+        val json = if (sortKey.isNullOrBlank() && filters.isEmpty()) {
+            engine.callFunction(
+                "search",
+                listOf("key" to key, "page" to (page ?: 1)),
+            )
+        } else {
+            engine.callExpression(
+                "search(key, page, sortKey, JSON.parse(filtersJson))",
+                listOf(
+                    "key" to key,
+                    "page" to (page ?: 1),
+                    "sortKey" to sortKey,
+                    "filtersJson" to io.legado.app.utils.GSON.toJson(filters),
+                ),
+            )
+        }
         Debug.log(source.bookSourceUrl, json.orEmpty(), state = 10)
         val books = JsSourceMarshaller.parseSearchBooks(json, source)
         if (filter != null) books.removeAll { !filter(it.name, it.author, it.kind) }
@@ -53,24 +101,56 @@ object JsSourceBook {
     }
 
     /**
-     * 发现。`url` 即书源 `exploreUrl` 里配置的地址，脚本自己决定怎么拼参数。
+     * 发现。`url` 即书源 `exploreUrl` 里配置的地址。
+     * JS 书源可选实现 getExploreSorts / getExploreFilters；只有实际选择服务端排序或筛选时，
+     * 才使用 explore(url, page, sortKey, filters) 扩展签名，旧书源仍按 explore(url, page) 调用。
      */
+    suspend fun getExploreSortsAwait(source: BookSource, url: String): List<JsProfileSortOption> {
+        val json = JsSourceEngine(source, coroutineContext).callFunctionIfExists(
+            "getExploreSorts",
+            listOf("url" to url),
+        )
+        return JsProfileMarshaller.parseProfileWorkSorts(json)
+    }
+
+    suspend fun getExploreFiltersAwait(source: BookSource, url: String): List<JsProfileFilter> {
+        val json = JsSourceEngine(source, coroutineContext).callFunctionIfExists(
+            "getExploreFilters",
+            listOf("url" to url),
+        )
+        return JsProfileMarshaller.parseProfileWorkFilters(json)
+    }
+
     suspend fun exploreAwait(
         source: BookSource,
         url: String,
         page: Int? = 1,
         infoMap: InfoMap? = null,
+        sortKey: String? = null,
+        filters: Map<String, String> = emptyMap(),
     ): ArrayList<SearchBook> {
-        val args = listOf(
-            "url" to url,
-            "page" to (page ?: 1),
-        )
-        val bindings = infoMap?.let { listOf("infoMap" to (it as Any?)) }.orEmpty()
-        val json = JsSourceEngine(source, coroutineContext).callFunction(
-            "explore",
-            args,
-            bindings,
-        )
+        val engine = JsSourceEngine(source, coroutineContext)
+        val infoBindings = infoMap?.let { listOf("infoMap" to (it as Any?)) }.orEmpty()
+        val json = if (sortKey.isNullOrBlank() && filters.isEmpty()) {
+            // 未选择服务端排序/筛选时仍按旧签名调用，避免改变旧 JS 源第三个参数的既有含义。
+            engine.callFunction(
+                "explore",
+                listOf("url" to url, "page" to (page ?: 1)),
+                infoBindings,
+            )
+        } else {
+            val bindings = buildList {
+                add("url" to url)
+                add("page" to (page ?: 1))
+                add("sortKey" to sortKey)
+                add("filtersJson" to io.legado.app.utils.GSON.toJson(filters))
+                infoMap?.let { add("infoMap" to (it as Any?)) }
+            }
+            engine.callExpression(
+                "explore(url, page, sortKey, JSON.parse(filtersJson))",
+                bindings,
+            )
+        }
         Debug.log(source.bookSourceUrl, json.orEmpty(), state = 10)
         val books = JsSourceMarshaller.parseSearchBooks(json, source)
         Debug.log(source.bookSourceUrl, "◇JS源发现完成，共${books.size}条")
@@ -85,7 +165,9 @@ object JsSourceBook {
         source: BookSource,
         book: Book,
         canReName: Boolean,
+        onAuthorParsed: ((Book) -> Unit)? = null,
     ): Book {
+        val originalAuthor = book.author
         book.addType(source.getBookType())
         val json = JsSourceEngine(source, coroutineContext).callFunctionIfExists(
             "getBookInfo",
@@ -96,6 +178,9 @@ object JsSourceBook {
         }
         Debug.log(source.bookSourceUrl, json.orEmpty(), state = 20)
         JsSourceMarshaller.mergeBookInfo(book, json, source, canReName)
+        if (book.author.isNotBlank() && book.author != originalAuthor) {
+            onAuthorParsed?.invoke(book.copy())
+        }
         if (source.bookSourceType == BookSourceType.file) {
             book.addType(source.getBookType())
         }
@@ -165,6 +250,132 @@ object JsSourceBook {
         Debug.log(source.bookSourceUrl, content, state = 40)
         if (needSave) BookHelp.saveContent(source, book, chapter, content)
         return content
+    }
+
+    /**
+     * 读取纯 JS 书源的人物能力声明。
+     *
+     * 只有明确声明 legado.profile v1 且能力项为 true 时才启用；未声明或无效声明均视为不支持。
+     * 能力探测失败不会影响原有作品搜索/发现链路。
+     */
+    suspend fun getProfileCapabilitiesAwait(source: BookSource): JsProfileCapabilities? {
+        val context = coroutineContext
+        return runCatching {
+            val json = JsSourceEngine(source, context).callFunctionIfExists(
+                "getProfileCapabilities",
+                emptyList(),
+            ) ?: return@runCatching null
+            JsProfileMarshaller.parseCapabilities(json)
+                ?.takeIf { it.protocol == JsProfileMarshaller.PROTOCOL && it.version == JsProfileMarshaller.VERSION }
+                ?.takeIf { it.capabilities.profileList || it.capabilities.profileDetail || it.capabilities.profileWorks || it.capabilities.profileWorkSorts || it.capabilities.profileWorkFilters }
+        }.onFailure {
+            Debug.log(source.bookSourceUrl, "≡人物能力探测失败，继续使用原作品解析：${it.message}")
+            context.ensureActive()
+        }.getOrNull()
+    }
+
+    /** 获取人物目录。只允许已声明 profileList 的书源调用。 */
+    suspend fun getProfileListAwait(
+        source: BookSource,
+        url: String,
+        page: Int = 1,
+        filters: Map<String, String> = emptyMap(),
+        cursor: String? = null,
+    ): JsProfilePage<Profile> {
+        requireProfileCapability(source, "profileList")
+        val json = JsSourceEngine(source, coroutineContext).callExpression(
+            "getProfileList(url, page, JSON.parse(filtersJson), cursor)",
+            listOf(
+                "url" to url,
+                "page" to page.coerceAtLeast(1),
+                "filtersJson" to io.legado.app.utils.GSON.toJson(filters),
+                "cursor" to cursor,
+            ),
+        )
+        Debug.log(source.bookSourceUrl, json.orEmpty(), state = 10)
+        return JsProfileMarshaller.parseProfilePage(json, source)
+    }
+
+    /** 获取单个人物主页资料。 */
+    suspend fun getProfileAwait(source: BookSource, profile: Profile): Profile {
+        requireProfileCapability(source, "profileDetail")
+        val json = JsSourceEngine(source, coroutineContext).callExpression(
+            "getProfile(JSON.parse(profileJson), profileUrl)",
+            listOf(
+                "profileJson" to io.legado.app.utils.GSON.toJson(profile),
+                "profileUrl" to profile.profileUrl,
+            ),
+        )
+        Debug.log(source.bookSourceUrl, json.orEmpty(), state = 20)
+        return JsProfileMarshaller.parseProfile(json, source)
+            ?: throw NoStackTraceException("人物详情返回数据无效")
+    }
+
+    /** 获取人物主页作品支持的排序选项；仅声明 profileWorkSorts 的书源可调用。 */
+    suspend fun getProfileWorkSortsAwait(source: BookSource, profile: Profile): List<JsProfileSortOption> {
+        requireProfileCapability(source, "profileWorkSorts")
+        val json = JsSourceEngine(source, coroutineContext).callExpression(
+            "getProfileWorkSorts(JSON.parse(profileJson), profileUrl)",
+            listOf(
+                "profileJson" to io.legado.app.utils.GSON.toJson(profile),
+                "profileUrl" to profile.profileUrl,
+            ),
+        )
+        Debug.log(source.bookSourceUrl, json.orEmpty(), state = 10)
+        return JsProfileMarshaller.parseProfileWorkSorts(json)
+    }
+
+    /** 获取人物主页作品支持的过滤项；仅声明 profileWorkFilters 的书源可调用。 */
+    suspend fun getProfileWorkFiltersAwait(source: BookSource, profile: Profile): List<JsProfileFilter> {
+        requireProfileCapability(source, "profileWorkFilters")
+        val json = JsSourceEngine(source, coroutineContext).callExpression(
+            "getProfileWorkFilters(JSON.parse(profileJson), profileUrl)",
+            listOf(
+                "profileJson" to io.legado.app.utils.GSON.toJson(profile),
+                "profileUrl" to profile.profileUrl,
+            ),
+        )
+        Debug.log(source.bookSourceUrl, json.orEmpty(), state = 10)
+        return JsProfileMarshaller.parseProfileWorkFilters(json)
+    }
+
+    /** 获取人物主页作品；分页优先使用书源返回的 nextPageUrl。 */
+    suspend fun getProfileWorksAwait(
+        source: BookSource,
+        profile: Profile,
+        page: Int = 1,
+        cursor: String? = null,
+        sortKey: String? = null,
+        filters: Map<String, String> = emptyMap(),
+    ): JsProfilePage<SearchBook> {
+        requireProfileCapability(source, "profileWorks")
+        val json = JsSourceEngine(source, coroutineContext).callExpression(
+            "getProfileWorks(JSON.parse(profileJson), page, cursor, profileUrl, sortKey, JSON.parse(filtersJson))",
+            listOf(
+                "profileJson" to io.legado.app.utils.GSON.toJson(profile),
+                "page" to page.coerceAtLeast(1),
+                "cursor" to cursor,
+                "profileUrl" to profile.profileUrl,
+                "sortKey" to sortKey,
+                "filtersJson" to io.legado.app.utils.GSON.toJson(filters),
+            ),
+        )
+        Debug.log(source.bookSourceUrl, json.orEmpty(), state = 10)
+        return JsProfileMarshaller.parseProfileWorksPage(json, source)
+    }
+
+    private suspend fun requireProfileCapability(source: BookSource, capability: String) {
+        val declared = getProfileCapabilitiesAwait(source)
+            ?: throw NoStackTraceException("书源未声明 legado.profile v1 人物能力")
+        val enabled = when (capability) {
+            "profileList" -> declared.capabilities.profileList
+            "profileDetail" -> declared.capabilities.profileDetail
+            "profileWorks" -> declared.capabilities.profileWorks
+            "profileWorkSorts" -> declared.capabilities.profileWorkSorts
+            "profileWorkFilters" -> declared.capabilities.profileWorkFilters
+            else -> false
+        }
+        if (!enabled) throw NoStackTraceException("书源未声明人物能力：$capability")
     }
 
     /**

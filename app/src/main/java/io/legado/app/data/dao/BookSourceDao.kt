@@ -90,7 +90,7 @@ interface BookSourceDao {
 
     @Query(
         """select * from book_sources_part 
-        where enabledExplore = 1 and hasExploreUrl = 1 order by customOrder asc"""
+        where enabledExplore = 1 and (hasExploreUrl = 1 or hasDynamicExplore = 1) order by customOrder asc"""
     )
     fun flowExplore(): Flow<List<BookSourcePart>>
 
@@ -113,7 +113,7 @@ interface BookSourceDao {
     @Query(
         """select * from book_sources_part 
         where enabledExplore = 1 
-        and hasExploreUrl = 1 
+        and (hasExploreUrl = 1 or hasDynamicExplore = 1)
         and (bookSourceGroup like '%' || :key || '%' 
             or bookSourceName like '%' || :key || '%') 
         order by customOrder asc"""
@@ -123,7 +123,7 @@ interface BookSourceDao {
     @Query(
         """select * from book_sources_part 
         where enabledExplore = 1 
-        and hasExploreUrl = 1 
+        and (hasExploreUrl = 1 or hasDynamicExplore = 1)
         and (bookSourceGroup = :key
             or bookSourceGroup like :key || ',%' 
             or bookSourceGroup like  '%,' || :key
@@ -144,7 +144,7 @@ interface BookSourceDao {
     @Query(
         """select distinct bookSourceGroup from book_sources 
         where enabledExplore = 1 
-        and trim(exploreUrl) <> '' 
+        and (trim(exploreUrl) <> '' or instr(ifnull(mainJs, ''), 'getExploreCategories') > 0)
         and trim(bookSourceGroup) <> ''
         order by customOrder"""
     )
@@ -412,7 +412,15 @@ interface BookSourceDao {
     @Query("select * from book_sources where enabled = 1 and homepageModules is not null and homepageModules != '' order by customOrder asc")
     fun flowHomepageSources(): Flow<List<BookSource>>
 
-    @Query("select * from book_sources where enabled = 1 and exploreUrl is not null and exploreUrl != '' order by customOrder asc")
+    @Query(
+        """select * from book_sources
+        where enabled = 1
+        and (
+            (exploreUrl is not null and trim(exploreUrl) <> '')
+            or instr(ifnull(mainJs, ''), 'getExploreCategories') > 0
+        )
+        order by customOrder asc"""
+    )
     fun flowExploreSources(): Flow<List<BookSource>>
 
     @Query("SELECT bookSourceUrl, enabled FROM book_sources ORDER BY customOrder ASC")
@@ -424,6 +432,7 @@ interface BookSourceDao {
         WHERE enabled = 1
         AND (
             (exploreUrl IS NOT NULL AND trim(exploreUrl) != '')
+            OR instr(ifnull(mainJs, ''), 'getExploreCategories') > 0
             OR (homepageModules IS NOT NULL AND trim(homepageModules) != '')
         )
         ORDER BY customOrder ASC"""

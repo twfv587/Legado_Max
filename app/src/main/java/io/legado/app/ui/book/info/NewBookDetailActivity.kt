@@ -18,7 +18,9 @@ import android.widget.Toast
 import androidx.activity.result.contract.ActivityResultContracts
 import androidx.activity.viewModels
 import androidx.compose.runtime.getValue
+import androidx.compose.runtime.mutableIntStateOf
 import androidx.compose.runtime.mutableStateOf
+import androidx.compose.runtime.referentialEqualityPolicy
 import androidx.compose.runtime.setValue
 import androidx.viewbinding.ViewBinding
 import androidx.compose.ui.platform.ComposeView
@@ -39,13 +41,17 @@ import io.legado.app.help.book.isWebFile
 import io.legado.app.help.config.AppConfig
 import io.legado.app.model.VideoPlay
 import io.legado.app.model.CacheBook
+import io.legado.app.model.jsSource.Profile
 import io.legado.app.ui.book.audio.AudioPlayActivity
+import io.legado.app.ui.book.explore.WorkListActivity
 import io.legado.app.ui.book.manga.ReadMangaActivity
 import io.legado.app.ui.book.read.ReadBookActivity
 import io.legado.app.ui.book.read.ReadBookActivity.Companion.RESULT_DELETED
 import io.legado.app.ui.book.toc.TocActivityResult
 import io.legado.app.ui.theme.LegadoTheme
 import io.legado.app.ui.video.VideoPlayerActivity
+import io.legado.app.ui.browser.WebViewActivity
+import io.legado.app.utils.GSON
 import io.legado.app.utils.startActivity
 import io.legado.app.utils.toastOnUi
 
@@ -72,9 +78,12 @@ class NewBookDetailActivity : VMBaseActivity<ComposeOnlyBinding, BookInfoViewMod
 
     override val viewModel: BookInfoViewModel by viewModels()
 
-    private var detailBook by mutableStateOf<Book?>(null)
-    private var detailChapters by mutableStateOf<List<BookChapter>>(emptyList())
-    private var authorWorks by mutableStateOf<List<SearchBook>>(emptyList())
+    private var detailBook by mutableStateOf<Book?>(null, referentialEqualityPolicy())
+    private var detailBookRevision by mutableIntStateOf(0)
+    private var detailAuthor by mutableStateOf("")
+    private var isInBookshelf by mutableStateOf(false)
+    private var detailChapters by mutableStateOf<List<BookChapter>>(emptyList(), referentialEqualityPolicy())
+    private var authorWorks by mutableStateOf<List<SearchBook>>(emptyList(), referentialEqualityPolicy())
     private var authorWorksLoading by mutableStateOf(false)
     private var authorWorksError by mutableStateOf<String?>(null)
     private var loading by mutableStateOf(true)
@@ -85,7 +94,10 @@ class NewBookDetailActivity : VMBaseActivity<ComposeOnlyBinding, BookInfoViewMod
     ) { result ->
         viewModel.upBook(intent)
         when (result.resultCode) {
-            Activity.RESULT_OK -> viewModel.inBookshelf = true
+            Activity.RESULT_OK -> {
+                viewModel.inBookshelf = true
+                isInBookshelf = true
+            }
             RESULT_DELETED -> {
                 setResult(Activity.RESULT_OK)
                 finish()
@@ -118,6 +130,8 @@ class NewBookDetailActivity : VMBaseActivity<ComposeOnlyBinding, BookInfoViewMod
                     when {
                         detailBook != null -> DetailPagesScreen(
                             book = detailBook!!,
+                            coverRevision = detailBookRevision,
+                            author = detailAuthor,
                             chapters = detailChapters,
                             authorWorks = authorWorks,
                             authorWorksLoading = authorWorksLoading,
@@ -125,13 +139,35 @@ class NewBookDetailActivity : VMBaseActivity<ComposeOnlyBinding, BookInfoViewMod
                             onRead = { detailBook?.let(::readBook) },
                             onOpenToc = { detailBook?.let(::openToc) },
                             onShelf = { detailBook?.let(::toggleShelf) },
+                            inBookshelf = isInBookshelf,
                             onDownload = { detailBook?.let(::showDownloadDialog) },
                             onMore = { detailBook?.let(::showMoreActions) },
                             onRefresh = { detailBook?.let(viewModel::refreshBook) },
-                            onLoadAuthorWorks = { viewModel.searchAuthorOtherWorks() },
+                            onLoadAuthorWorks = { authorName -> viewModel.searchAuthorOtherWorks(authorName) },
                             onOpenWork = ::openRelatedWork,
                             onSearchAuthor = { query ->
-                                io.legado.app.ui.book.search.SearchActivity.start(this@NewBookDetailActivity, query)
+                                io.legado.app.ui.book.search.GlobalSearchActivity.start(this@NewBookDetailActivity, query)
+                            },
+                            onOpenGenre = { genreName ->
+                                detailBook?.let { book ->
+                                    val genreUrl = book.variableMap["genreUrl:$genreName"]
+                                    if (!genreUrl.isNullOrBlank() && book.origin.isNotBlank()) {
+                                        startActivity<WorkListActivity> {
+                                            putExtra("sourceUrl", book.origin)
+                                            putExtra("exploreUrl", genreUrl)
+                                            putExtra("exploreName", genreName)
+                                            putExtra("detailWorkListStyle", true)
+                                        }
+                                    } else {
+                                        io.legado.app.ui.book.search.GlobalSearchActivity.start(
+                                            this@NewBookDetailActivity,
+                                            genreName,
+                                        )
+                                    }
+                                }
+                            },
+                            onOpenProfile = { profileName ->
+                                detailBook?.let { openProfile(it, profileName) } ?: false
                             },
                         )
                         loadError != null -> DetailPageErrorState(
@@ -156,7 +192,10 @@ class NewBookDetailActivity : VMBaseActivity<ComposeOnlyBinding, BookInfoViewMod
         }
         (binding.root as FrameLayout).addView(composeView)
         viewModel.bookData.observe(this) { book ->
+            detailAuthor = book.author
             detailBook = book
+            detailBookRevision++
+            isInBookshelf = viewModel.inBookshelf
             loading = false
             loadError = null
             viewModel.prepareAuthorOtherWorks(book)
@@ -201,6 +240,8 @@ class NewBookDetailActivity : VMBaseActivity<ComposeOnlyBinding, BookInfoViewMod
         super.onNewIntent(intent)
         setIntent(intent)
         detailBook = null
+        detailAuthor = ""
+        isInBookshelf = false
         detailChapters = emptyList()
         authorWorks = emptyList()
         loading = true
@@ -265,6 +306,7 @@ class NewBookDetailActivity : VMBaseActivity<ComposeOnlyBinding, BookInfoViewMod
             })
         } else {
             viewModel.addToBookshelf(success = {
+                isInBookshelf = true
                 toastOnUi("已加入书架")
             })
         }
@@ -331,7 +373,7 @@ class NewBookDetailActivity : VMBaseActivity<ComposeOnlyBinding, BookInfoViewMod
     }
 
     private fun showMoreActions(book: Book) {
-        val actions = arrayOf("复制作品名称", "复制作品地址", "在浏览器中打开", "刷新详情")
+        val actions = arrayOf("复制作品名称", "复制作品地址", "在浏览器中打开")
         AlertDialog.Builder(this)
             .setTitle("更多操作")
             .setItems(actions) { _, which ->
@@ -339,11 +381,13 @@ class NewBookDetailActivity : VMBaseActivity<ComposeOnlyBinding, BookInfoViewMod
                     0 -> copyText("作品名称", book.name)
                     1 -> copyText("作品地址", book.bookUrl)
                     2 -> runCatching {
-                        startActivity(Intent(Intent.ACTION_VIEW, Uri.parse(book.bookUrl)))
+                        startActivity<WebViewActivity> {
+                            putExtra("url", book.bookUrl)
+                            putExtra("title", book.name)
+                        }
                     }.onFailure {
                         toastOnUi("无法打开作品地址")
                     }
-                    3 -> viewModel.refreshBook(book)
                 }
             }
             .show()
@@ -355,6 +399,32 @@ class NewBookDetailActivity : VMBaseActivity<ComposeOnlyBinding, BookInfoViewMod
         Toast.makeText(this, "已复制$label", Toast.LENGTH_SHORT).show()
     }
 
+    /**
+     * 仅当作品详情规则明确提供了人物主页 URL 时，才进入真实人物主页。
+     * 没有主页 URL 的旧书源继续由详情页执行原有姓名搜索回退。
+     */
+    private fun openProfile(book: Book, profileName: String): Boolean {
+        val name = profileName.trim()
+        if (name.isBlank() || book.origin.isBlank()) return false
+        val profileUrl = book.variableMap["profileUrl:$name"]
+            ?: book.variableMap["profileUrl"]?.takeIf {
+                name.equals(book.author.trim(), ignoreCase = true)
+            }
+            ?: return false
+        if (profileUrl.isBlank()) return false
+
+        val profile = Profile(
+            sourceUrl = book.origin,
+            sourceProfileId = Uri.parse(profileUrl).lastPathSegment?.takeIf(String::isNotBlank),
+            name = name,
+            profileUrl = profileUrl,
+        )
+        startActivity<ProfileDetailActivity> {
+            putExtra(ProfileDetailActivity.EXTRA_PROFILE, GSON.toJson(profile))
+        }
+        return true
+    }
+
     private fun openRelatedWork(work: SearchBook) {
         val playlistId = VideoPlay.registerVideoPlaylist(authorWorks, work.bookUrl, work.origin)
         startActivity<NewBookDetailActivity> {
@@ -362,6 +432,7 @@ class NewBookDetailActivity : VMBaseActivity<ComposeOnlyBinding, BookInfoViewMod
             putExtra("author", work.author)
             putExtra("bookUrl", work.bookUrl)
             putExtra("origin", work.origin)
+            putExtra("coverUrl", work.coverUrl)
             putExtra("videoPlaylistId", playlistId)
             putExtra("fromAuthorOtherWorks", true)
         }

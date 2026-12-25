@@ -39,8 +39,11 @@
 
 ## 参与贡献 / 安全
 
+- **开发记录、功能设计、路线图与用户使用手册**：见仓库首页的 [DEVELOPMENT_DOCS](DEVELOPMENT_DOCS/README.md)。
+
+
 - 想提 PR / 了解开发环境与提交规范：见 [CONTRIBUTING.md](CONTRIBUTING.md)。
-- 本工程规则、架构、构建命令的总纲（同时是给 AI 的项目契约）见 [CLAUDE.md](CLAUDE.md)，强制编码规范库见 [`docs/project-rules/`](docs/project-rules/README.md)。
+- 本工程规则、架构、构建命令的总纲（同时是给 AI 的项目契约）见 [CLAUDE.md](CLAUDE.md)，强制编码规范库见 [`DEVELOPMENT_DOCS/project-rules/`](DEVELOPMENT_DOCS/project-rules/README.md)。
 
 # 覆盖安装注意事项 [![](https://img.shields.io/badge/-覆盖安装注意事项-F5F5F5.svg)](#覆盖安装注意事项-)
 

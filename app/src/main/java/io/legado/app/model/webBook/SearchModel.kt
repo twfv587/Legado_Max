@@ -77,6 +77,14 @@ class SearchModel(private val scope: CoroutineScope, private val callBack: CallB
     private var mSearchId = 0L
     private var searchPage = 1
     private var searchKey: String = ""
+    /** 书源原生搜索条件；仅在单书源搜索时传入，避免跨源误用。 */
+    private var searchSortKey: String? = null
+    private var searchFilters: Map<String, String> = emptyMap()
+
+    fun setSearchOptions(sortKey: String?, filters: Map<String, String>) {
+        searchSortKey = sortKey
+        searchFilters = filters.toMap()
+    }
     private var bookSourceParts = emptyList<BookSourcePart>()
     private var searchBooks = arrayListOf<SearchBook>()
     private var searchJob: Job? = null
@@ -165,7 +173,9 @@ class SearchModel(private val scope: CoroutineScope, private val callBack: CallB
                                 !precision || name.contains(searchKey) ||
                                         author.contains(searchKey) ||
                                         kind?.contains(searchKey) == true
-                            })
+                            },
+                            sortKey = searchSortKey.takeIf { bookSourceParts.size == 1 },
+                            filters = searchFilters.takeIf { bookSourceParts.size == 1 }.orEmpty())
                     }
                 } catch (e: Throwable) {
                     record.status = SourceSearchRecord.Status.FAILED

@@ -15,6 +15,7 @@ import androidx.compose.foundation.layout.size
 import androidx.compose.foundation.shape.RoundedCornerShape
 import androidx.compose.material3.MaterialTheme
 import androidx.compose.runtime.Composable
+import androidx.compose.runtime.collectAsState
 import androidx.compose.runtime.LaunchedEffect
 import androidx.compose.runtime.getValue
 import androidx.compose.runtime.mutableStateOf
@@ -34,9 +35,15 @@ import androidx.compose.ui.unit.IntSize
 import androidx.compose.ui.unit.dp
 import com.bumptech.glide.Glide
 import com.bumptech.glide.request.RequestOptions
+import com.bumptech.glide.load.DataSource
+import com.bumptech.glide.load.engine.GlideException
+import com.bumptech.glide.request.RequestListener
+import com.bumptech.glide.request.target.Target
 import com.bumptech.glide.request.target.CustomTarget
 import com.bumptech.glide.request.transition.Transition
 import io.legado.app.help.config.AppConfig
+import io.legado.app.help.glide.CoverNetworkRetrySignal
+import io.legado.app.help.glide.CoverRetryPolicy
 import io.legado.app.help.glide.HtmlCoverRenderer
 import io.legado.app.help.glide.ImageLoader
 import io.legado.app.help.glide.OkHttpModelLoader
@@ -49,6 +56,7 @@ import kotlinx.coroutines.delay
 import kotlinx.coroutines.suspendCancellableCoroutine
 import kotlinx.coroutines.withTimeoutOrNull
 import java.util.concurrent.atomic.AtomicBoolean
+import java.util.concurrent.atomic.AtomicReference
 import kotlin.coroutines.resume
 import kotlin.math.max
 
@@ -106,6 +114,7 @@ fun AppBookCover(
     loadOnlyWifi: Boolean = false,
 ) {
     val context = LocalContext.current
+    val networkRetryVersion by CoverNetworkRetrySignal.observe(context).collectAsState()
     // 图集取图是"库查询 + 文件读取"（顺序模式还要回写缓存）：必须按取图身份记忆。
     // 放在组合里裸调会在每次重组时都查一次库，列表滚动时把主线程压满，封面迟迟画不出来
     val galleryCover = remember(galleryIdentity, coverPath) {
@@ -130,7 +139,7 @@ fun AppBookCover(
     var drawable by remember(requestKey) { mutableStateOf(defaultCoverDrawable()) }
     var loadFailed by remember(requestKey) { mutableStateOf(false) }
 
-    LaunchedEffect(requestKey, bounds) {
+    LaunchedEffect(requestKey, bounds, networkRetryVersion) {
         // 等控件测量出尺寸后再发请求，保证 override 的是真实显示尺寸
         if (bounds.width <= 0 || bounds.height <= 0) return@LaunchedEffect
         val loaded = when {
@@ -298,11 +307,19 @@ internal suspend fun loadCoverDrawable(
     centerCrop: Boolean = true,
 ): Drawable? {
     repeat(COVER_LOAD_ATTEMPTS) { attempt ->
+        var retryDelayMs = COVER_LOAD_RETRY_DELAY_MS
         val loaded = withTimeoutOrNull(COVER_LOAD_TIMEOUT_MS) {
-            loadCoverDrawableOnce(context, path, sourceOrigin, loadOnlyWifi, requestSize, centerCrop)
+            loadCoverDrawableOnce(
+                context, path, sourceOrigin, loadOnlyWifi, requestSize, centerCrop
+            ) { error ->
+                retryDelayMs = CoverRetryPolicy.retryDelay(error) ?: 0L
+            }
         }
         if (loaded != null) return loaded
-        if (attempt < COVER_LOAD_ATTEMPTS - 1) delay(COVER_LOAD_RETRY_DELAY_MS)
+        if (attempt < COVER_LOAD_ATTEMPTS - 1) {
+            if (retryDelayMs == 0L) return null
+            delay(retryDelayMs)
+        }
     }
     return null
 }
@@ -315,11 +332,13 @@ private suspend fun loadCoverDrawableOnce(
     loadOnlyWifi: Boolean,
     requestSize: IntSize,
     centerCrop: Boolean,
+    onFailure: (Throwable?) -> Unit,
 ): Drawable? = suspendCancellableCoroutine { cont ->
     // 先在协程存活时取到 RequestManager：取消回调里 Activity 可能已 destroy，
     // 那时再 Glide.with(context) 会抛 "You cannot start a load for a destroyed activity"
     val requestManager = Glide.with(context)
     val resumed = AtomicBoolean(false)
+    val loadError = AtomicReference<GlideException?>()
     val target = object : CustomTarget<Drawable>() {
         override fun onResourceReady(resource: Drawable, transition: Transition<in Drawable>?) {
             if (resumed.compareAndSet(false, true) && cont.isActive) {
@@ -331,6 +350,7 @@ private suspend fun loadCoverDrawableOnce(
 
         override fun onLoadFailed(errorDrawable: Drawable?) {
             if (resumed.compareAndSet(false, true) && cont.isActive) {
+                onFailure(loadError.get())
                 cont.resume(null)
             }
         }
@@ -351,6 +371,25 @@ private suspend fun loadCoverDrawableOnce(
     if (!AppConfig.loadCoverHighQuality) {
         builder = builder.override(requestSize.width, requestSize.height)
     }
+    builder = builder.addListener(object : RequestListener<Drawable> {
+        override fun onLoadFailed(
+            e: GlideException?,
+            model: Any?,
+            target: Target<Drawable>,
+            isFirstResource: Boolean,
+        ): Boolean {
+            loadError.set(e)
+            return false
+        }
+
+        override fun onResourceReady(
+            resource: Drawable,
+            model: Any,
+            target: Target<Drawable>?,
+            dataSource: DataSource,
+            isFirstResource: Boolean,
+        ): Boolean = false
+    })
     builder.into(target)
 }
 
@@ -362,11 +401,17 @@ private suspend fun loadCoverDrawableOnce(
  */
 private fun defaultCoverDrawable(): Drawable? = runCatching { BookCover.defaultDrawable }.getOrNull()
 
-/** HTML 模板封面渲染成位图后包成 Drawable，与真实封面走同一条绘制链路 */
-private suspend fun htmlCoverDrawable(context: Context, name: String, author: String?): Drawable? =
-    runCatching { HtmlCoverRenderer.load(name, author) }
-        .getOrNull()
-        ?.let { BitmapDrawable(context.resources, it) }
+/** HTML 模板封面使用与网络封面一致的有界超时和重试。 */
+internal suspend fun htmlCoverDrawable(context: Context, name: String, author: String?): Drawable? {
+    repeat(COVER_LOAD_ATTEMPTS) { attempt ->
+        val bitmap = withTimeoutOrNull(COVER_LOAD_TIMEOUT_MS) {
+            HtmlCoverRenderer.load(name, author)
+        }
+        if (bitmap != null) return BitmapDrawable(context.resources, bitmap)
+        if (attempt < COVER_LOAD_ATTEMPTS - 1) delay(COVER_LOAD_RETRY_DELAY_MS)
+    }
+    return null
+}
 
 // ── 预览（navigation-preview.md §10.1 强制）────────────────────────────────
 

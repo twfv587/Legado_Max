@@ -20,7 +20,7 @@ import io.legado.app.model.analyzeRule.AnalyzeRule
 import io.legado.app.model.analyzeRule.AnalyzeRule.Companion.setChapter
 import io.legado.app.ui.association.AddToBookshelfDialog
 import io.legado.app.ui.book.explore.WorkListActivity
-import io.legado.app.ui.book.search.SearchActivity
+import io.legado.app.ui.book.search.ModernSourceSearchActivity
 import io.legado.app.ui.login.SourceLoginActivity
 import io.legado.app.ui.rss.article.RssSortActivity
 import io.legado.app.ui.widget.dialog.PhotoDialog
@@ -71,13 +71,13 @@ open class RssJsExtensions(
     @JvmOverloads
     fun searchBook(key: String, searchScope: String? = null) {
         activityRef.get()?.let {
-            SearchActivity.start(it, key, searchScope)
+            ModernSourceSearchActivity.start(it, key, searchScope)
         }
     }
 
     fun searchBook(key: String, source: BookSource) {
         activityRef.get()?.let {
-            SearchActivity.start(it, source, key)
+            ModernSourceSearchActivity.start(it, source, key)
         }
     }
 

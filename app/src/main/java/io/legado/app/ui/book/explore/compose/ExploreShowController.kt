@@ -4,10 +4,15 @@ import android.os.SystemClock
 import androidx.compose.runtime.getValue
 import androidx.compose.runtime.mutableIntStateOf
 import androidx.compose.runtime.mutableStateOf
+import androidx.compose.runtime.referentialEqualityPolicy
 import androidx.compose.runtime.setValue
 import io.legado.app.R
 import io.legado.app.data.entities.SearchBook
+import io.legado.app.help.glide.CoverNetworkRetrySignal
 import io.legado.app.data.entities.rule.ExploreKind
+import io.legado.app.model.jsSource.Profile
+import io.legado.app.model.jsSource.JsProfileFilter
+import io.legado.app.model.jsSource.JsProfileSortOption
 import io.legado.app.ui.book.explore.ExploreShowViewModel
 import kotlinx.coroutines.CoroutineScope
 import kotlinx.coroutines.delay
@@ -53,14 +58,16 @@ class ExploreShowActions(
     val onShowBookInfo: (SearchBook) -> Unit,
     /** 单击列表作品：视频直接播放，非视频打开信息页。 */
     val onOpenBook: (SearchBook) -> Unit = onShowBookInfo,
+    val onOpenProfile: (Profile) -> Unit = {},
     val addToShelf: (SearchBook) -> Unit,
     /** 分类区书源规则求值失败时弹出错误详情（仅新版发现的分类区使用） */
     val onShowError: (String) -> Unit = {},
     /** usehtml 内容里的图片长按查看（仅新版发现的分类区使用） */
     val onShowPhoto: (url: String, sourceUrl: String) -> Unit = { _, _ -> },
     val persistLayoutMode: (Int) -> Unit,
-    val persistColumnGrid: (Int) -> Unit,
-    val persistColumnWaterfall: (Int) -> Unit,
+    val loadColumnGrid: (categoryUrl: String?, fallback: Int) -> Int,
+    val persistColumnGrid: (categoryUrl: String?, count: Int) -> Unit,
+    val persistColumnWaterfall: (categoryUrl: String?, count: Int) -> Unit,
     val persistShowCategoryTab: (Boolean) -> Unit,
     val persistPreloadMode: (Int) -> Unit,
     val persistShowBlockProgress: (Boolean) -> Unit,
@@ -135,13 +142,28 @@ class ExploreShowController(
 
     // ── 页面数据与 UI 状态 ──
 
-    var books by mutableStateOf<List<SearchBook>>(emptyList())
+    var books by mutableStateOf<List<SearchBook>>(emptyList(), referentialEqualityPolicy())
         private set
+
+    private var reloadCoversOnNextData = false
 
     /** 条目稳定 key：首次出现序号按 origin+bookUrl 计数，前插/追加都不使旧 key 失效 */
     var bookKeys by mutableStateOf<List<String>>(emptyList())
         private set
     var kinds by mutableStateOf<List<ExploreKind>>(emptyList())
+    var profiles by mutableStateOf<List<Profile>>(emptyList())
+        private set
+    var profilePageState by mutableStateOf(ExploreShowViewModel.ProfilePageState(1, false))
+        private set
+    var isProfileDirectory by mutableStateOf(false)
+        private set
+    var exploreSortOptions by mutableStateOf<List<JsProfileSortOption>>(emptyList())
+        private set
+    var exploreFilterOptions by mutableStateOf<List<JsProfileFilter>>(emptyList())
+        private set
+    var selectedExploreSortKey by mutableStateOf<String?>(null)
+        private set
+    var selectedExploreFilters by mutableStateOf<Map<String, String>>(emptyMap())
         private set
     var currentCategoryIndex by mutableIntStateOf(0)
         private set
@@ -191,11 +213,16 @@ class ExploreShowController(
 
     /** books 的唯一写入口：同步重建条目稳定 key */
     private fun updateBooks(newBooks: List<SearchBook>) {
-        books = newBooks
+        // SearchBook.equals() 仅比较 bookUrl；这里必须创建新列表引用，确保同一作品字段更新也触发 Compose。
+        books = newBooks.toList()
         val seen = HashMap<String, Int>()
         bookKeys = newBooks.map { book ->
             val key = "${book.origin}_${book.bookUrl}"
             "${key}__${seen.merge(key, 1, Int::plus)}"
+        }
+        if (reloadCoversOnNextData && newBooks.isNotEmpty()) {
+            reloadCoversOnNextData = false
+            CoverNetworkRetrySignal.requestReload()
         }
     }
 
@@ -214,6 +241,7 @@ class ExploreShowController(
      * "书源没有返回新增数据"直接丢弃，于是刷新看起来毫无效果、列表还停在旧内容上。
      */
     fun refreshCurrent() {
+        reloadCoversOnNextData = true
         updateBooks(emptyList())
         footer = ExploreLoadMoreState(isLoading = true)
         topFooter = ExploreLoadMoreState(visible = false)
@@ -244,8 +272,68 @@ class ExploreShowController(
             // VM initData(sourceUrl, null) 会自动选中第一个 url 类分类，
             // 但不经过 loadExploreUrl：这里把该初始分类同步到控制器，
             // 供新版发现的头部标签条显示选中态
-            currentExploreUrl = loaded.firstOrNull { it.type == ExploreKind.Type.url }?.url
+            // 当前分类索引已按 initialExploreUrl 定位；URL 必须取同一索引，
+            // 否则从非首个分类打开时会错误读取首分类的列数记忆。
+            currentExploreUrl = kinds.getOrNull(currentCategoryIndex)?.url
+                ?: kinds.firstOrNull()?.url
+            columnGrid = actions.loadColumnGrid(currentExploreUrl, columnGrid).coerceIn(1, MAX_COLUMN_COUNT)
+            columnWaterfall = columnGrid
         }
+        isProfileDirectory = kinds.getOrNull(currentCategoryIndex)?.itemType == "profile"
+    }
+
+    fun onProfilesLoaded(loaded: List<Profile>) {
+        profiles = loaded
+    }
+
+    fun onExploreSortOptionsLoaded(loaded: List<JsProfileSortOption>) {
+        exploreSortOptions = loaded
+    }
+
+    fun onExploreFilterOptionsLoaded(loaded: List<JsProfileFilter>) {
+        exploreFilterOptions = loaded
+    }
+
+    fun applyExploreQuery(sortKey: String?, filters: Map<String, String>) {
+        if (isProfileDirectory) return
+        if (selectedExploreSortKey == sortKey && selectedExploreFilters == filters) return
+        selectedExploreSortKey = sortKey
+        selectedExploreFilters = filters
+        updateBooks(emptyList())
+        footer = ExploreLoadMoreState(isLoading = true)
+        topFooter = ExploreLoadMoreState(visible = false)
+        oldPage = -1
+        restorePendingUrl = null
+        clearAllPending = true
+        viewModel.setExploreQuery(sortKey, filters)
+    }
+
+    fun onProfilePageStateChanged(state: ExploreShowViewModel.ProfilePageState) {
+        profilePageState = state
+    }
+
+    fun loadNextProfilePage() {
+        if (!isProfileDirectory || profilePageState.loading || !profilePageState.hasNext) return
+        viewModel.explore(profilePageState.page + 1)
+    }
+
+    /** 跳转 Profile 目录指定页；分页游标重置，由书源按目标页重新解析。 */
+    fun skipProfilePageTo(targetPage: Int) {
+        if (!isProfileDirectory || targetPage < 1 || targetPage == profilePageState.page) return
+        profiles = emptyList()
+        profilePageState = ExploreShowViewModel.ProfilePageState(targetPage, false, loading = true)
+        viewModel.skipProfileDirectoryPage(targetPage)
+    }
+
+    fun applyProfileFilters(filters: Map<String, String>) {
+        if (!isProfileDirectory) return
+        profiles = emptyList()
+        profilePageState = ExploreShowViewModel.ProfilePageState(1, false, loading = true)
+        viewModel.setProfileDirectoryFilters(filters)
+    }
+
+    fun openProfile(profile: Profile) {
+        actions.onOpenProfile(profile)
     }
 
     fun onPageChanged(page: Int) {
@@ -462,6 +550,13 @@ class ExploreShowController(
         // 新源的标签条就选不中第一个分类；置 null 后 Compose 侧
         // LaunchedEffect(controller.currentExploreUrl) 也会重启等待新值
         currentExploreUrl = null
+        isProfileDirectory = false
+        exploreSortOptions = emptyList()
+        exploreFilterOptions = emptyList()
+        selectedExploreSortKey = null
+        selectedExploreFilters = emptyMap()
+        profiles = emptyList()
+        profilePageState = ExploreShowViewModel.ProfilePageState(1, false)
         restorePendingUrl = null
         clearAllPending = false
         scrollPositionCache.clear()
@@ -485,8 +580,18 @@ class ExploreShowController(
         if (position == currentCategoryIndex) return null
         val kind = kinds[position]
         val url = kind.url ?: return null
+        isProfileDirectory = kind.itemType == "profile"
+        exploreSortOptions = emptyList()
+        exploreFilterOptions = emptyList()
+        selectedExploreSortKey = null
+        selectedExploreFilters = emptyMap()
+        profiles = emptyList()
+        profilePageState = ExploreShowViewModel.ProfilePageState(1, false)
         saveCurrentScrollPosition()
         currentCategoryIndex = position
+        currentExploreUrl = url
+        columnGrid = actions.loadColumnGrid(url, columnGrid).coerceIn(1, MAX_COLUMN_COUNT)
+        columnWaterfall = columnGrid
         updateBooks(emptyList())
         footer = ExploreLoadMoreState(isLoading = true)
         // VM 已把页码重置为新分类基准页，向上翻页状态同步归零
@@ -499,7 +604,8 @@ class ExploreShowController(
             preload = preloadMode == 1,
             allKinds = kinds,
             filterScope = kind.takeIf { it.filters != null }
-                ?.let { it.filterScope?.takeIf(String::isNotBlank) ?: url }
+                ?.let { it.filterScope?.takeIf(String::isNotBlank) ?: url },
+            selectedKind = kind
         )
         pageTitle = kind.title
         return kind
@@ -511,6 +617,7 @@ class ExploreShowController(
         val selectedUrl = currentExploreUrl
         kinds = urlKinds
         val selectedIndex = selectedUrl?.let { url -> urlKinds.indexOfFirst { it.url == url } } ?: -1
+        isProfileDirectory = urlKinds.getOrNull(selectedIndex)?.itemType == "profile"
         if (selectedIndex >= 0) {
             currentCategoryIndex = selectedIndex
             refreshCurrent()
@@ -528,8 +635,16 @@ class ExploreShowController(
      */
     fun loadExploreUrl(url: String, title: String) {
         currentExploreUrl = url
+        columnGrid = actions.loadColumnGrid(url, columnGrid).coerceIn(1, MAX_COLUMN_COUNT)
         viewModel.clearPreloadCache()
         currentCategoryIndex = kinds.indexOfFirst { it.url == url }.coerceAtLeast(0)
+        isProfileDirectory = kinds.getOrNull(currentCategoryIndex)?.itemType == "profile"
+        exploreSortOptions = emptyList()
+        exploreFilterOptions = emptyList()
+        selectedExploreSortKey = null
+        selectedExploreFilters = emptyMap()
+        profiles = emptyList()
+        profilePageState = ExploreShowViewModel.ProfilePageState(1, false)
         books = emptyList()
         footer = ExploreLoadMoreState(isLoading = true)
         topFooter = ExploreLoadMoreState(visible = false)
@@ -542,7 +657,8 @@ class ExploreShowController(
             preload = preloadMode == 1,
             allKinds = kinds,
             filterScope = selectedKind?.takeIf { it.filters != null }
-                ?.let { it.filterScope?.takeIf(String::isNotBlank) ?: url }
+                ?.let { it.filterScope?.takeIf(String::isNotBlank) ?: url },
+            selectedKind = selectedKind
         )
         pageTitle = title
     }
@@ -565,12 +681,12 @@ class ExploreShowController(
         when (layoutMode) {
             EXPLORE_LAYOUT_GRID -> if (columnGrid < 1 || columnGrid > MAX_COLUMN_COUNT) {
                 columnGrid = 2
-                actions.persistColumnGrid(2)
+                actions.persistColumnGrid(currentKindUrl(), 2)
             }
 
             EXPLORE_LAYOUT_WATERFALL -> if (columnWaterfall < 1 || columnWaterfall > MAX_COLUMN_COUNT) {
                 columnWaterfall = 2
-                actions.persistColumnWaterfall(2)
+                actions.persistColumnWaterfall(currentKindUrl(), 2)
             }
         }
         scrollCommand = ExploreScrollCommand.RestoreIndex(savedIndex)
@@ -582,10 +698,10 @@ class ExploreShowController(
         val savedIndex = lastFirstVisibleIndex
         if (layoutMode == EXPLORE_LAYOUT_WATERFALL) {
             columnWaterfall = count
-            actions.persistColumnWaterfall(count)
+            actions.persistColumnWaterfall(currentKindUrl(), count)
         } else {
             columnGrid = count
-            actions.persistColumnGrid(count)
+            actions.persistColumnGrid(currentKindUrl(), count)
         }
         scrollCommand = ExploreScrollCommand.RestoreIndex(savedIndex)
     }

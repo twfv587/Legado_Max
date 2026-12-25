@@ -102,12 +102,14 @@ object WebBook {
         key: String,
         page: Int? = 1,
         filter: ((name: String, author: String, kind: String?) -> Boolean)? = null,
-        shouldBreak: ((size: Int) -> Boolean)? = null
+        shouldBreak: ((size: Int) -> Boolean)? = null,
+        sortKey: String? = null,
+        filters: Map<String, String> = emptyMap(),
     ): ArrayList<SearchBook> {
         FlowLogRecorder.setOperation(bookSource.bookSourceUrl, "搜索")
         // 单文件 JS 书源：脚本抓取，不走规则解析链
         if (bookSource.isJsSource()) {
-            return JsSourceBook.searchAwait(bookSource, key, page, filter)
+            return JsSourceBook.searchAwait(bookSource, key, page, filter, sortKey, filters)
         }
         val searchUrl = bookSource.searchUrl
         if (searchUrl.isNullOrBlank()) {
@@ -181,9 +183,11 @@ object WebBook {
         page: Int? = 1,
         context: CoroutineContext = Dispatchers.IO,
         infoMap: InfoMap? = null,
+        sortKey: String? = null,
+        filters: Map<String, String> = emptyMap(),
     ): Coroutine<List<SearchBook>> {
         return Coroutine.async(scope, context) {
-            exploreBookAwait(bookSource, url, page, infoMap)
+            exploreBookAwait(bookSource, url, page, infoMap, sortKey, filters)
         }
     }
 
@@ -204,10 +208,12 @@ object WebBook {
         url: String,
         page: Int? = 1,
         infoMap: InfoMap? = null,
+        sortKey: String? = null,
+        filters: Map<String, String> = emptyMap(),
     ): ArrayList<SearchBook> {
         FlowLogRecorder.setOperation(bookSource.bookSourceUrl, "发现")
         if (bookSource.isJsSource()) {
-            return JsSourceBook.exploreAwait(bookSource, url, page, infoMap)
+            return JsSourceBook.exploreAwait(bookSource, url, page, infoMap, sortKey, filters)
         }
         val ruleData = RuleData()
         val sourceUrl = bookSource.bookSourceUrl
@@ -274,9 +280,10 @@ object WebBook {
         book: Book,
         context: CoroutineContext = Dispatchers.IO,
         canReName: Boolean = true,
+        onAuthorParsed: ((Book) -> Unit)? = null,
     ): Coroutine<Book> {
         return Coroutine.async(scope, context) {
-            getBookInfoAwait(bookSource, book, canReName)
+            getBookInfoAwait(bookSource, book, canReName, onAuthorParsed)
         }
     }
 
@@ -297,10 +304,11 @@ object WebBook {
         bookSource: BookSource,
         book: Book,
         canReName: Boolean = true,
+        onAuthorParsed: ((Book) -> Unit)? = null,
     ): Book {
         FlowLogRecorder.setOperation(bookSource.bookSourceUrl, "详情")
         if (bookSource.isJsSource()) {
-            return JsSourceBook.getBookInfoAwait(bookSource, book, canReName)
+            return JsSourceBook.getBookInfoAwait(bookSource, book, canReName, onAuthorParsed)
         }
         book.removeAllBookType()
         book.addType(bookSource.getBookType())
@@ -311,7 +319,8 @@ object WebBook {
                 baseUrl = book.bookUrl,
                 redirectUrl = book.bookUrl,
                 body = book.infoHtml,
-                canReName = canReName
+                canReName = canReName,
+                onAuthorParsed = onAuthorParsed,
             )
         } else {
             val analyzeUrl = AnalyzeUrl(
@@ -354,7 +363,8 @@ object WebBook {
                 baseUrl = book.bookUrl,
                 redirectUrl = res.url,
                 body = res.body,
-                canReName = canReName
+                canReName = canReName,
+                onAuthorParsed = onAuthorParsed,
             )
         }
         return book

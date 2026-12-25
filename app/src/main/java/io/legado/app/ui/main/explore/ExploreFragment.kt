@@ -42,10 +42,11 @@ import io.legado.app.ui.book.explore.compose.ExploreShowInitArgs
 import io.legado.app.ui.book.explore.compose.EXPLORE_LAYOUT_GRID
 import io.legado.app.ui.book.explore.compose.EXPLORE_LAYOUT_WATERFALL
 import io.legado.app.ui.book.info.NewBookDetailActivity
+import io.legado.app.ui.book.info.ProfileDetailActivity
 import io.legado.app.model.VideoPlay
 import io.legado.app.ui.book.group.GroupSelectDialog
 import io.legado.app.ui.book.search.GlobalSearchActivity
-import io.legado.app.ui.book.search.SearchActivity
+import io.legado.app.ui.book.search.ModernSourceSearchActivity
 import io.legado.app.ui.book.source.edit.BookSourceEditLauncher
 import io.legado.app.ui.book.source.manage.BookSourceSort
 import io.legado.app.ui.blockrule.BlockRuleConfigDialog
@@ -70,6 +71,7 @@ import io.legado.app.utils.cnCompare
 import io.legado.app.utils.flowWithLifecycleAndDatabaseChange
 import io.legado.app.utils.getPrefBoolean
 import io.legado.app.utils.getPrefInt
+import io.legado.app.utils.GSON
 import io.legado.app.utils.putPrefBoolean
 import io.legado.app.utils.putPrefInt
 import io.legado.app.utils.showDialogFragment
@@ -177,8 +179,9 @@ class ExploreFragment() :
                 exploreUrl = "",
                 // 布局与列数按书源记忆，与旧版发现列表页共用同一组 key
                 layoutMode = getPrefInt("workListLayout_$modernExploreSourceUrl", 1),
-                columnGrid = getPrefInt("workListColumns_$modernExploreSourceUrl", 2),
-                columnWaterfall = getPrefInt("workListColumns_$modernExploreSourceUrl", 2),
+                // 控制器尚未初始化，首次创建时使用默认分类的列数记忆，避免递归访问自身。
+                columnGrid = getPrefInt(modernColumnKey(null), 2),
+                columnWaterfall = getPrefInt(modernColumnKey(null), 2),
                 showCategoryTab = true,
                 preloadMode = 0,
                 showBlockProgress = modernShowBlockProgress,
@@ -186,6 +189,9 @@ class ExploreFragment() :
             scope = exploreShowViewModel.viewModelScope,
         )
     }
+
+    private fun modernColumnKey(categoryUrl: String?): String =
+        "workListColumns_${modernExploreSourceUrl}_${categoryUrl?.takeIf { it.isNotBlank() } ?: "default"}"
 
     private val modernExploreActions by lazy {
         ExploreShowActions(
@@ -204,6 +210,7 @@ class ExploreFragment() :
                     .setMaxValue(10)
                     .setMinValue(1)
                     .setValue(current)
+                    .setRoundedCorners()
                     .show(onPicked)
             },
             onAddAllToShelfClick = {
@@ -235,13 +242,23 @@ class ExploreFragment() :
                     playlistId?.let { putExtra("videoPlaylistId", it) }
                 }
             },
+            onOpenProfile = { profile ->
+                startActivity<ProfileDetailActivity> {
+                    putExtra(ProfileDetailActivity.EXTRA_PROFILE, GSON.toJson(profile))
+                }
+            },
             addToShelf = { exploreShowViewModel.addToShelf(it) },
             onShowError = { message -> showDialogFragment(TextDialog("ERROR", message)) },
             onShowPhoto = { url, sourceUrl -> showDialogFragment(PhotoDialog(url, sourceUrl)) },
             persistLayoutMode = { putPrefInt("workListLayout_$modernExploreSourceUrl", it) },
-            persistColumnGrid = { putPrefInt("workListColumns_$modernExploreSourceUrl", it) },
-            persistColumnWaterfall = {
-                putPrefInt("workListColumns_$modernExploreSourceUrl", it)
+            loadColumnGrid = { categoryUrl, fallback ->
+                getPrefInt(modernColumnKey(categoryUrl), fallback)
+            },
+            persistColumnGrid = { categoryUrl, count ->
+                putPrefInt(modernColumnKey(categoryUrl), count)
+            },
+            persistColumnWaterfall = { categoryUrl, count ->
+                putPrefInt(modernColumnKey(categoryUrl), count)
             },
             persistShowCategoryTab = {},
             persistPreloadMode = {},
@@ -303,6 +320,18 @@ class ExploreFragment() :
             modernController.onBlockedCountChanged(it)
         }
         exploreShowViewModel.exploreKindsData.observe(this) { modernController.onKindsLoaded(it) }
+        exploreShowViewModel.profileItemsData.observe(this) {
+            modernController.onProfilesLoaded(it)
+        }
+        exploreShowViewModel.profilePageStateData.observe(this) {
+            modernController.onProfilePageStateChanged(it)
+        }
+        exploreShowViewModel.exploreSortOptionsData.observe(this) {
+            modernController.onExploreSortOptionsLoaded(it)
+        }
+        exploreShowViewModel.exploreFilterOptionsData.observe(this) {
+            modernController.onExploreFilterOptionsLoaded(it)
+        }
         exploreShowViewModel.errorLiveData.observe(this) { modernController.onFooterError(it) }
         exploreShowViewModel.errorTopLiveData.observe(this) { modernController.onTopFooterError(it) }
         exploreShowViewModel.upAdapterLiveData.observe(this) { modernController.onShelfStateChanged() }
@@ -353,7 +382,11 @@ class ExploreFragment() :
                             onRefreshSource = ::refreshModernExploreSource,
                             onLogin = ::loginModernExploreSource,
                             onEditSource = { currentModernSourceUrl()?.let(::editSource) },
-                            onSearchSource = { currentModernSource()?.let(::searchBook) },
+                            onSearchSource = { query ->
+                                currentModernSource()?.let { source ->
+                                    ModernSourceSearchActivity.start(requireContext(), source, query)
+                                }
+                            },
                             onViewCurrentAddress = {
                                 val source = currentModernSource()
                                 val url = modernController.currentExploreUrl ?: source?.bookSourceUrl
@@ -560,8 +593,8 @@ class ExploreFragment() :
         if (modernExplore) {
             modernController.applyPerSourceLayout(
                 layoutMode = getPrefInt("workListLayout_$modernExploreSourceUrl", 1),
-                columnGrid = getPrefInt("workListColumns_$modernExploreSourceUrl", 2),
-                columnWaterfall = getPrefInt("workListColumns_$modernExploreSourceUrl", 2),
+                columnGrid = getPrefInt(modernColumnKey(modernController.currentExploreUrl), 2),
+                columnWaterfall = getPrefInt(modernColumnKey(modernController.currentExploreUrl), 2),
             )
         }
     }
@@ -734,7 +767,7 @@ class ExploreFragment() :
     }
 
     private fun searchBook(bookSource: BookSourcePart) {
-        SearchActivity.start(requireContext(), bookSource)
+        ModernSourceSearchActivity.start(requireContext(), bookSource)
     }
 
     /**
@@ -766,8 +799,8 @@ class ExploreFragment() :
         // 布局与列数按源记忆：切源后同步为新源的值
         modernController.applyPerSourceLayout(
             layoutMode = getPrefInt("workListLayout_${source.bookSourceUrl}", 1),
-            columnGrid = getPrefInt("workListColumns_${source.bookSourceUrl}", 2),
-            columnWaterfall = getPrefInt("workListColumns_${source.bookSourceUrl}", 2),
+            columnGrid = getPrefInt(modernColumnKey(null), 2),
+            columnWaterfall = getPrefInt(modernColumnKey(null), 2),
         )
         exploreShowViewModel.initData(source.bookSourceUrl, null)
     }
@@ -873,8 +906,8 @@ class ExploreFragment() :
             // 切回新版时按当前源重读布局记忆：旧版列表页期间的修改要同步进来
             modernController.applyPerSourceLayout(
                 layoutMode = getPrefInt("${PreferKey.exploreGridMode}_$modernExploreSourceUrl", 0),
-                columnGrid = getPrefInt("${PreferKey.exploreShowColumn}_$modernExploreSourceUrl", 2),
-                columnWaterfall = getPrefInt("${PreferKey.exploreShowColumnWaterfall}_$modernExploreSourceUrl", 2),
+                columnGrid = getPrefInt(modernColumnKey(modernController.currentExploreUrl), 2),
+                columnWaterfall = getPrefInt(modernColumnKey(modernController.currentExploreUrl), 2),
             )
             if (!modernExploreInited) {
                 // 数据流处于 RESUMED 不会重发，就地初始化

@@ -61,6 +61,7 @@ object BookInfo {
         redirectUrl: String,
         body: String?,
         canReName: Boolean,
+        onAuthorParsed: ((Book) -> Unit)? = null,
     ) {
         body ?: throw NoStackTraceException(
             appCtx.getString(R.string.error_get_web_content, baseUrl)
@@ -72,7 +73,7 @@ object BookInfo {
         analyzeRule.setRedirectUrl(redirectUrl)
         analyzeRule.setCoroutineContext(currentCoroutineContext())
         analyzeRule.setToastRuleType("BOOK_INFO")
-        analyzeBookInfo(book, body, analyzeRule, bookSource, baseUrl, redirectUrl, canReName)
+        analyzeBookInfo(book, body, analyzeRule, bookSource, baseUrl, redirectUrl, canReName, onAuthorParsed)
     }
 
     /**
@@ -97,6 +98,7 @@ object BookInfo {
         baseUrl: String,
         redirectUrl: String,
         canReName: Boolean,
+        onAuthorParsed: ((Book) -> Unit)? = null,
     ) {
         val infoRule = bookSource.getBookInfoRule()
         infoRule.init?.let {
@@ -149,6 +151,9 @@ object BookInfo {
         BookHelp.formatBookAuthor(analyzeRule.getString(infoRule.author)).let {
             if (it.isNotEmpty() && (mCanReName || book.author.isEmpty())) {
                 book.author = it
+            }
+            if (book.author.isNotBlank() && book.author != originalAuthor) {
+                onAuthorParsed?.invoke(book.copy())
             }
             Debug.log(bookSource.bookSourceUrl, "└${it}")
             

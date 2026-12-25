@@ -1,6 +1,5 @@
 package io.legado.app.ui.book.explore.compose
 
-import android.graphics.drawable.BitmapDrawable
 import android.graphics.drawable.Drawable
 import androidx.compose.foundation.ExperimentalFoundationApi
 import androidx.compose.foundation.Image
@@ -24,6 +23,7 @@ import androidx.compose.foundation.shape.RoundedCornerShape
 import androidx.compose.material3.MaterialTheme
 import androidx.compose.material3.Text
 import androidx.compose.runtime.Composable
+import androidx.compose.runtime.collectAsState
 import androidx.compose.runtime.LaunchedEffect
 import androidx.compose.runtime.getValue
 import androidx.compose.runtime.mutableFloatStateOf
@@ -54,6 +54,7 @@ import io.legado.app.data.entities.SearchBook
 import io.legado.app.domain.model.BookShelfState
 import io.legado.app.help.CoverAspectRatioCache
 import io.legado.app.help.config.AppConfig
+import io.legado.app.help.glide.CoverNetworkRetrySignal
 import io.legado.app.help.glide.HtmlCoverRenderer
 import io.legado.app.model.BookCover
 import io.legado.app.ui.theme.AppDimens
@@ -61,8 +62,10 @@ import io.legado.app.ui.theme.composeActionShape
 import io.legado.app.ui.widget.components.AppBookCover
 import io.legado.app.ui.widget.components.AppDrawablePainter
 import io.legado.app.ui.widget.components.BookCoverTextOverlay
+import io.legado.app.ui.widget.components.htmlCoverDrawable
 import io.legado.app.ui.widget.components.loadCoverDrawable
 import io.legado.app.ui.widget.components.startIfAnimatable
+import io.legado.app.ui.widgets.work.WorkCoverBadges
 
 /**
  * 各档文字的行高（sp）。
@@ -193,6 +196,7 @@ fun ExploreShowListItem(
                 sourceOrigin = book.origin,
                 loadOnlyWifi = AppConfig.loadCoverOnlyWifi
             )
+            WorkCoverBadges(book.coverBadge, book.duration, Modifier.align(Alignment.BottomCenter))
             ExploreShelfBadgeIcon(
                 shelfState,
                 Modifier
@@ -289,6 +293,7 @@ fun ExploreShowGridItem(
                 sourceOrigin = book.origin,
                 loadOnlyWifi = AppConfig.loadCoverOnlyWifi
             )
+            WorkCoverBadges(book.coverBadge, book.duration, Modifier.align(Alignment.BottomCenter))
             ExploreShelfBadgeIcon(
                 shelfState,
                 Modifier
@@ -353,6 +358,7 @@ fun ExploreShowWaterfallItem(
                 loadOnlyWifi = AppConfig.loadCoverOnlyWifi,
                 modifier = Modifier.fillMaxWidth()
             )
+            WorkCoverBadges(book.coverBadge, book.duration, Modifier.align(Alignment.BottomCenter))
             ExploreShelfBadgeIcon(
                 shelfState,
                 Modifier
@@ -448,6 +454,7 @@ fun ExploreWaterfallCover(
     modifier: Modifier = Modifier,
 ) {
     val context = LocalContext.current
+    val networkRetryVersion by CoverNetworkRetrySignal.observe(context).collectAsState()
     val cleanName = book.name?.replace(AppPattern.bdRegex, "")?.trim()
     val cleanAuthor = book.author?.replace(AppPattern.bdRegex, "")?.trim()
     val galleryCover = remember(book.galleryIdentity(), book.coverUrl) {
@@ -486,7 +493,7 @@ fun ExploreWaterfallCover(
     }
     var bounds by remember { mutableStateOf(IntSize.Zero) }
 
-    LaunchedEffect(requestKey, bounds) {
+    LaunchedEffect(requestKey, bounds, networkRetryVersion) {
         if (bounds.width <= 0) return@LaunchedEffect
         when {
             drawNameOverlay -> {
@@ -495,10 +502,7 @@ fun ExploreWaterfallCover(
             }
 
             htmlCover -> {
-                val bitmap = runCatching {
-                    HtmlCoverRenderer.load(cleanName.orEmpty(), cleanAuthor)
-                }.getOrNull()
-                val loaded = bitmap?.let { BitmapDrawable(context.resources, it) }
+                val loaded = htmlCoverDrawable(context, cleanName.orEmpty(), cleanAuthor)
                 if (loaded != null) {
                     drawable = loaded
                     val iw = loaded.intrinsicWidth

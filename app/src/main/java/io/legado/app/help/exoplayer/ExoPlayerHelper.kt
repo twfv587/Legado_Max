@@ -841,45 +841,12 @@ object ExoPlayerHelper {
                 } else {
                     mediaCacheKeyForIdentity(normalizedKey, cacheIdentity)
                 }
-                val safePath = runCatching { Uri.parse(mediaCacheKey(sourceKey, normalizeHost)).encodedPath.orEmpty() }
-                    .getOrDefault("")
-                val cachedBytes = runCatching {
-                    dataCache.getCachedBytes(cacheKey, dataSpec.position, Long.MAX_VALUE)
-                }.getOrDefault(-1L)
-                val resourceType = when {
-                    isPlaylist -> "playlist"
-                    safePath.contains("/hls/") -> "segment"
-                    else -> "media"
-                }
-                AppLog.put(
-                    "VideoLocalCacheIdentity type=$resourceType selectedKey=${MD5Utils.md5Encode(cacheKey)} " +
-                        "scope=${cacheIdentity?.let { MD5Utils.md5Encode(it) } ?: "none"} " +
-                        "cacheHit=${cachedBytes > 0} cachedBytes=$cachedBytes position=${dataSpec.position}",
-                )
-                AppLog.put(
-                    "VideoCacheProbe key type=$resourceType path=$safePath " +
-                        "identity=${MD5Utils.md5Encode(mediaCacheKey(sourceKey, normalizeHost))} " +
-                        "scope=${cacheIdentity?.let { MD5Utils.md5Encode(it) } ?: "none"} " +
-                        "actual=${MD5Utils.md5Encode(cacheKey)} " +
-                        "position=${dataSpec.position} cachedBytes=$cachedBytes",
-                )
                 cacheKey
             }
         }
         return CacheDataSource.Factory()
             .setCache(dataCache)
             .setCacheKeyFactory(cacheKeyFactory)
-            .setEventListener(object : CacheDataSource.EventListener {
-                override fun onCachedBytesRead(cacheSizeBytes: Long, cachedBytesRead: Long) {
-                    AppLog.put(
-                        "VideoCacheProbe cached_read cacheSize=$cacheSizeBytes bytesRead=$cachedBytesRead",
-                    )
-                }
-
-                override fun onCacheIgnored(reason: Int) {
-                    AppLog.put("VideoCacheProbe cache_ignored reason=$reason")
-                }
-            })
             .setUpstreamDataSourceFactory(DefaultDataSource.Factory(appCtx, okhttpDataFactory(headers)))
             .setCacheReadDataSourceFactory(FileDataSource.Factory())
             .apply {

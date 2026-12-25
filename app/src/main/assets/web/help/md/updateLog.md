@@ -24,6 +24,11 @@
 - [Github分支GEd520](https://github.com/GEd520/legados)
 - [Github分支Suml-1](https://github.com/Suml-1/Legado_Max)
 
+**2026/12/25**
+
+- fix(书源): 为 JS 的 java.get/head/post 新增 JSON 字符串请求头重载；保留原有 Map 调用，并补充 Rhino 参数解析回归测试
+- feat(发现): 新版发现页分类区与分类选择弹窗支持书源 `style.cols` 每行列数和 `style.rows` 纵向跨行；采用浮点二维占格，处理跨行避让、内容宽度自动排版与 flexGrow，保留原管理表单布局
+
 **2026/12/10**
 
 - feat(MCP服务): 新增原生 MCP 服务，AI 客户端可通过局域网调用搜索书籍、读写书架与标签、订阅文章、调试书源等 115 个工具；入口在「我的 → 精准管理 → MCP 服务管理」，支持启停、端口修改、模块开关、复制客户端配置与帮助文档

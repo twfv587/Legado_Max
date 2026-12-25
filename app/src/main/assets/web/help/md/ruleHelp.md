@@ -216,6 +216,34 @@ infoMap.save();
 ]
 ```
 
+- 发现分类网格布局（`cols` / `rows`）
+
+> 在发现分类条目的 `style` 中设置 `cols`，控制每行放置的分类数量（1~12）；设置 `rows`，控制该分类纵向跨越的行数（默认 1，范围 1~12）。纵跨项会占住对应格子，后续分类自动避开，不会互相覆盖。
+> `cols` 优先于普通的 `layout_flexBasisPercent`；但 `layout_flexBasisPercent >= 1` 仍表示独占整行。未设置 `cols` 时，正数 `layout_flexBasisPercent` 直接作为行宽比例，例如 0.25 / 0.24 约为每行 4 个、0.2 为每行 5 个、1/6 为每行 6 个。
+> 两者都未设置时，按分类实际显示内容的自然宽度自动排版；`layout_flexGrow > 0` 才会吸收所在行剩余空间。没有声明 grow 时保留原宽度，行尾可以留白。可继续使用 `layout_wrapBefore` 强制换行。
+
+```json
+[
+  {
+    "title": "玄幻小说",
+    "url": "https://example.com/fantasy",
+    "style": { "cols": 5 }
+  },
+  {
+    "title": "热门推荐",
+    "url": "https://example.com/hot",
+    "style": { "cols": 2, "rows": 2 }
+  },
+  {
+    "title": "男生",
+    "url": "https://example.com/male",
+    "style": { "cols": 1 }
+  }
+]
+```
+
+该布局用于新版发现页分类区和分类选择弹窗；经典发现页及发现页管理表单原有布局不因这两个参数改变。
+
 - 请求头,支持http代理,socks4 socks5代理设置
 
 > 注意请求头的key是区分大小写的\

@@ -19,7 +19,6 @@ import androidx.core.graphics.createBitmap
 import androidx.core.graphics.drawable.toDrawable
 import androidx.fragment.app.Fragment
 import androidx.lifecycle.Lifecycle
-import com.bumptech.glide.Glide
 import com.bumptech.glide.load.DataSource
 import com.bumptech.glide.load.engine.GlideException
 import com.bumptech.glide.request.RequestListener
@@ -30,6 +29,7 @@ import io.legado.app.data.entities.Book
 import io.legado.app.data.entities.BookGroup
 import io.legado.app.data.entities.SearchBook
 import io.legado.app.help.config.AppConfig
+import io.legado.app.help.glide.CoverRequestRetry
 import io.legado.app.help.glide.HtmlCoverRenderer
 import io.legado.app.help.glide.ImageLoader
 import io.legado.app.help.glide.OkHttpModelLoader
@@ -66,6 +66,7 @@ class CoverImageView @JvmOverloads constructor(
     attrs: AttributeSet? = null,
 ) : AppCompatImageView(context, attrs) {
     init {
+        CoverRequestRetry.cancel(this)
         updateCoverBackground()
     }
     companion object {
@@ -437,6 +438,10 @@ class CoverImageView @JvmOverloads constructor(
         overrideHeight: Int = 0,
         onLoadFinish: (() -> Unit)? = null,
     ) {
+        CoverRequestRetry.observeDetach(this) { detachedView ->
+            CoverRequestRetry.cancel(detachedView)
+        }
+        CoverRequestRetry.cancel(this)
         updateCoverBackground()
         val currentAuthor = author?.replace(AppPattern.bdRegex, "")?.trim()?.also {
             this.author = it
@@ -514,7 +519,7 @@ class CoverImageView @JvmOverloads constructor(
                 builder.override(overrideWidth, overrideHeight)
             }
             if (fitOriginalAspectRatio) builder.fitCenter() else builder.centerCrop()
-            builder.into(this)
+            CoverRequestRetry.load(builder, this)
         }
     }
 
@@ -543,6 +548,7 @@ class CoverImageView @JvmOverloads constructor(
     }
 
     override fun onDetachedFromWindow() {
+        CoverRequestRetry.cancel(this)
         currentJob?.cancel()
         currentJob = null
         super.onDetachedFromWindow()
@@ -555,9 +561,7 @@ class CoverImageView @JvmOverloads constructor(
      * 继续持有 Glide 请求导致不必要的网络/磁盘 IO 和内存占用。
      */
     fun cancelLoad() {
-        kotlin.runCatching {
-            Glide.with(context).clear(this)
-        }
+        CoverRequestRetry.cancel(this)
         currentJob?.cancel()
         currentJob = null
     }

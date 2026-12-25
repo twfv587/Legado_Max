@@ -93,57 +93,58 @@ class BookInfoViewModel(application: Application) : BaseViewModel(application) {
             val name = intent.getStringExtra("name") ?: ""
             val author = intent.getStringExtra("author") ?: ""
             val bookUrl = intent.getStringExtra("bookUrl") ?: ""
-            appDb.bookDao.getBook(name, author)?.let { storedBook ->
-                inBookshelf = !storedBook.isNotShelf
-                // 修复：书不在书架中时，如果从不同书源打开，使用新书源信息
-                if (!inBookshelf && bookUrl.isNotBlank() && bookUrl != storedBook.bookUrl) {
-                    appDb.searchBookDao.getSearchBook(bookUrl)?.toBook()?.let { searchBook ->
-                        upBook(searchBook)
-                        return@execute
-                    }
-                }
-                upBook(storedBook)
-                return@execute
-            }
+            val origin = intent.getStringExtra("origin") ?: ""
+            val incomingCoverUrl = intent.getStringExtra("coverUrl").orEmpty()
+
+            // 优先按点击作品的精确 URL 取数据，避免同名作者的其他书源记录覆盖当前作品。
             if (bookUrl.isNotBlank()) {
-                appDb.bookDao.getBook(bookUrl)?.let {
-                    inBookshelf = !it.isNotShelf
-                    upBook(it)
+                appDb.bookDao.getBook(bookUrl)?.let { book ->
+                    inBookshelf = !book.isNotShelf
+                    applyIncomingCover(book, bookUrl, origin, incomingCoverUrl)
+                    upBook(book)
                     return@execute
                 }
                 appDb.searchBookDao.getSearchBook(bookUrl)?.toBook()?.let { book ->
-                    appDb.bookDao.getBook(book.name, book.author)?.let {
+                    applyIncomingCover(book, bookUrl, origin, incomingCoverUrl)
+                    upBook(book)
+                    return@execute
+                }
+            }
+
+            // 只有没有指定作品 URL 时，才允许按名称和作者回退到本地记录。
+            if (bookUrl.isBlank()) {
+                appDb.bookDao.getBook(name, author)?.let { storedBook ->
+                    inBookshelf = !storedBook.isNotShelf
+                    upBook(storedBook)
+                    return@execute
+                }
+                appDb.searchBookDao.getFirstByNameAuthor(name, author)?.toBook()?.let { book ->
+                    appDb.bookDao.getBook(book.bookUrl)?.let {
                         inBookshelf = !it.isNotShelf
                     }
                     upBook(book)
                     return@execute
                 }
             }
-            appDb.searchBookDao.getFirstByNameAuthor(name, author)?.toBook()?.let { book ->
-                appDb.bookDao.getBook(book.name, book.author)?.let {
-                    inBookshelf = !it.isNotShelf
-                }
-                upBook(book)
-                return@execute
-            }
 
-            // 如果前面的查找都失败，但是有bookUrl，创建临时书籍对象
+            // 搜索记录不存在时，用点击卡片传入的数据立即建立详情对象，封面不必等待二次查询。
             if (bookUrl.isNotBlank() && name.isNotBlank()) {
                 val tempBook = Book(
                     bookUrl = bookUrl,
                     name = name,
                     author = author,
-                    origin = intent.getStringExtra("origin") ?: "",
+                    origin = origin,
+                    coverUrl = incomingCoverUrl.takeIf(String::isNotBlank),
                 ).apply {
-                    // 从搜索记录中获取更多信息
                     appDb.searchBookDao.getSearchBook(bookUrl)?.let { searchBook ->
-                        coverUrl = searchBook.coverUrl
+                        if (coverUrl.isNullOrBlank()) coverUrl = searchBook.coverUrl
                         intro = searchBook.intro
                         latestChapterTitle = searchBook.latestChapterTitle
                         tocUrl = searchBook.tocUrl
                         originName = searchBook.originName
                         kind = searchBook.kind
                     }
+                    applyIncomingCover(this, bookUrl, origin, incomingCoverUrl)
                 }
                 upBook(tempBook)
                 return@execute
@@ -155,6 +156,19 @@ class BookInfoViewModel(application: Application) : BaseViewModel(application) {
             AppLog.put("作品详情初始化失败: $message", it)
             detailLoadError.postValue(message)
             context.toastOnUi(message)
+        }
+    }
+
+    private fun applyIncomingCover(book: Book, bookUrl: String, origin: String, coverUrl: String) {
+        if (
+            coverUrl.isNotBlank() &&
+            bookUrl.isNotBlank() &&
+            book.bookUrl == bookUrl &&
+            (origin.isBlank() || book.origin == origin) &&
+            book.coverUrl.isNullOrBlank() &&
+            book.customCoverUrl.isNullOrBlank()
+        ) {
+            book.coverUrl = coverUrl
         }
     }
 
@@ -246,9 +260,12 @@ class BookInfoViewModel(application: Application) : BaseViewModel(application) {
                     }
                 }
             } else {
-                val bs = bookSource ?: return@executeLazy
-                if (book.originName != bs.bookSourceName) {
-                    book.originName = bs.bookSourceName
+                // 刷新时重新从数据库解析书源，避免依赖 upBook() 的异步初始化状态。
+                bookSource = null
+                bookSource = appDb.bookSourceDao.getBookSource(book.origin)
+                    ?: throw NoStackTraceException("找不到作品对应的书源")
+                if (book.originName != bookSource?.bookSourceName) {
+                    book.originName = bookSource?.bookSourceName.orEmpty()
                 }
             }
         }.onError {
@@ -258,11 +275,14 @@ class BookInfoViewModel(application: Application) : BaseViewModel(application) {
                 }
 
                 else -> {
-                    AppLog.put("下载远程书籍<${book.name}>失败", it)
+                    AppLog.put("刷新作品详情<${book.name}>失败", it)
+                    context.toastOnUi(it.localizedMessage?.takeIf(String::isNotBlank) ?: "刷新作品详情失败")
                 }
             }
         }.onFinally {
-            loadBookInfo(book, false)
+            if (book.isLocal || bookSource != null) {
+                loadBookInfo(book, canReName = false, runPreUpdateJs = inBookshelf)
+            }
         }.start()
     }
 
@@ -283,8 +303,15 @@ class BookInfoViewModel(application: Application) : BaseViewModel(application) {
                 return
             }
             AppLog.putReaderDebug("[TOC] loadBookInfo开始: bookUrl=${book.bookUrl}")
-            WebBook.getBookInfo(scope, bookSource, book, canReName = canReName)
-                .onSuccess(IO) {
+            WebBook.getBookInfo(
+                scope = scope,
+                bookSource = bookSource,
+                book = book,
+                canReName = canReName,
+                onAuthorParsed = { parsedBook ->
+                    bookData.postValue(parsedBook)
+                },
+            ).onSuccess(IO) {
                     try {
                         AppLog.putReaderDebug(
                             "[TOC] loadBookInfo成功: bookUrl=${book.bookUrl}, isWebFile=${it.isWebFile}, " +
@@ -1016,13 +1043,12 @@ class BookInfoViewModel(application: Application) : BaseViewModel(application) {
         val source = bookSource ?: return
         val author = normalizeAuthor(book.author)
         if (author.isBlank()) return
-        if (!inBookshelf && !fromAuthorOtherWorks) return
         execute {
             val cachedBooks = appDb.searchBookDao.getByOriginAuthor(source.bookSourceUrl, author)
             if (cachedBooks.isEmpty()) {
                 return@execute emptyList<SearchBook>()
             }
-            filterAuthorOtherWorks(book, cachedBooks)
+            filterAuthorOtherWorks(book, cachedBooks, author)
         }.onSuccess { items ->
             if (items.isNotEmpty()) {
                 authorOtherWorksData.postValue(AuthorOtherWorksState.Success(items))
@@ -1032,13 +1058,13 @@ class BookInfoViewModel(application: Application) : BaseViewModel(application) {
         }
     }
 
-    fun searchAuthorOtherWorks() {
+    fun searchAuthorOtherWorks(authorName: String) {
         val book = bookData.value ?: return
         val source = bookSource ?: let {
             authorOtherWorksData.value = AuthorOtherWorksState.Error(context.getString(R.string.error_no_source))
             return
         }
-        val author = normalizeAuthor(book.author)
+        val author = normalizeAuthor(authorName)
         if (author.isBlank()) {
             authorOtherWorksData.value = AuthorOtherWorksState.Empty
             return
@@ -1054,7 +1080,7 @@ class BookInfoViewModel(application: Application) : BaseViewModel(application) {
                 },
             ).onEach {
                 it.releaseHtmlData()
-            }.let { filterAuthorOtherWorks(book, it) }
+            }.let { filterAuthorOtherWorks(book, it, author) }
             if (items.isNotEmpty()) {
                 appDb.searchBookDao.insert(*items.toTypedArray())
             }
@@ -1071,11 +1097,12 @@ class BookInfoViewModel(application: Application) : BaseViewModel(application) {
         }
     }
 
-    private fun filterAuthorOtherWorks(book: Book, books: List<SearchBook>): List<SearchBook> {
-        val author = normalizeAuthor(book.author)
+    private fun filterAuthorOtherWorks(book: Book, books: List<SearchBook>, authorName: String): List<SearchBook> {
+        val author = normalizeAuthor(authorName)
         val currentName = book.name.trim()
         return books.filter {
-            normalizeAuthor(it.author) == author && it.name.trim() != currentName
+            normalizeAuthor(it.author) == author &&
+                !(author == normalizeAuthor(book.author) && it.name.trim() == currentName)
         }.distinctBy {
             "${it.name.trim()}-${it.author.trim()}"
         }

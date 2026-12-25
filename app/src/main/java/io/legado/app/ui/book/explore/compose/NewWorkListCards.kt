@@ -35,6 +35,7 @@ import io.legado.app.data.entities.SearchBook
 import io.legado.app.ui.widgets.work.WorkCardData
 import io.legado.app.ui.widgets.work.WorkMediaKind
 import io.legado.app.ui.widgets.work.defaultWorkCoverAspect
+import io.legado.app.ui.widgets.work.WorkCoverBadges
 
 private fun SearchBook.workMediaLabel(): String = when {
     (type and io.legado.app.constant.BookType.video) != 0 -> "视频"
@@ -73,13 +74,18 @@ private fun NewWorkCover(
                 }
             },
             update = { image ->
-                val key = book.origin + "|" + book.bookUrl + "|" + book.coverUrl
+                val key = listOf(book.origin, book.bookUrl, book.coverUrl, book.name, book.author).joinToString("|")
                 if (image.tag != key) {
                     image.tag = key
                     CoverLoader.load(image, book, fixedRatio = false)
                 }
             },
             modifier = Modifier.fillMaxSize(),
+        )
+        WorkCoverBadges(
+            category = data.coverBadge,
+            duration = data.duration,
+            modifier = Modifier.align(Alignment.BottomCenter),
         )
     }
 }
@@ -92,7 +98,7 @@ fun NewWorkGridCard(
     modifier: Modifier = Modifier,
     coverAspectOverride: Float? = null,
     onClick: () -> Unit,
-    onLongClick: () -> Unit,
+    onLongClick: (() -> Unit)? = null,
 ) {
     Column(
         modifier = modifier.combinedClickable(onClick = onClick, onLongClick = onLongClick),
@@ -108,6 +114,7 @@ fun NewWorkGridCard(
             data.title,
             modifier = Modifier.fillMaxWidth().padding(top = 2.dp),
             style = MaterialTheme.typography.bodySmall,
+            color = MaterialTheme.colorScheme.onSurface,
             fontWeight = FontWeight.Medium,
             maxLines = 2,
             overflow = TextOverflow.Ellipsis,
@@ -132,7 +139,7 @@ fun NewWorkRowCard(
     data: WorkCardData,
     modifier: Modifier = Modifier,
     onClick: () -> Unit,
-    onLongClick: () -> Unit,
+    onLongClick: (() -> Unit)? = null,
 ) {
     Row(
         modifier = modifier
@@ -185,7 +192,7 @@ fun NewWorkTextCard(
     data: WorkCardData,
     modifier: Modifier = Modifier,
     onClick: () -> Unit,
-    onLongClick: () -> Unit,
+    onLongClick: (() -> Unit)? = null,
 ) {
     Column(
         modifier = modifier

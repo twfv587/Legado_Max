@@ -1,0 +1,294 @@
+package io.legado.app.ui.book.info
+
+import android.os.Bundle
+import androidx.compose.runtime.Composable
+import androidx.compose.runtime.getValue
+import androidx.compose.runtime.mutableStateOf
+import androidx.compose.runtime.referentialEqualityPolicy
+import androidx.compose.runtime.setValue
+import androidx.lifecycle.lifecycleScope
+import io.legado.app.base.BaseComposeActivity
+import io.legado.app.data.appDb
+import io.legado.app.data.entities.SearchBook
+import io.legado.app.exception.NoStackTraceException
+import io.legado.app.model.jsSource.JsProfilePage
+import io.legado.app.model.jsSource.JsProfileFilter
+import io.legado.app.model.jsSource.JsProfileSortOption
+import io.legado.app.model.jsSource.JsSourceBook
+import io.legado.app.model.jsSource.Profile
+import io.legado.app.ui.book.search.GlobalSearchActivity
+import io.legado.app.utils.GSON
+import io.legado.app.utils.startActivity
+import kotlinx.coroutines.Dispatchers
+import kotlinx.coroutines.launch
+import kotlinx.coroutines.withContext
+
+/** 来源内真实人物主页。人物资料与人物作品分别调用书源声明的能力接口。 */
+class ProfileDetailActivity : BaseComposeActivity() {
+    private var profile by mutableStateOf<Profile?>(null)
+    private var works by mutableStateOf<List<SearchBook>>(emptyList(), referentialEqualityPolicy())
+    private var loading by mutableStateOf(true)
+    private var hasMore by mutableStateOf(false)
+    private var page by mutableStateOf(1)
+    private var nextWorksPageUrl: String? = null
+    private var error by mutableStateOf<String?>(null)
+    private var loadingMore by mutableStateOf(false)
+    private var workSortOptions by mutableStateOf<List<JsProfileSortOption>>(emptyList())
+    private var workFilterOptions by mutableStateOf<List<JsProfileFilter>>(emptyList())
+    private var selectedWorkSort by mutableStateOf<String?>(null)
+    private var selectedWorkFilters by mutableStateOf<Map<String, String>>(emptyMap())
+    private var isFavorited by mutableStateOf(false)
+
+    private var sourceUrl: String = ""
+
+    override fun onActivityCreated(savedInstanceState: Bundle?) {
+        super.onActivityCreated(savedInstanceState)
+        val raw = intent.getStringExtra(EXTRA_PROFILE)
+        val initial = runCatching { GSON.fromJson(raw, Profile::class.java) }.getOrNull()
+        if (initial == null) {
+            loading = false
+            error = "人物信息无效"
+            return
+        }
+        profile = initial
+        sourceUrl = initial.sourceUrl
+        isFavorited = ProfileFavoritesStore.contains(this, initial)
+        refreshProfile(initial)
+    }
+
+    private fun refreshProfile(initial: Profile) {
+        loading = true
+        error = null
+        works = emptyList()
+        page = 1
+        nextWorksPageUrl = null
+        hasMore = false
+        workSortOptions = emptyList()
+        workFilterOptions = emptyList()
+        selectedWorkSort = null
+        selectedWorkFilters = emptyMap()
+        lifecycleScope.launch {
+            runCatching {
+                withContext(Dispatchers.IO) {
+                    val source = appDb.bookSourceDao.getBookSource(sourceUrl)
+                        ?: throw NoStackTraceException("找不到人物所属书源")
+                    val capabilities = JsSourceBook.getProfileCapabilitiesAwait(source)
+                        ?: throw NoStackTraceException("书源未声明人物能力")
+
+                    // 资料与作品是独立能力：任一接口失败都不能阻断另一项。
+                    val detailResult = if (capabilities.capabilities.profileDetail && initial.profileType != "maker") {
+                        runCatching { JsSourceBook.getProfileAwait(source, initial) }
+                    } else {
+                        // 发行商只是借用 Profile 列表/作品协议，不请求女优资料页。
+                        Result.success(initial)
+                    }
+                    // 人物类型来自目录条目；详情接口未返回类型时必须保留初始类型，确保收藏身份稳定。
+                    val resolved = detailResult.getOrDefault(initial).copy(profileType = initial.profileType)
+
+                    val worksResult: Result<JsProfilePage<SearchBook>?> =
+                        if (capabilities.capabilities.profileWorks) {
+                            runCatching { JsSourceBook.getProfileWorksAwait(source, resolved, 1) }
+                        } else {
+                            Result.success(null)
+                        }
+
+                    val errors = listOfNotNull(
+                        detailResult.exceptionOrNull()?.let {
+                            "人物资料加载失败：${it.localizedMessage ?: it.javaClass.simpleName}"
+                        },
+                        worksResult.exceptionOrNull()?.let {
+                            "人物作品加载失败：${it.localizedMessage ?: it.javaClass.simpleName}"
+                        },
+                    )
+                    Triple(resolved, worksResult.getOrNull(), errors)
+                }
+            }.onSuccess { (resolved, firstPage, errors) ->
+                profile = resolved
+                isFavorited = ProfileFavoritesStore.contains(this@ProfileDetailActivity, resolved)
+                works = firstPage?.items.orEmpty()
+                page = firstPage?.page ?: 1
+                hasMore = firstPage?.hasNext == true
+                nextWorksPageUrl = firstPage?.nextPageUrl
+                error = errors.takeIf { it.isNotEmpty() }?.joinToString("；")
+                loading = false
+                loadProfileWorkOptions(resolved)
+            }.onFailure {
+                error = it.localizedMessage ?: it.javaClass.simpleName
+                loading = false
+            }
+        }
+    }
+
+    private fun loadMore() {
+        val current = profile ?: return
+        if (loadingMore || !hasMore) return
+        loadingMore = true
+        error = null
+        lifecycleScope.launch {
+            runCatching {
+                withContext(Dispatchers.IO) {
+                    val source = appDb.bookSourceDao.getBookSource(sourceUrl)
+                        ?: throw NoStackTraceException("找不到人物所属书源")
+                    JsSourceBook.getProfileWorksAwait(source, current, page + 1, nextWorksPageUrl, selectedWorkSort, selectedWorkFilters)
+                }
+            }.onSuccess {
+                works = works + it.items
+                page = it.page
+                hasMore = it.hasNext
+                nextWorksPageUrl = it.nextPageUrl
+                loadingMore = false
+            }.onFailure {
+                loadingMore = false
+                error = it.localizedMessage ?: it.javaClass.simpleName
+            }
+        }
+    }
+
+    private fun loadPage(targetPage: Int) {
+        val current = profile ?: return
+        if (targetPage < 1 || targetPage == page || loading || loadingMore) return
+        loading = true
+        loadingMore = false
+        works = emptyList()
+        nextWorksPageUrl = null
+        hasMore = false
+        error = null
+        lifecycleScope.launch {
+            runCatching {
+                withContext(Dispatchers.IO) {
+                    val source = appDb.bookSourceDao.getBookSource(sourceUrl)
+                        ?: throw NoStackTraceException("找不到人物所属书源")
+                    JsSourceBook.getProfileWorksAwait(
+                        source = source,
+                        profile = current,
+                        page = targetPage,
+                        cursor = null,
+                        sortKey = selectedWorkSort,
+                        filters = selectedWorkFilters,
+                    )
+                }
+            }.onSuccess {
+                works = it.items
+                page = it.page
+                hasMore = it.hasNext
+                nextWorksPageUrl = it.nextPageUrl
+                loading = false
+            }.onFailure {
+                error = it.localizedMessage ?: it.javaClass.simpleName
+                loading = false
+            }
+        }
+    }
+
+    private fun loadProfileWorkOptions(current: Profile) {
+        lifecycleScope.launch {
+            val options = withContext(Dispatchers.IO) {
+                runCatching {
+                    val source = appDb.bookSourceDao.getBookSource(sourceUrl)
+                        ?: throw NoStackTraceException("找不到人物所属书源")
+                    val capabilities = JsSourceBook.getProfileCapabilitiesAwait(source)
+                    if (capabilities?.capabilities?.profileWorks != true) {
+                        return@runCatching emptyList<JsProfileSortOption>() to emptyList()
+                    }
+                    val sorts = if (capabilities.capabilities.profileWorkSorts) {
+                        runCatching { JsSourceBook.getProfileWorkSortsAwait(source, current) }.getOrDefault(emptyList())
+                    } else emptyList()
+                    val filters = if (capabilities.capabilities.profileWorkFilters) {
+                        runCatching { JsSourceBook.getProfileWorkFiltersAwait(source, current) }.getOrDefault(emptyList())
+                    } else emptyList()
+                    sorts to filters
+                }.getOrDefault(emptyList<JsProfileSortOption>() to emptyList())
+            }
+            workSortOptions = options.first
+            workFilterOptions = options.second
+        }
+    }
+
+    private fun applyWorkQuery(sortKey: String?, filters: Map<String, String>) {
+        selectedWorkSort = sortKey
+        selectedWorkFilters = filters
+        val current = profile ?: return
+        loading = true
+        loadingMore = false
+        works = emptyList()
+        page = 1
+        nextWorksPageUrl = null
+        hasMore = false
+        error = null
+        lifecycleScope.launch {
+            runCatching {
+                withContext(Dispatchers.IO) {
+                    val source = appDb.bookSourceDao.getBookSource(sourceUrl)
+                        ?: throw NoStackTraceException("找不到人物所属书源")
+                    JsSourceBook.getProfileWorksAwait(
+                        source = source,
+                        profile = current,
+                        page = 1,
+                        cursor = null,
+                        sortKey = sortKey,
+                        filters = filters,
+                    )
+                }
+            }.onSuccess {
+                works = it.items
+                page = it.page
+                hasMore = it.hasNext
+                nextWorksPageUrl = it.nextPageUrl
+                loading = false
+            }.onFailure {
+                error = it.localizedMessage ?: it.javaClass.simpleName
+                loading = false
+            }
+        }
+    }
+
+    @Composable
+    override fun ComposeContent() {
+        val current = profile
+        if (current == null) {
+            if (loading) DetailPageLoadingState()
+            else DetailPageErrorState(error ?: "无法加载人物资料") { finish() }
+            return
+        }
+        ProfileDetailPage(
+            name = current.name,
+            works = works,
+            loading = loading,
+            error = error,
+            onBack = { finish() },
+            onRefresh = { refreshProfile(current) },
+            onOpenWork = ::openWork,
+            onSearch = { GlobalSearchActivity.start(this, current.name) },
+            profile = current,
+            hasMore = hasMore,
+            page = page,
+            onPageChange = ::loadPage,
+            onLoadMore = ::loadMore,
+            loadingMore = loadingMore,
+            backLabel = "返回人物列表",
+            sortOptions = workSortOptions,
+            filterOptions = workFilterOptions,
+            selectedSortKey = selectedWorkSort,
+            selectedFilters = selectedWorkFilters,
+            onWorkQueryChanged = ::applyWorkQuery,
+            isFavorited = isFavorited,
+            onToggleFavorite = {
+                isFavorited = ProfileFavoritesStore.toggle(this@ProfileDetailActivity, current)
+            },
+        )
+    }
+
+    private fun openWork(book: SearchBook) {
+        startActivity<NewBookDetailActivity> {
+            putExtra("name", book.name)
+            putExtra("author", book.author)
+            putExtra("bookUrl", book.bookUrl)
+            putExtra("origin", book.origin)
+            putExtra("coverUrl", book.coverUrl)
+        }
+    }
+
+    companion object {
+        const val EXTRA_PROFILE = "profileJson"
+    }
+}

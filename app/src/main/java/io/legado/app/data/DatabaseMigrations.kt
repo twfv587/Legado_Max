@@ -21,7 +21,7 @@ object DatabaseMigrations {
             migration_35_36, migration_36_37, migration_37_38, migration_38_39,
             migration_39_40, migration_40_41, migration_41_42, migration_42_43,
             migration_95_96, migration_96_97, migration_97_98, migration_98_99,
-            migration_99_100, migration_101_102
+            migration_99_100, migration_101_102, migration_103_104, migration_104_105
         )
     }
 
@@ -697,6 +697,52 @@ object DatabaseMigrations {
         hasLoginUrl,
     lastUpdateTime, respondTime, weight,
     (exploreUrl is not null and trim(exploreUrl) <> '') hasExploreUrl, eventListener, bookSourceType
+    from book_sources"""
+            )
+        }
+    }
+
+
+    /**
+     * 103 -> 104: 新增章节永久身份映射表，并为章节表增加 stableId。
+     * 使用显式迁移，避免 Room AutoMigration 对未提交的 104.json 产生编译依赖。
+     */
+    private val migration_103_104 = object : Migration(103, 104) {
+        override fun migrate(db: SupportSQLiteDatabase) {
+            db.execSQL("ALTER TABLE `chapters` ADD COLUMN `stableId` INTEGER NOT NULL DEFAULT 0")
+            db.execSQL(
+                """CREATE TABLE IF NOT EXISTS `chapter_identities` (
+                    `bookUrl` TEXT NOT NULL,
+                    `chapterUrl` TEXT NOT NULL,
+                    `stableId` INTEGER NOT NULL,
+                    PRIMARY KEY(`bookUrl`, `chapterUrl`),
+                    FOREIGN KEY(`bookUrl`) REFERENCES `books`(`bookUrl`)
+                        ON UPDATE NO ACTION ON DELETE CASCADE
+                )""".trimIndent()
+            )
+            db.execSQL(
+                "CREATE UNIQUE INDEX IF NOT EXISTS `index_chapter_identities_bookUrl_stableId` ON `chapter_identities` (`bookUrl`, `stableId`)"
+            )
+        }
+    }
+
+    /**
+     * 104 -> 105: 重建书源列表视图，加入动态发现分类能力标记。
+     * 视图结构变化必须通过数据库版本迁移应用到已有数据库。
+     */
+    private val migration_104_105 = object : Migration(104, 105) {
+        override fun migrate(db: SupportSQLiteDatabase) {
+            db.execSQL("DROP VIEW IF EXISTS `book_sources_part`")
+            db.execSQL(
+                """CREATE VIEW `book_sources_part` AS select bookSourceUrl, bookSourceName, bookSourceGroup, customOrder, enabled, enabledExplore,
+    ((loginUrl is not null and trim(loginUrl) <> '')
+        or (instr(ifnull(loginUi, ''), '"version":2') > 0)
+        or (instr(ifnull(mainJs, ''), 'loginUi') > 0 and instr(ifnull(mainJs, ''), 'loginAction') > 0))
+        hasLoginUrl,
+    lastUpdateTime, respondTime, weight,
+    (exploreUrl is not null and trim(exploreUrl) <> '') hasExploreUrl,
+    (instr(ifnull(mainJs, ''), 'getExploreCategories') > 0) hasDynamicExplore,
+    eventListener, bookSourceType
     from book_sources"""
             )
         }

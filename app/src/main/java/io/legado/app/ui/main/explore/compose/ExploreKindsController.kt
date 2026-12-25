@@ -9,7 +9,6 @@ import io.legado.app.data.entities.BookSource
 import io.legado.app.data.entities.rule.ExploreKind
 import io.legado.app.help.source.clearExploreKindsCache
 import io.legado.app.help.source.exploreInfoMapList
-import io.legado.app.help.source.exploreKinds
 import io.legado.app.help.source.obtainExploreInfoMap
 import io.legado.app.help.webView.PooledWebView
 import io.legado.app.help.webView.WebJsExtensions.Companion.nameCache
@@ -17,6 +16,7 @@ import io.legado.app.help.webView.WebJsExtensions.Companion.nameJava
 import io.legado.app.help.webView.WebJsExtensions.Companion.nameSource
 import io.legado.app.help.webView.WebViewPool
 import io.legado.app.ui.login.SourceLoginJsExtensions
+import io.legado.app.ui.book.explore.exploreKindsWithProfiles
 import io.legado.app.utils.InfoMap
 import kotlinx.coroutines.CoroutineScope
 import kotlinx.coroutines.Dispatchers.IO
@@ -187,14 +187,14 @@ class ExploreKindsController(
     /** 读取书源的发现分类；[exploreKinds] 自带进程内缓存，这里不再叠一层缓存。 */
     suspend fun loadKinds(sourceUrl: String): List<ExploreKind> {
         val source = bookSource(sourceUrl) ?: return emptyList()
-        return source.exploreKinds()
+        return source.exploreKindsWithProfiles()
     }
 
     /** 清掉分类缓存后重新求值（长按菜单里的"刷新"）。 */
     suspend fun reloadKinds(sourceUrl: String): List<ExploreKind> {
         val source = bookSource(sourceUrl) ?: return emptyList()
         source.clearExploreKindsCache()
-        return source.exploreKinds()
+        return source.exploreKindsWithProfiles()
     }
 
     /**

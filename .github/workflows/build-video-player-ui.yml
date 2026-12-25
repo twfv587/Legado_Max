@@ -1,4 +1,4 @@
-name: Build Video Player UI Test APK
+name: Build Release S Universal APK
 
 on:
   push:
@@ -8,10 +8,11 @@ on:
       - video-player-ui-selective-waterfall
       - browser-auto-verification-dev
       - player-ui-dev
+      - docs/app-manual-and-history
   workflow_dispatch:
 
 concurrency:
-  group: video-player-ui-${{ github.ref }}
+  group: release-s-universal-${{ github.ref }}
   cancel-in-progress: true
 
 permissions:
@@ -33,14 +34,15 @@ jobs:
       - name: Set up Gradle
         uses: gradle/actions/setup-gradle@v4
 
-      - name: Build AppMax Release APK
+      - name: Build Release S Universal APK
         run: |
           chmod +x gradlew
           ./gradlew assembleAppSRelease -PuniversalOnly --parallel --no-daemon
 
-      - name: Upload APK artifact
+      - name: Upload Release S APK artifact
         uses: actions/upload-artifact@v4
         with:
-          name: video-player-ui-releaseS-universal
+          name: releaseS-universal
           path: app/build/outputs/apk/appS/release/*.apk
+          if-no-files-found: error
           retention-days: 7
