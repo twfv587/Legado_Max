@@ -856,13 +856,6 @@ object ExoPlayerHelper {
                         "scope=${cacheIdentity?.let { MD5Utils.md5Encode(it) } ?: "none"} " +
                         "cacheHit=${cachedBytes > 0} cachedBytes=$cachedBytes position=${dataSpec.position}",
                 )
-                AppLog.put(
-                    "VideoCacheProbe key type=$resourceType path=$safePath " +
-                        "identity=${MD5Utils.md5Encode(mediaCacheKey(sourceKey, normalizeHost))} " +
-                        "scope=${cacheIdentity?.let { MD5Utils.md5Encode(it) } ?: "none"} " +
-                        "actual=${MD5Utils.md5Encode(cacheKey)} " +
-                        "position=${dataSpec.position} cachedBytes=$cachedBytes",
-                )
                 cacheKey
             }
         }
