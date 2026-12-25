@@ -98,7 +98,7 @@ fun NewWorkGridCard(
     modifier: Modifier = Modifier,
     coverAspectOverride: Float? = null,
     onClick: () -> Unit,
-    onLongClick: () -> Unit,
+    onLongClick: (() -> Unit)? = null,
 ) {
     Column(
         modifier = modifier.combinedClickable(onClick = onClick, onLongClick = onLongClick),
@@ -139,7 +139,7 @@ fun NewWorkRowCard(
     data: WorkCardData,
     modifier: Modifier = Modifier,
     onClick: () -> Unit,
-    onLongClick: () -> Unit,
+    onLongClick: (() -> Unit)? = null,
 ) {
     Row(
         modifier = modifier
@@ -192,7 +192,7 @@ fun NewWorkTextCard(
     data: WorkCardData,
     modifier: Modifier = Modifier,
     onClick: () -> Unit,
-    onLongClick: () -> Unit,
+    onLongClick: (() -> Unit)? = null,
 ) {
     Column(
         modifier = modifier
