@@ -58,8 +58,7 @@ internal fun ExploreKindsContent(
     BoxWithConstraints(
         modifier = modifier
             .fillMaxWidth()
-            // 不再加水平内边距：分类区的左右边缘与书源名行（外层 16dp）对齐，
-            // 原来的额外 11dp 缩进会让分类区比标题行多缩一截（用户要求对齐侧边距）
+            // 保留原分类区 11dp 水平内边距，避免这次布局算法移植顺带改变页面边缘对齐。
             .padding(horizontal = AppDimens.exploreKindsHorizontalPadding, top = AppDimens.exploreKindsTopSpacing),
     ) {
         val rowWidthPx = constraints.maxWidth
@@ -93,8 +92,8 @@ internal fun ExploreKindsContent(
         ExploreKindGridLayout(
             cells = cells,
             modifier = Modifier.fillMaxWidth(),
-            horizontalSpacing = AppDimens.exploreKindGridSpacing,
-            verticalSpacing = AppDimens.exploreKindGridSpacing,
+            horizontalSpacing = AppDimens.exploreKindSpacing,
+            verticalSpacing = AppDimens.exploreKindSpacing,
         ) {
             kinds.forEachIndexed { index, kind ->
                 // 每项包一层 Box，保证"一个分类项 = 恰好一个布局节点"（html 项在内容解析完成前
