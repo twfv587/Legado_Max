@@ -120,6 +120,7 @@ import kotlinx.coroutines.flow.distinctUntilChanged
 @Composable
 internal fun DetailPagesScreen(
     book: Book,
+    author: String,
     chapters: List<BookChapter>,
     authorWorks: List<SearchBook>,
     authorWorksLoading: Boolean,
@@ -244,15 +245,15 @@ internal fun DetailPagesScreen(
             ) {
                 if (book.isVideo) {
                     DetailCover(book, typeLabel, Modifier.fillMaxWidth()) { previewCoverUrl = resolveWorkCoverUrl(book.getDisplayCover(), book.bookUrl) }
-                    DetailTitleBlock(book, typeLabel) {
-                        openProfileOrFallback(firstAuthor(book.author))
+                    DetailTitleBlock(book, typeLabel, author) {
+                        openProfileOrFallback(firstAuthor(author))
                     }
                 } else {
                     Row(horizontalArrangement = Arrangement.spacedBy(16.dp), verticalAlignment = Alignment.Top) {
                         DetailCover(book, typeLabel, Modifier.width(112.dp)) { previewCoverUrl = resolveWorkCoverUrl(book.getDisplayCover(), book.bookUrl) }
                         Column(Modifier.weight(1f), verticalArrangement = Arrangement.spacedBy(10.dp)) {
-                            DetailTitleBlock(book, typeLabel) {
-                                openProfileOrFallback(firstAuthor(book.author))
+                            DetailTitleBlock(book, typeLabel, author) {
+                                openProfileOrFallback(firstAuthor(author))
                             }
                         }
                     }
@@ -407,14 +408,14 @@ internal fun DetailPagesScreen(
             }
         }
 
-        if (book.author.isNotBlank()) {
+        if (author.isNotBlank()) {
             item {
                 DetailSection(
                     title = "作者其他作品",
                     action = "重新加载",
                     refreshAction = true,
                     onAction = {
-                        onLoadAuthorWorks(firstAuthor(book.author))
+                        onLoadAuthorWorks(firstAuthor(author))
                     },
                 ) {
                     when {
@@ -513,7 +514,7 @@ private fun ImagePreviewDialog(url: String, sourceOrigin: String, onDismiss: () 
 }
 
 @Composable
-private fun DetailTitleBlock(book: Book, typeLabel: String, onAuthor: () -> Unit) {
+private fun DetailTitleBlock(book: Book, typeLabel: String, author: String, onAuthor: () -> Unit) {
     Column(verticalArrangement = Arrangement.spacedBy(8.dp)) {
         Text(
             book.name,
@@ -521,8 +522,8 @@ private fun DetailTitleBlock(book: Book, typeLabel: String, onAuthor: () -> Unit
             fontWeight = FontWeight.SemiBold,
             lineHeight = MaterialTheme.typography.titleLarge.lineHeight * 1.12,
         )
-        if (book.author.isNotBlank()) {
-            TagChip("作者：${book.author}", onAuthor)
+        if (author.isNotBlank()) {
+            TagChip("作者：${author}", onAuthor)
         }
         Surface(shape = CircleShape, color = MaterialTheme.colorScheme.surfaceContainerHigh) {
             Text(
