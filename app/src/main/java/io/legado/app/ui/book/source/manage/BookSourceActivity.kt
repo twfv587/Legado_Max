@@ -42,7 +42,7 @@ import io.legado.app.ui.code.CodeEditActivity
 import io.legado.app.ui.code.CodeEditLauncher
 import io.legado.app.ui.association.ImportBookSourceDialog
 import io.legado.app.ui.association.ImportUrlDialogHelper
-import io.legado.app.ui.book.search.ModernSourceSearchActivity
+import io.legado.app.ui.book.search.GlobalSearchActivity
 import io.legado.app.ui.book.source.debug.BookSourceDebugActivity
 import io.legado.app.ui.book.source.edit.BookSourceEditActivity
 import io.legado.app.ui.book.source.edit.BookSourceEditLauncher
@@ -850,7 +850,7 @@ class BookSourceActivity :
     }
 
     override fun searchBook(bookSource: BookSourcePart) {
-        ModernSourceSearchActivity.start(this, bookSource)
+        GlobalSearchActivity.start(this)
     }
 
     override fun debug(bookSource: BookSourcePart) {
