@@ -46,7 +46,6 @@ import io.legado.app.ui.book.info.ProfileDetailActivity
 import io.legado.app.model.VideoPlay
 import io.legado.app.ui.book.group.GroupSelectDialog
 import io.legado.app.ui.book.search.GlobalSearchActivity
-import io.legado.app.ui.book.search.SearchActivity
 import io.legado.app.ui.book.search.ModernSourceSearchActivity
 import io.legado.app.ui.book.source.edit.BookSourceEditLauncher
 import io.legado.app.ui.book.source.manage.BookSourceSort
@@ -768,7 +767,7 @@ class ExploreFragment() :
     }
 
     private fun searchBook(bookSource: BookSourcePart) {
-        SearchActivity.start(requireContext(), bookSource)
+        ModernSourceSearchActivity.start(requireContext(), bookSource)
     }
 
     /**

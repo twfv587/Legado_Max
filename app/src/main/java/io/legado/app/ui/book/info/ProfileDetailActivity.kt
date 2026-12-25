@@ -16,7 +16,7 @@ import io.legado.app.model.jsSource.JsProfileFilter
 import io.legado.app.model.jsSource.JsProfileSortOption
 import io.legado.app.model.jsSource.JsSourceBook
 import io.legado.app.model.jsSource.Profile
-import io.legado.app.ui.book.search.SearchActivity
+import io.legado.app.ui.book.search.GlobalSearchActivity
 import io.legado.app.utils.GSON
 import io.legado.app.utils.startActivity
 import kotlinx.coroutines.Dispatchers
@@ -258,7 +258,7 @@ class ProfileDetailActivity : BaseComposeActivity() {
             onBack = { finish() },
             onRefresh = { refreshProfile(current) },
             onOpenWork = ::openWork,
-            onSearch = { SearchActivity.start(this, current.name) },
+            onSearch = { GlobalSearchActivity.start(this, current.name) },
             profile = current,
             hasMore = hasMore,
             page = page,

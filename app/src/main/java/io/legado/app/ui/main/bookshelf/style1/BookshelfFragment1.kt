@@ -43,7 +43,7 @@ import io.legado.app.lib.theme.accentColor
 import io.legado.app.lib.theme.eInkGrayscale
 import io.legado.app.lib.theme.primaryColor
 import io.legado.app.ui.book.group.GroupEditDialog
-import io.legado.app.ui.book.search.SearchActivity
+import io.legado.app.ui.book.search.GlobalSearchActivity
 import io.legado.app.ui.main.bookshelf.BaseBookshelfFragment
 import io.legado.app.ui.main.bookshelf.BookshelfTagSelection
 import io.legado.app.ui.main.bookshelf.loadBookshelfTagBarData
@@ -318,7 +318,7 @@ class BookshelfFragment1() :
     }
 
     override fun onQueryTextSubmit(query: String?): Boolean {
-        SearchActivity.start(requireContext(), query)
+        GlobalSearchActivity.start(requireContext(), query)
         return false
     }
 

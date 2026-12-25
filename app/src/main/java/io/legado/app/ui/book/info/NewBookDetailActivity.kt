@@ -146,7 +146,7 @@ class NewBookDetailActivity : VMBaseActivity<ComposeOnlyBinding, BookInfoViewMod
                             onLoadAuthorWorks = { authorName -> viewModel.searchAuthorOtherWorks(authorName) },
                             onOpenWork = ::openRelatedWork,
                             onSearchAuthor = { query ->
-                                io.legado.app.ui.book.search.SearchActivity.start(this@NewBookDetailActivity, query)
+                                io.legado.app.ui.book.search.GlobalSearchActivity.start(this@NewBookDetailActivity, query)
                             },
                             onOpenGenre = { genreName ->
                                 detailBook?.let { book ->
@@ -159,7 +159,7 @@ class NewBookDetailActivity : VMBaseActivity<ComposeOnlyBinding, BookInfoViewMod
                                             putExtra("detailWorkListStyle", true)
                                         }
                                     } else {
-                                        io.legado.app.ui.book.search.SearchActivity.start(
+                                        io.legado.app.ui.book.search.GlobalSearchActivity.start(
                                             this@NewBookDetailActivity,
                                             genreName,
                                         )
