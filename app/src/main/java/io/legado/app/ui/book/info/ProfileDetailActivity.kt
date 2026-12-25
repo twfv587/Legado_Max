@@ -4,6 +4,7 @@ import android.os.Bundle
 import androidx.compose.runtime.Composable
 import androidx.compose.runtime.getValue
 import androidx.compose.runtime.mutableStateOf
+import androidx.compose.runtime.referentialEqualityPolicy
 import androidx.compose.runtime.setValue
 import androidx.lifecycle.lifecycleScope
 import io.legado.app.base.BaseComposeActivity
@@ -25,7 +26,7 @@ import kotlinx.coroutines.withContext
 /** 来源内真实人物主页。人物资料与人物作品分别调用书源声明的能力接口。 */
 class ProfileDetailActivity : BaseComposeActivity() {
     private var profile by mutableStateOf<Profile?>(null)
-    private var works by mutableStateOf<List<SearchBook>>(emptyList())
+    private var works by mutableStateOf<List<SearchBook>>(emptyList(), referentialEqualityPolicy())
     private var loading by mutableStateOf(true)
     private var hasMore by mutableStateOf(false)
     private var page by mutableStateOf(1)
