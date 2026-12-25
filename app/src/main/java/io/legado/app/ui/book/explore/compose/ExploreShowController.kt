@@ -145,6 +145,8 @@ class ExploreShowController(
     var books by mutableStateOf<List<SearchBook>>(emptyList(), referentialEqualityPolicy())
         private set
 
+    private var reloadCoversOnNextData = false
+
     /** 条目稳定 key：首次出现序号按 origin+bookUrl 计数，前插/追加都不使旧 key 失效 */
     var bookKeys by mutableStateOf<List<String>>(emptyList())
         private set
@@ -218,6 +220,10 @@ class ExploreShowController(
             val key = "${book.origin}_${book.bookUrl}"
             "${key}__${seen.merge(key, 1, Int::plus)}"
         }
+        if (reloadCoversOnNextData && newBooks.isNotEmpty()) {
+            reloadCoversOnNextData = false
+            CoverNetworkRetrySignal.requestReload()
+        }
     }
 
     /** 按下标取条目稳定 key（供 Lazy 列表 items 的 key 使用） */
@@ -235,7 +241,7 @@ class ExploreShowController(
      * "书源没有返回新增数据"直接丢弃，于是刷新看起来毫无效果、列表还停在旧内容上。
      */
     fun refreshCurrent() {
-        CoverNetworkRetrySignal.requestReload()
+        reloadCoversOnNextData = true
         updateBooks(emptyList())
         footer = ExploreLoadMoreState(isLoading = true)
         topFooter = ExploreLoadMoreState(visible = false)
