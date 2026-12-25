@@ -740,7 +740,6 @@ private fun ProfileDirectoryList(
                     loading = pageState.loading,
                     error = pageState.error,
                     emptyMessage = "暂无人物",
-                    onRetry = onLoadMore.takeIf { pageState.error != null },
                 )
             }
         } else {
