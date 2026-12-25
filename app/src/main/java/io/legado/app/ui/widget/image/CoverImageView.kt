@@ -19,7 +19,6 @@ import androidx.core.graphics.createBitmap
 import androidx.core.graphics.drawable.toDrawable
 import androidx.fragment.app.Fragment
 import androidx.lifecycle.Lifecycle
-import com.bumptech.glide.Glide
 import com.bumptech.glide.load.DataSource
 import com.bumptech.glide.load.engine.GlideException
 import com.bumptech.glide.request.RequestListener
@@ -439,6 +438,9 @@ class CoverImageView @JvmOverloads constructor(
         overrideHeight: Int = 0,
         onLoadFinish: (() -> Unit)? = null,
     ) {
+        CoverRequestRetry.observeDetach(this) { detachedView ->
+            CoverRequestRetry.cancel(detachedView)
+        }
         CoverRequestRetry.cancel(this)
         updateCoverBackground()
         val currentAuthor = author?.replace(AppPattern.bdRegex, "")?.trim()?.also {
@@ -559,9 +561,7 @@ class CoverImageView @JvmOverloads constructor(
      * 继续持有 Glide 请求导致不必要的网络/磁盘 IO 和内存占用。
      */
     fun cancelLoad() {
-        kotlin.runCatching {
-            Glide.with(context).clear(this)
-        }
+        CoverRequestRetry.cancel(this)
         currentJob?.cancel()
         currentJob = null
     }
