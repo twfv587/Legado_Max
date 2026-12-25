@@ -1,6 +1,5 @@
 package io.legado.app.ui.book.explore.compose
 
-import android.graphics.drawable.BitmapDrawable
 import android.graphics.drawable.Drawable
 import androidx.compose.foundation.ExperimentalFoundationApi
 import androidx.compose.foundation.Image
@@ -61,6 +60,7 @@ import io.legado.app.ui.theme.composeActionShape
 import io.legado.app.ui.widget.components.AppBookCover
 import io.legado.app.ui.widget.components.AppDrawablePainter
 import io.legado.app.ui.widget.components.BookCoverTextOverlay
+import io.legado.app.ui.widget.components.htmlCoverDrawable
 import io.legado.app.ui.widget.components.loadCoverDrawable
 import io.legado.app.ui.widget.components.startIfAnimatable
 import io.legado.app.ui.widgets.work.WorkCoverBadges
@@ -499,10 +499,7 @@ fun ExploreWaterfallCover(
             }
 
             htmlCover -> {
-                val bitmap = runCatching {
-                    HtmlCoverRenderer.load(cleanName.orEmpty(), cleanAuthor)
-                }.getOrNull()
-                val loaded = bitmap?.let { BitmapDrawable(context.resources, it) }
+                val loaded = htmlCoverDrawable(context, cleanName.orEmpty(), cleanAuthor)
                 if (loaded != null) {
                     drawable = loaded
                     val iw = loaded.intrinsicWidth
