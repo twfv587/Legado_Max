@@ -33,6 +33,8 @@ import androidx.compose.foundation.pager.HorizontalPager
 import androidx.compose.foundation.pager.rememberPagerState
 import androidx.compose.foundation.rememberScrollState
 import androidx.compose.foundation.shape.RoundedCornerShape
+import androidx.compose.ui.window.Dialog
+import androidx.compose.ui.window.DialogProperties
 import androidx.compose.material.icons.Icons
 import androidx.compose.material.icons.automirrored.filled.ArrowForward
 import androidx.compose.material.icons.filled.CheckBox
@@ -54,6 +56,7 @@ import androidx.compose.material3.MaterialTheme
 import androidx.compose.material3.Scaffold
 import androidx.compose.material3.Surface
 import androidx.compose.material3.Text
+import androidx.compose.material3.TextButton
 import androidx.compose.material3.pulltorefresh.PullToRefreshBox
 import androidx.compose.runtime.Composable
 import androidx.compose.runtime.LaunchedEffect
@@ -140,6 +143,7 @@ fun HomepageScreen(
     val uiState by viewModel.uiState.collectAsStateWithLifecycle()
     val context = LocalContext.current
     var showManageSheet by remember { mutableStateOf(false) }
+    var showRecentWorks by remember { mutableStateOf(false) }
     var showOverflowMenu by remember { mutableStateOf(false) }
     var showLayoutMenu by remember { mutableStateOf(false) }
     val layoutMode by viewModel.layoutMode.collectAsStateWithLifecycle()
@@ -340,6 +344,7 @@ fun HomepageScreen(
                 HomepageQuickAccessHeader(
                     recentBooks = recentBooks,
                     onSearchClick = { GlobalSearchActivity.start(context) },
+                    onRecentAllClick = { showRecentWorks = true },
                     onRecentBookClick = { book ->
                         onBookClick(book.name, book.author, book.bookUrl, book.origin, book.getDisplayCover(), book.type)
                     },
@@ -374,6 +379,7 @@ fun HomepageScreen(
                 bottomPaddingPx = bottomPaddingPx,
                 recentBooks = recentBooks,
                 onSearchClick = { GlobalSearchActivity.start(context) },
+                onRecentAllClick = { showRecentWorks = true },
                 onRecentBookClick = { book -> onBookClick(book.name, book.author, book.bookUrl, book.origin, book.getDisplayCover(), book.type) },
                 viewModel = viewModel,
                 context = context,
@@ -414,6 +420,7 @@ fun HomepageScreen(
                             HomepageQuickAccessHeader(
                                 recentBooks = recentBooks,
                                 onSearchClick = { GlobalSearchActivity.start(context) },
+                                onRecentAllClick = { showRecentWorks = true },
                                 onRecentBookClick = { book -> onBookClick(book.name, book.author, book.bookUrl, book.origin, book.getDisplayCover(), book.type) },
                             )
                         }
@@ -448,6 +455,17 @@ fun HomepageScreen(
                 )
             }
         }
+    }
+
+    if (showRecentWorks) {
+        RecentWorksDialog(
+            books = recentBooks.filter { it.durChapterTime > 0L },
+            onDismiss = { showRecentWorks = false },
+            onBookClick = { book ->
+                showRecentWorks = false
+                onBookClick(book.name, book.author, book.bookUrl, book.origin, book.getDisplayCover(), book.type)
+            },
+        )
     }
 
     // 模块管理弹窗
@@ -1243,6 +1261,7 @@ private fun ScrollToTopFab(
 private fun HomepageQuickAccessHeader(
     recentBooks: List<BookShelfDisplay>,
     onSearchClick: () -> Unit,
+    onRecentAllClick: () -> Unit,
     onRecentBookClick: (BookShelfDisplay) -> Unit,
 ) {
     Column(
@@ -1311,11 +1330,9 @@ private fun HomepageQuickAccessHeader(
                             color = MaterialTheme.colorScheme.onSurfaceVariant,
                         )
                     }
-                    Text(
-                        text = "最近阅读",
-                        style = MaterialTheme.typography.labelMedium,
-                        color = MaterialTheme.colorScheme.primary,
-                    )
+                    TextButton(onClick = onRecentAllClick) {
+                        Text("全部")
+                    }
                 }
                 Row(
                     modifier = Modifier
@@ -1385,3 +1402,133 @@ private fun HomepageQuickAccessHeader(
         }
     }
 }
+
+/**
+ * 最近浏览全部作品列表。
+ *
+ * 复用首页当前的书架浏览时间数据与作品点击导航，不创建独立历史数据。
+ */
+@Composable
+private fun RecentWorksDialog(
+    books: List<BookShelfDisplay>,
+    onDismiss: () -> Unit,
+    onBookClick: (BookShelfDisplay) -> Unit,
+) {
+    Dialog(
+        onDismissRequest = onDismiss,
+        properties = DialogProperties(usePlatformDefaultWidth = false),
+    ) {
+        Surface(
+            modifier = Modifier.fillMaxSize(),
+            color = MaterialTheme.colorScheme.background,
+            shape = RoundedCornerShape(0.dp),
+        ) {
+            Column(Modifier.fillMaxSize()) {
+                Row(
+                    modifier = Modifier
+                        .fillMaxWidth()
+                        .windowInsetsPadding(WindowInsets.statusBars)
+                        .height(56.dp)
+                        .padding(horizontal = 16.dp),
+                    verticalAlignment = Alignment.CenterVertically,
+                ) {
+                    Text(
+                        text = "最近浏览",
+                        modifier = Modifier.weight(1f),
+                        style = MaterialTheme.typography.titleLarge,
+                        fontWeight = FontWeight.Bold,
+                    )
+                    TextButton(onClick = onDismiss) {
+                        Text("关闭")
+                    }
+                }
+                Text(
+                    text = "共 ${books.size} 部作品",
+                    modifier = Modifier.padding(horizontal = 16.dp, vertical = 4.dp),
+                    style = MaterialTheme.typography.labelMedium,
+                    color = MaterialTheme.colorScheme.onSurfaceVariant,
+                )
+                if (books.isEmpty()) {
+                    Box(
+                        modifier = Modifier.fillMaxSize(),
+                        contentAlignment = Alignment.Center,
+                    ) {
+                        Text(
+                            text = "暂无浏览记录",
+                            color = MaterialTheme.colorScheme.onSurfaceVariant,
+                        )
+                    }
+                } else {
+                    LazyColumn(
+                        modifier = Modifier.fillMaxSize(),
+                        contentPadding = PaddingValues(horizontal = 16.dp, vertical = 12.dp),
+                        verticalArrangement = Arrangement.spacedBy(10.dp),
+                    ) {
+                        items(books, key = { "${it.origin}:${it.bookUrl}" }) { book ->
+                            Surface(
+                                modifier = Modifier
+                                    .fillMaxWidth()
+                                    .clickable { onBookClick(book) },
+                                shape = RoundedCornerShape(14.dp),
+                                color = MaterialTheme.colorScheme.surfaceVariant.copy(alpha = 0.36f),
+                                border = BorderStroke(
+                                    1.dp,
+                                    MaterialTheme.colorScheme.outlineVariant.copy(alpha = 0.45f),
+                                ),
+                            ) {
+                                Row(
+                                    modifier = Modifier.padding(10.dp),
+                                    horizontalArrangement = Arrangement.spacedBy(12.dp),
+                                    verticalAlignment = Alignment.CenterVertically,
+                                ) {
+                                    HomepageBookCover(
+                                        name = book.name,
+                                        author = book.author,
+                                        coverUrl = book.getDisplayCover(),
+                                        identity = "${book.origin}:${book.bookUrl}",
+                                        modifier = Modifier
+                                            .width(64.dp)
+                                            .height(86.dp),
+                                        cornerRadius = 10.dp,
+                                    )
+                                    Column(
+                                        modifier = Modifier.weight(1f),
+                                        verticalArrangement = Arrangement.spacedBy(5.dp),
+                                    ) {
+                                        Text(
+                                            text = book.name,
+                                            style = MaterialTheme.typography.bodyLarge,
+                                            fontWeight = FontWeight.SemiBold,
+                                            maxLines = 2,
+                                            overflow = TextOverflow.Ellipsis,
+                                        )
+                                        Text(
+                                            text = book.durChapterTitle.orEmpty().ifBlank { "继续上次浏览" },
+                                            style = MaterialTheme.typography.bodySmall,
+                                            color = MaterialTheme.colorScheme.onSurfaceVariant,
+                                            maxLines = 2,
+                                            overflow = TextOverflow.Ellipsis,
+                                        )
+                                        Text(
+                                            text = book.originName,
+                                            style = MaterialTheme.typography.labelSmall,
+                                            color = MaterialTheme.colorScheme.primary,
+                                            maxLines = 1,
+                                            overflow = TextOverflow.Ellipsis,
+                                        )
+                                    }
+                                    Icon(
+                                        imageVector = Icons.AutoMirrored.Filled.ArrowForward,
+                                        contentDescription = "打开作品",
+                                        tint = MaterialTheme.colorScheme.onSurfaceVariant,
+                                    )
+                                }
+                            }
+                        }
+                    }
+                }
+            }
+        }
+    }
+}
+
