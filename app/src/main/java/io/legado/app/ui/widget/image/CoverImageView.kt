@@ -439,6 +439,7 @@ class CoverImageView @JvmOverloads constructor(
         overrideHeight: Int = 0,
         onLoadFinish: (() -> Unit)? = null,
     ) {
+        CoverRequestRetry.cancel(this)
         updateCoverBackground()
         val currentAuthor = author?.replace(AppPattern.bdRegex, "")?.trim()?.also {
             this.author = it
