@@ -474,6 +474,7 @@ fun HomepageScreen(
             viewModel.onBookClick(book)
         },
         isRssArticle = isRssArticle,
+        enableVideoPreview = selectedBook?.let { (it.type and io.legado.app.constant.BookType.video) != 0 } == true,
         onAddToFavorites = if (isRssArticle) {
             { book ->
                 kotlinx.coroutines.MainScope().launch {

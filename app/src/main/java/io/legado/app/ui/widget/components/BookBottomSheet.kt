@@ -57,6 +57,7 @@ import kotlinx.coroutines.withContext
 import androidx.compose.ui.viewinterop.AndroidView
 import io.legado.app.R
 import io.legado.app.constant.SourceType
+import io.legado.app.constant.BookType
 import io.legado.app.data.entities.SearchBook
 import io.legado.app.domain.model.BookShelfState
 import io.legado.app.help.config.AppConfig
@@ -110,9 +111,10 @@ fun BookBottomSheet(
     val viewContentText = stringResource(R.string.view_content)
 
     if (show && book != null) {
-        // 该弹窗由调用方明确指定是否属于视频作品列表。
-        // 纯视频作品列表不依赖 SearchBook.type 或书源元数据，避免旧 JS 源默认 text 导致播放器不创建。
-        val isVideoPreview = enableVideoPreview && !isRssArticle
+        // 统一识别视频作品：显式启用的视频列表继续兼容旧 JS 源；
+        // 其他页面即使没有单独传开关，也会依据作品类型自动启用预览。
+        // RSS 文章始终排除，避免把文章误交给视频播放器。
+        val isVideoPreview = !isRssArticle && (enableVideoPreview || (book.type and BookType.video) != 0)
         val previewPlayer = remember(book.origin, book.bookUrl, isVideoPreview) {
             if (isVideoPreview) VideoPlayer(context) else null
         }
