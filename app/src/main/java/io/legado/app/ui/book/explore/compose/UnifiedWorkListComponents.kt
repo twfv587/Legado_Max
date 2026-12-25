@@ -223,7 +223,7 @@ internal fun UnifiedColumnCountSheet(
     onDismiss: () -> Unit,
     onApply: (Int) -> Unit,
 ) {
-    var draft by androidx.compose.runtime.remember(current) {
+    val draft = androidx.compose.runtime.remember(current) {
         androidx.compose.runtime.mutableIntStateOf(current.coerceIn(1, 10))
     }
     ModalBottomSheet(
@@ -246,15 +246,15 @@ internal fun UnifiedColumnCountSheet(
             ) {
                 (1..10).forEach { count ->
                     FilterChip(
-                        selected = draft == count,
-                        onClick = { draft = count },
+                        selected = draft.intValue == count,
+                        onClick = { draft.intValue = count },
                         label = { Text("${count}列") },
                     )
                 }
             }
             Row(Modifier.fillMaxWidth(), horizontalArrangement = Arrangement.End) {
                 TextButton(onClick = onDismiss) { Text("取消") }
-                Button(onClick = { onApply(draft) }) { Text("应用") }
+                Button(onClick = { onApply(draft.intValue) }) { Text("应用") }
             }
         }
     }
