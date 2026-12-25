@@ -130,6 +130,8 @@ fun WorkListContent(
     Column(modifier.fillMaxSize().background(MaterialTheme.colorScheme.background)) {
         if (showToolbar && !controller.isProfileDirectory) {
             UnifiedListControlBar(
+                title = "作品",
+                countText = "已加载 ${controller.books.size} 项",
                 showSort = controller.exploreSortOptions.isNotEmpty(),
                 showFilter = controller.exploreFilterOptions.isNotEmpty() || selectKinds.isNotEmpty(),
                 showLayout = true,
@@ -146,6 +148,17 @@ fun WorkListContent(
                     columnDraft = controller.effectiveColumnCount()
                     showColumnSheet = true
                 },
+                trailingContent = {
+                    if (onPagePick != null) {
+                        TextButton(
+                            onClick = {
+                                pageDraft = controller.currentPage.toString()
+                                showPageSheet = true
+                            },
+                            contentPadding = PaddingValues(horizontal = 4.dp),
+                        ) { Text("第 ${controller.currentPage} 页") }
+                    }
+                },
             )
             if (filterKindsError != null) {
                 Text(
@@ -154,37 +167,6 @@ fun WorkListContent(
                     style = MaterialTheme.typography.labelSmall,
                     color = MaterialTheme.colorScheme.error,
                 )
-            }
-        }
-
-        if (showToolbar && !controller.isProfileDirectory) {
-            Row(
-                Modifier.fillMaxWidth().padding(start = 16.dp, end = 16.dp, top = 1.dp, bottom = 7.dp),
-                verticalAlignment = Alignment.CenterVertically,
-            ) {
-                Text(
-                    "作品 · 已加载 ${controller.books.size} 项",
-                    style = MaterialTheme.typography.labelSmall,
-                    color = MaterialTheme.colorScheme.onSurfaceVariant,
-                )
-                Spacer(Modifier.weight(1f))
-                if (onPagePick != null) {
-                    Surface(
-                        color = MaterialTheme.colorScheme.surfaceContainerHigh,
-                        shape = RoundedCornerShape(11.dp),
-                        modifier = Modifier.clickable {
-                            pageDraft = controller.currentPage.toString()
-                            showPageSheet = true
-                        },
-                    ) {
-                        Text(
-                            "页数 ${controller.currentPage}",
-                            modifier = Modifier.padding(horizontal = 11.dp, vertical = 6.dp),
-                            style = MaterialTheme.typography.labelLarge,
-                            maxLines = 1,
-                        )
-                    }
-                }
             }
         }
 
