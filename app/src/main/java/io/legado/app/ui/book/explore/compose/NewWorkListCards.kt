@@ -74,7 +74,7 @@ private fun NewWorkCover(
                 }
             },
             update = { image ->
-                val key = book.origin + "|" + book.bookUrl + "|" + book.coverUrl
+                val key = listOf(book.origin, book.bookUrl, book.coverUrl, book.name, book.author).joinToString("|")
                 if (image.tag != key) {
                     image.tag = key
                     CoverLoader.load(image, book, fixedRatio = false)
