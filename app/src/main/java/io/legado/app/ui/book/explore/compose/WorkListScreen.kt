@@ -129,10 +129,8 @@ fun WorkListContent(
 
     Column(modifier.fillMaxSize().background(MaterialTheme.colorScheme.background)) {
         if (showToolbar && !controller.isProfileDirectory) {
-            Row(
-                Modifier
-                    .fillMaxWidth()
-                    .padding(horizontal = 14.dp, vertical = 8.dp),
+            UnifiedListToolbar(
+                modifier = Modifier.padding(horizontal = 14.dp, vertical = 8.dp),
                 verticalAlignment = Alignment.CenterVertically,
                 horizontalArrangement = Arrangement.SpaceBetween,
             ) {
@@ -713,9 +711,10 @@ private fun ProfileDirectoryList(
         }
 
         item(span = { GridItemSpan(maxLineSpan) }, key = "profile_directory_header") {
-            Row(
-                Modifier.fillMaxWidth().padding(top = 2.dp),
+            UnifiedListToolbar(
+                modifier = Modifier.padding(top = 2.dp),
                 verticalAlignment = Alignment.CenterVertically,
+                horizontalArrangement = Arrangement.SpaceBetween,
             ) {
                 Text("人物", style = MaterialTheme.typography.titleSmall, fontWeight = FontWeight.SemiBold)
                 Spacer(Modifier.weight(1f))
@@ -760,35 +759,16 @@ private fun ProfileDirectoryList(
                             ?: item.profileUrl.ifBlank { "${item.name}_$index" })
                 },
             ) { _, profile ->
-                Column(
-                    modifier = Modifier.fillMaxWidth()
-                        .clickable { onOpenProfile(profile) }
-                        .padding(horizontal = 2.dp),
-                    horizontalAlignment = Alignment.CenterHorizontally,
-                    verticalArrangement = Arrangement.spacedBy(7.dp),
-                ) {
-                    ProfileDirectoryAvatar(
-                        imageUrl = profile.avatarUrl,
-                        modifier = Modifier.size(76.dp),
-                    )
-                    Text(
-                        text = profile.name,
-                        modifier = Modifier.fillMaxWidth(),
-                        style = MaterialTheme.typography.labelMedium,
-                        color = MaterialTheme.colorScheme.onSurface,
-                        maxLines = 2,
-                        overflow = TextOverflow.Ellipsis,
-                        textAlign = androidx.compose.ui.text.style.TextAlign.Center,
-                    )
-                    if (profile.profileType == "maker" && profile.workCount != null) {
-                        Text(
-                            text = "${profile.workCount} 条影片",
-                            style = MaterialTheme.typography.labelSmall,
-                            color = MaterialTheme.colorScheme.onSurfaceVariant,
-                            maxLines = 1,
+                ProfileAvatarCard(
+                    profile = profile,
+                    onClick = { onOpenProfile(profile) },
+                    avatar = {
+                        ProfileDirectoryAvatar(
+                            imageUrl = profile.avatarUrl,
+                            modifier = Modifier.size(76.dp),
                         )
-                    }
-                }
+                    },
+                )
             }
         }
 
@@ -886,8 +866,14 @@ private fun NewWorkRowsContent(
             }
         }
         itemsIndexed(books, key = { index, _ -> controller.bookKey(index) }) { index, book ->
-            if (textOnly) NewWorkTextCard(book, cards[index], Modifier.fillMaxWidth(), { onOpenBook(book) }, { onBookLongClick(book) })
-            else NewWorkRowCard(book, cards[index], Modifier.fillMaxWidth(), { onOpenBook(book) }, { onBookLongClick(book) })
+            UnifiedWorkCard(
+                book = book,
+                data = cards[index],
+                layout = if (textOnly) UnifiedWorkLayout.TEXT else UnifiedWorkLayout.ROW,
+                modifier = Modifier.fillMaxWidth(),
+                onClick = { onOpenBook(book) },
+                onLongClick = { onBookLongClick(book) },
+            )
         }
         if (!empty) {
             item(key = "new_work_bottom_footer") {
@@ -934,7 +920,13 @@ private fun NewWorkGridContent(
             }
         }
         itemsIndexed(books, key = { index, _ -> controller.bookKey(index) }) { index, book ->
-            NewWorkGridCard(book, cards[index], onClick = { onOpenBook(book) }, onLongClick = { onBookLongClick(book) })
+            UnifiedWorkCard(
+                book = book,
+                data = cards[index],
+                layout = UnifiedWorkLayout.GRID,
+                onClick = { onOpenBook(book) },
+                onLongClick = { onBookLongClick(book) },
+            )
         }
         if (!empty) {
             item(key = "new_work_grid_bottom_footer", span = { GridItemSpan(maxLineSpan) }) {

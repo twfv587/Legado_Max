@@ -48,6 +48,7 @@ import androidx.compose.material.icons.filled.Favorite
 import androidx.compose.material.icons.filled.FavoriteBorder
 import androidx.compose.material.icons.filled.GridView
 import androidx.compose.material.icons.filled.ViewList
+import androidx.compose.material.icons.filled.TextFields
 import androidx.compose.material.icons.filled.ViewColumn
 import androidx.compose.material.icons.filled.Pages
 import androidx.compose.material.icons.filled.SwapHoriz
@@ -109,8 +110,10 @@ import io.legado.app.help.book.isAudio
 import io.legado.app.help.book.isImage
 import io.legado.app.help.book.isVideo
 import io.legado.app.help.glide.CoverLoader
-import io.legado.app.ui.book.explore.compose.NewWorkGridCard
-import io.legado.app.ui.book.explore.compose.NewWorkRowCard
+import io.legado.app.ui.book.explore.compose.UnifiedListToolbar
+import io.legado.app.ui.book.explore.compose.UnifiedListState
+import io.legado.app.ui.book.explore.compose.UnifiedWorkCard
+import io.legado.app.ui.book.explore.compose.UnifiedWorkLayout
 import io.legado.app.ui.widgets.work.resolveWorkCoverUrl
 import io.legado.app.ui.widgets.work.toWorkCardData
 import kotlinx.coroutines.flow.collect
@@ -803,7 +806,11 @@ internal fun ProfileDetailPage(
             }
         }
         item {
-            Row(Modifier.fillMaxWidth(), verticalAlignment = Alignment.CenterVertically) {
+            UnifiedListToolbar(
+                modifier = Modifier,
+                verticalAlignment = Alignment.CenterVertically,
+                horizontalArrangement = Arrangement.Start,
+            ) {
                 Text(
                     if (profile?.profileType == "maker") "发行商作品" else "全部作品",
                     modifier = Modifier.weight(1f),
@@ -824,18 +831,32 @@ internal fun ProfileDetailPage(
                 IconButton(onClick = { showColumnDialog = true }) {
                     Icon(Icons.Default.ViewColumn, contentDescription = "设置作品列数", modifier = Modifier.size(17.dp), tint = androidx.compose.ui.graphics.Color(0xFF5B7BA8))
                 }
-                IconButton(onClick = { worksLayout = if (worksLayout == "grid") "list" else "grid" }) {
+                IconButton(onClick = {
+                        worksLayout = when (worksLayout) {
+                            "grid" -> "list"
+                            "list" -> "text"
+                            else -> "grid"
+                        }
+                    }) {
                     Icon(
-                        if (worksLayout == "grid") Icons.Default.ViewList else Icons.Default.GridView,
-                        contentDescription = if (worksLayout == "grid") "切换为列表布局" else "切换为网格布局",
+                        when (worksLayout) {
+                            "grid" -> Icons.Default.ViewList
+                            "list" -> Icons.Default.TextFields
+                            else -> Icons.Default.GridView
+                        },
+                        contentDescription = when (worksLayout) {
+                            "grid" -> "切换为图文列表"
+                            "list" -> "切换为纯文字列表"
+                            else -> "切换为网格列表"
+                        },
                     )
                 }
             }
         }
         if (sortOptions.isNotEmpty() || filterOptions.isNotEmpty()) {
             item {
-                Row(
-                    Modifier.fillMaxWidth().padding(horizontal = 14.dp),
+                UnifiedListToolbar(
+                    modifier = Modifier.padding(horizontal = 14.dp),
                     horizontalArrangement = Arrangement.SpaceBetween,
                     verticalAlignment = Alignment.CenterVertically,
                 ) {
@@ -873,9 +894,9 @@ internal fun ProfileDetailPage(
             }
         }
         when {
-            loading && works.isEmpty() -> item { Box(Modifier.fillMaxWidth().padding(28.dp), contentAlignment = Alignment.Center) { CircularProgressIndicator() } }
-            works.isEmpty() && error != null -> item { Text(error, color = MaterialTheme.colorScheme.error) }
-            works.isEmpty() -> item { EmptyProfileState("暂时没有获取到其他作品") }
+            loading && works.isEmpty() -> item { UnifiedListState(loading = true, error = null, emptyMessage = "") }
+            works.isEmpty() && error != null -> item { UnifiedListState(loading = false, error = error, emptyMessage = "", onRetry = onRefresh) }
+            works.isEmpty() -> item { UnifiedListState(loading = false, error = null, emptyMessage = "暂时没有获取到其他作品") }
             worksLayout == "grid" -> items(
                 works.chunked(workColumnCount.coerceIn(1, 10)),
                 key = { row -> row.joinToString("|") { it.bookUrl.ifBlank { it.name + it.author } } },
@@ -884,9 +905,10 @@ internal fun ProfileDetailPage(
                     // 单列模式使用更宽的卡片并居中，避免卡片仍缩在双列宽度内。
                     Box(Modifier.fillMaxWidth(), contentAlignment = Alignment.Center) {
                         row.forEach { work ->
-                            NewWorkGridCard(
+                            UnifiedWorkCard(
                                 book = work,
                                 data = work.toWorkCardData(),
+                                layout = UnifiedWorkLayout.GRID,
                                 modifier = Modifier.fillMaxWidth(0.72f),
                                 onClick = { onOpenWork(work) },
                                 onLongClick = {},
@@ -896,9 +918,10 @@ internal fun ProfileDetailPage(
                 } else {
                     Row(Modifier.fillMaxWidth(), horizontalArrangement = Arrangement.spacedBy(10.dp)) {
                         row.forEach { work ->
-                            NewWorkGridCard(
+                            UnifiedWorkCard(
                                 book = work,
                                 data = work.toWorkCardData(),
+                                layout = UnifiedWorkLayout.GRID,
                                 modifier = Modifier.weight(1f),
                                 onClick = { onOpenWork(work) },
                                 onLongClick = {},
@@ -908,9 +931,10 @@ internal fun ProfileDetailPage(
                 }
             }
             else -> items(works, key = { it.bookUrl.ifBlank { it.name + it.author } }) { work ->
-                NewWorkRowCard(
+                UnifiedWorkCard(
                     book = work,
                     data = work.toWorkCardData(),
+                    layout = if (worksLayout == "text") UnifiedWorkLayout.TEXT else UnifiedWorkLayout.ROW,
                     modifier = Modifier.fillMaxWidth(),
                     onClick = { onOpenWork(work) },
                     onLongClick = {},
