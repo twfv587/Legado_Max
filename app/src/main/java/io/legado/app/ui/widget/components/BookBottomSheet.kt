@@ -56,13 +56,10 @@ import kotlinx.coroutines.Dispatchers
 import kotlinx.coroutines.withContext
 import androidx.compose.ui.viewinterop.AndroidView
 import io.legado.app.R
-import io.legado.app.constant.BookType
 import io.legado.app.constant.SourceType
-import io.legado.app.data.appDb
 import io.legado.app.data.entities.SearchBook
 import io.legado.app.domain.model.BookShelfState
 import io.legado.app.help.config.AppConfig
-import io.legado.app.help.source.getBookType
 import io.legado.app.model.VideoPlay
 import io.legado.app.ui.video.player.VideoPlayer
 import io.legado.app.ui.widget.image.CoverImageView
@@ -113,19 +110,9 @@ fun BookBottomSheet(
     val viewContentText = stringResource(R.string.view_content)
 
     if (show && book != null) {
-        // 部分 JS/旧书源的 SearchBook.type 可能仍是默认 text；
-        // 以书源自身声明的类型作为兜底，避免视频作品被误判成普通封面。
-        var sourceIsVideo by remember(book.origin) { mutableStateOf(false) }
-        LaunchedEffect(book.origin, enableVideoPreview, isRssArticle) {
-            sourceIsVideo = enableVideoPreview && !isRssArticle && withContext(Dispatchers.IO) {
-                appDb.bookSourceDao.getBookSource(book.origin)
-                    ?.getBookType()
-                    ?.let { (it and BookType.video) != 0 }
-                    ?: false
-            }
-        }
-        val isVideoPreview = enableVideoPreview && !isRssArticle &&
-            ((book.type and BookType.video) != 0 || sourceIsVideo)
+        // 该弹窗由调用方明确指定是否属于视频作品列表。
+        // 纯视频作品列表不依赖 SearchBook.type 或书源元数据，避免旧 JS 源默认 text 导致播放器不创建。
+        val isVideoPreview = enableVideoPreview && !isRssArticle
         val previewPlayer = remember(book.origin, book.bookUrl, isVideoPreview) {
             if (isVideoPreview) VideoPlayer(context) else null
         }
