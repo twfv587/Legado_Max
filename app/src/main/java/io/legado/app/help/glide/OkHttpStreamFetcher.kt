@@ -40,6 +40,7 @@ class OkHttpStreamFetcher(
     DataFetcher<InputStream>, okhttp3.Callback {
     private var stream: InputStream? = null
     private var responseBody: ResponseBody? = null
+    @Volatile
     private var callback: DataFetcher.DataCallback<in InputStream>? = null
     private var source: BaseSource? = null
     private val manga = options.get(OkHttpModelLoader.mangaOption) == true
@@ -80,7 +81,7 @@ class OkHttpStreamFetcher(
     }
 
     override fun cleanup() {
-        callback = null
+        synchronized(this) { callback = null }
         kotlin.runCatching {
             stream?.close()
         }
@@ -90,7 +91,7 @@ class OkHttpStreamFetcher(
 
     override fun cancel() {
         // Glide 取消请求后不应再收到异步解密协程的迟到回调。
-        callback = null
+        synchronized(this) { callback = null }
         call?.cancel()
         coroutineContext.cancel()
     }
@@ -104,13 +105,18 @@ class OkHttpStreamFetcher(
     }
 
     override fun onFailure(call: Call, e: IOException) {
-        callback?.onLoadFailed(e)
+        synchronized(this) {
+            callback?.onLoadFailed(e)
+        }
     }
 
     override fun onResponse(call: Call, response: Response) {
         responseBody = response.body
         if (!response.isSuccessful) {
-            callback?.onLoadFailed(HttpException(response.message, response.code))
+            responseBody?.close()
+            synchronized(this) {
+                callback?.onLoadFailed(HttpException(response.message, response.code))
+            }
             return
         }
         if (ImageUtils.skipDecode(source, !manga)) {
@@ -146,14 +152,22 @@ class OkHttpStreamFetcher(
     }
 
     private fun onStreamReady(inputStream: InputStream?) {
-        if (inputStream == null) {
-            callback?.onLoadFailed(NoStackTraceException("封面二次解密失败"))
-        } else {
-            val contentLength: Long =
-                if (inputStream is ByteArrayInputStream) inputStream.available().toLong()
-                else responseBody!!.contentLength()
-            stream = ContentLengthInputStream.obtain(inputStream, contentLength)
-            callback?.onDataReady(stream)
+        synchronized(this) {
+            val currentCallback = callback
+            if (currentCallback == null) {
+                // 请求已取消；关闭迟到的解密结果，不再回调 Glide。
+                inputStream?.close()
+                return
+            }
+            if (inputStream == null) {
+                currentCallback.onLoadFailed(NoStackTraceException("封面二次解密失败"))
+            } else {
+                val contentLength: Long =
+                    if (inputStream is ByteArrayInputStream) inputStream.available().toLong()
+                    else responseBody!!.contentLength()
+                stream = ContentLengthInputStream.obtain(inputStream, contentLength)
+                currentCallback.onDataReady(stream)
+            }
         }
     }
 
