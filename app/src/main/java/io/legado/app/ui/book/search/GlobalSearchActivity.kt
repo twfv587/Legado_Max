@@ -147,7 +147,7 @@ class GlobalSearchActivity : BaseComposeActivity() {
     }
 
     private fun openSourceSearch(source: BookSourcePart) {
-        source.getBookSource()?.let { SearchActivity.start(this, it, keyword) }
+        source.getBookSource()?.let { ModernSourceSearchActivity.start(this, it, keyword) }
     }
 
     @Composable
