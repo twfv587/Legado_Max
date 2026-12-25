@@ -62,6 +62,7 @@ internal object CoverNetworkRetrySignal {
     private val revision = MutableStateFlow(0L)
     private val availableNetworks = mutableSetOf<Network>()
     private var hasSeenAvailableNetwork = false
+    @Volatile
     private var callback: ConnectivityManager.NetworkCallback? = null
 
     fun observe(context: Context): StateFlow<Long> {
@@ -119,7 +120,7 @@ internal object CoverNetworkRetrySignal {
 
     /** 供页面级手动刷新入口调用；不直接发起请求，只让当前可见封面重新执行加载。 */
     fun requestReload() {
-        revision.value = revision.value + 1L
+        revision.update { it + 1L }
     }
 }
 
