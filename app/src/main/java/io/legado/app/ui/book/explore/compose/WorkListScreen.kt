@@ -736,19 +736,12 @@ private fun ProfileDirectoryList(
 
         if (profiles.isEmpty()) {
             item(span = { GridItemSpan(maxLineSpan) }, key = "profile_directory_empty") {
-                Box(
-                    Modifier.fillMaxWidth().padding(vertical = 24.dp),
-                    contentAlignment = Alignment.Center,
-                ) {
-                    when {
-                        pageState.loading -> CircularProgressIndicator()
-                        pageState.error != null -> Text(
-                            pageState.error.orEmpty(),
-                            color = MaterialTheme.colorScheme.error,
-                        )
-                        else -> EmptyContent()
-                    }
-                }
+                UnifiedListState(
+                    loading = pageState.loading,
+                    error = pageState.error,
+                    emptyMessage = "暂无人物",
+                    onRetry = onLoadMore.takeIf { pageState.error != null },
+                )
             }
         } else {
             itemsIndexed(
