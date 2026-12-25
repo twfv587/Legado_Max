@@ -137,6 +137,7 @@ internal fun DetailPagesScreen(
     onSearchAuthor: (String) -> Unit,
     onOpenGenre: (String) -> Unit,
     onOpenProfile: (String) -> Boolean,
+    coverRevision: Int = 0,
     modifier: Modifier = Modifier,
 ) {
     var showAuthorProfile by rememberSaveable(book.bookUrl) { mutableStateOf(false) }
@@ -244,13 +245,13 @@ internal fun DetailPagesScreen(
                 verticalArrangement = Arrangement.spacedBy(18.dp),
             ) {
                 if (book.isVideo) {
-                    DetailCover(book, typeLabel, Modifier.fillMaxWidth()) { previewCoverUrl = resolveWorkCoverUrl(book.getDisplayCover(), book.bookUrl) }
+                    DetailCover(book, typeLabel, coverRevision, Modifier.fillMaxWidth()) { previewCoverUrl = resolveWorkCoverUrl(book.getDisplayCover(), book.bookUrl) }
                     DetailTitleBlock(book, typeLabel, author) {
                         openProfileOrFallback(firstAuthor(author))
                     }
                 } else {
                     Row(horizontalArrangement = Arrangement.spacedBy(16.dp), verticalAlignment = Alignment.Top) {
-                        DetailCover(book, typeLabel, Modifier.width(112.dp)) { previewCoverUrl = resolveWorkCoverUrl(book.getDisplayCover(), book.bookUrl) }
+                        DetailCover(book, typeLabel, coverRevision, Modifier.width(112.dp)) { previewCoverUrl = resolveWorkCoverUrl(book.getDisplayCover(), book.bookUrl) }
                         Column(Modifier.weight(1f), verticalArrangement = Arrangement.spacedBy(10.dp)) {
                             DetailTitleBlock(book, typeLabel, author) {
                                 openProfileOrFallback(firstAuthor(author))
@@ -454,7 +455,7 @@ internal fun DetailPagesScreen(
 }
 
 @Composable
-private fun DetailCover(book: Book, label: String, modifier: Modifier = Modifier, onPreview: () -> Unit = {}) {
+private fun DetailCover(book: Book, label: String, coverRevision: Int, modifier: Modifier = Modifier, onPreview: () -> Unit = {}) {
     Box(
         modifier = modifier
             .aspectRatio(if (book.isVideo) 16f / 9f else 0.72f)
@@ -464,7 +465,7 @@ private fun DetailCover(book: Book, label: String, modifier: Modifier = Modifier
         contentAlignment = Alignment.Center,
     ) {
         // Pass the complete Book so CoverLoader can apply sourceOrigin and standard fallback handling.
-        key(book.bookUrl, book.getDisplayCover(), book.origin, book.name, book.author) {
+        key(book.bookUrl, book.getDisplayCover(), book.origin, book.name, book.author, coverRevision) {
             AndroidView(
                 factory = { context ->
                     ImageView(context).apply {
