@@ -862,17 +862,6 @@ object ExoPlayerHelper {
         return CacheDataSource.Factory()
             .setCache(dataCache)
             .setCacheKeyFactory(cacheKeyFactory)
-            .setEventListener(object : CacheDataSource.EventListener {
-                override fun onCachedBytesRead(cacheSizeBytes: Long, cachedBytesRead: Long) {
-                    AppLog.put(
-                        "VideoCacheProbe cached_read cacheSize=$cacheSizeBytes bytesRead=$cachedBytesRead",
-                    )
-                }
-
-                override fun onCacheIgnored(reason: Int) {
-                    AppLog.put("VideoCacheProbe cache_ignored reason=$reason")
-                }
-            })
             .setUpstreamDataSourceFactory(DefaultDataSource.Factory(appCtx, okhttpDataFactory(headers)))
             .setCacheReadDataSourceFactory(FileDataSource.Factory())
             .apply {
