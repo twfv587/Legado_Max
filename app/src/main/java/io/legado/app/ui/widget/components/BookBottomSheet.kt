@@ -2,6 +2,7 @@ package io.legado.app.ui.widget.components
 
 import io.legado.app.lib.theme.eInkGrayscale
 
+import android.view.View
 import android.widget.Toast
 import androidx.compose.foundation.background
 import androidx.compose.foundation.border
@@ -37,6 +38,9 @@ import androidx.compose.material3.Text
 import androidx.compose.material3.TextButton
 import androidx.compose.material3.rememberModalBottomSheetState
 import androidx.compose.runtime.Composable
+import androidx.compose.runtime.DisposableEffect
+import androidx.compose.runtime.LaunchedEffect
+import androidx.compose.runtime.remember
 import androidx.compose.ui.Alignment
 import androidx.compose.ui.Modifier
 import androidx.compose.ui.draw.clip
@@ -44,11 +48,17 @@ import androidx.compose.ui.platform.LocalContext
 import androidx.compose.ui.res.stringResource
 import androidx.compose.ui.text.font.FontWeight
 import androidx.compose.ui.unit.dp
+import kotlinx.coroutines.Dispatchers
+import kotlinx.coroutines.withContext
 import androidx.compose.ui.viewinterop.AndroidView
 import io.legado.app.R
+import io.legado.app.constant.BookType
+import io.legado.app.constant.SourceType
 import io.legado.app.data.entities.SearchBook
 import io.legado.app.domain.model.BookShelfState
 import io.legado.app.help.config.AppConfig
+import io.legado.app.model.VideoPlay
+import io.legado.app.ui.video.player.VideoPlayer
 import io.legado.app.ui.widget.image.CoverImageView
 import io.legado.app.utils.splitNotBlank
 
@@ -96,6 +106,50 @@ fun BookBottomSheet(
     val viewContentText = stringResource(R.string.view_content)
 
     if (show && book != null) {
+        val isVideoPreview = !isRssArticle && (book.type and BookType.video) != 0
+        val previewPlayer = remember(book.origin, book.bookUrl, isVideoPreview) {
+            if (isVideoPreview) VideoPlayer(context) else null
+        }
+
+        // 弹窗直接使用正式播放器控件和 VideoPlay 全局会话，不创建第二套播放器。
+        LaunchedEffect(previewPlayer, book.origin, book.bookUrl) {
+            val player = previewPlayer ?: return@LaunchedEffect
+            try {
+                VideoPlay.stopLoading()
+                VideoPlay.stopPlayback()
+                val preparedBook = withContext(Dispatchers.IO) {
+                    VideoPlay.prepareSearchBookForPlayback(book).first
+                }
+                if (VideoPlay.initSource(preparedBook.origin, SourceType.book, preparedBook.bookUrl, null)) {
+                    player.setIsTouchWiget(true)
+                    player.setIsTouchWigetFull(true)
+                    player.isNeedOrientationUtils = false
+                    // 弹窗没有 VideoPlayerActivity 的全屏切换宿主，隐藏无宿主的全屏入口。
+                    player.findViewById<View>(R.id.fullscreen)?.visibility = View.GONE
+                    VideoPlay.startPlay(player, forcePlay = true)
+                } else {
+                    Toast.makeText(context, "视频播放器初始化失败", Toast.LENGTH_SHORT).show()
+                }
+            } catch (error: Throwable) {
+                Toast.makeText(
+                    context,
+                    "视频准备失败：${error.localizedMessage ?: "未知错误"}",
+                    Toast.LENGTH_SHORT,
+                ).show()
+            }
+        }
+
+        // 弹窗关闭即结束当前播放会话；保存进度后释放现有播放器和管理器。
+        DisposableEffect(previewPlayer) {
+            onDispose {
+                previewPlayer?.let { player ->
+                    VideoPlay.saveRead()
+                    VideoPlay.stopLoading()
+                    player.release()
+                }
+            }
+        }
+
         ModalBottomSheet(
             onDismissRequest = onDismiss,
             sheetState = sheetState,
@@ -128,22 +182,32 @@ fun BookBottomSheet(
                         .weight(1f)
                         .verticalScroll(scrollState),
                 ) {
-                    // 顶部封面：占满内容宽度，按图片原始比例完整显示，不裁剪。
-                    AndroidView(
-                        modifier = Modifier
-                            .fillMaxWidth()
-                            .clip(RoundedCornerShape(8.dp)),
-                        factory = { ctx ->
-                            CoverImageView(ctx).apply {
-                                fitOriginalAspectRatio = true
-                                load(book, AppConfig.loadCoverOnlyWifi)
-                            }
-                        },
-                        update = { view ->
-                            view.fitOriginalAspectRatio = true
-                            view.load(book, AppConfig.loadCoverOnlyWifi)
-                        },
-                    )
+                    // 视频作品直接显示现有 VideoPlayer；非视频作品继续显示原封面。
+                    if (previewPlayer != null) {
+                        AndroidView(
+                            factory = { previewPlayer },
+                            modifier = Modifier
+                                .fillMaxWidth()
+                                .height(200.dp)
+                                .clip(RoundedCornerShape(8.dp)),
+                        )
+                    } else {
+                        AndroidView(
+                            modifier = Modifier
+                                .fillMaxWidth()
+                                .clip(RoundedCornerShape(8.dp)),
+                            factory = { ctx ->
+                                CoverImageView(ctx).apply {
+                                    fitOriginalAspectRatio = true
+                                    load(book, AppConfig.loadCoverOnlyWifi)
+                                }
+                            },
+                            update = { view ->
+                                view.fitOriginalAspectRatio = true
+                                view.load(book, AppConfig.loadCoverOnlyWifi)
+                            },
+                        )
+                    }
 
                     Spacer(modifier = Modifier.height(16.dp))
 
