@@ -271,26 +271,13 @@ fun WorkListContent(
         var draftExploreFilters by remember(controller.selectedExploreFilters) {
             mutableStateOf(controller.selectedExploreFilters)
         }
-        ModalBottomSheet(
-            onDismissRequest = { showFilterDialog = false },
-            sheetState = rememberModalBottomSheetState(skipPartiallyExpanded = true),
-            containerColor = MaterialTheme.colorScheme.surface,
-            dragHandle = { BottomSheetDefaults.DragHandle() },
-        ) {
-            Column(
-                Modifier.fillMaxWidth().navigationBarsPadding()
-                    .padding(start = 20.dp, end = 20.dp, bottom = 16.dp),
-                verticalArrangement = Arrangement.spacedBy(12.dp),
-            ) {
-                Text("筛选作品", style = MaterialTheme.typography.titleLarge, fontWeight = FontWeight.Bold)
-                Text(
-                    "筛选条件由当前书源提供，应用后会重新加载结果。",
-                    style = MaterialTheme.typography.bodySmall,
-                    color = MaterialTheme.colorScheme.onSurfaceVariant,
-                )
+        UnifiedListFilterSheet(
+            title = "筛选作品",
+            description = "筛选条件由当前书源提供，应用后会重新加载结果。",
+            onDismiss = { showFilterDialog = false },
+            content = {
                 Column(
-                    modifier = Modifier.fillMaxWidth().weight(1f, fill = false)
-                        .heightIn(max = 440.dp).verticalScroll(rememberScrollState()),
+                    modifier = Modifier.fillMaxWidth(),
                     verticalArrangement = Arrangement.spacedBy(14.dp),
                 ) {
                     if (controller.exploreFilterOptions.isNotEmpty()) {
@@ -403,38 +390,34 @@ fun WorkListContent(
                         }
                     }
                 }
-                Row(
-                    Modifier.fillMaxWidth(),
-                    horizontalArrangement = Arrangement.spacedBy(10.dp, Alignment.End),
-                    verticalAlignment = Alignment.CenterVertically,
-                ) {
-                    TextButton(onClick = {
-                        if (controller.exploreFilterOptions.isNotEmpty()) {
-                            draftExploreFilters = emptyMap()
-                        } else {
-                            draftValues = defaultFilterValues
-                        }
-                    }) { Text("重置") }
-                    TextButton(onClick = { showFilterDialog = false }) { Text("取消") }
-                    Button(onClick = {
-                        if (controller.exploreFilterOptions.isNotEmpty()) {
-                            controller.applyExploreQuery(
-                                controller.selectedExploreSortKey, draftExploreFilters
-                            )
-                        } else {
-                            selectedFilterValues = draftValues
-                            kindsController.applySelectFilters(
-                                sourceUrl = filterSourceUrl,
-                                scope = filterScope,
-                                kinds = selectKinds,
-                                values = draftValues,
-                            )
-                        }
-                        showFilterDialog = false
-                    }) { Text("应用筛选") }
-                }
-            }
-        }
+            },
+            actions = {
+                TextButton(onClick = {
+                    if (controller.exploreFilterOptions.isNotEmpty()) {
+                        draftExploreFilters = emptyMap()
+                    } else {
+                        draftValues = defaultFilterValues
+                    }
+                }) { Text("重置") }
+                TextButton(onClick = { showFilterDialog = false }) { Text("取消") }
+                Button(onClick = {
+                    if (controller.exploreFilterOptions.isNotEmpty()) {
+                        controller.applyExploreQuery(
+                            controller.selectedExploreSortKey, draftExploreFilters
+                        )
+                    } else {
+                        selectedFilterValues = draftValues
+                        kindsController.applySelectFilters(
+                            sourceUrl = filterSourceUrl,
+                            scope = filterScope,
+                            kinds = selectKinds,
+                            values = draftValues,
+                        )
+                    }
+                    showFilterDialog = false
+                }) { Text("应用筛选") }
+            },
+        )
     }
     if (showColumnSheet) {
         ColumnCountBottomSheet(
