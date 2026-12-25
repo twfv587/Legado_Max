@@ -165,6 +165,7 @@ class BookInfoViewModel(application: Application) : BaseViewModel(application) {
             bookUrl.isNotBlank() &&
             book.bookUrl == bookUrl &&
             (origin.isBlank() || book.origin == origin) &&
+            book.coverUrl.isNullOrBlank() &&
             book.customCoverUrl.isNullOrBlank()
         ) {
             book.coverUrl = coverUrl
