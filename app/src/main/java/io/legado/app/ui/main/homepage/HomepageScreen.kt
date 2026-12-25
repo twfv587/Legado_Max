@@ -1362,7 +1362,7 @@ private fun HomepageQuickAccessHeader(
                                         overflow = TextOverflow.Ellipsis,
                                     )
                                     Text(
-                                        text = book.durChapterTitle.ifBlank { "继续上次浏览" },
+                                        text = book.durChapterTitle.orEmpty().ifBlank { "继续上次浏览" },
                                         style = MaterialTheme.typography.labelSmall,
                                         color = MaterialTheme.colorScheme.onSurfaceVariant,
                                         maxLines = 2,
