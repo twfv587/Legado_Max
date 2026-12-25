@@ -842,6 +842,9 @@ private fun ProfileDirectoryAvatar(
                 factory = { ctx ->
                     ImageView(ctx).apply { scaleType = ImageView.ScaleType.CENTER_CROP }
                 },
+                // 启用 LazyVerticalGrid 的 View 复用；保留当前 URL 与已加载图片，
+                // 同一人物重新进入可视区域时不重新提交 Glide 请求。
+                onReset = {},
                 update = { image ->
                     if (image.tag != imageUrl) {
                         image.tag = imageUrl
