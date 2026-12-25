@@ -22,6 +22,9 @@ import androidx.compose.runtime.*
 import androidx.compose.ui.Alignment
 import androidx.compose.ui.Modifier
 import androidx.compose.ui.text.font.FontWeight
+import androidx.compose.ui.text.input.ImeAction
+import androidx.compose.ui.text.input.KeyboardActions
+import androidx.compose.ui.text.input.KeyboardOptions
 import androidx.compose.ui.unit.dp
 import androidx.lifecycle.lifecycleScope
 import io.legado.app.base.BaseComposeActivity
@@ -319,6 +322,8 @@ private fun GlobalSearchScreen(
                 onValueChange = onKeywordChange,
                 modifier = Modifier.fillMaxWidth().onFocusChanged { onHistoryFocus(it.isFocused) },
                 singleLine = true,
+                keyboardOptions = KeyboardOptions(imeAction = ImeAction.Search),
+                keyboardActions = KeyboardActions(onSearch = { onSearch() }),
                 placeholder = { Text("搜索作品、作者或关键词") },
                 trailingIcon = {
                     Row(verticalAlignment = Alignment.CenterVertically) {
