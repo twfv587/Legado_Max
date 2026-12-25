@@ -107,7 +107,7 @@ private fun SearchWaterfallCard(
     onBookLongClick: () -> Unit,
 ) {
     val context = LocalContext.current
-    val displayBook = remember(book.bookUrl, book.coverUrl, book.name, book.author, book.intro) {
+    val displayBook = remember(book.bookUrl, book.origin, book.coverUrl, book.name, book.author, book.intro) {
         book.copy(intro = book.trimIntro(context))
     }
     Box(
