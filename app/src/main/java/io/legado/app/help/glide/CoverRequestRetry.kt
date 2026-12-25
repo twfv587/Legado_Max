@@ -4,6 +4,8 @@ import android.content.Context
 import android.graphics.drawable.Drawable
 import android.net.ConnectivityManager
 import android.net.Network
+import android.net.NetworkCapabilities
+import android.net.NetworkRequest
 import android.view.View
 import android.widget.ImageView
 import com.bumptech.glide.Glide
@@ -19,6 +21,7 @@ import java.util.WeakHashMap
 import kotlinx.coroutines.flow.MutableStateFlow
 import kotlinx.coroutines.flow.StateFlow
 import kotlinx.coroutines.flow.asStateFlow
+import kotlinx.coroutines.flow.update
 
 /**
  * 封面失败分类与重试退避策略。
@@ -67,11 +70,16 @@ internal object CoverNetworkRetrySignal {
                     if (manager != null) {
                         val networkCallback = object : ConnectivityManager.NetworkCallback() {
                             override fun onAvailable(network: Network) {
-                                revision.value = revision.value + 1L
+                                revision.update { it + 1L }
                             }
                         }
                         runCatching {
-                            manager.registerDefaultNetworkCallback(networkCallback)
+                            manager.registerNetworkCallback(
+                                NetworkRequest.Builder()
+                                    .addCapability(NetworkCapabilities.NET_CAPABILITY_INTERNET)
+                                    .build(),
+                                networkCallback
+                            )
                             callback = networkCallback
                         }
                     }
