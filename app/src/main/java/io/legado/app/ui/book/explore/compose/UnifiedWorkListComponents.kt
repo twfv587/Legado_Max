@@ -8,10 +8,31 @@ import androidx.compose.foundation.layout.Row
 import androidx.compose.foundation.layout.RowScope
 import androidx.compose.foundation.layout.fillMaxWidth
 import androidx.compose.foundation.layout.padding
+import androidx.compose.foundation.layout.Spacer
+import androidx.compose.foundation.layout.width
+import androidx.compose.foundation.layout.heightIn
+import androidx.compose.foundation.verticalScroll
+import androidx.compose.foundation.rememberScrollState
 import androidx.compose.material3.Button
+import androidx.compose.material3.Icon
+import androidx.compose.material3.IconButton
+import androidx.compose.material3.Surface
+import androidx.compose.material3.ModalBottomSheet
+import androidx.compose.material3.BottomSheetDefaults
+import androidx.compose.material3.rememberModalBottomSheetState
+import androidx.compose.foundation.shape.RoundedCornerShape
+import androidx.compose.material.icons.Icons
+import androidx.compose.material.icons.filled.FilterList
+import androidx.compose.material.icons.filled.GridView
+import androidx.compose.material.icons.filled.Sort
+import androidx.compose.material.icons.filled.TextFields
+import androidx.compose.material.icons.filled.ViewColumn
+import androidx.compose.material.icons.filled.ViewList
+import androidx.compose.ui.graphics.Color
 import androidx.compose.material3.CircularProgressIndicator
 import androidx.compose.material3.MaterialTheme
 import androidx.compose.material3.Text
+import androidx.compose.material3.TextButton
 import androidx.compose.runtime.Composable
 import androidx.compose.ui.Alignment
 import androidx.compose.ui.Modifier
@@ -84,6 +105,105 @@ internal fun ProfileAvatarCard(
             overflow = androidx.compose.ui.text.style.TextOverflow.Ellipsis,
             textAlign = androidx.compose.ui.text.style.TextAlign.Center,
         )
+    }
+}
+
+
+/** 所有新版列表统一使用的顶部控制栏；页面只决定哪些能力可用。 */
+@Composable
+internal fun UnifiedListControlBar(
+    modifier: Modifier = Modifier,
+    title: String? = null,
+    countText: String? = null,
+    showSort: Boolean = false,
+    showFilter: Boolean = false,
+    showLayout: Boolean = false,
+    showColumns: Boolean = false,
+    layout: UnifiedWorkLayout = UnifiedWorkLayout.GRID,
+    onSort: () -> Unit = {},
+    onFilter: () -> Unit = {},
+    onLayout: () -> Unit = {},
+    onColumns: () -> Unit = {},
+    trailingContent: @Composable RowScope.() -> Unit = {},
+) {
+    Row(
+        modifier = modifier.fillMaxWidth().padding(horizontal = 14.dp, vertical = 8.dp),
+        verticalAlignment = Alignment.CenterVertically,
+        horizontalArrangement = Arrangement.spacedBy(8.dp),
+    ) {
+        if (title != null) {
+            Column(Modifier.weight(1f)) {
+                Text(title, style = MaterialTheme.typography.titleSmall, fontWeight = FontWeight.SemiBold)
+                if (countText != null) {
+                    Text(countText, style = MaterialTheme.typography.labelSmall, color = MaterialTheme.colorScheme.onSurfaceVariant)
+                }
+            }
+        } else {
+            Spacer(Modifier.weight(1f))
+        }
+        if (showSort) UnifiedListControlButton(Icons.Default.Sort, "排序", onSort)
+        if (showFilter) UnifiedListControlButton(Icons.Default.FilterList, "筛选", onFilter)
+        if (showLayout) {
+            val icon = when (layout) {
+                UnifiedWorkLayout.GRID -> Icons.Default.GridView
+                UnifiedWorkLayout.ROW -> Icons.Default.ViewList
+                UnifiedWorkLayout.TEXT -> Icons.Default.TextFields
+            }
+            UnifiedListControlButton(icon, "切换列表布局", onLayout)
+        }
+        if (showColumns) UnifiedListControlButton(Icons.Default.ViewColumn, "设置列数", onColumns)
+        trailingContent()
+    }
+}
+
+@Composable
+private fun UnifiedListControlButton(
+    icon: androidx.compose.ui.graphics.vector.ImageVector,
+    description: String,
+    onClick: () -> Unit,
+) {
+    Surface(
+        color = MaterialTheme.colorScheme.surfaceContainerHigh,
+        shape = RoundedCornerShape(11.dp),
+        modifier = Modifier,
+    ) {
+        IconButton(onClick = onClick, modifier = Modifier.size(40.dp)) {
+            Icon(icon, contentDescription = description, modifier = Modifier.size(18.dp), tint = Color(0xFF5B7BA8))
+        }
+    }
+}
+
+/** 各列表共用同一筛选弹窗外壳，具体筛选项由当前列表提供。 */
+@OptIn(ExperimentalMaterial3Api::class)
+@Composable
+internal fun UnifiedListFilterSheet(
+    title: String,
+    description: String,
+    onDismiss: () -> Unit,
+    content: @Composable ColumnScope.() -> Unit,
+    actions: @Composable RowScope.() -> Unit = {},
+) {
+    ModalBottomSheet(
+        onDismissRequest = onDismiss,
+        sheetState = rememberModalBottomSheetState(skipPartiallyExpanded = true),
+        containerColor = MaterialTheme.colorScheme.surface,
+        dragHandle = { BottomSheetDefaults.DragHandle() },
+    ) {
+        Column(
+            Modifier.fillMaxWidth().navigationBarsPadding()
+                .padding(start = 20.dp, end = 20.dp, bottom = 16.dp),
+            verticalArrangement = Arrangement.spacedBy(12.dp),
+        ) {
+            Text(title, style = MaterialTheme.typography.titleLarge, fontWeight = FontWeight.Bold)
+            Text(description, style = MaterialTheme.typography.bodySmall, color = MaterialTheme.colorScheme.onSurfaceVariant)
+            Column(
+                modifier = Modifier.fillMaxWidth().weight(1f, fill = false)
+                    .heightIn(max = 440.dp).verticalScroll(rememberScrollState()),
+                verticalArrangement = Arrangement.spacedBy(14.dp),
+                content = content,
+            )
+            Row(Modifier.fillMaxWidth(), horizontalArrangement = Arrangement.End, content = actions)
+        }
     }
 }
 
