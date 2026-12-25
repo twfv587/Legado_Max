@@ -3,7 +3,7 @@ package io.legado.app.help.glide
 import android.widget.ImageView
 import com.bumptech.glide.load.DataSource
 import com.bumptech.glide.load.engine.GlideException
-import com.bumptech.glide.request.RequestBuilder
+import com.bumptech.glide.RequestBuilder
 import com.bumptech.glide.request.RequestListener
 import com.bumptech.glide.request.target.Target
 import java.util.WeakHashMap
