@@ -48,6 +48,7 @@ import androidx.compose.ui.platform.LocalContext
 import androidx.compose.ui.res.stringResource
 import androidx.compose.ui.text.font.FontWeight
 import androidx.compose.ui.unit.dp
+import kotlinx.coroutines.CancellationException
 import kotlinx.coroutines.Dispatchers
 import kotlinx.coroutines.withContext
 import androidx.compose.ui.viewinterop.AndroidView
@@ -91,6 +92,7 @@ fun BookBottomSheet(
     isRssArticle: Boolean = false,
     onAddToFavorites: ((SearchBook) -> Unit)? = null,
     onViewContent: ((SearchBook) -> Unit)? = null,
+    enableVideoPreview: Boolean = false,
 ) {
     // 使用 skipPartiallyExpanded = true，确保弹窗直接展开到最大高度
     val sheetState = rememberModalBottomSheetState(skipPartiallyExpanded = true)
@@ -106,7 +108,7 @@ fun BookBottomSheet(
     val viewContentText = stringResource(R.string.view_content)
 
     if (show && book != null) {
-        val isVideoPreview = !isRssArticle && (book.type and BookType.video) != 0
+        val isVideoPreview = enableVideoPreview && !isRssArticle && (book.type and BookType.video) != 0
         val previewPlayer = remember(book.origin, book.bookUrl, isVideoPreview) {
             if (isVideoPreview) VideoPlayer(context) else null
         }
@@ -126,10 +128,13 @@ fun BookBottomSheet(
                     player.isNeedOrientationUtils = false
                     // 弹窗没有 VideoPlayerActivity 的全屏切换宿主，隐藏无宿主的全屏入口。
                     player.findViewById<View>(R.id.fullscreen)?.visibility = View.GONE
+                    player.findViewById<View>(R.id.float_window)?.visibility = View.GONE
                     VideoPlay.startPlay(player, forcePlay = true)
                 } else {
                     Toast.makeText(context, "视频播放器初始化失败", Toast.LENGTH_SHORT).show()
                 }
+            } catch (cancelled: CancellationException) {
+                throw cancelled
             } catch (error: Throwable) {
                 Toast.makeText(
                     context,
