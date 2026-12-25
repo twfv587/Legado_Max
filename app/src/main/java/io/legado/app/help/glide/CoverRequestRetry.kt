@@ -74,19 +74,24 @@ internal object CoverNetworkRetrySignal {
                         // 预填当前在线网络，避免注册回调时系统立即发送的初始 onAvailable
                         // 被误判为网络恢复，导致刚进入页面就重复下载所有可见封面。
                         if (Build.VERSION.SDK_INT >= Build.VERSION_CODES.M) {
-                            manager.activeNetwork?.takeIf { network ->
-                                manager.getNetworkCapabilities(network)
-                                    ?.hasCapability(NetworkCapabilities.NET_CAPABILITY_INTERNET) == true
-                            }?.let(availableNetworks::add)
+                            manager.allNetworks.forEach { network ->
+                                if (
+                                    manager.getNetworkCapabilities(network)
+                                        ?.hasCapability(NetworkCapabilities.NET_CAPABILITY_INTERNET) == true
+                                ) {
+                                    availableNetworks.add(network)
+                                }
+                            }
                         }
                         hasSeenAvailableNetwork = true
                         val networkCallback = object : ConnectivityManager.NetworkCallback() {
                             override fun onAvailable(network: Network) {
                                 synchronized(this@CoverNetworkRetrySignal) {
-                                    val wasDisconnected = availableNetworks.isEmpty() && hasSeenAvailableNetwork
-                                    availableNetworks.add(network)
-                                    hasSeenAvailableNetwork = true
-                                    if (wasDisconnected) revision.update { it + 1L }
+                                    // 新的网络接口可用时重新加载；即使移动网络仍在线，
+                                    // Wi-Fi-only 封面也需要在 Wi-Fi 恢复后重试。
+                                    if (availableNetworks.add(network) && hasSeenAvailableNetwork) {
+                                        revision.update { it + 1L }
+                                    }
                                 }
                             }
 
