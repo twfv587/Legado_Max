@@ -610,7 +610,7 @@ private fun ProfileDirectoryList(
     onColumnPick: (() -> Unit)?,
 ) {
     var selected by remember(directoryUrl, filters) { mutableStateOf(emptyMap<String, String>()) }
-    var filtersExpanded by remember(directoryUrl) { mutableStateOf(false) }
+    var showFilterDialog by remember(directoryUrl) { mutableStateOf(false) }
 
     // 筛选区、人物标题、头像网格和分页状态共用一个 LazyVerticalGrid。
     // 接近底部时自动请求下一页，触发阈值与详情作品列表保持一致。
@@ -631,6 +631,68 @@ private fun ProfileDirectoryList(
             }
         }
     }
+    if (showFilterDialog) {
+        var draftSelected by remember(selected) { mutableStateOf(selected) }
+        UnifiedListFilterSheet(
+            title = "筛选人物",
+            description = "筛选条件由当前人物目录提供，应用后会重新加载人物列表。",
+            onDismiss = { showFilterDialog = false },
+            content = {
+                filters.forEach { filter ->
+                    val multi = filter.type.equals("multiselect", true) ||
+                        filter.type.equals("multi", true)
+                    val currentValues = draftSelected[filter.key].orEmpty()
+                        .split(',').filter(String::isNotBlank).toSet()
+                    Column(verticalArrangement = Arrangement.spacedBy(7.dp)) {
+                        Text(filter.label, style = MaterialTheme.typography.labelLarge, fontWeight = FontWeight.SemiBold)
+                        FlowRow(
+                            modifier = Modifier.fillMaxWidth(),
+                            horizontalArrangement = Arrangement.spacedBy(7.dp),
+                            verticalArrangement = Arrangement.spacedBy(6.dp),
+                        ) {
+                            FilterChip(
+                                selected = currentValues.isEmpty(),
+                                onClick = { draftSelected = draftSelected - filter.key },
+                                label = { Text("全部") },
+                            )
+                            filter.values.forEach { value ->
+                                FilterChip(
+                                    selected = value in currentValues,
+                                    onClick = {
+                                        val next = if (multi) {
+                                            currentValues.toMutableSet().apply {
+                                                if (value in this) remove(value) else add(value)
+                                            }
+                                        } else {
+                                            if (value in currentValues) emptySet() else setOf(value)
+                                        }
+                                        draftSelected = if (next.isEmpty()) {
+                                            draftSelected - filter.key
+                                        } else {
+                                            draftSelected + (filter.key to filter.values.filter { it in next }.joinToString(","))
+                                        }
+                                    },
+                                    label = { Text(value, maxLines = 1) },
+                                )
+                            }
+                        }
+                    }
+                }
+            },
+            actions = {
+                TextButton(onClick = { draftSelected = emptyMap() }) { Text("重置") }
+                Spacer(Modifier.width(8.dp))
+                TextButton(onClick = { showFilterDialog = false }) { Text("取消") }
+                Spacer(Modifier.width(8.dp))
+                Button(onClick = {
+                    selected = draftSelected
+                    onApplyFilters(draftSelected)
+                    showFilterDialog = false
+                }) { Text("应用") }
+            },
+        )
+    }
+
     LazyVerticalGrid(
         columns = GridCells.Fixed(columnCount.coerceIn(1, 10)),
         state = gridState,
@@ -639,99 +701,15 @@ private fun ProfileDirectoryList(
         horizontalArrangement = Arrangement.spacedBy(8.dp),
         verticalArrangement = Arrangement.spacedBy(16.dp),
     ) {
-        if (filters.isNotEmpty()) {
-            item(span = { GridItemSpan(maxLineSpan) }, key = "profile_filters") {
-                Column(
-                    Modifier.fillMaxWidth(),
-                    verticalArrangement = Arrangement.spacedBy(8.dp),
-                ) {
-                    Row(
-                        Modifier.fillMaxWidth(),
-                        verticalAlignment = Alignment.CenterVertically,
-                    ) {
-                        Text(
-                            "筛选条件",
-                            style = MaterialTheme.typography.labelLarge,
-                            fontWeight = FontWeight.SemiBold,
-                        )
-                        Spacer(Modifier.weight(1f))
-                        TextButton(onClick = { filtersExpanded = !filtersExpanded }) {
-                            Text(if (filtersExpanded) "收起筛选 －" else "展开筛选 ＋")
-                        }
-                    }
-                    if (filtersExpanded) {
-                        Column(verticalArrangement = Arrangement.spacedBy(9.dp)) {
-                            filters.forEach { filter ->
-                                Column(verticalArrangement = Arrangement.spacedBy(5.dp)) {
-                                    Text(
-                                        filter.label,
-                                        style = MaterialTheme.typography.labelLarge,
-                                        fontWeight = FontWeight.SemiBold,
-                                    )
-                                    FlowRow(
-                                        modifier = Modifier.fillMaxWidth(),
-                                        horizontalArrangement = Arrangement.spacedBy(7.dp),
-                                        verticalArrangement = Arrangement.spacedBy(6.dp),
-                                    ) {
-                                        filter.values.forEach { value ->
-                                            val multi = filter.type.equals("multiselect", true) ||
-                                                filter.type.equals("multi", true)
-                                            val selectedValues = selected[filter.key]
-                                                .orEmpty()
-                                                .split(',')
-                                                .filter(String::isNotBlank)
-                                                .toSet()
-                                            FilterChip(
-                                                selected = value in selectedValues,
-                                                onClick = {
-                                                    val next = if (multi) {
-                                                        val values = selectedValues.toMutableSet()
-                                                        if (value in values) values.remove(value) else values.add(value)
-                                                        values.joinToString(",")
-                                                    } else {
-                                                        if (selected[filter.key] == value) "" else value
-                                                    }
-                                                    val updated = selected.toMutableMap()
-                                                    if (next.isBlank()) updated.remove(filter.key)
-                                                    else updated[filter.key] = next
-                                                    selected = updated
-                                                    onApplyFilters(updated)
-                                                },
-                                                label = { Text(value, maxLines = 1) },
-                                            )
-                                        }
-                                    }
-                                }
-                            }
-                        }
-                    }
-                    HorizontalDivider()
-                }
-            }
-        }
-
         item(span = { GridItemSpan(maxLineSpan) }, key = "profile_directory_header") {
-            UnifiedListToolbar(
-                modifier = Modifier.padding(top = 2.dp),
-                verticalAlignment = Alignment.CenterVertically,
-                horizontalArrangement = Arrangement.SpaceBetween,
-            ) {
-                Text("人物", style = MaterialTheme.typography.titleSmall, fontWeight = FontWeight.SemiBold)
-                Spacer(Modifier.weight(1f))
-                Text(
-                    "已加载 ${profiles.size} 位",
-                    style = MaterialTheme.typography.labelSmall,
-                    color = MaterialTheme.colorScheme.onSurfaceVariant,
-                )
-                if (onColumnPick != null) {
-                    TextButton(onClick = onColumnPick) {
-                        Row(verticalAlignment = Alignment.CenterVertically, horizontalArrangement = Arrangement.spacedBy(4.dp)) {
-                            Icon(Icons.Default.GridView, contentDescription = null, modifier = Modifier.size(16.dp))
-                            Text("${columnCount}列")
-                        }
-                    }
-                }
-            }
+            UnifiedListControlBar(
+                title = "人物",
+                countText = "已加载 ${profiles.size} 位",
+                showFilter = filters.isNotEmpty(),
+                showColumns = onColumnPick != null,
+                onFilter = { showFilterDialog = true },
+                onColumns = { onColumnPick?.invoke() },
+            )
         }
 
         if (profiles.isEmpty()) {
