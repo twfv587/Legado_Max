@@ -1181,6 +1181,7 @@ fun WorkListScreen(
             onDismiss = { showBookSheet = false },
             onAddToShelf = actions.addToShelf,
             onShowInfo = actions.onShowBookInfo,
+            enableVideoPreview = true,
         )
     }
 }
