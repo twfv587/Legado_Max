@@ -87,6 +87,7 @@ class BookshelfFragment2() :
     private val binding by viewBinding(FragmentBookshelf2Binding::bind)
     private var bookGroups: List<BookGroup> = emptyList()
     private var booksFlowJob: Job? = null
+    private var rebuildEntriesJob: Job? = null
     override var groupId = BookGroup.IdRoot
     override var books: List<Book> = emptyList()
     override var onlyUpdateRead = false
@@ -307,7 +308,8 @@ class BookshelfFragment2() :
         val config = displayConfig
         val groups = bookGroups
         val appContext = requireContext().applicationContext
-        viewLifecycleOwner.lifecycleScope.launch {
+        rebuildEntriesJob?.cancel()
+        rebuildEntriesJob = viewLifecycleOwner.lifecycleScope.launch {
             val entries = withContext(Dispatchers.Default) {
                 val bookItems = buildBookshelfBookItems(
                     context = appContext,
@@ -322,7 +324,13 @@ class BookshelfFragment2() :
                     bookItems.forEach { add(BookshelfBookEntry(it)) }
                 }
             }
-            if (groupId != targetGroupId) return@launch
+            // 同一分组内也可能连续收到数据库/配置更新；旧的后台建模结果不能覆盖新列表。
+            if (
+                groupId != targetGroupId ||
+                displays !== shelfDisplays ||
+                config != displayConfig ||
+                groups !== bookGroups
+            ) return@launch
             shelfEntries = entries
             lastCommittedGroupId = targetGroupId
             updateTagBarVisibility()
