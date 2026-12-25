@@ -1,6 +1,9 @@
 package io.legado.app.help.glide
 
+import android.content.Context
 import android.graphics.drawable.Drawable
+import android.net.ConnectivityManager
+import android.net.Network
 import android.view.View
 import android.widget.ImageView
 import com.bumptech.glide.Glide
@@ -13,6 +16,9 @@ import com.bumptech.glide.request.target.Target
 import java.io.IOException
 import java.lang.ref.WeakReference
 import java.util.WeakHashMap
+import kotlinx.coroutines.flow.MutableStateFlow
+import kotlinx.coroutines.flow.StateFlow
+import kotlinx.coroutines.flow.asStateFlow
 
 /**
  * 封面失败分类与重试退避策略。
@@ -41,6 +47,43 @@ internal object CoverRetryPolicy {
             }
         }
         return if (causes.any { it is IOException }) IO_RETRY_DELAY_MS else null
+    }
+}
+
+/**
+ * 进程级网络恢复信号。只注册一个系统网络回调，避免每个封面 View/Compose 条目
+ * 各自注册 callback；默认网络重新可用时，仍在组合中的封面会重新发起一次受控加载。
+ */
+internal object CoverNetworkRetrySignal {
+    private val revision = MutableStateFlow(0L)
+    private var callback: ConnectivityManager.NetworkCallback? = null
+
+    fun observe(context: Context): StateFlow<Long> {
+        if (callback == null) {
+            synchronized(this) {
+                if (callback == null) {
+                    val manager = context.applicationContext
+                        .getSystemService(Context.CONNECTIVITY_SERVICE) as? ConnectivityManager
+                    if (manager != null) {
+                        val networkCallback = object : ConnectivityManager.NetworkCallback() {
+                            override fun onAvailable(network: Network) {
+                                revision.value = revision.value + 1L
+                            }
+                        }
+                        runCatching {
+                            manager.registerDefaultNetworkCallback(networkCallback)
+                            callback = networkCallback
+                        }
+                    }
+                }
+            }
+        }
+        return revision.asStateFlow()
+    }
+
+    /** 供页面级手动刷新入口调用；不直接发起请求，只让当前可见封面重新执行加载。 */
+    fun requestReload() {
+        revision.value = revision.value + 1L
     }
 }
 
