@@ -225,6 +225,14 @@ fun HomepageScreen(
                             .weight(1f)
                             .padding(start = 16.dp),
                     )
+                    // 全局搜索快捷入口
+                    IconButton(onClick = { GlobalSearchActivity.start(context) }) {
+                        Icon(
+                            imageVector = Icons.Default.Search,
+                            contentDescription = "全局搜索",
+                            tint = topBarColors.contentColor,
+                        )
+                    }
                     // 模块管理
                     IconButton(onClick = { showManageSheet = true }) {
                         Icon(
@@ -324,24 +332,37 @@ fun HomepageScreen(
         },
     ) { paddingValues ->
         if (uiState.modules.isEmpty() && !uiState.isRefreshing) {
-            Box(
+            Column(
                 modifier = Modifier
                     .fillMaxSize()
                     .padding(paddingValues),
-                contentAlignment = Alignment.Center,
             ) {
-                Column(horizontalAlignment = Alignment.CenterHorizontally) {
-                    Text(
-                        text = stringResource(R.string.homepage_empty_title),
-                        style = MaterialTheme.typography.bodyLarge,
-                        color = pageSecondaryTextColor(),
-                    )
-                    Text(
-                        text = stringResource(R.string.homepage_empty_desc),
-                        style = MaterialTheme.typography.bodySmall,
-                        color = pageSecondaryTextColor().copy(alpha = 0.6f),
-                        modifier = Modifier.padding(top = 4.dp),
-                    )
+                HomepageQuickAccessHeader(
+                    recentBooks = recentBooks,
+                    onSearchClick = { GlobalSearchActivity.start(context) },
+                    onRecentBookClick = { book ->
+                        onBookClick(book.name, book.author, book.bookUrl, book.origin, book.getDisplayCover(), book.type)
+                    },
+                )
+                Box(
+                    modifier = Modifier
+                        .fillMaxWidth()
+                        .weight(1f),
+                    contentAlignment = Alignment.Center,
+                ) {
+                    Column(horizontalAlignment = Alignment.CenterHorizontally) {
+                        Text(
+                            text = stringResource(R.string.homepage_empty_title),
+                            style = MaterialTheme.typography.bodyLarge,
+                            color = pageSecondaryTextColor(),
+                        )
+                        Text(
+                            text = stringResource(R.string.homepage_empty_desc),
+                            style = MaterialTheme.typography.bodySmall,
+                            color = pageSecondaryTextColor().copy(alpha = 0.6f),
+                            modifier = Modifier.padding(top = 4.dp),
+                        )
+                    }
                 }
             }
         } else if (layoutMode == 1) {
