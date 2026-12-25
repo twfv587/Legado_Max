@@ -113,6 +113,7 @@ import io.legado.app.help.glide.CoverLoader
 import io.legado.app.ui.book.explore.compose.UnifiedListToolbar
 import io.legado.app.ui.book.explore.compose.UnifiedListControlBar
 import io.legado.app.ui.book.explore.compose.UnifiedListFilterSheet
+import io.legado.app.ui.book.explore.compose.UnifiedColumnCountSheet
 import io.legado.app.ui.book.explore.compose.UnifiedListState
 import io.legado.app.ui.book.explore.compose.UnifiedWorkCard
 import io.legado.app.ui.book.explore.compose.UnifiedWorkLayout
@@ -606,24 +607,14 @@ internal fun ProfileDetailPage(
         )
     }
     if (showColumnDialog) {
-        AlertDialog(
-            onDismissRequest = { showColumnDialog = false },
-            title = { Text("设置作品列数") },
-            text = {
-                Column(verticalArrangement = Arrangement.spacedBy(10.dp)) {
-                    Text("选择每行显示的作品数量。", style = MaterialTheme.typography.bodySmall, color = MaterialTheme.colorScheme.onSurfaceVariant)
-                    FlowRow(horizontalArrangement = Arrangement.spacedBy(8.dp), verticalArrangement = Arrangement.spacedBy(8.dp)) {
-                        (1..10).forEach { count ->
-                            FilterChip(
-                                selected = workColumnCount == count,
-                                onClick = { workColumnCount = count },
-                                label = { Text("$count 列") },
-                            )
-                        }
-                    }
-                }
+        UnifiedColumnCountSheet(
+            current = workColumnCount,
+            description = "选择作品网格每行显示的列数。",
+            onDismiss = { showColumnDialog = false },
+            onApply = {
+                workColumnCount = it
+                showColumnDialog = false
             },
-            confirmButton = { TextButton(onClick = { showColumnDialog = false }) { Text("完成") } },
         )
     }
     if (showSortDialog) {
