@@ -93,6 +93,7 @@ class BooksFragment() : BaseFragment(R.layout.fragment_books) {
 
     /** 当前展示的书籍（已按标签筛选，供目录更新与重新构建条目复用） */
     private var shelfDisplays: List<BookShelfDisplay> = emptyList()
+    private var shelfItemsRevision = 0L
     private var displayConfig by mutableStateOf(BookshelfDisplayConfig.fromAppConfig())
     private var shelfItems by mutableStateOf<List<BookshelfBookItem>>(emptyList())
     private var bottomPaddingPx by mutableIntStateOf(0)
@@ -200,6 +201,7 @@ class BooksFragment() : BaseFragment(R.layout.fragment_books) {
             ).catch {
                 AppLog.put("书架更新出错", it)
             }.conflate().flowOn(Dispatchers.Default).collect { (filtered, items) ->
+                shelfItemsRevision++
                 shelfDisplays = filtered
                 binding.tvEmptyMsg.isGone = filtered.isNotEmpty()
                 binding.refreshLayout.isEnabled = enableRefresh && filtered.isNotEmpty()
@@ -242,9 +244,26 @@ class BooksFragment() : BaseFragment(R.layout.fragment_books) {
             repeatOnLifecycle(Lifecycle.State.RESUMED) {
                 while (isActive) {
                     if (shelfDisplays.isNotEmpty()) {
-                        // 相对时间刷新是 O(书籍数) 的逐本计算，放后台做
+                        // 相对时间刷新是 O(书籍数) 的逐本计算，放后台做。
+                        // 若期间数据库流提交了新列表，丢弃这次旧快照，避免覆盖较新的条目。
+                        val revision = shelfItemsRevision
                         val displays = shelfDisplays
-                        shelfItems = withContext(Dispatchers.Default) { buildItems(displays) }
+                        val config = displayConfig
+                        val refreshed = withContext(Dispatchers.Default) {
+                            buildBookshelfBookItems(
+                                context = requireContext().applicationContext,
+                                displays = displays,
+                                displayConfig = config,
+                                isUpdating = ::isUpdate,
+                            )
+                        }
+                        if (
+                            revision == shelfItemsRevision &&
+                            displays === shelfDisplays &&
+                            config == displayConfig
+                        ) {
+                            shelfItems = refreshed
+                        }
                     }
                     delay(30 * 1000)
                 }
