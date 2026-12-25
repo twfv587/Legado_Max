@@ -645,43 +645,49 @@ internal fun ProfileDetailPage(
         )
     }
     if (showFilterDialog) {
-        AlertDialog(
-            onDismissRequest = { showFilterDialog = false },
-            title = { Text("选择筛选条件") },
-            text = {
-                Column(
-                    modifier = Modifier.heightIn(max = 420.dp).verticalScroll(rememberScrollState()),
-                    verticalArrangement = Arrangement.spacedBy(4.dp),
-                ) {
-                    filterOptions.forEach { filter ->
-                        Text(
-                            filter.label,
-                            style = MaterialTheme.typography.labelLarge,
-                            color = MaterialTheme.colorScheme.onSurfaceVariant,
-                        )
-                        filter.values.forEach { value ->
-                            TextButton(
-                                onClick = {
-                                    val updatedFilters = if (value == "所有" || value == "全部") {
-                                        selectedFilters - filter.key
-                                    } else {
-                                        selectedFilters + (filter.key to value)
-                                    }
-                                    onWorkQueryChanged(selectedSortKey, updatedFilters)
-                                    showFilterDialog = false
-                                },
-                                modifier = Modifier.fillMaxWidth(),
-                            ) {
-                                Text(
-                                    if ((selectedFilters[filter.key] ?: "所有") == value) "✓ $value" else value
+        var draftFilters by remember(selectedFilters) { mutableStateOf(selectedFilters) }
+        UnifiedListFilterSheet(
+            title = "筛选作品",
+            description = "筛选条件由当前人物资料页提供，应用后会重新加载作品列表。",
+            onDismiss = { showFilterDialog = false },
+            content = {
+                filterOptions.forEach { filter ->
+                    val current = draftFilters[filter.key].orEmpty()
+                    Column(verticalArrangement = Arrangement.spacedBy(7.dp)) {
+                        Text(filter.label, style = MaterialTheme.typography.labelLarge, fontWeight = FontWeight.SemiBold)
+                        FlowRow(
+                            modifier = Modifier.fillMaxWidth(),
+                            horizontalArrangement = Arrangement.spacedBy(7.dp),
+                            verticalArrangement = Arrangement.spacedBy(6.dp),
+                        ) {
+                            FilterChip(
+                                selected = current.isBlank(),
+                                onClick = { draftFilters = draftFilters - filter.key },
+                                label = { Text("全部") },
+                            )
+                            filter.values.filterNot { it == "所有" || it == "全部" }.forEach { value ->
+                                FilterChip(
+                                    selected = current == value,
+                                    onClick = {
+                                        draftFilters = if (current == value) draftFilters - filter.key
+                                            else draftFilters + (filter.key to value)
+                                    },
+                                    label = { Text(value, maxLines = 1) },
                                 )
                             }
                         }
                     }
                 }
             },
-            confirmButton = {
-                TextButton(onClick = { showFilterDialog = false }) { Text("关闭") }
+            actions = {
+                TextButton(onClick = { draftFilters = emptyMap() }) { Text("重置") }
+                Spacer(Modifier.width(8.dp))
+                TextButton(onClick = { showFilterDialog = false }) { Text("取消") }
+                Spacer(Modifier.width(8.dp))
+                Button(onClick = {
+                    onWorkQueryChanged(selectedSortKey, draftFilters)
+                    showFilterDialog = false
+                }) { Text("应用") }
             },
         )
     }
@@ -807,92 +813,42 @@ internal fun ProfileDetailPage(
             }
         }
         item {
-            UnifiedListToolbar(
-                modifier = Modifier,
-                verticalAlignment = Alignment.CenterVertically,
-                horizontalArrangement = Arrangement.Start,
-            ) {
-                Text(
-                    if (profile?.profileType == "maker") "发行商作品" else "全部作品",
-                    modifier = Modifier.weight(1f),
-                    style = MaterialTheme.typography.titleLarge,
-                    fontWeight = FontWeight.Bold,
-                )
-                TextButton(
-                    onClick = {
-                        pageInput = page.toString()
-                        showPageDialog = true
-                    },
-                    contentPadding = PaddingValues(horizontal = 8.dp, vertical = 6.dp),
-                ) {
-                    Icon(Icons.Default.Pages, contentDescription = null, modifier = Modifier.size(15.dp), tint = androidx.compose.ui.graphics.Color(0xFF5B7BA8))
-                    Spacer(Modifier.width(4.dp))
-                    Text("第 $page 页", color = androidx.compose.ui.graphics.Color(0xFF2D3643))
-                }
-                IconButton(onClick = { showColumnDialog = true }) {
-                    Icon(Icons.Default.ViewColumn, contentDescription = "设置作品列数", modifier = Modifier.size(17.dp), tint = androidx.compose.ui.graphics.Color(0xFF5B7BA8))
-                }
-                IconButton(onClick = {
-                        worksLayout = when (worksLayout) {
-                            "grid" -> "list"
-                            "list" -> "text"
-                            else -> "grid"
-                        }
-                    }) {
-                    Icon(
-                        when (worksLayout) {
-                            "grid" -> Icons.Default.ViewList
-                            "list" -> Icons.Default.TextFields
-                            else -> Icons.Default.GridView
-                        },
-                        contentDescription = when (worksLayout) {
-                            "grid" -> "切换为图文列表"
-                            "list" -> "切换为纯文字列表"
-                            else -> "切换为网格列表"
-                        },
-                    )
-                }
-            }
-        }
-        if (sortOptions.isNotEmpty() || filterOptions.isNotEmpty()) {
-            item {
-                UnifiedListToolbar(
-                    modifier = Modifier.padding(horizontal = 14.dp),
-                    horizontalArrangement = Arrangement.SpaceBetween,
-                    verticalAlignment = Alignment.CenterVertically,
-                ) {
-                    if (sortOptions.isNotEmpty()) {
-                        Surface(
-                            color = MaterialTheme.colorScheme.surfaceContainerHigh,
-                            shape = RoundedCornerShape(11.dp),
-                            modifier = Modifier.clickable { showSortDialog = true },
-                        ) {
-                            Row(
-                                Modifier.padding(horizontal = 11.dp, vertical = 10.dp),
-                                verticalAlignment = Alignment.CenterVertically,
-                                horizontalArrangement = Arrangement.spacedBy(5.dp),
-                            ) {
-                                Icon(Icons.Default.Sort, null, modifier = Modifier.size(17.dp), tint = MaterialTheme.colorScheme.primary)
-                            }
-                        }
+            UnifiedListControlBar(
+                title = if (profile?.profileType == "maker") "发行商作品" else "全部作品",
+                countText = "第 $page 页",
+                showSort = sortOptions.isNotEmpty(),
+                showFilter = filterOptions.isNotEmpty(),
+                showLayout = true,
+                showColumns = true,
+                layout = when (worksLayout) {
+                    "grid" -> UnifiedWorkLayout.GRID
+                    "text" -> UnifiedWorkLayout.TEXT
+                    else -> UnifiedWorkLayout.ROW
+                },
+                onSort = { showSortDialog = true },
+                onFilter = { showFilterDialog = true },
+                onLayout = {
+                    worksLayout = when (worksLayout) {
+                        "grid" -> "list"
+                        "list" -> "text"
+                        else -> "grid"
                     }
-                    if (filterOptions.isNotEmpty()) {
-                        Surface(
-                            color = MaterialTheme.colorScheme.surfaceContainerHigh,
-                            shape = RoundedCornerShape(11.dp),
-                            modifier = Modifier.clickable { showFilterDialog = true },
-                        ) {
-                            Row(
-                                Modifier.padding(horizontal = 11.dp, vertical = 10.dp),
-                                verticalAlignment = Alignment.CenterVertically,
-                                horizontalArrangement = Arrangement.spacedBy(5.dp),
-                            ) {
-                                Icon(Icons.Default.FilterList, null, modifier = Modifier.size(17.dp), tint = MaterialTheme.colorScheme.primary)
-                            }
-                        }
+                },
+                onColumns = { showColumnDialog = true },
+                trailingContent = {
+                    TextButton(
+                        onClick = {
+                            pageInput = page.toString()
+                            showPageDialog = true
+                        },
+                        contentPadding = PaddingValues(horizontal = 6.dp),
+                    ) {
+                        Icon(Icons.Default.Pages, contentDescription = "跳转页数", modifier = Modifier.size(16.dp))
+                        Spacer(Modifier.width(3.dp))
+                        Text("跳页")
                     }
-                }
-            }
+                },
+            )
         }
         when {
             loading && works.isEmpty() -> item { UnifiedListState(loading = true, error = null, emptyMessage = "") }
