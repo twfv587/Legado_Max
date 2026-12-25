@@ -42,7 +42,9 @@ import io.legado.app.ui.widgets.work.toWorkCardData
 import io.legado.app.utils.getPrefBoolean
 import io.legado.app.utils.putPrefBoolean
 import io.legado.app.utils.startActivity
+import kotlinx.coroutines.CancellationException
 import kotlinx.coroutines.Dispatchers
+import kotlinx.coroutines.Job
 import kotlinx.coroutines.async
 import kotlinx.coroutines.awaitAll
 import kotlinx.coroutines.launch
@@ -71,6 +73,8 @@ class GlobalSearchActivity : BaseComposeActivity() {
     private var results by mutableStateOf<List<GlobalSourceResult>>(emptyList())
     private var history by mutableStateOf<List<String>>(emptyList())
     private var searching by mutableStateOf(false)
+    private var searchJob: Job? = null
+    private var searchGeneration = 0L
     private var hasSearched by mutableStateOf(false)
     private var sourceMenuExpanded by mutableStateOf(false)
     private var historyFocused by mutableStateOf(false)
@@ -98,7 +102,11 @@ class GlobalSearchActivity : BaseComposeActivity() {
 
     private fun runSearch(value: String = keyword) {
         val key = value.trim()
-        if (key.isEmpty() || searching) return
+        if (key.isEmpty()) return
+
+        // 新搜索优先：取消上一轮，避免旧请求继续占用资源或覆盖新结果。
+        searchJob?.cancel()
+        val generation = ++searchGeneration
         keyword = key
         searching = true
         hasSearched = true
@@ -111,57 +119,77 @@ class GlobalSearchActivity : BaseComposeActivity() {
             }
         }
         val precision = precisionSearch
+        val filterKey = mediaFilterKey
         results = targets.map { GlobalSourceResult(it, loading = true) }
-        lifecycleScope.launch {
-            withContext(Dispatchers.IO) {
-                val old = appDb.searchKeywordDao.get(key)
-                if (old == null) appDb.searchKeywordDao.insert(SearchKeyword(key, 1))
-                else {
-                    old.usage += 1
-                    old.lastUseTime = System.currentTimeMillis()
-                    appDb.searchKeywordDao.update(old)
+        searchJob = lifecycleScope.launch {
+            try {
+                withContext(Dispatchers.IO) {
+                    val old = appDb.searchKeywordDao.get(key)
+                    if (old == null) appDb.searchKeywordDao.insert(SearchKeyword(key, 1))
+                    else {
+                        old.usage += 1
+                        old.lastUseTime = System.currentTimeMillis()
+                        appDb.searchKeywordDao.update(old)
+                    }
                 }
-            }
-            history = withContext(Dispatchers.IO) {
-                appDb.searchKeywordDao.all.sortedByDescending { it.lastUseTime }.take(30).map { it.word }
-            }
-            val gate = Semaphore(4)
-            targets.mapIndexed { index, part ->
-                async(Dispatchers.IO) {
-                    gate.withPermit {
-                        try {
-                            val source = withContext(Dispatchers.IO) { part.getBookSource() }
-                                ?: throw IllegalStateException("书源不存在或已删除")
-                            val books = withTimeout(30_000L) {
-                                WebBook.searchBookAwait(
-                                    source, key, 1,
-                                    filter = { name, author, kind ->
-                                        !precision || name.contains(key) || author.contains(key) || kind?.contains(key) == true
-                                    },
-                                ).filter { mediaFilterKey.matches(it) }
-                            }
-                            books.forEach { it.releaseHtmlData() }
-                            withContext(Dispatchers.Main) {
-                                results = results.toMutableList().also {
-                                    if (index in it.indices) it[index] = GlobalSourceResult(part, books, finished = true)
+                if (generation != searchGeneration) return@launch
+                history = withContext(Dispatchers.IO) {
+                    appDb.searchKeywordDao.all.sortedByDescending { it.lastUseTime }.take(30).map { it.word }
+                }
+                val gate = Semaphore(4)
+                targets.mapIndexed { index, part ->
+                    async(Dispatchers.IO) {
+                        gate.withPermit {
+                            try {
+                                val source = withContext(Dispatchers.IO) { part.getBookSource() }
+                                    ?: throw IllegalStateException("书源不存在或已删除")
+                                val books = withTimeout(30_000L) {
+                                    WebBook.searchBookAwait(
+                                        source, key, 1,
+                                        filter = { name, author, kind ->
+                                            !precision || name.contains(key) || author.contains(key) || kind?.contains(key) == true
+                                        },
+                                    ).filter { filterKey.matches(it) }
                                 }
-                            }
-                        } catch (e: Exception) {
-                            withContext(Dispatchers.Main) {
-                                results = results.toMutableList().also {
-                                    if (index in it.indices) it[index] = GlobalSourceResult(
-                                        part, error = e.localizedMessage ?: "搜索失败", finished = true
-                                    )
+                                books.forEach { it.releaseHtmlData() }
+                                withContext(Dispatchers.Main) {
+                                    if (generation == searchGeneration) {
+                                        results = results.toMutableList().also {
+                                            if (index in it.indices) it[index] = GlobalSourceResult(part, books, finished = true)
+                                        }
+                                    }
+                                }
+                            } catch (e: CancellationException) {
+                                throw e
+                            } catch (e: Exception) {
+                                withContext(Dispatchers.Main) {
+                                    if (generation == searchGeneration) {
+                                        results = results.toMutableList().also {
+                                            if (index in it.indices) it[index] = GlobalSourceResult(
+                                                part, error = e.localizedMessage ?: "搜索失败", finished = true
+                                            )
+                                        }
+                                    }
                                 }
                             }
                         }
                     }
+                }.awaitAll()
+            } catch (e: CancellationException) {
+                throw e
+            } catch (e: Exception) {
+                if (generation == searchGeneration) {
+                    // 历史记录或调度环节异常时，也不能让搜索按钮永久处于忙碌状态。
+                    android.util.Log.e("GlobalSearch", "Global search failed", e)
                 }
-            }.awaitAll()
-            searching = false
+            } finally {
+                if (generation == searchGeneration) {
+                    searching = false
+                    searchJob = null
+                }
+            }
         }
     }
-
     private fun openBook(book: SearchBook) {
         val playlistId = VideoPlay.registerVideoPlaylist(results.flatMap { it.books }, book.bookUrl, book.origin)
         startActivity<NewBookDetailActivity> {
