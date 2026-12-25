@@ -59,7 +59,7 @@ internal fun ExploreKindsContent(
         modifier = modifier
             .fillMaxWidth()
             // 保留原分类区 11dp 水平内边距，避免这次布局算法移植顺带改变页面边缘对齐。
-            .padding(horizontal = AppDimens.exploreKindsHorizontalPadding, top = AppDimens.exploreKindsTopSpacing),
+            .padding(start = AppDimens.exploreKindsHorizontalPadding, end = AppDimens.exploreKindsHorizontalPadding, top = AppDimens.exploreKindsTopSpacing),
     ) {
         val rowWidthPx = constraints.maxWidth
         val gapPxFloat = with(density) { AppDimens.exploreKindSpacing.toPx() }
