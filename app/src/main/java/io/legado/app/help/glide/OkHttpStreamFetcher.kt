@@ -50,8 +50,11 @@ class OkHttpStreamFetcher(
 
     @Volatile
     private var call: Call? = null
+    @Volatile
+    private var isCancelled = false
 
     override fun loadData(priority: Priority, callback: DataFetcher.DataCallback<in InputStream>) {
+        if (isCancelled) return
         val loadOnlyWifi = options.get(OkHttpModelLoader.loadOnlyWifiOption) ?: false
         if (loadOnlyWifi && !appCtx.isWifiConnect) {
             callback.onLoadFailed(NoStackTraceException("只在wifi加载图片"))
@@ -71,17 +74,27 @@ class OkHttpStreamFetcher(
         val requestBuilder = Request.Builder().url(analyzedUrl.toStringUrl())
         requestBuilder.addHeaders(analyzedUrl.headers)
         val request: Request = requestBuilder.build()
-        this.callback = callback
-        call = if (manga) {
+        val newCall = if (manga) {
             okHttpClientManga.newCall(request)
         } else {
             okHttpClient.newCall(request)
         }
-        call?.enqueue(this)
+        synchronized(this) {
+            if (isCancelled) {
+                newCall.cancel()
+                return
+            }
+            this.callback = callback
+            call = newCall
+        }
+        newCall.enqueue(this)
     }
 
     override fun cleanup() {
-        synchronized(this) { callback = null }
+        synchronized(this) {
+            isCancelled = true
+            callback = null
+        }
         kotlin.runCatching {
             stream?.close()
         }
@@ -91,8 +104,12 @@ class OkHttpStreamFetcher(
 
     override fun cancel() {
         // Glide 取消请求后不应再收到异步解密协程的迟到回调。
-        synchronized(this) { callback = null }
-        call?.cancel()
+        val currentCall = synchronized(this) {
+            isCancelled = true
+            callback = null
+            call
+        }
+        currentCall?.cancel()
         coroutineContext.cancel()
     }
 
