@@ -78,6 +78,7 @@ class NewBookDetailActivity : VMBaseActivity<ComposeOnlyBinding, BookInfoViewMod
     override val viewModel: BookInfoViewModel by viewModels()
 
     private var detailBook by mutableStateOf<Book?>(null, referentialEqualityPolicy())
+    private var detailAuthor by mutableStateOf("")
     private var isInBookshelf by mutableStateOf(false)
     private var detailChapters by mutableStateOf<List<BookChapter>>(emptyList())
     private var authorWorks by mutableStateOf<List<SearchBook>>(emptyList())
@@ -127,6 +128,7 @@ class NewBookDetailActivity : VMBaseActivity<ComposeOnlyBinding, BookInfoViewMod
                     when {
                         detailBook != null -> DetailPagesScreen(
                             book = detailBook!!,
+                            author = detailAuthor,
                             chapters = detailChapters,
                             authorWorks = authorWorks,
                             authorWorksLoading = authorWorksLoading,
@@ -187,6 +189,7 @@ class NewBookDetailActivity : VMBaseActivity<ComposeOnlyBinding, BookInfoViewMod
         }
         (binding.root as FrameLayout).addView(composeView)
         viewModel.bookData.observe(this) { book ->
+            detailAuthor = book.author
             detailBook = book
             isInBookshelf = viewModel.inBookshelf
             loading = false
@@ -233,6 +236,7 @@ class NewBookDetailActivity : VMBaseActivity<ComposeOnlyBinding, BookInfoViewMod
         super.onNewIntent(intent)
         setIntent(intent)
         detailBook = null
+        detailAuthor = ""
         isInBookshelf = false
         detailChapters = emptyList()
         authorWorks = emptyList()
