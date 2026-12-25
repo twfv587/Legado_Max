@@ -31,6 +31,7 @@ import io.legado.app.help.book.BookTagManagement
 import io.legado.app.help.book.BookTagMatcher
 import io.legado.app.help.book.toSmartTagSnapshot
 import io.legado.app.help.config.AppConfig
+import io.legado.app.help.glide.CoverNetworkRetrySignal
 import io.legado.app.lib.theme.accentColor
 import io.legado.app.ui.book.group.GroupEditDialog
 import io.legado.app.ui.book.info.BookInfoActivity
@@ -145,6 +146,7 @@ class BookshelfFragment2() :
         binding.refreshLayout.setOnChildScrollUpCallback { _, _ -> canScrollBackward }
         binding.refreshLayout.setOnRefreshListener {
             binding.refreshLayout.isRefreshing = false
+            CoverNetworkRetrySignal.requestReload()
             activityViewModel.upToc(books, onlyUpdateRead)
         }
         binding.composeContentSwitch.setViewCompositionStrategy(
