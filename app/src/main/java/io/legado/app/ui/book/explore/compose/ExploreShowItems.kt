@@ -23,6 +23,7 @@ import androidx.compose.foundation.shape.RoundedCornerShape
 import androidx.compose.material3.MaterialTheme
 import androidx.compose.material3.Text
 import androidx.compose.runtime.Composable
+import androidx.compose.runtime.collectAsState
 import androidx.compose.runtime.LaunchedEffect
 import androidx.compose.runtime.getValue
 import androidx.compose.runtime.mutableFloatStateOf
@@ -451,6 +452,7 @@ fun ExploreWaterfallCover(
     modifier: Modifier = Modifier,
 ) {
     val context = LocalContext.current
+    val networkRetryVersion by CoverNetworkRetrySignal.observe(context).collectAsState()
     val cleanName = book.name?.replace(AppPattern.bdRegex, "")?.trim()
     val cleanAuthor = book.author?.replace(AppPattern.bdRegex, "")?.trim()
     val galleryCover = remember(book.galleryIdentity(), book.coverUrl) {
@@ -489,7 +491,7 @@ fun ExploreWaterfallCover(
     }
     var bounds by remember { mutableStateOf(IntSize.Zero) }
 
-    LaunchedEffect(requestKey, bounds) {
+    LaunchedEffect(requestKey, bounds, networkRetryVersion) {
         if (bounds.width <= 0) return@LaunchedEffect
         when {
             drawNameOverlay -> {
