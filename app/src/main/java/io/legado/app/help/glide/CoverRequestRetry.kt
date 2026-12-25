@@ -59,6 +59,8 @@ internal object CoverRetryPolicy {
  */
 internal object CoverNetworkRetrySignal {
     private val revision = MutableStateFlow(0L)
+    private val availableNetworks = mutableSetOf<Network>()
+    private var hasSeenAvailableNetwork = false
     private var callback: ConnectivityManager.NetworkCallback? = null
 
     fun observe(context: Context): StateFlow<Long> {
@@ -70,7 +72,18 @@ internal object CoverNetworkRetrySignal {
                     if (manager != null) {
                         val networkCallback = object : ConnectivityManager.NetworkCallback() {
                             override fun onAvailable(network: Network) {
-                                revision.update { it + 1L }
+                                synchronized(this@CoverNetworkRetrySignal) {
+                                    val wasDisconnected = availableNetworks.isEmpty() && hasSeenAvailableNetwork
+                                    availableNetworks.add(network)
+                                    hasSeenAvailableNetwork = true
+                                    if (wasDisconnected) revision.update { it + 1L }
+                                }
+                            }
+
+                            override fun onLost(network: Network) {
+                                synchronized(this@CoverNetworkRetrySignal) {
+                                    availableNetworks.remove(network)
+                                }
                             }
                         }
                         runCatching {
