@@ -129,85 +129,24 @@ fun WorkListContent(
 
     Column(modifier.fillMaxSize().background(MaterialTheme.colorScheme.background)) {
         if (showToolbar && !controller.isProfileDirectory) {
-            UnifiedListToolbar(
-                modifier = Modifier.padding(horizontal = 14.dp, vertical = 8.dp),
-                verticalAlignment = Alignment.CenterVertically,
-                horizontalArrangement = Arrangement.SpaceBetween,
-            ) {
-                if (controller.exploreSortOptions.isNotEmpty()) {
-                    Surface(
-                        color = MaterialTheme.colorScheme.surfaceContainerHigh,
-                        shape = RoundedCornerShape(11.dp),
-                        modifier = Modifier.clickable { showSortDialog = true },
-                    ) {
-                        Row(
-                            Modifier.padding(horizontal = 10.dp, vertical = 9.dp),
-                            verticalAlignment = Alignment.CenterVertically,
-                            horizontalArrangement = Arrangement.spacedBy(5.dp),
-                        ) {
-                            Icon(Icons.Default.Sort, null, modifier = Modifier.size(17.dp), tint = Color(0xFF5B7BA8))
-                        }
-                    }
-                }
-                if (controller.exploreFilterOptions.isNotEmpty() || selectKinds.isNotEmpty()) {
-                    Surface(
-                        color = MaterialTheme.colorScheme.surfaceContainerHigh,
-                        shape = RoundedCornerShape(11.dp),
-                        modifier = Modifier.clickable { showFilterDialog = true },
-                    ) {
-                        Row(
-                            Modifier.padding(horizontal = 10.dp, vertical = 9.dp),
-                            verticalAlignment = Alignment.CenterVertically,
-                            horizontalArrangement = Arrangement.spacedBy(5.dp),
-                        ) {
-                            Icon(Icons.Default.FilterList, null, modifier = Modifier.size(17.dp), tint = Color(0xFF5B7BA8))
-                        }
-                    }
-                }
-                Surface(
-                    color = MaterialTheme.colorScheme.surfaceContainerHigh,
-                    shape = RoundedCornerShape(11.dp),
-                    modifier = Modifier.clickable { controller.switchLayout() },
-                ) {
-                    Row(
-                        modifier = Modifier.size(40.dp),
-                        verticalAlignment = Alignment.CenterVertically,
-                        horizontalArrangement = Arrangement.Center,
-                    ) {
-                        Icon(
-                            when (controller.layoutMode) {
-                                EXPLORE_LAYOUT_GRID -> Icons.Default.GridView
-                                EXPLORE_LAYOUT_TEXT -> Icons.Default.TextFields
-                                else -> Icons.Default.ViewList
-                            },
-                            contentDescription = "切换作品展示模式",
-                            modifier = Modifier.size(17.dp),
-                            tint = Color(0xFF5B7BA8),
-                        )
-
-                    }
-                }
-                Surface(
-                    color = MaterialTheme.colorScheme.surfaceContainerHigh,
-                    shape = RoundedCornerShape(11.dp),
-                    modifier = Modifier.clickable {
-                        columnDraft = controller.effectiveColumnCount()
-                        showColumnSheet = true
-                    },
-                ) {
-                    Box(
-                        Modifier.size(40.dp),
-                        contentAlignment = Alignment.Center,
-                    ) {
-                        Icon(
-                            Icons.Default.ViewColumn,
-                            contentDescription = "设置作品列数",
-                            modifier = Modifier.size(17.dp),
-                            tint = Color(0xFF5B7BA8),
-                        )
-                    }
-                }
-            }
+            UnifiedListControlBar(
+                showSort = controller.exploreSortOptions.isNotEmpty(),
+                showFilter = controller.exploreFilterOptions.isNotEmpty() || selectKinds.isNotEmpty(),
+                showLayout = true,
+                showColumns = true,
+                layout = when (controller.layoutMode) {
+                    EXPLORE_LAYOUT_GRID -> UnifiedWorkLayout.GRID
+                    EXPLORE_LAYOUT_TEXT -> UnifiedWorkLayout.TEXT
+                    else -> UnifiedWorkLayout.ROW
+                },
+                onSort = { showSortDialog = true },
+                onFilter = { showFilterDialog = true },
+                onLayout = { controller.switchLayout() },
+                onColumns = {
+                    columnDraft = controller.effectiveColumnCount()
+                    showColumnSheet = true
+                },
+            )
             if (filterKindsError != null) {
                 Text(
                     "筛选项读取失败：$filterKindsError",
