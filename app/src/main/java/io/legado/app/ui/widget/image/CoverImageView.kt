@@ -66,6 +66,7 @@ class CoverImageView @JvmOverloads constructor(
     attrs: AttributeSet? = null,
 ) : AppCompatImageView(context, attrs) {
     init {
+        CoverRequestRetry.cancel(this)
         updateCoverBackground()
     }
     companion object {
@@ -514,7 +515,7 @@ class CoverImageView @JvmOverloads constructor(
                 builder.override(overrideWidth, overrideHeight)
             }
             if (fitOriginalAspectRatio) builder.fitCenter() else builder.centerCrop()
-            builder.into(this)
+            CoverRequestRetry.load(builder, this)
         }
     }
 
@@ -543,6 +544,7 @@ class CoverImageView @JvmOverloads constructor(
     }
 
     override fun onDetachedFromWindow() {
+        CoverRequestRetry.cancel(this)
         currentJob?.cancel()
         currentJob = null
         super.onDetachedFromWindow()
