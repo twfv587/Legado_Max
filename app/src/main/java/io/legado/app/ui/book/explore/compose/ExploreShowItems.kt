@@ -53,7 +53,6 @@ import io.legado.app.data.entities.SearchBook
 import io.legado.app.domain.model.BookShelfState
 import io.legado.app.help.CoverAspectRatioCache
 import io.legado.app.help.config.AppConfig
-import io.legado.app.help.glide.HtmlCoverRenderer
 import io.legado.app.model.BookCover
 import io.legado.app.ui.theme.AppDimens
 import io.legado.app.ui.theme.composeActionShape
