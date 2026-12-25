@@ -240,6 +240,7 @@ class BooksFragment() : BaseFragment(R.layout.fragment_books) {
         if (!displayConfig.showLastUpdateTime || displayConfig.isGrid) {
             return
         }
+        val appContext = requireContext().applicationContext
         upLastUpdateTimeJob = viewLifecycleOwner.lifecycleScope.launch {
             repeatOnLifecycle(Lifecycle.State.RESUMED) {
                 while (isActive) {
@@ -251,7 +252,7 @@ class BooksFragment() : BaseFragment(R.layout.fragment_books) {
                         val config = displayConfig
                         val refreshed = withContext(Dispatchers.Default) {
                             buildBookshelfBookItems(
-                                context = requireContext().applicationContext,
+                                context = appContext,
                                 displays = displays,
                                 displayConfig = config,
                                 isUpdating = ::isUpdate,
