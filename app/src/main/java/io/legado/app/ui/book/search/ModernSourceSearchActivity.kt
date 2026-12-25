@@ -79,10 +79,10 @@ import io.legado.app.domain.model.BookShelfState
 import io.legado.app.model.VideoPlay
 import io.legado.app.model.blockrule.BlockRuleStore
 import io.legado.app.ui.book.info.NewBookDetailActivity
-import io.legado.app.ui.widgets.work.WorkGridCard
-import io.legado.app.ui.widgets.work.WorkListCard
+import io.legado.app.ui.book.explore.compose.NewWorkGridCard
+import io.legado.app.ui.book.explore.compose.NewWorkRowCard
+import io.legado.app.ui.book.explore.compose.NewWorkTextCard
 import io.legado.app.ui.widgets.work.WorkMediaKind
-import io.legado.app.ui.widgets.work.WorkTextCard
 import io.legado.app.ui.widgets.work.gridAspectFor
 import io.legado.app.ui.widgets.work.toWorkCardData
 import io.legado.app.utils.getPrefBoolean
@@ -647,7 +647,7 @@ private fun SearchGridResults(
         verticalArrangement = Arrangement.spacedBy(12.dp),
     ) {
         itemsIndexed(books, key = { index, book -> "${book.origin}_${book.bookUrl}_$index" }) { index, book ->
-            WorkGridCard(cards[index], aspectRatio = aspect, onClick = { onOpenBook(book) }, onLongClick = { onAddToShelf(book) })
+            NewWorkGridCard(book, cards[index], coverAspectOverride = aspect, onClick = { onOpenBook(book) }, onLongClick = { onAddToShelf(book) })
         }
         item(span = { GridItemSpan(maxLineSpan) }) {
             SearchLoadMoreFooter(searching, hasMore, onLoadMore)
@@ -685,9 +685,9 @@ private fun SearchListResults(
     ) {
         itemsIndexed(books, key = { index, book -> "${book.origin}_${book.bookUrl}_$index" }) { index, book ->
             if (textOnly) {
-                WorkTextCard(cards[index], Modifier.fillMaxWidth(), onClick = { onOpenBook(book) }, onLongClick = { onAddToShelf(book) })
+                NewWorkTextCard(book, cards[index], Modifier.fillMaxWidth(), onClick = { onOpenBook(book) }, onLongClick = { onAddToShelf(book) })
             } else {
-                WorkListCard(cards[index], Modifier.fillMaxWidth(), onClick = { onOpenBook(book) }, onLongClick = { onAddToShelf(book) })
+                NewWorkRowCard(book, cards[index], Modifier.fillMaxWidth(), onClick = { onOpenBook(book) }, onLongClick = { onAddToShelf(book) })
             }
         }
         item { SearchLoadMoreFooter(searching, hasMore, onLoadMore) }
