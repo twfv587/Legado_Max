@@ -402,7 +402,7 @@ fun WorkListContent(
         )
     }
     if (showColumnSheet) {
-        ColumnCountBottomSheet(
+        UnifiedColumnCountSheet(
             current = columnDraft,
             description = "选择作品网格每行显示的列数。",
             onDismiss = { showColumnSheet = false },
