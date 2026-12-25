@@ -283,7 +283,7 @@ object VideoPlay : CoroutineScope by MainScope() {
         return book
     }
 
-    private suspend fun prepareSearchBookForPlayback(item: SearchBook): Pair<Book, Boolean> {
+    suspend fun prepareSearchBookForPlayback(item: SearchBook): Pair<Book, Boolean> {
         val source = appDb.bookSourceDao.getBookSource(item.origin)
             ?: throw IllegalStateException("找不到视频书源")
         val existingBook = appDb.bookDao.getBook(item.bookUrl)
