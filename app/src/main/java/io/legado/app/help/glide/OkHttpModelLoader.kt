@@ -42,7 +42,7 @@ object OkHttpModelLoader : ModelLoader<GlideUrl?, InputStream?> {
         override fun updateDiskCacheKey(messageDigest: MessageDigest) {
             updateString(messageDigest, url)
             updateString(messageDigest, sourceOrigin.orEmpty())
-            messageDigest.update(if (manga) 1 else 0)
+            messageDigest.update((if (manga) 1 else 0).toByte())
         }
 
         private fun updateString(messageDigest: MessageDigest, value: String) {
