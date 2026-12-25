@@ -6,6 +6,7 @@ import android.net.ConnectivityManager
 import android.net.Network
 import android.net.NetworkCapabilities
 import android.net.NetworkRequest
+import android.os.Build
 import android.view.View
 import android.widget.ImageView
 import com.bumptech.glide.Glide
@@ -70,6 +71,15 @@ internal object CoverNetworkRetrySignal {
                     val manager = context.applicationContext
                         .getSystemService(Context.CONNECTIVITY_SERVICE) as? ConnectivityManager
                     if (manager != null) {
+                        // 预填当前在线网络，避免注册回调时系统立即发送的初始 onAvailable
+                        // 被误判为网络恢复，导致刚进入页面就重复下载所有可见封面。
+                        if (Build.VERSION.SDK_INT >= Build.VERSION_CODES.M) {
+                            manager.activeNetwork?.takeIf { network ->
+                                manager.getNetworkCapabilities(network)
+                                    ?.hasCapability(NetworkCapabilities.NET_CAPABILITY_INTERNET) == true
+                            }?.let(availableNetworks::add)
+                        }
+                        hasSeenAvailableNetwork = true
                         val networkCallback = object : ConnectivityManager.NetworkCallback() {
                             override fun onAvailable(network: Network) {
                                 synchronized(this@CoverNetworkRetrySignal) {
