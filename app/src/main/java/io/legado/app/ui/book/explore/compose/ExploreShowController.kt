@@ -4,6 +4,7 @@ import android.os.SystemClock
 import androidx.compose.runtime.getValue
 import androidx.compose.runtime.mutableIntStateOf
 import androidx.compose.runtime.mutableStateOf
+import androidx.compose.runtime.referentialEqualityPolicy
 import androidx.compose.runtime.setValue
 import io.legado.app.R
 import io.legado.app.data.entities.SearchBook
@@ -140,7 +141,7 @@ class ExploreShowController(
 
     // ── 页面数据与 UI 状态 ──
 
-    var books by mutableStateOf<List<SearchBook>>(emptyList())
+    var books by mutableStateOf<List<SearchBook>>(emptyList(), referentialEqualityPolicy())
         private set
 
     /** 条目稳定 key：首次出现序号按 origin+bookUrl 计数，前插/追加都不使旧 key 失效 */
@@ -209,7 +210,8 @@ class ExploreShowController(
 
     /** books 的唯一写入口：同步重建条目稳定 key */
     private fun updateBooks(newBooks: List<SearchBook>) {
-        books = newBooks
+        // SearchBook.equals() 仅比较 bookUrl；这里必须创建新列表引用，确保同一作品字段更新也触发 Compose。
+        books = newBooks.toList()
         val seen = HashMap<String, Int>()
         bookKeys = newBooks.map { book ->
             val key = "${book.origin}_${book.bookUrl}"
