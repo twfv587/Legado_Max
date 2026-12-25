@@ -80,7 +80,7 @@ class NewBookDetailActivity : VMBaseActivity<ComposeOnlyBinding, BookInfoViewMod
     private var detailBook by mutableStateOf<Book?>(null, referentialEqualityPolicy())
     private var detailAuthor by mutableStateOf("")
     private var isInBookshelf by mutableStateOf(false)
-    private var detailChapters by mutableStateOf<List<BookChapter>>(emptyList())
+    private var detailChapters by mutableStateOf<List<BookChapter>>(emptyList(), referentialEqualityPolicy())
     private var authorWorks by mutableStateOf<List<SearchBook>>(emptyList(), referentialEqualityPolicy())
     private var authorWorksLoading by mutableStateOf(false)
     private var authorWorksError by mutableStateOf<String?>(null)
