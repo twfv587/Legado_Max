@@ -107,7 +107,9 @@ private fun SearchWaterfallCard(
     onBookLongClick: () -> Unit,
 ) {
     val context = LocalContext.current
-    val displayBook = remember(book) { book.copy(intro = book.trimIntro(context)) }
+    val displayBook = remember(book.bookUrl, book.coverUrl, book.name, book.author, book.intro) {
+        book.copy(intro = book.trimIntro(context))
+    }
     Box(
         modifier = Modifier
             .fillMaxWidth()
