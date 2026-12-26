@@ -6,6 +6,7 @@ import android.annotation.SuppressLint
 import android.app.Activity
 import android.content.Context
 import android.content.ContextWrapper
+import android.graphics.Color
 import android.view.Menu
 import android.view.MenuItem
 import android.view.View
@@ -17,6 +18,8 @@ import androidx.core.graphics.ColorUtils
 import androidx.core.view.forEach
 import io.legado.app.R
 import io.legado.app.constant.Theme
+import io.legado.app.help.config.AppConfig
+import io.legado.app.help.config.ThemeConfig
 import io.legado.app.lib.theme.backgroundColor
 import io.legado.app.lib.theme.getPrimaryTextColor
 import io.legado.app.lib.theme.primaryTextColor
@@ -58,6 +61,18 @@ private fun Context.findTitleBar(): TitleBar? {
     return (ctx as? Activity)?.findViewById(R.id.title_bar)
 }
 
+/** Popup 菜单图标使用与黑金菜单文字一致的暖白色；其他主题与墨水屏保持原取色。 */
+private fun Context.menuDefaultIconColor(): Int =
+    if (
+        AppConfig.isNightTheme &&
+        !AppConfig.isEInkMode &&
+        ThemeConfig.getDurConfig(this).themeName == "黑金"
+    ) {
+        Color.rgb(242, 240, 235)
+    } else {
+        getCompatColor(R.color.primaryText)
+    }
+
 @SuppressLint("RestrictedApi")
 @Suppress("UsePropertyAccessSyntax")
 fun Menu.applyTint(
@@ -68,7 +83,7 @@ fun Menu.applyTint(
     if (menu is MenuBuilder) {
         menu.setOptionalIconsVisible(true)
     }
-    val defaultTextColor = context.getCompatColor(R.color.primaryText)
+    val defaultTextColor = context.menuDefaultIconColor()
     val tint = tintColor ?: MenuExtensions.getMenuColor(context, theme)
     menu.forEach { item ->
         (item as? MenuItemImpl)?.let { impl ->
@@ -89,7 +104,7 @@ fun Menu.applyTint(
 fun Menu.applyOpenTint(context: Context, showIcon: Boolean = true) {
     //展开菜单显示图标
     if (this.javaClass.simpleName.equals("MenuBuilder", ignoreCase = true)) {
-        val defaultTextColor = context.getCompatColor(R.color.primaryText)
+        val defaultTextColor = context.menuDefaultIconColor()
         kotlin.runCatching {
             var method: Method =
                 this.javaClass.getDeclaredMethod("setOptionalIconsVisible", java.lang.Boolean.TYPE)
@@ -108,7 +123,7 @@ fun Menu.applyOpenTint(context: Context, showIcon: Boolean = true) {
             }
         }
     } else if (this.javaClass.simpleName.equals("SubMenuBuilder", ignoreCase = true)) {
-        val defaultTextColor = context.getCompatColor(R.color.primaryText)
+        val defaultTextColor = context.menuDefaultIconColor()
         (this as? SubMenuBuilder)?.forEach { item: MenuItem ->
             item.icon?.setTintMutate(defaultTextColor)
         }

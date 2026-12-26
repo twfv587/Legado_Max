@@ -788,3 +788,27 @@
 **下一步**
 
 继续检查书架布局配置弹窗内 ThemeSwitch、RadioButton、DetailSeekBar 和简介行数 NumberPicker 的主题继承，完成书架弹窗后再做书架整体验收。
+### 2026-12-26 — Phase 2 / 批次 5：黑金弹出菜单图标统一暖白色
+
+**修改文件**
+
+- `app/src/main/java/io/legado/app/utils/MenuExtensions.kt`
+
+**实现内容**
+
+- 顶栏菜单的 action 图标继续使用 `TitleBar.topBarContentColor()`，不覆盖用户自定义顶栏颜色、壁纸和透明度。
+- 仅黑金夜间主题且非墨水屏模式下，弹出菜单中的 overflow 图标和展开菜单图标改用与黑金菜单文字一致的暖白色（RGB 242, 240, 235）。
+- 其他主题和墨水屏模式仍使用原有 `R.color.primaryText` 取色逻辑。
+- 不将所有菜单图标强制染金：金色继续用于控件强调状态，菜单常规图标保持低刺激暖白，避免菜单内容过度强调。
+- 不修改菜单项、顺序、点击行为、PopupMenu 背景、标题栏图标颜色及危险操作语义。
+
+**验证状态**
+
+- 已从代码确认书架菜单通过 BaseActivity 的统一菜单着色入口；顶栏图标按真实顶栏内容色着色，展开菜单图标由 `MenuExtensions.applyOpenTint` 统一处理。
+- 本批代码与进度文档同一提交；以本次提交后的 Quick Lint / Compile、Android Lint 和 Release S workflow 为准。
+- 尚无本批真机视觉验收结果。
+
+**书架阶段状态**
+
+- 书架卡片、文件夹封面、作品/人物切换栏、配置 Spinner 和菜单视觉适配已覆盖代码路径。
+- 书架不同布局、壁纸/透明度组合及弹窗视觉仍需在设备上验收；完成前不进入发现页。
