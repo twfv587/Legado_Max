@@ -9,7 +9,8 @@
 - [项目状态与开发约定](development-record/PROJECT_STATUS.md)：目标分支、兼容边界、验证要求和协作约定。
 - [历史改造记录](development-record/CHANGE_HISTORY.md)：按功能领域整理已确认的代码改动。
 - [App 开发路线图](roadmap/APP_ROADMAP.md)：当前优先级、待办、暂缓事项和范围边界。
-- [全 App 黑金视觉改造总纲](roadmap/APP_VISUAL_REDESIGN_BLACK_GOLD.md)：以用户提供的 LUX SHOT 截图为视觉参考，记录全 App 页面范围、设计系统、实施阶段、功能保留原则和验收标准；当前仅规划，未授权修改 App。
+- [全 App 黑金视觉改造总纲](roadmap/APP_VISUAL_REDESIGN_BLACK_GOLD.md)：记录全 App 页面范围、设计系统、实施阶段、功能保留原则和验收标准。
+- [全 App 黑金视觉改造 Phase 0 审计报告](roadmap/APP_VISUAL_REDESIGN_PHASE0_AUDIT.md)：记录当前仓库页面结构、主题架构、主导航形态、风险和审计进度。
 - [用户使用手册](user-guide/README.md)：安装、备份、书源、发现、搜索、作品详情和播放器说明。
 - [书源制作指南](user-guide/书源制作指南.md)：区分当前已实装与规划中接口，说明 JSON/纯 JS 书源入口、参数、返回结构和兼容要求。
 
