@@ -5,16 +5,33 @@ import android.content.Context
 import android.content.DialogInterface
 import android.graphics.drawable.Drawable
 import android.os.Build
+import android.view.ContextThemeWrapper
 import android.view.KeyEvent
 import android.view.View
 import androidx.appcompat.app.AlertDialog
 import io.legado.app.R
 import io.legado.app.help.config.AppConfig
+import io.legado.app.help.config.ThemeConfig
 import io.legado.app.lib.theme.EInkRender
 import io.legado.app.utils.applyTint
 
 internal class AndroidAlertBuilder(override val ctx: Context) : AlertBuilder<AlertDialog> {
-    private val builder = AlertDialog.Builder(ctx)
+    /**
+     * 黑金主题下给通用 AlertDialog 使用专属 AppCompat 色板。
+     * 墨水屏模式及其他主题继续使用原始 Context，避免覆盖灰阶渲染和用户主题。
+     */
+    private fun dialogContext(): Context =
+        if (
+            AppConfig.isNightTheme &&
+            !AppConfig.isEInkMode &&
+            ThemeConfig.getDurConfig(ctx).themeName == "黑金"
+        ) {
+            ContextThemeWrapper(ctx, R.style.AppTheme_Dark_BlackGold)
+        } else {
+            ctx
+        }
+
+    private val builder = AlertDialog.Builder(dialogContext())
 
     private class ButtonConfig(
         val text: CharSequence,
