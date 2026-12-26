@@ -1,6 +1,7 @@
 package io.legado.app.ui.main.explore.compose
 
 import androidx.compose.foundation.background
+import androidx.compose.foundation.border
 import androidx.compose.foundation.clickable
 import androidx.compose.foundation.layout.Box
 import androidx.compose.foundation.layout.padding
@@ -14,6 +15,7 @@ import androidx.compose.ui.Alignment
 import androidx.compose.ui.Modifier
 import androidx.compose.ui.draw.clip
 import androidx.compose.ui.text.style.TextOverflow
+import androidx.compose.ui.unit.dp
 import io.legado.app.data.entities.rule.ExploreKind
 import io.legado.app.ui.theme.AppDimens
 import io.legado.app.ui.theme.composeActionShape
@@ -36,6 +38,11 @@ internal fun ExploreKindChip(
         modifier = modifier
             .clip(composeActionShape())
             .background(MaterialTheme.colorScheme.surfaceContainerLow)
+            .border(
+                width = 1.dp,
+                color = MaterialTheme.colorScheme.outlineVariant,
+                shape = composeActionShape(),
+            )
             .clickable(onClick = onClick)
             .padding(
                 horizontal = LocalExploreKindChipPadding.current,
