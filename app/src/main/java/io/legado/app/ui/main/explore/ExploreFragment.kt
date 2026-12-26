@@ -8,7 +8,7 @@ import android.view.SubMenu
 import android.view.View
 import androidx.appcompat.app.AppCompatActivity
 import androidx.appcompat.widget.PopupMenu
-import androidx.appcompat.widget.SearchView
+import io.legado.app.ui.widget.SearchView
 import androidx.compose.runtime.getValue
 import androidx.compose.runtime.mutableIntStateOf
 import androidx.compose.runtime.mutableStateOf
@@ -33,7 +33,6 @@ import io.legado.app.databinding.FragmentExploreBinding
 import io.legado.app.help.config.AppConfig
 import io.legado.app.help.InnerBrowserHelp
 import io.legado.app.lib.dialogs.alert
-import io.legado.app.lib.theme.primaryTextColor
 import io.legado.app.ui.book.explore.WorkListActivity
 import io.legado.app.ui.book.explore.ExploreShowViewModel
 import io.legado.app.ui.book.explore.compose.ExploreShowActions
@@ -63,10 +62,10 @@ import io.legado.app.ui.main.explore.compose.ExploreSourceMenuAction
 import io.legado.app.ui.main.explore.compose.ModernExploreContent
 import io.legado.app.ui.main.explore.compose.toExploreSourceItems
 import io.legado.app.ui.theme.LegadoTheme
+import io.legado.app.ui.widget.topBarContentColor
 import io.legado.app.ui.widget.dialog.PhotoDialog
 import io.legado.app.ui.widget.dialog.TextDialog
 import io.legado.app.ui.widget.number.NumberPickerDialog
-import io.legado.app.utils.applyTint
 import io.legado.app.utils.cnCompare
 import io.legado.app.utils.flowWithLifecycleAndDatabaseChange
 import io.legado.app.utils.getPrefBoolean
@@ -467,7 +466,7 @@ class ExploreFragment() :
     }
 
     private fun initSearchView() {
-        searchView.applyTint(primaryTextColor)
+        searchView.setContentTint(binding.titleBar.topBarContentColor())
         searchView.isSubmitButtonEnabled = true
         searchView.queryHint = getString(R.string.screen_find)
         searchView.setOnQueryTextListener(object : SearchView.OnQueryTextListener {

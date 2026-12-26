@@ -1032,3 +1032,32 @@
 **下一步**
 
 - 复核发现页 View Toolbar 的搜索框、排序/分组图标、三点菜单与弹出菜单在黑金主题下的色彩入口，完成发现页面阶段收尾。
+
+### 2026-12-26 — Phase 3 / 发现页批次 4：经典发现搜索框跟随顶栏实际前景色
+
+**修改文件**
+
+- app/src/main/java/io/legado/app/ui/main/explore/ExploreFragment.kt
+
+**改动内容**
+
+- 经典发现的 SearchView 原先在 `initSearchView()` 中再次调用 `applyTint(primaryTextColor)`，会绕开 TitleBar 已有的 TopBarConfig 取色体系；当用户自定义顶栏颜色、壁纸或透明度时，搜索框文字/图标可能与顶栏标题和菜单前景色不一致。
+- 将搜索框引用改为项目自定义 `io.legado.app.ui.widget.SearchView`，直接调用 `setContentTint(binding.titleBar.topBarContentColor())`，复用 TitleBar 对实际底色、壁纸合成亮度、透明顶栏和页面声明主题的统一判色逻辑。
+- 移除不再使用的 `primaryTextColor` 与 `applyTint` 导入；搜索框的 hint、输入、提交、过滤监听和布局均不变。
+- 不修改 `bg_searchview` / TopBarConfig 的背景透明度和壁纸配置，不影响其他页面。
+
+**发现页面阶段结论**
+
+- 新版首页、分类抽屉、经典版书源列表、展开分类胶囊与输入控件已完成黑金主题语义色适配。
+- 经典版 TitleBar 的背景、文字、返回/菜单图标、搜索框均复用 TopBarConfig / `topBarContentColor()`，保留用户自定义颜色、壁纸、透明度和墨水屏灰阶逻辑。
+- 经典版排序、分组、三点菜单继续使用原有 Toolbar / AppCompat 菜单主题；黑金专用 PopupMenu 样式由前序公共主题批次提供。菜单项、排序、过滤和切换新旧版行为不变。
+- 发现分类 HTML/WebView 内容仍保留书源自身网页/富文本样式，不强制套用 App 黑金色板。
+- 本阶段为代码层改造完成，尚未进行真机体验验收；将在其他页面接近完成后统一安装检查。
+
+**验证状态**
+
+- 当前提交触发的 Quick Lint / Compile、Android Lint 与 Release S Universal APK 结果待 CI；本次仅做搜索框颜色来源修正，无业务逻辑改动。
+
+**下一步**
+
+- 发现页阶段完成，进入搜索页面，统一搜索框、搜索结果与筛选区域的黑金视觉风格；保留现有书源搜索能力与筛选逻辑。
