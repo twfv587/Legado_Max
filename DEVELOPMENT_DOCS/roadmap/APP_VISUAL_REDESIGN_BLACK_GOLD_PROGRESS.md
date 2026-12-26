@@ -671,3 +671,36 @@
 - `c8b6109` — [书架复用作品卡片增加黑金边框](https://github.com/twfv587/Legado_Max/commit/c8b61097c24d2e2c32d8a8bea25484962e54456d)
 - `420a966` — [公开黑金主题识别函数供跨页面卡片组件复用](https://github.com/twfv587/Legado_Max/commit/420a966e76ec315df4e8fe171b856cad5e6abd74)
 - 本批代码检查确认共享主题识别函数已改为可跨 package 调用；Quick Lint / Release S workflow 已触发，当前等待最终结果。
+### 2026-12-26 — Phase 2 / 批次 2：书架作品/人物切换栏黑金适配
+
+**修改文件**
+
+- `app/src/main/java/io/legado/app/ui/main/bookshelf/compose/BookshelfContentSwitcher.kt`
+
+**实现内容**
+
+- 黑金主题下切换栏外层改用较深的 `surfaceContainerLow`，增加低对比度金色细描边。
+- 当前选中项继续使用主题主色（金色）填充，并增加更清晰但克制的金色描边；未选中项保持深色表面，不额外使用亮金填充。
+- 仅黑金主题启用新层级；其他主题沿用原 `surfaceVariant` 与原有选中态。
+- 作品/人物切换回调、布局尺寸和状态保存逻辑不变。
+
+**书架背景与工具栏核对**
+
+- `fragment_bookshelf1.xml`、`fragment_bookshelf2.xml` 根布局没有单独写死背景色；内容背景由当前主题窗口/Compose 色板承载。本批不添加不透明根背景，避免遮挡用户壁纸。
+- `TitleBar` 与 `RoundedTagBarView` 已使用现有 TopBarConfig / ThemeStore / accentColor 取色链路；顶栏壁纸、透明度、用户自定义顶栏颜色及标签选中状态不应被黑金预设强制覆盖。本批保留该机制。
+- 标签栏本身透明，选中胶囊跟随当前主题强调色；未选中文字按实际背景亮度计算，未发现需要追加黑金硬编码的理由。
+
+**验证状态**
+
+- 代码与进度文档已提交；等待本批触发的 Quick Lint / Compile 与 Release S workflow。
+- 尚未取得本批 APK 构建成功和真机验收结果。
+- 上一轮 `420a966` 对应的 Quick Lint / Release S workflow 最终均为 `cancelled`，不能作为通过证据。
+
+**书架页面剩余**
+
+- 仍需对旧版 style1 与新版 style2 的整体页面背景、列表/网格/紧凑列表、分组与标签状态做最终视觉一致性核对。
+- 本批没有改变页面根背景或顶栏自定义配置，避免主题改造破坏壁纸与透明度能力。
+
+**下一步**
+
+继续检查并统一书架不同展示模式的作品卡片细节与分组/文件夹卡片，再进行书架整页验收。
