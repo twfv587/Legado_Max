@@ -24,12 +24,14 @@ import androidx.compose.ui.graphics.luminance
 import androidx.compose.ui.res.stringResource
 import androidx.compose.ui.text.style.TextOverflow
 import androidx.compose.ui.unit.Dp
+import androidx.compose.ui.unit.dp
 import androidx.compose.ui.unit.sp
 import io.legado.app.R
 import io.legado.app.ui.theme.AppDimens
 import io.legado.app.ui.theme.composePanelShape
 import io.legado.app.ui.theme.pageSecondaryTextColor
 import io.legado.app.ui.widget.components.AppBookCover
+import io.legado.app.ui.book.explore.compose.NewWorkRowCard
 
 /**
  * 书架列表条目（标准列表 / 紧凑列表）。
@@ -45,11 +47,60 @@ fun BookshelfListItem(
     onClick: (BookshelfBookItem) -> Unit,
     onLongClick: (BookshelfBookItem) -> Unit,
 ) {
-    if (displayConfig.isCompactList) {
-        BookshelfCompactListItem(modifier, bookItem, displayConfig, onClick, onLongClick)
-    } else {
-        BookshelfStandardListItem(modifier, bookItem, displayConfig, onClick, onLongClick)
-    }
+    val (book, workData) = bookItem.toWorkCardModels()
+    NewWorkRowCard(
+        book = book,
+        data = workData,
+        modifier = modifier,
+        onClick = { onClick(bookItem) },
+        onLongClick = { onLongClick(bookItem) },
+        coverOverlay = {
+            BookshelfItemStatus(
+                modifier = Modifier.align(Alignment.TopEnd).padding(4.dp),
+                bookItem = bookItem,
+                showUnread = displayConfig.showUnread,
+                loadingSize = AppDimens.shelfListLoadingSize,
+            )
+        },
+        extraContent = {
+            if (displayConfig.showLastUpdateTime) {
+                bookItem.lastUpdateText?.let {
+                    Text(
+                        it,
+                        color = pageSecondaryTextColor(),
+                        fontSize = SHELF_META_TEXT_SIZE.sp,
+                        lineHeight = SHELF_META_LINE_HEIGHT.sp,
+                        maxLines = 1,
+                    )
+                }
+            }
+            BookshelfMetaLine(
+                iconRes = R.drawable.ic_history,
+                contentDescription = stringResource(R.string.read_dur_progress),
+                text = bookItem.display.durChapterTitle,
+                spacing = AppDimens.shelfMetaSpacing,
+            )
+            if (displayConfig.showReadProgress) {
+                BookshelfReadProgress(progress = bookItem.readProgress)
+            }
+            if (displayConfig.showTags) {
+                BookshelfChips(chips = bookItem.chips, showBorder = displayConfig.showBookBorder)
+            }
+            if (displayConfig.showIntro) {
+                bookItem.intro?.takeIf(String::isNotBlank)?.let {
+                    Text(
+                        text = it,
+                        modifier = Modifier.padding(top = AppDimens.shelfIntroSpacing),
+                        color = pageSecondaryTextColor(),
+                        fontSize = SHELF_INTRO_TEXT_SIZE.sp,
+                        lineHeight = SHELF_INTRO_LINE_HEIGHT.sp,
+                        maxLines = displayConfig.introLines,
+                        overflow = TextOverflow.Ellipsis,
+                    )
+                }
+            }
+        },
+    )
 }
 
 @Composable

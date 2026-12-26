@@ -4,6 +4,8 @@ import androidx.compose.foundation.background
 import androidx.compose.foundation.combinedClickable
 import androidx.compose.foundation.layout.Arrangement
 import androidx.compose.foundation.layout.Box
+import androidx.compose.foundation.layout.BoxScope
+import androidx.compose.foundation.layout.ColumnScope
 import androidx.compose.foundation.layout.Column
 import androidx.compose.foundation.layout.Row
 import androidx.compose.foundation.layout.Spacer
@@ -11,6 +13,7 @@ import androidx.compose.foundation.layout.fillMaxWidth
 import androidx.compose.foundation.layout.height
 import androidx.compose.foundation.layout.aspectRatio
 import androidx.compose.foundation.layout.fillMaxSize
+import androidx.compose.foundation.layout.fillMaxHeight
 import androidx.compose.foundation.layout.padding
 import androidx.compose.foundation.layout.width
 import androidx.compose.foundation.shape.RoundedCornerShape
@@ -27,6 +30,7 @@ import androidx.compose.ui.draw.clip
 import androidx.compose.ui.text.font.FontWeight
 import androidx.compose.ui.text.style.TextOverflow
 import androidx.compose.ui.unit.dp
+import androidx.compose.ui.unit.Dp
 import androidx.compose.ui.viewinterop.AndroidView
 import android.widget.ImageView
 import android.view.ViewGroup
@@ -51,13 +55,16 @@ private fun NewWorkCover(
     data: WorkCardData,
     modifier: Modifier = Modifier,
     aspectOverride: Float? = null,
+    coverSlotHeight: Dp? = null,
+    overlayTitle: String? = null,
+    coverOverlay: @Composable BoxScope.() -> Unit = {},
 ) {
     val aspect = aspectOverride?.takeIf { it in 0.5f..1.9f }
         ?: data.coverAspect?.takeIf { it in 0.5f..1.9f }
         ?: defaultWorkCoverAspect(data.mediaKind)
     Box(
         modifier = modifier
-            .aspectRatio(aspect)
+            .then(if (coverSlotHeight == null) Modifier.aspectRatio(aspect) else Modifier.height(coverSlotHeight))
             .clip(RoundedCornerShape(6.dp))
             .background(MaterialTheme.colorScheme.surfaceContainerHigh),
         contentAlignment = Alignment.Center,
@@ -80,8 +87,25 @@ private fun NewWorkCover(
                     CoverLoader.load(image, book, fixedRatio = false)
                 }
             },
-            modifier = Modifier.fillMaxSize(),
+            modifier = if (coverSlotHeight == null) Modifier.fillMaxSize() else {
+                Modifier.fillMaxHeight().aspectRatio(aspect).align(Alignment.Center)
+            },
         )
+        overlayTitle?.takeIf(String::isNotBlank)?.let {
+            Text(
+                it,
+                modifier = Modifier.align(Alignment.BottomStart).fillMaxWidth()
+                    .background(androidx.compose.ui.graphics.Brush.verticalGradient(
+                        0f to androidx.compose.ui.graphics.Color.Transparent,
+                        1f to androidx.compose.ui.graphics.Color.Black.copy(alpha = 0.68f),
+                    )).padding(horizontal = 7.dp, vertical = 6.dp),
+                color = androidx.compose.ui.graphics.Color.White,
+                style = MaterialTheme.typography.labelSmall,
+                maxLines = 2,
+                overflow = TextOverflow.Ellipsis,
+            )
+        }
+        coverOverlay()
         WorkCoverBadges(
             category = data.coverBadge,
             duration = data.duration,
@@ -97,6 +121,10 @@ fun NewWorkGridCard(
     data: WorkCardData,
     modifier: Modifier = Modifier,
     coverAspectOverride: Float? = null,
+    coverSlotHeight: Dp? = null,
+    showTitleBelow: Boolean = true,
+    overlayTitle: String? = null,
+    coverOverlay: @Composable BoxScope.() -> Unit = {},
     onClick: () -> Unit,
     onLongClick: (() -> Unit)? = null,
 ) {
@@ -109,26 +137,31 @@ fun NewWorkGridCard(
             data = data,
             modifier = Modifier.fillMaxWidth(),
             aspectOverride = coverAspectOverride,
+            coverSlotHeight = coverSlotHeight,
+            overlayTitle = overlayTitle,
+            coverOverlay = coverOverlay,
         )
-        Text(
-            data.title,
-            modifier = Modifier.fillMaxWidth().padding(top = 2.dp),
-            style = MaterialTheme.typography.bodySmall,
-            color = MaterialTheme.colorScheme.onSurface,
-            fontWeight = FontWeight.Medium,
-            maxLines = 2,
-            overflow = TextOverflow.Ellipsis,
-        )
-        data.subtitle?.takeIf(String::isNotBlank)?.let {
+        if (showTitleBelow) {
             Text(
-                it,
-                modifier = Modifier.fillMaxWidth(),
-                style = MaterialTheme.typography.labelSmall,
-                color = MaterialTheme.colorScheme.onSurfaceVariant,
+                data.title,
+                modifier = Modifier.fillMaxWidth().padding(top = 2.dp),
+                style = MaterialTheme.typography.bodySmall,
+                color = MaterialTheme.colorScheme.onSurface,
+                fontWeight = FontWeight.Medium,
+                minLines = 2,
                 maxLines = 2,
                 overflow = TextOverflow.Ellipsis,
             )
         }
+        Text(
+            data.subtitle.orEmpty(),
+            modifier = Modifier.fillMaxWidth(),
+            style = MaterialTheme.typography.labelSmall,
+            color = MaterialTheme.colorScheme.onSurfaceVariant,
+            minLines = 2,
+            maxLines = 2,
+            overflow = TextOverflow.Ellipsis,
+        )
     }
 }
 
@@ -140,6 +173,8 @@ fun NewWorkRowCard(
     modifier: Modifier = Modifier,
     onClick: () -> Unit,
     onLongClick: (() -> Unit)? = null,
+    coverOverlay: @Composable BoxScope.() -> Unit = {},
+    extraContent: @Composable ColumnScope.() -> Unit = {},
 ) {
     Row(
         modifier = modifier
@@ -150,7 +185,7 @@ fun NewWorkRowCard(
         horizontalArrangement = Arrangement.spacedBy(12.dp),
         verticalAlignment = Alignment.CenterVertically,
     ) {
-        NewWorkCover(book, data, Modifier.width(116.dp))
+        NewWorkCover(book, data, Modifier.width(116.dp), coverOverlay = coverOverlay)
         Column(
             modifier = Modifier.weight(1f),
             verticalArrangement = Arrangement.spacedBy(5.dp),
@@ -181,6 +216,7 @@ fun NewWorkRowCard(
             book.latestChapterTitle?.takeIf(String::isNotBlank)?.let {
                 Text("更新：$it", style = MaterialTheme.typography.labelSmall, color = MaterialTheme.colorScheme.primary, maxLines = 1, overflow = TextOverflow.Ellipsis)
             }
+            extraContent()
         }
     }
 }

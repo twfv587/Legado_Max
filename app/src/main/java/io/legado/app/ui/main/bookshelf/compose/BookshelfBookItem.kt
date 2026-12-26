@@ -2,7 +2,13 @@ package io.legado.app.ui.main.bookshelf.compose
 
 import android.content.Context
 import androidx.compose.runtime.Immutable
+import io.legado.app.constant.BookType
 import io.legado.app.data.dao.BookShelfDisplay
+import io.legado.app.data.entities.SearchBook
+import io.legado.app.ui.widgets.work.WorkCardData
+import io.legado.app.ui.widgets.work.WorkMediaKind
+import io.legado.app.ui.widgets.work.defaultWorkCoverAspect
+import io.legado.app.ui.widgets.work.resolveWorkCoverUrl
 import io.legado.app.help.book.BookTagMatcher
 import io.legado.app.help.book.SmartTag
 import io.legado.app.help.book.toSmartTagSnapshot
@@ -40,6 +46,40 @@ data class BookshelfBookItem(
     val intro: String?,
 )
 
+/** Explicitly adapt the lightweight shelf projection to the shared work-card renderer. */
+fun BookshelfBookItem.toWorkCardModels(): Pair<SearchBook, WorkCardData> {
+    val shelf = this.display
+    val mediaKind = when {
+        (shelf.type and BookType.video) != 0 -> WorkMediaKind.Video
+        (shelf.type and BookType.audio) != 0 -> WorkMediaKind.Audio
+        (shelf.type and BookType.image) != 0 -> WorkMediaKind.Manga
+        (shelf.type and BookType.text) != 0 -> WorkMediaKind.Novel
+        else -> WorkMediaKind.Other
+    }
+    val coverAspect = if (mediaKind == WorkMediaKind.Other) 0.72f else defaultWorkCoverAspect(mediaKind)
+    val searchBook = SearchBook(
+        bookUrl = shelf.bookUrl,
+        origin = shelf.origin,
+        originName = shelf.originName,
+        type = shelf.type,
+        name = shelf.name,
+        author = shelf.author,
+        kind = shelf.kind,
+        coverUrl = shelf.getDisplayCover(),
+        intro = shelf.getDisplayIntroPlainText(),
+        latestChapterTitle = shelf.latestChapterTitle,
+    )
+    val workData = WorkCardData(
+        id = shelf.bookUrl,
+        title = shelf.name,
+        coverUrl = resolveWorkCoverUrl(shelf.getDisplayCover(), shelf.bookUrl),
+        coverAspect = coverAspect,
+        mediaKind = mediaKind,
+        subtitle = shelf.author.takeIf(String::isNotBlank),
+    )
+    return searchBook to workData
+}
+
 /**
  * 构建书架条目列表。
  *
@@ -57,8 +97,8 @@ fun buildBookshelfBookItems(
     return displays.map { display ->
         BookshelfBookItem(
             display = display,
-            key = display.bookUrl,
-            isUpdating = !display.isLocal && isUpdating(display.bookUrl),
+            key = shelf.bookUrl,
+            isUpdating = !display.isLocal && isUpdating(shelf.bookUrl),
             unreadCount = display.getUnreadChapterNum(),
             hasNewChapter = display.lastCheckCount > 0,
             lastUpdateText = if (displayConfig.showLastUpdateTime && !display.isLocal) {
@@ -68,7 +108,7 @@ fun buildBookshelfBookItems(
             },
             readProgress = if (displayConfig.showReadProgress) display.readProgress() else null,
             chips = if (displayConfig.showTags) display.buildChips(smartRules) else emptyList(),
-            intro = if (displayConfig.showIntro) display.getDisplayIntroPlainText() else null,
+            intro = if (displayConfig.showIntro) shelf.getDisplayIntroPlainText() else null,
         )
     }
 }
