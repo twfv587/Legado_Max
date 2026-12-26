@@ -2118,3 +2118,11 @@
 
 - 当前覆盖主要共享 Compose 卡片组件；传统 XML/View 卡片和少量页面自绘容器仍需继续盘点，不能据此标记为全 App 所有卡片已完成。
 - 代码已提交；Quick Lint / Compile、Android Lint、Release S APK 和真机视觉验收仍待执行。
+
+
+**本批提交与 CI 补记（2026-12-27）**
+
+- 统一卡片材质相关提交：`ef87cc7`、`3af61ac`、`63c1922`、`e68f6aa`、`2288721`、`adbee6e`、`c7363af`。
+- 最新 Quick Lint and Compile：run `52011542555`；提交信息检查、Kotlin Compile Check、Spotless/KtLint 均已通过，Android Lint 当时仍在执行。
+- 最新 Release S Universal APK：run `52011542542`，首次构建失败。失败点是 `BookshelfGridItem.kt` 移除旧卡片容器时，误删了进度条绘制仍需使用的 `foundation.background` import；不是卡片材质 API 或 Kotlin 类型错误。
+- 本次补回该 import，后续以修复提交触发的最新工作流为准；修复后的 APK 尚未得到结果。
