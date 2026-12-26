@@ -18,9 +18,11 @@ import io.legado.app.constant.EventBus
 import io.legado.app.constant.MangaReadMode
 import io.legado.app.constant.PreferKey
 import io.legado.app.help.config.AppConfig
+import io.legado.app.help.config.ThemeConfig
 import io.legado.app.lib.prefs.NameListPreference
 import io.legado.app.lib.prefs.SwitchPreference
 import io.legado.app.lib.prefs.fragment.PreferenceFragment
+import io.legado.app.lib.theme.accentColor
 import io.legado.app.lib.theme.bottomBackground
 import io.legado.app.lib.theme.primaryColor
 import io.legado.app.ui.widget.number.NumberPickerDialog
@@ -96,7 +98,10 @@ class MangaQuickSettingDialog : BasePrefDialogFragment() {
 
         override fun onViewCreated(view: View, savedInstanceState: Bundle?) {
             super.onViewCreated(view, savedInstanceState)
-            listView.setEdgeEffectColor(primaryColor)
+            val isBlackGold = AppConfig.isNightTheme &&
+                !AppConfig.isEInkMode &&
+                ThemeConfig.getDurConfig(requireContext()).themeName == "黑金"
+            listView.setEdgeEffectColor(if (isBlackGold) accentColor else primaryColor)
         }
 
         override fun onResume() {

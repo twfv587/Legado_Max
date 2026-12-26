@@ -1244,3 +1244,38 @@
 - 阅读菜单、全文搜索菜单继续读取 bottomBackground 和 primaryTextColor，保留阅读主题/沉浸式菜单的独立配色。
 - 阅读菜单与漫画菜单的书源操作 PopupMenu 已复用黑金 PopupOverlay；不将正文、阅读背景图、文字颜色、字体、行距、翻页动画或高亮规则强制改为黑金。
 - 网页搜索面板按当前主题背景、前景和强调色动态生成控件；站点 WebView 页面保留网页自身样式。
+
+
+### 2026-12-26 — Phase 6 / 漫画页批次 1：快速设置与初始加载状态主题适配
+
+**分支**
+
+`bookshelf-new-work-cards-dev`
+
+**修改文件**
+
+- `app/src/main/java/io/legado/app/ui/book/manga/config/MangaQuickSettingDialog.kt`
+- `app/src/main/res/layout/activity_manga.xml`
+
+**改动内容**
+
+1. 漫画快速设置面板的 Preference 列表滚动边缘反馈，改为与阅读设置面板一致：仅黑金夜间且非墨水屏模式使用当前主题强调色（香槟金）；其他主题和墨水屏模式继续使用原主题主色。
+2. 漫画初始加载指示器不再固定使用白色，改为读取 Activity 当前主题的 `colorAccent`。黑金主题使用香槟金，其他主题沿用各自 Activity 主题强调色。
+3. 保留漫画画布、图片加载与预加载、缩放、翻页、阅读方向、页脚信息、色彩滤镜、墨水屏处理及所有业务回调。
+
+**漫画页检查结论**
+
+- 漫画画布由独立 RecyclerView / WebtoonFrame 承载，属于媒体内容显示区域，不强制增加黑金遮罩或改变图片色彩。
+- 页脚信息条由 ReaderInfoBarView 按漫画页脚配置生成，保留用户的对齐、章节/页码/进度显示和电量显示设置。
+- 快速设置面板使用 PreferenceFragment；页脚设置使用 ThemeCheckBox / ThemeRadioButton，颜色滤镜与墨水屏设置使用现有 DetailSeekBar 和 AccentTextView。未发现需要全局覆盖这些专用控件的依据，因此不修改共享控件样式。
+- 漫画书源操作菜单此前已接入黑金 PopupOverlay；其他菜单项与阅读设置逻辑保持不变。
+
+**验证结果**
+
+- 已读取漫画 Activity、快速设置、页脚设置、色彩滤镜、墨水屏设置、漫画菜单和对应布局，确认本批仅修改两个明确的主题表现问题。
+- 本提交尚待 GitHub Actions 验证；未构建/安装 APK，未进行真机体验。
+- 阅读、漫画、视频页面仍按整体改造完成度统一体验，不要求中途逐页验收。
+
+**下一步**
+
+继续检查视频播放器外围工具栏、控制面板、弹窗和加载/错误状态；不改变视频画面、播放比例、手势、字幕及音轨等专用行为。
