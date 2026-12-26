@@ -63,7 +63,11 @@ open class WelcomeActivity : BaseActivity<ActivityWelcomeBinding>() {
         binding.splashProgress.pivotX = 0f
         binding.splashProgress.scaleX = 0f
 
-        val brand = ObjectAnimator.ofFloat(binding.tvLegado, View.ALPHA, 0f, 1f).apply {
+        val brand = AnimatorSet().apply {
+            playTogether(
+                ObjectAnimator.ofFloat(binding.tvLegado, View.ALPHA, 0f, 1f),
+                ObjectAnimator.ofFloat(binding.tvLegado, View.TRANSLATION_Y, 18f, 0f)
+            )
             startDelay = 360L
             duration = 720L
         }
@@ -78,11 +82,19 @@ open class WelcomeActivity : BaseActivity<ActivityWelcomeBinding>() {
             duration = 900L
             interpolator = DecelerateInterpolator()
         }
-        val tagline = ObjectAnimator.ofFloat(binding.tvGzh, View.ALPHA, 0f, 1f).apply {
+        val tagline = AnimatorSet().apply {
+            playTogether(
+                ObjectAnimator.ofFloat(binding.tvGzh, View.ALPHA, 0f, 1f),
+                ObjectAnimator.ofFloat(binding.tvGzh, View.TRANSLATION_Y, 18f, 0f)
+            )
             startDelay = 1120L
             duration = 650L
         }
-        val caption = ObjectAnimator.ofFloat(binding.tvSplashCaption, View.ALPHA, 0f, 1f).apply {
+        val caption = AnimatorSet().apply {
+            playTogether(
+                ObjectAnimator.ofFloat(binding.tvSplashCaption, View.ALPHA, 0f, 1f),
+                ObjectAnimator.ofFloat(binding.tvSplashCaption, View.TRANSLATION_Y, 18f, 0f)
+            )
             startDelay = 1480L
             duration = 650L
         }
