@@ -197,7 +197,9 @@ abstract class BaseActivity<VB : ViewBinding>(
     open fun onCompatOptionsItemSelected(item: MenuItem) = super.onOptionsItemSelected(item)
 
     private fun isBlackGoldNightTheme(): Boolean =
-        AppConfig.isNightTheme && ThemeConfig.getDurConfig(this).themeName == "黑金"
+        AppConfig.isNightTheme &&
+            !AppConfig.isEInkMode &&
+            ThemeConfig.getDurConfig(this).themeName == "黑金"
 
     open fun initTheme() {
         when (theme) {

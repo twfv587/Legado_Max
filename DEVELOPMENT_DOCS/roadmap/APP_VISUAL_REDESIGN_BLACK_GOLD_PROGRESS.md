@@ -812,3 +812,32 @@
 
 - 书架卡片、文件夹封面、作品/人物切换栏、配置 Spinner 和菜单视觉适配已覆盖代码路径。
 - 书架不同布局、壁纸/透明度组合及弹窗视觉仍需在设备上验收；完成前不进入发现页。
+
+### 2026-12-26 — Phase 2 / 批次 6：墨水屏模式排除黑金 View 强调色
+
+**修改文件**
+
+- `app/src/main/java/io/legado/app/base/BaseActivity.kt`
+
+**问题与修复**
+
+- 复核书架配置弹窗时发现，Activity 的黑金专用 View 主题选择条件仅检查夜间模式和主题名称，未排除墨水屏模式。
+- 墨水屏模式有独立的灰阶渲染语义，不应让传统 View 控件通过黑金专用 AppCompat 主题获得金色强调色。
+- `isBlackGoldNightTheme()` 现在增加 `!AppConfig.isEInkMode` 条件；墨水屏模式继续使用普通暗色/亮色 Activity 主题，由现有墨水屏渲染逻辑负责灰阶显示。
+- 黑金夜间主题、非墨水屏场景保持原样；其他主题不变。
+
+**兼容性范围**
+
+- 不修改黑金主题预设数据、Compose 色板、书架卡片和菜单业务。
+- 不改变墨水屏自身的灰阶开关、渲染滤镜或用户主题设置。
+- Popup 菜单图标着色逻辑原本已排除墨水屏，本次补齐 Activity 样式入口的条件。
+
+**验证状态**
+
+- 代码与进度文档同一提交；提交后单独触发 Quick Lint / Compile 和 Release S Universal APK 验证。
+- 尚无真机墨水屏设备验收结果。
+
+**书架收尾复核**
+
+- 书架配置中的 ThemeSwitch、RadioButton、ThemeSeekBar、NumberPicker 及文本均走当前主题/墨水屏既有取色或灰阶机制；本轮仅修正 Activity AppCompat 强调色选择条件。
+- 书架页面仍需设备上验收不同布局、菜单、弹窗和壁纸组合；未完成前不进入发现页。
