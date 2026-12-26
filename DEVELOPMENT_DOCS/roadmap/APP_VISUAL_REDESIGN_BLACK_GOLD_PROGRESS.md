@@ -1116,3 +1116,24 @@
 **下一步**
 
 - 检查书源范围选择弹窗、搜索来源状态弹窗和传统搜索入口的主题背景、工具栏、列表文字及弹出菜单，完成搜索页剩余兼容路径。
+
+
+### 2026-12-26 — Phase 4 / 搜索页批次 3：书源范围弹窗接入黑金菜单主题
+
+**修改文件**
+
+- app/src/main/java/io/legado/app/ui/book/search/SearchScopeDialog.kt
+- app/src/main/java/io/legado/app/ui/book/search/GlobalSearchActivity.kt
+
+**改动内容**
+
+- 书源范围选择弹窗在黑金夜间且非墨水屏模式下，Toolbar 背景改为当前主题背景色，避免原先统一使用主色导致整条工具栏变成金色实底。
+- 同一条件下将 Toolbar PopupTheme 切换为既有 AppTheme.PopupOverlay.BlackGold，搜索动作菜单沿用黑金深色弹出层、暖白文字和金色强调色。
+- 其他主题仍使用原主色 Toolbar 与默认 PopupOverlay；墨水屏仍走原灰阶主题。
+- 全局搜索书源结果分组的 Compose 容器嵌套缩进同步整理，不改分组状态与点击行为。
+- 搜索范围的分组/书源选择、全选、过滤、确认回调和搜索请求均保持不变。
+
+**验证状态**
+
+- 需以本批提交触发的 Compile、Kotlin Format、Android Lint 和 Release S Universal APK 结果为准。
+- 搜索范围弹窗、状态弹窗与历史记录尚未进行真机视觉验收，继续统一留到页面改造接近完成后进行。

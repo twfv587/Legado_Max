@@ -11,11 +11,14 @@ import io.legado.app.R
 import io.legado.app.base.BaseDialogFragment
 import io.legado.app.base.adapter.ItemViewHolder
 import io.legado.app.constant.AppLog
+import io.legado.app.help.config.AppConfig
+import io.legado.app.help.config.ThemeConfig
 import io.legado.app.data.AppDatabase
 import io.legado.app.data.appDb
 import io.legado.app.data.entities.BookSourcePart
 import io.legado.app.databinding.DialogSearchScopeBinding
 import io.legado.app.databinding.ItemCheckBoxBinding
+import io.legado.app.lib.theme.backgroundColor
 import io.legado.app.lib.theme.primaryColor
 import io.legado.app.utils.applyTint
 import io.legado.app.utils.flowWithLifecycleAndDatabaseChange
@@ -49,7 +52,13 @@ class SearchScopeDialog : BaseDialogFragment(R.layout.dialog_search_scope) {
     }
 
     override fun onFragmentCreated(view: View, savedInstanceState: Bundle?) {
-        binding.toolBar.setBackgroundColor(primaryColor)
+        val isBlackGold = AppConfig.isNightTheme &&
+            !AppConfig.isEInkMode &&
+            ThemeConfig.getDurConfig(requireContext()).themeName == "黑金"
+        binding.toolBar.setBackgroundColor(if (isBlackGold) backgroundColor else primaryColor)
+        if (isBlackGold) {
+            binding.toolBar.popupTheme = R.style.AppTheme_PopupOverlay_BlackGold
+        }
         binding.recyclerView.adapter = adapter
         binding.recyclerView.setFastScrollEnabled(true)
         binding.recyclerView.isVerticalScrollBarEnabled = false

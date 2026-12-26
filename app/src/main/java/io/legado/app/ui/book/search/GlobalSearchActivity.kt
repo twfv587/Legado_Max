@@ -451,45 +451,45 @@ private fun GlobalSearchScreen(
                                 Modifier.fillMaxWidth().padding(12.dp),
                                 verticalArrangement = Arrangement.spacedBy(8.dp),
                             ) {
-                            Row(verticalAlignment = Alignment.CenterVertically) {
-                                Column(Modifier.weight(1f)) {
-                                    Text(group.source.bookSourceName, style = MaterialTheme.typography.titleMedium, fontWeight = FontWeight.SemiBold)
-                                    Text(
-                                        when {
-                                            group.loading -> "等待搜索"
-                                            group.error != null -> group.error
-                                            !group.finished -> "搜索中…"
-                                            group.books.isEmpty() -> "没有找到结果"
-                                            else -> "找到 " + group.books.size + " 个结果"
-                                        },
-                                        style = MaterialTheme.typography.labelSmall,
-                                        color = if (group.error != null) MaterialTheme.colorScheme.error else MaterialTheme.colorScheme.onSurfaceVariant,
-                                    )
-                                }
-                                if (group.books.isNotEmpty()) {
-                                    TextButton(onClick = { onOpenSourceSearch(group.source) }) { Text("全部") }
-                                }
-                            }
-                            if (group.books.isNotEmpty()) {
-                                LazyRow(
-                                    contentPadding = PaddingValues(horizontal = 2.dp),
-                                    horizontalArrangement = Arrangement.spacedBy(12.dp),
-                                ) {
-                                    items(group.books, key = { "${it.origin}_${it.bookUrl}" }) { book ->
-                                        NewWorkGridCard(
-                                            book = book,
-                                            data = book.toWorkCardData(),
-                                            modifier = Modifier.width(148.dp),
-                                            onClick = { onOpenBook(book) },
+                                Row(verticalAlignment = Alignment.CenterVertically) {
+                                    Column(Modifier.weight(1f)) {
+                                        Text(group.source.bookSourceName, style = MaterialTheme.typography.titleMedium, fontWeight = FontWeight.SemiBold)
+                                        Text(
+                                            when {
+                                                group.loading -> "等待搜索"
+                                                group.error != null -> group.error
+                                                !group.finished -> "搜索中…"
+                                                group.books.isEmpty() -> "没有找到结果"
+                                                else -> "找到 " + group.books.size + " 个结果"
+                                            },
+                                            style = MaterialTheme.typography.labelSmall,
+                                            color = if (group.error != null) MaterialTheme.colorScheme.error else MaterialTheme.colorScheme.onSurfaceVariant,
                                         )
                                     }
+                                    if (group.books.isNotEmpty()) {
+                                        TextButton(onClick = { onOpenSourceSearch(group.source) }) { Text("全部") }
+                                    }
                                 }
-                            } else if (group.loading || !group.finished) {
-                                Surface(color = MaterialTheme.colorScheme.surfaceContainerLow, shape = MaterialTheme.shapes.medium) {
-                                    Text("正在从此书源获取作品…", Modifier.padding(14.dp), style = MaterialTheme.typography.bodySmall)
+                                if (group.books.isNotEmpty()) {
+                                    LazyRow(
+                                        contentPadding = PaddingValues(horizontal = 2.dp),
+                                        horizontalArrangement = Arrangement.spacedBy(12.dp),
+                                    ) {
+                                        items(group.books, key = { "${it.origin}_${it.bookUrl}" }) { book ->
+                                            NewWorkGridCard(
+                                                book = book,
+                                                data = book.toWorkCardData(),
+                                                modifier = Modifier.width(148.dp),
+                                                onClick = { onOpenBook(book) },
+                                            )
+                                        }
+                                    }
+                                } else if (group.loading || !group.finished) {
+                                    Surface(color = MaterialTheme.colorScheme.surfaceContainerLow, shape = MaterialTheme.shapes.medium) {
+                                        Text("正在从此书源获取作品…", Modifier.padding(14.dp), style = MaterialTheme.typography.bodySmall)
+                                    }
                                 }
-                            }
-                            }
+                                }
                         }
                     }
                     if (results.isEmpty()) item {
