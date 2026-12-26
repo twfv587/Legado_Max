@@ -42,6 +42,7 @@ import androidx.compose.ui.unit.sp
 import androidx.compose.ui.input.pointer.pointerInput
 import androidx.compose.ui.input.pointer.PointerEventPass
 import io.legado.app.data.entities.BookSourcePart
+import io.legado.app.ui.theme.composePanelShape
 
 @Composable
 private fun discoveryBackground() = MaterialTheme.colorScheme.background
@@ -298,11 +299,12 @@ private fun DiscoveryRecentItem(
 ) {
     val typeColor = MaterialTheme.colorScheme.primary
     var menuExpanded by remember(source.bookSourceUrl) { mutableStateOf(false) }
+    val cardShape = composePanelShape()
     Box {
         Row(
             modifier = Modifier
-                .background(discoverySurface(), RoundedCornerShape(18.dp))
-                .border(1.dp, discoveryLine(), RoundedCornerShape(18.dp))
+                .background(discoverySurface(), cardShape)
+                .border(1.dp, discoveryLine(), cardShape)
                 .combinedClickable(onClick = onClick, onLongClick = { menuExpanded = true })
                 .padding(horizontal = 9.dp, vertical = 7.dp),
             verticalAlignment = Alignment.CenterVertically,
@@ -341,13 +343,14 @@ private fun DiscoverySourceRow(
     val secondaryText = source.bookSourceGroup?.takeIf { it.isNotBlank() }
         ?: if (source.enabled) "已启用" else "已停用"
     var menuExpanded by remember(source.bookSourceUrl) { mutableStateOf(false) }
+    val cardShape = composePanelShape()
 
     Box {
         Row(
             modifier = Modifier
                 .fillMaxWidth()
-                .background(discoverySurface(), RoundedCornerShape(18.dp))
-                .border(1.dp, discoveryLine(), RoundedCornerShape(18.dp))
+                .background(discoverySurface(), cardShape)
+                .border(1.dp, discoveryLine(), cardShape)
                 .combinedClickable(onClick = onClick, onLongClick = { menuExpanded = true })
                 .padding(horizontal = 11.dp, vertical = 9.dp),
             verticalAlignment = Alignment.CenterVertically,
