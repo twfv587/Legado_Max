@@ -2009,3 +2009,33 @@
 - 保留 WelcomeActivity 主入口、进入主界面/继续上次阅读的逻辑，以及用户自定义开屏背景和文字/图标显示开关。
 - 默认开屏展示时间调整为约 2.6 秒；设置为 0 时仍可跳过开屏。
 - 本阶段待 Quick Lint、Release S APK 构建和设备启动实测；未验证前不标记最终完成。
+
+
+### 2026-12-26 — 修复应用名称在中文资源中被覆盖
+
+**问题原因**
+
+- AndroidManifest 使用 `@string/app_name` / `@string/app_name_a` 作为桌面应用标签。
+- `values/strings.xml` 虽然已设置为「视界」，但简体中文、繁体中文资源仍定义旧名称；中文设备优先匹配这些资源，因此桌面仍显示「阅读」。
+- Debug 变体也有独立的中文和默认资源覆盖。
+
+**修改文件**
+
+- `app/src/main/res/values-zh/strings.xml`
+- `app/src/main/res/values-zh-rHK/strings.xml`
+- `app/src/main/res/values-zh-rTW/strings.xml`
+- `app/src/debug/res/values-zh/strings.xml`
+- `app/src/debug/res/values/strings.xml`
+
+**修改内容**
+
+- 所有语言变体中的 `app_name` 与 `app_name_a` 统一为「视界」（繁体资源使用「視界」）。
+- 分享接收标签同步统一为「视界·搜索」/「視界·搜尋」。
+- Debug 版本不再追加「·D」后缀，避免测试包桌面名称与产品名称不一致。
+- 未修改产品包名、applicationId、Manifest 占位符规则及其他业务功能。
+
+**验证状态**
+
+- 已确认 Release S 使用 `app_name_a`，其他正式变体使用 `app_name`，Debug 使用 `app_name_debug` 的既有构建映射。
+- 已逐项更新中文、港澳繁体、台湾繁体及 Debug 资源。
+- 尚待 CI 编译与 APK 安装验证；构建通过前不标记为最终验收完成。
