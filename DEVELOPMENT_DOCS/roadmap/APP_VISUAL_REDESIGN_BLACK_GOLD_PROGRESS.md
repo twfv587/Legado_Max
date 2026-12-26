@@ -759,3 +759,32 @@
 **下一步**
 
 继续处理书架的剩余公共交互外观（书架菜单与布局配置弹窗），保持现有菜单业务项、配置选项和危险操作语义；随后再做书架全布局验收。
+### 2026-12-26 — Phase 2 / 批次 4：书架布局配置 Spinner 跟随主题
+
+**修改文件**
+
+- `app/src/main/res/layout/dialog_bookshelf_config.xml`
+- `app/src/main/res/values/styles.xml`
+
+**问题与处理**
+
+- 书架布局配置弹窗中的分组样式、文件夹视图、书籍视图三个 `AppCompatSpinner` 原先通过 `android:theme="@style/Spinner"` 强制套用 Holo 主题。
+- 该局部 Holo 主题会隔离 Activity 当前主题的 `colorAccent`，导致黑金模式下 Spinner 的选中/弹出控件不一定继承香槟金强调色。
+- 新增 `BookshelfSpinner` 控件样式，继承 `Widget.AppCompat.Spinner`，只保留原先 14sp 字号；三个 Spinner 改用 `style` 控件样式，不再覆盖自身 Theme。
+- Spinner 现在从当前 Activity 继承主题，因此黑金模式可自然继承金色强调色，其他主题仍继承各自原主题色；没有给其他主题写入固定金色。
+
+**兼容性边界**
+
+- 仅影响书架布局配置弹窗的三个 Spinner，不改全局 `Spinner` 主题资源。
+- 不改三个 Spinner 的数据源、选项顺序、初始选中值、监听器、动态显隐或保存逻辑。
+- 不改弹窗的其他开关、排序、书名显示、间距设置及业务行为。
+
+**验证状态**
+
+- 本批代码与进度文档已提交；需以提交后触发的 Quick Lint / Compile 和 Release S workflow 结果为准。
+- 上一轮 Release S Universal APK 已成功构建；Quick Lint / Compile 因既有 `AutoTaskProcessDiagnostics.kt:59` API 级别 lint 错误失败。该问题不属于书架主题修改，本批未触碰。
+- 本批尚无安装和真机视觉验收结果。
+
+**下一步**
+
+继续检查书架布局配置弹窗内 ThemeSwitch、RadioButton、DetailSeekBar 和简介行数 NumberPicker 的主题继承，完成书架弹窗后再做书架整体验收。

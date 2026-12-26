@@ -79,6 +79,11 @@
         <item name="android:itemTextAppearance">@style/Style.MenuItemText.BlackGold</item>
     </style>
 
+    <!-- 书架布局配置专用 Spinner：继承当前 Activity 主题的强调色，保留原 14sp 字号。 -->
+    <style name="BookshelfSpinner" parent="Widget.AppCompat.Spinner">
+        <item name="android:textSize">14sp</item>
+    </style>
+
     <!-- Spinner 样式，统一字体大小为 14sp -->
     <style name="Spinner" parent="android:Theme.Holo.Light">
         <item name="android:textSize">14sp</item>
