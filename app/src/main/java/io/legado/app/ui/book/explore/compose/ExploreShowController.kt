@@ -19,12 +19,15 @@ import kotlinx.coroutines.delay
 import kotlinx.coroutines.launch
 import splitties.init.appCtx
 
-/** 列表布局模式：图文 → 网格 → 文字 三轮换 */
+/** 列表布局模式：图文 → 网格 → 海报 三轮换 */
 const val EXPLORE_LAYOUT_LIST = 0
 const val EXPLORE_LAYOUT_GRID = 1
-const val EXPLORE_LAYOUT_TEXT = 2
-@Deprecated("Use EXPLORE_LAYOUT_TEXT")
-const val EXPLORE_LAYOUT_WATERFALL = EXPLORE_LAYOUT_TEXT
+const val EXPLORE_LAYOUT_POSTER = 2
+/** 旧配置值 2 保持兼容：历史文字模式升级后直接作为海报模式。 */
+@Deprecated("Use EXPLORE_LAYOUT_POSTER")
+const val EXPLORE_LAYOUT_TEXT = EXPLORE_LAYOUT_POSTER
+@Deprecated("Use EXPLORE_LAYOUT_POSTER")
+const val EXPLORE_LAYOUT_WATERFALL = EXPLORE_LAYOUT_POSTER
 
 /**
  * 页面初始化参数（从 Activity intent 与按书源持久化的配置读取）。
@@ -207,7 +210,7 @@ class ExploreShowController(
 
     /** 当前布局模式的列数 */
     fun effectiveColumnCount(): Int =
-        if (layoutMode == EXPLORE_LAYOUT_WATERFALL) columnWaterfall else columnGrid
+        if (layoutMode == EXPLORE_LAYOUT_POSTER) columnWaterfall else columnGrid
 
     fun getBookShelfState(book: SearchBook) = viewModel.getBookShelfState(book)
 
@@ -673,7 +676,7 @@ class ExploreShowController(
 
     // ── 菜单操作 ──
 
-    /** 切换布局：列表 → 网格 → 瀑布流 三轮换，切换后恢复首个可见位置 */
+    /** 切换布局：列表 → 网格 → 海报 三轮换，切换后恢复首个可见位置 */
     fun switchLayout() {
         val savedIndex = lastFirstVisibleIndex
         layoutMode = (layoutMode + 1) % 3
@@ -684,7 +687,7 @@ class ExploreShowController(
                 actions.persistColumnGrid(currentKindUrl(), 2)
             }
 
-            EXPLORE_LAYOUT_WATERFALL -> if (columnWaterfall < 1 || columnWaterfall > MAX_COLUMN_COUNT) {
+            EXPLORE_LAYOUT_POSTER -> if (columnWaterfall < 1 || columnWaterfall > MAX_COLUMN_COUNT) {
                 columnWaterfall = 2
                 actions.persistColumnWaterfall(currentKindUrl(), 2)
             }
@@ -696,7 +699,7 @@ class ExploreShowController(
     fun selectColumnCount(count: Int) {
         if (count < 1) return
         val savedIndex = lastFirstVisibleIndex
-        if (layoutMode == EXPLORE_LAYOUT_WATERFALL) {
+        if (layoutMode == EXPLORE_LAYOUT_POSTER) {
             columnWaterfall = count
             actions.persistColumnWaterfall(currentKindUrl(), count)
         } else {
