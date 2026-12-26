@@ -3,6 +3,7 @@ package io.legado.app.ui.main.explore.compose
 import io.legado.app.lib.theme.eInkGrayscale
 
 import androidx.compose.foundation.background
+import androidx.compose.foundation.border
 import androidx.compose.foundation.BorderStroke
 import androidx.compose.ui.draw.shadow
 import androidx.compose.foundation.shape.RoundedCornerShape
@@ -410,7 +411,8 @@ fun ModernExploreContent(
                                 val expanded = groupName in expandedCategoryGroups
                                 Column(
                                     modifier = Modifier.fillMaxWidth()
-                                        .background(MaterialTheme.colorScheme.surfaceContainerLow, RoundedCornerShape(10.dp)),
+                                        .background(MaterialTheme.colorScheme.surfaceContainerLow, RoundedCornerShape(10.dp))
+                                        .border(1.dp, MaterialTheme.colorScheme.outlineVariant, RoundedCornerShape(10.dp)),
                                 ) {
                                     Row(
                                         modifier = Modifier.fillMaxWidth()
@@ -472,7 +474,8 @@ fun ModernExploreContent(
                         if (visibleLegacyCategories.isNotEmpty()) {
                             Column(
                                 modifier = Modifier.fillMaxWidth()
-                                    .background(MaterialTheme.colorScheme.surfaceContainerLow, RoundedCornerShape(10.dp)),
+                                    .background(MaterialTheme.colorScheme.surfaceContainerLow, RoundedCornerShape(10.dp))
+                                        .border(1.dp, MaterialTheme.colorScheme.outlineVariant, RoundedCornerShape(10.dp)),
                             ) {
                                 Row(
                                     modifier = Modifier.fillMaxWidth()
