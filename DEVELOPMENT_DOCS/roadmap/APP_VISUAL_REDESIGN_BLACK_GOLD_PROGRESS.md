@@ -1546,3 +1546,27 @@
 
 - 已确认备份选择器、备份验证详情弹窗和恢复文件选择器已通过 Compose Material 3 色板读取容器、文字及强调色，本批不重复覆盖。
 - 本批代码与进度文档合并为同一提交；需等待对应 Quick Lint / Compile 与 Release S Universal APK 工作流结果，尚未进行真机验收。
+
+
+### 2026-12-26 — Phase 9 / 配置管理页面复核批次 4：顶栏、底栏、气泡与主题管理组件
+
+**复核范围**
+
+- 顶栏管理：`TopBarManageScreen.kt`、`TopBarEditDialog.kt`
+- 底栏管理：`NavigationBarManageScreen.kt`、`NavigationBarEditDialog.kt`
+- 气泡管理：`BubbleManageScreen.kt`、`BubbleEditDialog.kt`
+- 共用管理组件：`ConfigManageCard.kt`、`ConfigDialogRow.kt`、`ConfigEditDialogFrame.kt`、`ConfigAddBottomBar.kt`、`ConfigItemMenu.kt`、`ConfigNameDialog.kt`、`ConfigManageScaffold.kt`
+- 设置分组组件：`AppSettingsActionRow.kt`、`AppSettingsPanel.kt`
+
+**复核结论**
+
+1. 顶栏、底栏、气泡管理页面的卡片、列表、编辑弹窗均通过 Compose Material 3 色板取色；配置本身的颜色预览仍显示用户保存的实际颜色，不应被 App 黑金主题覆盖。
+2. 顶栏/底栏/气泡编辑弹窗中的颜色来源选项与滑块弹窗复用主题化组件；自定义颜色交由宿主 Activity 的颜色选择器处理。
+3. 管理卡片、添加底栏、操作菜单、配置编辑外框、名称弹窗和设置分组组件均已使用 MaterialTheme 或页面主题令牌，未发现需要再覆盖的固定黑白色值。
+4. 封面 HTML 模板渲染器中的白色 WebView 画布属于模板导出预览的默认画布，不是 App 页面背景，保留白色以避免更改模板透明区域的渲染语义。
+5. 本轮不对已主题化页面做重复改写，避免仅为增加提交数量而制造无效代码变更；下一批转向尚未完成全量适配的主要内容页面。
+
+**验证状态**
+
+- 本次为代码复核与进度记录，不包含业务代码改动。
+- 最近代码提交 `1f7c75c336f51c09f49bad125bdf3a528dd2af5d` 对应的 Quick Lint / Compile 与 Release S Universal APK 仍在运行；尚未真机验收。
