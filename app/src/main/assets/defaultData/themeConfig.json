@@ -86,5 +86,16 @@
     "accentColor": "#FFFFFF",
     "backgroundColor": "#000000",
     "bottomBackground": "#000000"
+  },
+  {
+    "themeName": "黑金",
+    "isNightTheme": true,
+    "primaryColor": "#FF141517",
+    "accentColor": "#FFD7B477",
+    "backgroundColor": "#FF0B0C0E",
+    "bottomBackground": "#FF141517",
+    "transparentNavBar": false,
+    "backgroundImgPath": null,
+    "backgroundImgBlur": 0
   }
 ]
