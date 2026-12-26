@@ -205,7 +205,7 @@ private fun rememberTopBarConfigVersion(): Int {
 }
 
 @Composable
-private fun rememberIsBlackGoldTheme(): Boolean {
+fun rememberIsBlackGoldTheme(): Boolean {
     val context = LocalContext.current
     val isNightTheme = AppConfig.isNightTheme
     return remember(isNightTheme, ThemeStateStore.version) {
