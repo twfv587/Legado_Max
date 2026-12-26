@@ -38,6 +38,7 @@ import androidx.compose.material3.DropdownMenu
 import androidx.compose.material3.DropdownMenuItem
 import androidx.compose.material3.Icon
 import androidx.compose.material3.IconButton
+import androidx.compose.material3.MaterialTheme
 import androidx.compose.material3.Surface
 import androidx.compose.material3.Text
 import androidx.compose.material3.TextButton
@@ -96,10 +97,12 @@ private fun ModernCategoryChip(
     Surface(
         onClick = onClick,
         shape = shape,
-        color = if (selected) Color(0xFFE2EAF3) else Color.White,
+        color = if (selected) MaterialTheme.colorScheme.primaryContainer
+        else MaterialTheme.colorScheme.surfaceContainerLow,
         border = BorderStroke(
             1.dp,
-            if (selected) Color(0xFF8FA5BE) else Color(0xFFDCE3EA),
+            if (selected) MaterialTheme.colorScheme.primary.copy(alpha = 0.56f)
+            else MaterialTheme.colorScheme.outlineVariant,
         ),
         tonalElevation = 0.dp,
         shadowElevation = 0.dp,
@@ -107,7 +110,8 @@ private fun ModernCategoryChip(
         Text(
             text = text,
             modifier = Modifier.padding(horizontal = 12.dp, vertical = 8.dp),
-            color = if (selected) Color(0xFF4F6885) else Color(0xFF3E4B59),
+            color = if (selected) MaterialTheme.colorScheme.onPrimaryContainer
+            else MaterialTheme.colorScheme.onSurfaceVariant,
             fontSize = 13.sp,
             maxLines = 1,
             overflow = TextOverflow.Ellipsis,
@@ -339,7 +343,7 @@ fun ModernExploreContent(
                         .fillMaxWidth()
                         .fillMaxHeight()
                         .shadow(14.dp, drawerShape)
-                        .background(Color(0xFFF9FAFC), drawerShape)
+                        .background(MaterialTheme.colorScheme.surfaceContainerHigh, drawerShape)
                         .clickable(
                             interactionSource = remember { androidx.compose.foundation.interaction.MutableInteractionSource() },
                             indication = null,
@@ -355,11 +359,11 @@ fun ModernExploreContent(
                             "网站分类",
                             fontSize = 18.sp,
                             fontWeight = FontWeight.Bold,
-                            color = Color(0xFF303B49),
+                            color = MaterialTheme.colorScheme.onSurface,
                         )
                         androidx.compose.foundation.layout.Spacer(Modifier.weight(1f))
                         IconButton(onClick = { showCategoryDialog = false }) {
-                            Icon(Icons.Default.Close, contentDescription = "关闭", tint = Color(0xFF596B80))
+                            Icon(Icons.Default.Close, contentDescription = "关闭", tint = MaterialTheme.colorScheme.onSurfaceVariant)
                         }
                     }
                     OutlinedTextField(
@@ -388,7 +392,7 @@ fun ModernExploreContent(
                                     onSearchSource(query)
                                 }
                             }) {
-                                Icon(Icons.Default.Search, contentDescription = "站内搜索", tint = Color(0xFF5B7BA8))
+                                Icon(Icons.Default.Search, contentDescription = "站内搜索", tint = MaterialTheme.colorScheme.primary)
                             }
                         },
                     )
@@ -399,14 +403,14 @@ fun ModernExploreContent(
                         verticalArrangement = androidx.compose.foundation.layout.Arrangement.spacedBy(18.dp),
                     ) {
                         if (kindsState.loading) {
-                            Text("正在读取网站分类…", color = Color(0xFF788596), fontSize = 13.sp)
+                            Text("正在读取网站分类…", color = MaterialTheme.colorScheme.onSurfaceVariant, fontSize = 13.sp)
                         }
                         categoryGroups.forEach { (groupName, items) ->
                             if (items.isNotEmpty()) {
                                 val expanded = groupName in expandedCategoryGroups
                                 Column(
                                     modifier = Modifier.fillMaxWidth()
-                                        .background(Color(0xFFF1F4F8), RoundedCornerShape(10.dp)),
+                                        .background(MaterialTheme.colorScheme.surfaceContainerLow, RoundedCornerShape(10.dp)),
                                 ) {
                                     Row(
                                         modifier = Modifier.fillMaxWidth()
@@ -424,20 +428,20 @@ fun ModernExploreContent(
                                             groupName,
                                             modifier = Modifier.weight(1f),
                                             style = androidx.compose.material3.MaterialTheme.typography.labelLarge,
-                                            color = Color(0xFF52657C),
+                                            color = MaterialTheme.colorScheme.onSurface,
                                             fontWeight = FontWeight.SemiBold,
                                             maxLines = 1,
                                             overflow = TextOverflow.Ellipsis,
                                         )
                                         Text(
                                             items.size.toString(),
-                                            color = Color(0xFF8290A0),
+                                            color = MaterialTheme.colorScheme.onSurfaceVariant,
                                             fontSize = 11.sp,
                                         )
                                         Icon(
                                             imageVector = if (expanded) Icons.Default.ExpandLess else Icons.Default.ExpandMore,
                                             contentDescription = if (expanded) "收起分组" else "展开分组",
-                                            tint = Color(0xFF718096),
+                                            tint = MaterialTheme.colorScheme.onSurfaceVariant,
                                         )
                                     }
                                     if (expanded) {
@@ -468,7 +472,7 @@ fun ModernExploreContent(
                         if (visibleLegacyCategories.isNotEmpty()) {
                             Column(
                                 modifier = Modifier.fillMaxWidth()
-                                    .background(Color(0xFFF1F4F8), RoundedCornerShape(10.dp)),
+                                    .background(MaterialTheme.colorScheme.surfaceContainerLow, RoundedCornerShape(10.dp)),
                             ) {
                                 Row(
                                     modifier = Modifier.fillMaxWidth()
@@ -480,18 +484,18 @@ fun ModernExploreContent(
                                         "旧版书源分类",
                                         modifier = Modifier.weight(1f),
                                         style = androidx.compose.material3.MaterialTheme.typography.labelLarge,
-                                        color = Color(0xFF52657C),
+                                        color = MaterialTheme.colorScheme.onSurface,
                                         fontWeight = FontWeight.SemiBold,
                                     )
                                     Text(
                                         visibleLegacyCategories.size.toString(),
-                                        color = Color(0xFF8290A0),
+                                        color = MaterialTheme.colorScheme.onSurfaceVariant,
                                         fontSize = 11.sp,
                                     )
                                     Icon(
                                         imageVector = if (legacyCategoriesExpanded) Icons.Default.ExpandLess else Icons.Default.ExpandMore,
                                         contentDescription = if (legacyCategoriesExpanded) "收起分组" else "展开分组",
-                                        tint = Color(0xFF718096),
+                                        tint = MaterialTheme.colorScheme.onSurfaceVariant,
                                     )
                                 }
                                 if (legacyCategoriesExpanded) {
@@ -517,7 +521,7 @@ fun ModernExploreContent(
                             }
                         }
                         if (!kindsState.loading && categoryGroups.isEmpty() && visibleLegacyCategories.isEmpty()) {
-                            Text("当前书源没有可用的发现分类", color = Color(0xFF788596), fontSize = 13.sp)
+                            Text("当前书源没有可用的发现分类", color = MaterialTheme.colorScheme.onSurfaceVariant, fontSize = 13.sp)
                         }
                     }
                     Row(
@@ -526,8 +530,8 @@ fun ModernExploreContent(
                             .padding(horizontal = 14.dp, vertical = 10.dp),
                         horizontalArrangement = androidx.compose.foundation.layout.Arrangement.End,
                     ) {
-                        TextButton(onClick = { categoryQuery = "" }) { Text("清空输入", color = Color(0xFF5B7BA8)) }
-                        TextButton(onClick = { showCategoryDialog = false }) { Text("关闭", color = Color(0xFF5B7BA8)) }
+                        TextButton(onClick = { categoryQuery = "" }) { Text("清空输入", color = MaterialTheme.colorScheme.primary) }
+                        TextButton(onClick = { showCategoryDialog = false }) { Text("关闭", color = MaterialTheme.colorScheme.primary) }
                     }
                 }
             }

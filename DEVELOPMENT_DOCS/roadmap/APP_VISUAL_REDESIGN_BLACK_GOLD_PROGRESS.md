@@ -950,3 +950,28 @@
 
 - 书架：代码改造完成，待全 App 页面改造接近完成后统一真机验收。
 - 下一阶段：发现页面，统一新版发现与经典发现的视觉风格；保留两套发现页原有功能和书源能力差异，不做功能合并或删减。
+
+### 2026-12-26 — Phase 3 / 发现页批次 1：新版分类抽屉接入主题色板
+
+**修改文件**
+
+- app/src/main/java/io/legado/app/ui/main/explore/compose/ModernExploreContent.kt
+
+**改动内容**
+
+- 新版发现页的“网站分类”侧边抽屉此前使用固定浅色背景、蓝灰标题、搜索图标和分类分组卡片；在黑金夜间主题下会形成突兀的白色面板，与经典发现页使用 MaterialTheme 色板的深色表面不一致。
+- 分类抽屉主容器改用 Material3 surfaceContainerHigh；分组容器改用 surfaceContainerLow。
+- 分类胶囊选中态使用 primaryContainer / onPrimaryContainer，并以 primary 细描边强调；未选中态使用 surfaceContainerLow / onSurfaceVariant 与 outlineVariant。
+- 标题、分组计数、辅助说明、关闭图标和搜索按钮统一读取 onSurface、onSurfaceVariant、primary 等主题语义色。
+- 保留半透明遮罩作为标准 Dialog scrim；保留分类分组折叠、分类搜索、旧版分类兼容、选中分类和页面跳转逻辑。
+- 该适配使用通用 Material3 色板，黑金主题呈现深色+金色强调，其他主题继续使用各自主题色，不硬编码金色。
+
+**验证状态**
+
+- 已核对新版发现入口由 ExploreFragment 按 modernExplore 状态切换，分类抽屉属于 ModernExploreContent；经典发现的书源列表仍由 ExploreSourceList / ExploreSourceRow 承载。
+- 本批只调整新版发现分类抽屉与分类胶囊的颜色语义，不修改书源解析、分类数据、搜索、加载、分组或导航行为。
+- 本提交触发的 Compile、Kotlin Format、Android Lint 和 Release S Universal APK 结果待 CI 完成后记录；尚未进行真机体验，按用户要求留待各页面改造接近完成后统一验收。
+
+**下一步**
+
+- 继续检查新版发现首页、经典发现书源列表/展开分类、顶栏搜索与排序/分组菜单的表面层级，逐批统一视觉语义并保留两种模式各自功能。
