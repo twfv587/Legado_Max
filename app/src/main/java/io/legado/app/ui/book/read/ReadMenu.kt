@@ -2,6 +2,7 @@ package io.legado.app.ui.book.read
 
 import android.annotation.SuppressLint
 import android.content.Context
+import android.view.ContextThemeWrapper
 import android.content.res.ColorStateList
 import android.database.ContentObserver
 import android.graphics.PorterDuff
@@ -122,8 +123,15 @@ class ReadMenu @JvmOverloads constructor(
             PreferKey.showBrightnessView,
             true
         )
+    private fun sourcePopupContext(): Context =
+        if (AppConfig.isNightTheme && ThemeConfig.getDurConfig(context).themeName == "黑金") {
+            ContextThemeWrapper(context, R.style.AppTheme_PopupOverlay_BlackGold)
+        } else {
+            context
+        }
+
     private val sourceMenu by lazy {
-        PopupMenu(context, binding.tvSourceAction).apply {
+        PopupMenu(sourcePopupContext(), binding.tvSourceAction).apply {
             inflate(R.menu.book_read_source)
             setOnMenuItemClickListener {
                 when (it.itemId) {
