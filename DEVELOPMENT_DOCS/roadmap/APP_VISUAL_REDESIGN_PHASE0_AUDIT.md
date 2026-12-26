@@ -349,3 +349,63 @@ Manifest 中可见的主要页面族包括：
 | 设备截图基线 | 待获取 |
 | 黑金 Design Tokens 最终冻结 | 待用户确认主题启用策略 |
 
+
+## 13. 第四轮审计：业务弹窗文件清单与迁移分组
+
+本轮按 `app/src/main/java/io/legado/app/ui/` 下文件名包含 Dialog、BottomSheet、Popup、Menu 的 Kotlin 文件重新统计，得到 **148 个候选文件**。这比上一轮全仓粗略统计更精确，统计口径不同，后续统一以本节“UI 目录候选文件 148 个”为准。它们不全是独立窗口：部分是菜单 action、配置状态、弹窗内容、弹窗宿主或通用组件，实施时需按实际 UI surface 去重。
+
+### 13.1 按业务域分组
+
+| 业务域 | 文件路径范围/代表文件 | 主题迁移注意事项 |
+|---|---|---|
+| 通用组件 | `ui/widget/components/dialog/**`、`ui/widget/components/modalBottomSheet/**`、`ui/widget/components/BookBottomSheet.kt` | 优先迁移；作为共享设计系统入口 |
+| 书架/作品管理 | `ui/association/AddToBookshelfDialog.kt`、`ui/book/bookmark/**`、`ui/book/group/**`、`ui/book/changecover/**`、`ui/book/changesource/**`、`ui/main/bookshelf/BookshelfTagDialogs.kt` | 保留批量选择、分组、标签、换源、封面操作和危险确认 |
+| 搜索/发现 | `ui/book/search/SearchScopeDialog.kt`、`SearchSourceStatusDialog.kt`、`ui/main/explore/ExploreKindQueryDialog.kt`、来源菜单 action | 保留范围/来源状态/分类查询逻辑，筛选状态不能因关闭弹窗丢失 |
+| 作品详情/人物 | `ui/book/info/BookTagSelectDialog.kt`、作品相关 BottomSheet | 保留作品字段、人物/作者信息和列表跳转 |
+| 阅读器/漫画 | `ui/book/read/**`、`ui/book/manga/config/**` | 以阅读器独立配置为最高约束；正文背景和排版不受全局主题覆盖 |
+| 播放器/音频 | `ui/video/**Dialog.kt`、`ui/video/player/**`、`ui/book/audio/**` | 选集、倍速、缓存区间、播放器设置要适配横竖屏和沉浸控制层 |
+| 书源/规则/词典 | `ui/book/source/**`、`ui/book/toc/rule/**`、`ui/code/**`、`ui/dict/**`、`ui/replace/**` | 编辑器和规则内容保留语法/代码可读性，不做过度装饰 |
+| 设置/主题/导航 | `ui/config/**Dialog.kt`、`ui/config/**/components/**` | 主题编辑器必须可预览真实 Token；导航编辑能力不变 |
+| RSS | `ui/rss/**`、`ui/main/rss/**` | 保留订阅源分组、文章收藏、排序和菜单行为 |
+| 下载/缓存/文件 | `ui/book/storage/**`、`ui/file/**`、备份恢复相关 Dialog | 保留进度、文件选择、权限、清理和恢复确认 |
+| 日志/调试/任务 | `ui/debuglog/**`、`ui/autoTask/**`、`ui/about/**` | 日志等级、时间戳、代码/异常堆栈需保持辨识度 |
+| 导入/登录/安全确认 | `ui/association/**`、`ui/login/**` | 外部 URL、导入源、验证码和登录提示要明确来源及风险 |
+| 辅助/通用选择 | `ui/font/**`、`ui/widget/dialog/**`、`ui/widget/number/**` | 字体预览、图片预览、文本、数字选择等按内容类型分别设计 |
+
+### 13.2 需要单独核查的非标准命名 UI
+
+仅按文件名检索会漏掉：
+- 直接在 Composable 内调用 `Dialog` / `DropdownMenu` / `Popup` 的局部弹窗；
+- XML 中定义的 Dialog Theme、Popup Theme 和菜单背景；
+- 通过扩展函数封装的 AlertDialog；
+- 运行时创建的 PopupWindow、BottomSheetDialog；
+- 第三方库提供的窗口或播放器自带浮层。
+
+因此，148 是候选清单而不是完整窗口数。后续迁移阶段必须再按 API 调用点和实际窗口主题扫描，避免把“文件名不是 Dialog”误认为“不需要改造”。
+
+### 13.3 迁移优先级
+
+1. **P0：主题根节点** — ThemeStore、ThemeConfig、Compose MaterialTheme、XML/Window Theme、系统栏。
+2. **P1：共享窗口组件** — AppDialogScaffold、AppAdaptiveDialog、AppConfirmDialog、AppModalBottomSheet、BaseDialogFragment、AndroidDialogs。
+3. **P2：全局高频控件** — 输入框、按钮、卡片、列表行、Chip、下拉菜单、Snackbar。
+4. **P3：业务弹窗** — 按上述业务域逐组迁移，并复用共享窗口组件。
+5. **P4：专用沉浸表面** — 阅读器、播放器、编辑器分别做专用主题适配和回归。
+
+### 13.4 本轮结论
+
+全局统一的重点不是把每一个 Dialog 都改成同一个圆角卡片，而是统一 Surface 层级、文字层级、操作按钮、描边、选中态、危险态、Window 背景和系统栏；弹窗内部布局根据业务类型保留差异。
+
+## 14. Phase 0 状态更新
+
+| 项目 | 状态 |
+|---|---|
+| UI 目录 Dialog/BottomSheet/Popup/Menu 文件名候选盘点 | 完成第一轮：148 个 |
+| 候选文件按业务域分类 | 完成第一轮 |
+| 共享弹窗基础组件入口 | 已识别 |
+| 所有直接 Dialog/Popup API 调用点 | 待扫描 |
+| XML Window/Popup/Menu Theme 全量核对 | 待扫描 |
+| 每个业务弹窗的调用页面与状态依赖 | 待逐项核对 |
+| Design Token 日间/夜间完整表 | 待冻结 |
+| 页面级迁移矩阵 | 第一版完成 |
+| 真机截图基线 | 待获取 |
+
