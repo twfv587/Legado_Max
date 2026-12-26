@@ -11,6 +11,9 @@ import io.legado.app.R
 import io.legado.app.constant.EventBus
 import io.legado.app.databinding.DialogNavItemSortBinding
 import io.legado.app.help.config.AppConfig
+import io.legado.app.help.config.ThemeConfig
+import io.legado.app.lib.theme.ThemeStore
+import io.legado.app.utils.setEdgeEffectColor
 import io.legado.app.ui.main.NavItemSortAdapter
 import io.legado.app.utils.postEvent
 
@@ -49,7 +52,13 @@ class NavItemSortDialogFragment : DialogFragment() {
         val adapter = NavItemSortAdapter(context, items, defaultHome)
 
         val binding = DialogNavItemSortBinding.inflate(LayoutInflater.from(context))
+        binding.root.setBackgroundColor(ThemeStore.backgroundColor(context))
         binding.recyclerView.layoutManager = LinearLayoutManager(context)
+        val isBlackGold = AppConfig.isNightTheme && !AppConfig.isEInkMode &&
+            ThemeConfig.getDurConfig(context).themeName == "黑金"
+        binding.recyclerView.setEdgeEffectColor(
+            if (isBlackGold) ThemeStore.accentColor(context) else ThemeStore.primaryColor(context)
+        )
         binding.recyclerView.adapter = adapter
         ItemTouchHelper(adapter.itemTouchCallback)
             .attachToRecyclerView(binding.recyclerView)

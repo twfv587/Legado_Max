@@ -11,6 +11,9 @@ import androidx.lifecycle.lifecycleScope
 import io.legado.app.R
 import io.legado.app.base.BaseDialogFragment
 import io.legado.app.databinding.DialogCoverRuleConfigBinding
+import io.legado.app.help.config.AppConfig
+import io.legado.app.help.config.ThemeConfig
+import io.legado.app.lib.theme.ThemeStore
 import io.legado.app.lib.theme.primaryColor
 import io.legado.app.model.BookCover
 import io.legado.app.ui.code.CodeEditActivity
@@ -63,7 +66,14 @@ class CoverRuleConfigDialog : BaseDialogFragment(R.layout.dialog_cover_rule_conf
     }
 
     override fun onFragmentCreated(view: View, savedInstanceState: Bundle?) {
+        binding.root.setBackgroundColor(ThemeStore.backgroundColor(requireContext()))
         binding.toolBar.setBackgroundColor(primaryColor)
+        if (AppConfig.isNightTheme && !AppConfig.isEInkMode &&
+            ThemeConfig.getDurConfig(requireContext()).themeName == "黑金"
+        ) {
+            binding.toolBar.setPopupTheme(R.style.AppTheme_PopupOverlay_BlackGold)
+        }
+        binding.tvCancel.setTextColor(ThemeStore.textColorSecondary(requireContext()))
         binding.toolBar.menu.applyTint(requireContext())
         binding.toolBar.setOnMenuItemClickListener { menuItem ->
             when (menuItem.itemId) {
