@@ -30,6 +30,7 @@ import androidx.compose.foundation.verticalScroll
 import androidx.compose.material.icons.Icons
 import androidx.compose.material.icons.filled.Add
 import androidx.compose.material.icons.filled.Info
+import androidx.compose.material3.BottomSheetDefaults
 import androidx.compose.material3.ExperimentalMaterial3Api
 import androidx.compose.material3.Icon
 import androidx.compose.material3.MaterialTheme
@@ -64,6 +65,7 @@ import io.legado.app.help.config.AppConfig
 import io.legado.app.model.VideoPlay
 import io.legado.app.ui.video.player.VideoPlayer
 import io.legado.app.ui.widget.image.CoverImageView
+import io.legado.app.ui.theme.pageAccentColor
 import io.legado.app.utils.splitNotBlank
 
 /**
@@ -167,6 +169,12 @@ fun BookBottomSheet(
             modifier = Modifier.fillMaxWidth(),
             containerColor = MaterialTheme.colorScheme.surface,
             contentColor = MaterialTheme.colorScheme.onSurface,
+            // 与公共 BottomSheet 保持一致，拖动手柄跟随主题强调色。
+            dragHandle = {
+                BottomSheetDefaults.DragHandle(
+                    color = pageAccentColor().copy(alpha = 0.72f),
+                )
+            },
             // 只保留 Bottom 侧 insets：M3 默认的 safeDrawing(Top+Bottom) 中 Top 部分会因
             // ModalBottomSheet 内部 consumeWindowInsets(top = sheetState.offset) 随 offset 变化，
             // 导致内容顶 padding → sheet 高度 → Expanded 锚点(fullHeight-sheetHeight) 联动。
