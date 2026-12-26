@@ -1137,3 +1137,6 @@
 
 - 需以本批提交触发的 Compile、Kotlin Format、Android Lint 和 Release S Universal APK 结果为准。
 - 搜索范围弹窗、状态弹窗与历史记录尚未进行真机视觉验收，继续统一留到页面改造接近完成后进行。
+
+
+- 搜索页批次 3 提交前复核全局搜索书源结果卡片嵌套结构，修正 Column 闭合缩进，保持 Surface / Column / LazyColumn item 层级清晰。

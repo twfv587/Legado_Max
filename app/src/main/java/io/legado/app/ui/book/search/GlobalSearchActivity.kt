@@ -489,7 +489,7 @@ private fun GlobalSearchScreen(
                                         Text("正在从此书源获取作品…", Modifier.padding(14.dp), style = MaterialTheme.typography.bodySmall)
                                     }
                                 }
-                                }
+                            }
                         }
                     }
                     if (results.isEmpty()) item {
