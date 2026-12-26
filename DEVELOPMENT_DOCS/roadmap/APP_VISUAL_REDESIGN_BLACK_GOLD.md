@@ -563,3 +563,14 @@ Phase 0 审计报告：[APP_VISUAL_REDESIGN_PHASE0_AUDIT.md](APP_VISUAL_REDESIGN
 - 该批仅为主题核心入口，不代表全仓 Kotlin 颜色扫描完成；后续继续追踪 1,431 个 Kotlin 文件中的颜色 API 和 Drawable tint。
 
 详情见 [Phase 0 审计报告第 26 节](APP_VISUAL_REDESIGN_PHASE0_AUDIT.md#26-第八轮审计主题核心-kotlin-入口与颜色数据流首批)。
+
+
+### 13.7 本轮新增：核心页面运行时颜色链路抽查
+
+- 当前分支 HEAD：`f6c78c9317f0217c1231faa17fe667676b8bc6f0`（本轮审计起点；文档提交后分支 HEAD 会前移）。
+- 复核 `ThemeStore → LegadoTheme → Material3 ColorScheme → CommonPageColors` 主题链路，并确认传统 View 页面仍通过 `BaseActivity`、`TintHelper` 和控件专用 tint 机制适配。
+- 抽查首页、发现、书架、作品列表、作品详情、RSS、主题设置、底栏设置等10个 Compose 页面；主要表面色与文字色集中使用 Material3 ColorScheme / CommonPageColors，具备统一换肤基础。
+- 底部导航的实际 tint 来自 ThemeStore 强调色/次级文字色，但自定义图标、背景、边框、布局和配置覆盖由 NavigationBarConfig 控制，必须一并保留。
+- 错误色、成功/警告状态、朗读迷你栏紫色、图片预览黑白色、墨水屏纸墨色和用户导入主题均需按语义分类，不得统一替换成金色。
+- 详细证据与文件清单见 [Phase 0 审计报告第27节](APP_VISUAL_REDESIGN_PHASE0_AUDIT.md#27-第九轮审计主题运行时颜色链路与核心页面抽查)。
+- 全仓1,431个 Kotlin 文件运行时颜色 API 尚未完成全量扫描；Phase 0 继续进行，本轮没有修改 App 业务代码或构建 APK。
