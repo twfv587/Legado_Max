@@ -28,6 +28,7 @@ import androidx.compose.runtime.Composable
 import androidx.compose.ui.Alignment
 import androidx.compose.ui.Modifier
 import androidx.compose.ui.draw.clip
+import androidx.compose.ui.graphics.Brush
 import androidx.compose.ui.text.font.FontWeight
 import androidx.compose.ui.text.style.TextOverflow
 import androidx.compose.ui.unit.dp
@@ -194,14 +195,29 @@ fun NewWorkRowCard(
     onLongClick: (() -> Unit)? = null,
     coverOverlay: @Composable BoxScope.() -> Unit = {},
     extraContent: @Composable ColumnScope.() -> Unit = {},
+    glassSurface: Boolean = false,
 ) {
     val isBlackGold = rememberIsBlackGoldTheme()
+    val useGlassSurface = glassSurface && isBlackGold
     Row(
         modifier = modifier
             .clip(RoundedCornerShape(16.dp))
-            .background(MaterialTheme.colorScheme.surfaceContainerLow)
             .then(
-                if (isBlackGold) Modifier.border(
+                if (useGlassSurface) Modifier.background(
+                    Brush.linearGradient(
+                        colors = listOf(
+                            MaterialTheme.colorScheme.surfaceContainerHigh.copy(alpha = 0.82f),
+                            MaterialTheme.colorScheme.surfaceContainerLow.copy(alpha = 0.66f),
+                        )
+                    )
+                ) else Modifier.background(MaterialTheme.colorScheme.surfaceContainerLow)
+            )
+            .then(
+                if (useGlassSurface) Modifier.border(
+                    width = 0.9.dp,
+                    color = MaterialTheme.colorScheme.primary.copy(alpha = 0.34f),
+                    shape = RoundedCornerShape(16.dp),
+                ) else if (isBlackGold) Modifier.border(
                     width = 0.75.dp,
                     color = MaterialTheme.colorScheme.primary.copy(alpha = 0.22f),
                     shape = RoundedCornerShape(16.dp),
