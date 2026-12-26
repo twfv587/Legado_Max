@@ -505,3 +505,13 @@ Phase 0 审计报告：[APP_VISUAL_REDESIGN_PHASE0_AUDIT.md](APP_VISUAL_REDESIGN
 **重要限制：** 资源定义读取不等于全仓引用扫描完成。XML/Kotlin 引用图、ThemeOverlay 使用点、旧颜色运行时覆盖关系、状态栏/导航栏与 WindowInsets 回归仍未闭环。Phase 0 继续进行，不开始页面代码改造。
 
 详细记录见 [Phase 0 审计报告第 23 节](APP_VISUAL_REDESIGN_PHASE0_AUDIT.md#23-第五轮审计xml-window-theme-popupmenu-与系统窗口入口)。
+
+
+### 13.1 本轮新增：XML 菜单与布局资源引用扫描
+
+- 已逐个读取 `res/menu` 下 109 个 XML Menu，检查直接 `@color` / `@style` 引用：109/109 均未发现直接引用。菜单仍通过宿主 Activity/Toolbar Theme、PopupMenu 样式和运行时 tint 受主题影响。
+- 已按 Git Tree 路径顺序读取普通 `res/layout` 前 210/248 个 XML，确认多个传统页面和 Dialog 直接使用 `background`、`background_menu`、`primaryText`、`secondaryText`、`accent`、`error` 等资源；多个 Dialog 内部 Toolbar/Spinner 显式使用 `AppTheme.PopupOverlay`。
+- 发现漫画内容画布使用 `book_ant_10`、`white` 等专用颜色，来源状态条目使用红/蓝色，编辑器、播放器、阅读器和透明窗口均存在专用颜色路径；这些不能统一替换成品牌金色。
+- 普通 Layout 尚余 38 个；layout-land 3 个、Drawable XML 275 个，以及 Kotlin/Java 运行时颜色引用尚未完成扫描。
+
+详情见 [Phase 0 审计报告第 24 节](APP_VISUAL_REDESIGN_PHASE0_AUDIT.md#24-第六轮审计xml-menu-全量颜色引用与-layout-主题引用抽查)。
