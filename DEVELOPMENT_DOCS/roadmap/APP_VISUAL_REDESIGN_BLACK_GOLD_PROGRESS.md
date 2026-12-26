@@ -1509,3 +1509,20 @@
 
 - 本批代码与进度文档合并为同一提交。
 - 需以本次提交触发的 Quick Lint / Compile 与 Release S Universal APK 结果为准；尚未进行真机验收。
+
+
+### 2026-12-26 — Phase 9 / 构建问题修复：清理重复导入并补齐顶栏取色扩展导入
+
+**检查来源**
+
+- 对照 Release S Universal APK 工作流 `51925274727` 的 Kotlin 编译日志。
+
+**修复内容**
+
+1. 清理备份、封面、其他配置、精准管理和启动页设置文件中的重复 Kotlin import 声明。
+2. 为书源管理、订阅源管理和视频页面补齐 `TitleBar.topBarContentColor()` 扩展函数的显式导入；扩展实现本身已存在于 `TitleBarConfig.kt`，不新增重复实现。
+3. 不改顶栏取色算法、页面业务逻辑或菜单行为。
+
+**验证状态**
+
+- 这是根据实际构建日志定位的编译修复；等待修复提交对应的 Quick Lint / Compile 和 Release S Universal APK 工作流确认。
