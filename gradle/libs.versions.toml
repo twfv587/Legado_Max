@@ -11,7 +11,6 @@ flexbox = "3.0.0"
 fragment = "1.9.0"
 documentfile = "1.1.0"
 liquidglass = "1.0.3"
-blurview = "1.3.0"
 hilt = "2.59"
 
 composeBom = "2026.08.00"
@@ -237,7 +236,6 @@ htmlunit-core-js = { module = "org.htmlunit:htmlunit-core-js", version.ref = "ht
 
 renderscript-intrinsics-replacement-toolkit = { module = "com.github.TomasValenta:renderscript-intrinsics-replacement-toolkit", version = "8eaa829ddd" }
 liquidglass = { module = "com.qmdeve.liquidglass:core", version.ref = "liquidglass" }
-blurview-core = { module = "com.qmdeve.blurview:core", version.ref = "blurview" }
 zxing-lite = { module = "com.github.jenly1314:zxing-lite", version.ref = "zxingLite" }
 
 # 在现有的 libraries 最后添加这两行

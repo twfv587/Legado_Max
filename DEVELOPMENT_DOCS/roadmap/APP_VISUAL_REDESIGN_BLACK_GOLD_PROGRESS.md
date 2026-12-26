@@ -2225,3 +2225,26 @@
 
 - 这是 Compose/View 互操作的真实背景采样试点，仍需 CI 编译、APK 构建及真机验证；特别检查内部 ComposeView 测量、背景采样是否正确排除自身、滚动时帧率、内存和 Activity 销毁后的资源释放。
 - 目前尚未将实时模糊铺到全部页面或密集滚动卡片；通过试点后再按页面逐批推广。
+
+### 2026-12-27 — Phase 28 / 暂停真实背景模糊，保留全主题玻璃容器
+
+**调整原因**
+
+- 用户在 vivo V2232A（Android 16 / SDK 36）安装版本 `3.26.122706` 后反馈绘制崩溃。
+- 崩溃异常为 `IllegalStateException: Recording currently in progress - missing #endRecording() call?`。
+- 堆栈明确经过 `BlurViewGroup`、`DecorView.draw()` 与多层 `AndroidComposeView.dispatchDraw()`；当前 Compose 容器嵌入 BlurViewGroup 后再从整个 DecorView 采样，存在递归采样/绘制重入风险。
+- 因稳定性优先，停止当前 QmBlurView 实时背景模糊实现，不在未解决采样层级问题前继续推广。
+
+**本批处理**
+
+- 从 `ThemeGlassSurface` 移除 `backdropBlur` 参数及 AndroidView、ComposeView、BlurViewGroup 互操作实现。
+- 作品详情主信息容器、人物详情主资料容器取消实时背景模糊调用。
+- 移除 QmBlurView Gradle 依赖及版本目录条目，避免引入不再使用的运行时依赖。
+- 保留 `ThemeGlassSurface` 通用容器，以及其复用的 `appCardSurface` 半透明表面、主题强调色描边、圆角与层次；颜色继续跟随当前 Material3 主题。
+- 不回退 Phase 26 已完成的作品详情/人物详情容器统一，不修改页面布局、数据、接口、收藏、筛选、排序、分页、点击和跳转逻辑。
+
+**状态与后续**
+
+- 全主题玻璃容器外观保留；真实背景模糊标记为暂停/未完成。
+- 本次代码调整提交后，仍需 Quick Lint、Android Lint、Release S Universal APK 和真机回归验证。
+- 后续如重新评估真实背景模糊，必须先解决背景采样不包含自身视图树的层级隔离问题，并单独进行设备验证；不得直接恢复当前实现或向更多页面推广。
