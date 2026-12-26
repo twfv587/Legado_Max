@@ -16,6 +16,10 @@ import com.bumptech.glide.request.RequestOptions
 import com.bumptech.glide.request.target.Target
 import io.legado.app.R
 import io.legado.app.base.BaseDialogFragment
+import io.legado.app.help.config.AppConfig
+import io.legado.app.help.config.ThemeConfig
+import io.legado.app.lib.theme.ThemeStore
+import io.legado.app.lib.theme.accentColor
 import io.legado.app.databinding.DialogVerificationCodeViewBinding
 import io.legado.app.help.glide.ImageLoader
 import io.legado.app.help.glide.OkHttpModelLoader
@@ -66,7 +70,14 @@ class VerificationCodeDialog() : BaseDialogFragment(R.layout.dialog_verification
         initMenu()
         val arguments = arguments ?: return@run
         viewModel.initData(arguments)
+        val isBlackGold = AppConfig.isNightTheme &&
+            !AppConfig.isEInkMode &&
+            ThemeConfig.getDurConfig(requireContext()).themeName == "黑金"
+        view.setBackgroundColor(ThemeStore.backgroundColor(requireContext()))
         toolBar.setBackgroundColor(primaryColor)
+        if (isBlackGold) {
+            toolBar.setPopupTheme(R.style.AppTheme_PopupOverlay_BlackGold)
+        }
         toolBar.subtitle = arguments.getString("sourceName")
         sourceOrigin = arguments.getString("sourceOrigin")
         val imageUrl = arguments.getString("imageUrl") ?: return@run

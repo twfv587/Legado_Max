@@ -1460,3 +1460,25 @@
 
 - 本批五个导入弹窗与进度文档合并为单次提交，避免逐文件推送造成 Actions 相互取消。
 - 需以本次提交触发的 Quick Lint / Compile、Android Lint 与 Release S Universal APK 结果为准；本轮不进行逐页真机体验，继续按整体改造完成度统一验收。
+
+
+### 2026-12-26 — Phase 10 / 公共弹窗批次 3：书架添加、外部链接确认与验证码
+
+**修改文件**
+
+- `app/src/main/java/io/legado/app/ui/association/AddToBookshelfDialog.kt`
+- `app/src/main/java/io/legado/app/ui/association/OpenUrlConfirmDialog.kt`
+- `app/src/main/java/io/legado/app/ui/association/VerificationCodeDialog.kt`
+
+**改动内容**
+
+1. 三类弹窗根视图统一使用当前主题背景色，避免黑金主题下沿用固定卡片/菜单底色。
+2. 添加到书架弹窗的作者、来源与取消操作文字使用主题次级文字色；黑金非墨水屏模式下阅读操作强调色使用主题金色。
+3. 外部链接确认弹窗保留原有确认文案、记住选择、允许/拒绝和来源管理逻辑；复选框文字适配主题次级文字色，黑金模式菜单使用专用 PopupTheme。
+4. 验证码弹窗保留图片加载、图片放大、验证码提交、禁用/删除书源逻辑；仅统一根背景、Toolbar 与黑金菜单主题，输入框继续使用 ThemeEditText 自身主题能力。
+5. 非黑金主题不强制切换 PopupTheme；墨水屏模式不应用金色强调覆盖。
+
+**验证状态**
+
+- 三个弹窗与本进度文档合并为单次提交。
+- 以本次提交触发的 Quick Lint / Compile 与 Release S Universal APK 工作流结果为准；继续延后整体验收。
