@@ -67,7 +67,7 @@ internal fun UnifiedListToolbar(
 internal enum class UnifiedWorkLayout {
     GRID,
     ROW,
-    TEXT,
+    POSTER,
 }
 
 /** 所有作品列表入口共用的卡片分发器，作品数据和角标仍由 WorkCardData 提供。 */
@@ -79,9 +79,10 @@ internal fun UnifiedWorkCard(
     modifier: Modifier = Modifier,
     onClick: () -> Unit,
     onLongClick: (() -> Unit)? = null,
+    coverAspectOverride: Float? = null,
 ) {
     when (layout) {
-        UnifiedWorkLayout.GRID -> NewWorkGridCard(book, data, modifier, onClick = onClick, onLongClick = onLongClick)
+        UnifiedWorkLayout.GRID -> NewWorkGridCard(book, data, modifier, coverAspectOverride = coverAspectOverride, onClick = onClick, onLongClick = onLongClick)
         UnifiedWorkLayout.TEXT -> NewWorkTextCard(book, data, modifier, onClick = onClick, onLongClick = onLongClick)
         UnifiedWorkLayout.ROW -> NewWorkRowCard(book, data, modifier, onClick = onClick, onLongClick = onLongClick)
     }
@@ -153,7 +154,7 @@ internal fun UnifiedListControlBar(
             val icon = when (layout) {
                 UnifiedWorkLayout.GRID -> Icons.Default.GridView
                 UnifiedWorkLayout.ROW -> Icons.Default.ViewList
-                UnifiedWorkLayout.TEXT -> Icons.Default.TextFields
+                UnifiedWorkLayout.POSTER -> Icons.Default.Image
             }
             UnifiedListControlButton(icon, "切换列表布局", onLayout)
         }
