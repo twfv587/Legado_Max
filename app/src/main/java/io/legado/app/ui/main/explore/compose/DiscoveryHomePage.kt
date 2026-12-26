@@ -47,10 +47,10 @@ import io.legado.app.data.entities.BookSourcePart
 private fun discoveryBackground() = MaterialTheme.colorScheme.background
 
 @Composable
-private fun discoverySurface() = MaterialTheme.colorScheme.surfaceVariant.copy(alpha = 0.62f)
+private fun discoverySurface() = MaterialTheme.colorScheme.surfaceContainerHigh
 
 @Composable
-private fun discoverySurfaceSoft() = MaterialTheme.colorScheme.surfaceVariant.copy(alpha = 0.38f)
+private fun discoverySurfaceSoft() = MaterialTheme.colorScheme.surfaceContainerLow
 
 @Composable
 private fun discoveryText() = MaterialTheme.colorScheme.onBackground
@@ -382,7 +382,7 @@ private fun DiscoverySourceRow(
                 )
             }
             Spacer(Modifier.width(8.dp))
-            Text("›", color = Color(0xFF7A907D), fontSize = 19.sp)
+            Text("›", color = discoveryMuted(), fontSize = 19.sp)
         }
         DiscoverySourceMenu(menuExpanded, { menuExpanded = false }, source, onSourceAction)
     }
@@ -423,7 +423,16 @@ private fun DiscoverySourceMenu(
             DiscoverySourceAction.Delete to "删除",
         ).forEach { (action, label) ->
             DropdownMenuItem(
-                text = { Text(label) },
+                text = {
+                    Text(
+                        label,
+                        color = if (action == DiscoverySourceAction.Delete) {
+                            MaterialTheme.colorScheme.error
+                        } else {
+                            MaterialTheme.colorScheme.onSurface
+                        },
+                    )
+                },
                 onClick = {
                     onDismiss()
                     onSourceAction(source, action)
