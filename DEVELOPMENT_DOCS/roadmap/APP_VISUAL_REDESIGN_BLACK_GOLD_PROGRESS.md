@@ -560,3 +560,16 @@
 **下一步**
 
 继续检查自有 Dialog / DialogFragment 中绕过 `AndroidAlertBuilder` 的构造入口，筛选真实使用且仍存在硬编码灰色表面的组件；按组件逐一接入黑金主题，不影响第三方对话框、阅读器内容区及墨水屏模式。
+
+**批次 10 CI 状态补记**
+
+- Quick Lint and Compile：run `51914512077`，最终 `cancelled`。
+- Build releaseS Universal APK：run `51914512035`，最终 `cancelled`。
+- 两项工作流均未执行到可判定代码质量的步骤，没有编译通过、静态检查通过或 APK 构建成功的证据。
+- 取消发生在本批代码提交与进度文档提交连续推送期间；后续尽量减少同一批次中的独立推送提交，再统一等待 Actions 完成。
+
+**额外核对：DialogFragment 基类**
+
+- `BaseDialogFragment` 已通过 `ThemeStore.backgroundColor()` 设置对话框内容根背景，并保留 EInkRender 和墨水屏窗口处理；当前路径是主题动态取色，不需要再增加黑金硬编码判断。
+- `BasePrefDialogFragment` 继承宿主 Activity 的主题上下文，并保留墨水屏窗口处理；暂未发现需要在基类强制覆盖主题的依据。
+- 因此本轮不修改这两个基类，避免破坏自定义 DialogFragment 的布局和墨水屏行为。
