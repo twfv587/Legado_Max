@@ -1,5 +1,7 @@
 package io.legado.app.ui.main.bookshelf
 
+import androidx.compose.foundation.BorderStroke
+import androidx.compose.foundation.border
 import androidx.compose.foundation.clickable
 import androidx.compose.foundation.layout.Arrangement
 import androidx.compose.foundation.layout.PaddingValues
@@ -16,6 +18,7 @@ import androidx.compose.ui.Modifier
 import androidx.compose.ui.text.font.FontWeight
 import androidx.compose.ui.unit.dp
 import androidx.compose.ui.unit.sp
+import io.legado.app.ui.theme.rememberIsBlackGoldTheme
 
 /**
  * 分组选择器，横向滚动列表展示所有分组。
@@ -34,9 +37,25 @@ internal fun GroupSelector(
     ) {
         items(groups, key = { it.groupId }) { group ->
             val selected = group.groupId == selectedGroupId
+            val isBlackGoldTheme = rememberIsBlackGoldTheme()
+            val shape = RoundedCornerShape(12.dp)
             Surface(
-                modifier = Modifier.clickable { onSelect(group.groupId) },
-                shape = RoundedCornerShape(12.dp),
+                modifier = Modifier.clickable { onSelect(group.groupId) }.then(
+                    if (isBlackGoldTheme) {
+                        Modifier.border(
+                            BorderStroke(
+                                1.dp,
+                                MaterialTheme.colorScheme.primary.copy(
+                                    alpha = if (selected) 0.34f else 0.18f,
+                                ),
+                            ),
+                            shape,
+                        )
+                    } else {
+                        Modifier
+                    },
+                ),
+                shape = shape,
                 color = if (selected) {
                     MaterialTheme.colorScheme.primary.copy(alpha = 0.16f)
                 } else {

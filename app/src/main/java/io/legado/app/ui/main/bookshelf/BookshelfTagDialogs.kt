@@ -2,6 +2,8 @@ package io.legado.app.ui.main.bookshelf
 
 import io.legado.app.lib.theme.eInkGrayscale
 
+import androidx.compose.foundation.BorderStroke
+import androidx.compose.foundation.border
 import androidx.compose.foundation.layout.Arrangement
 import androidx.compose.foundation.layout.Box
 import androidx.compose.foundation.layout.Column
@@ -42,6 +44,7 @@ import io.legado.app.R
 import io.legado.app.data.dao.BookTagInfo
 import io.legado.app.help.book.BookTagHelper
 import io.legado.app.help.book.BookTagManagement
+import io.legado.app.ui.theme.rememberIsBlackGoldTheme
 
 private enum class BookSelectionFilter { All, Selected, Unselected }
 
@@ -68,6 +71,7 @@ internal fun BookTagAddDialog(
         }
     }
     val newTags = remember(newTagInput) { BookTagHelper.parse(newTagInput) }
+    val isBlackGoldTheme = rememberIsBlackGoldTheme()
     val tagsToAdd = remember(reusableTags, selectedTags, newTags) {
         BookTagManagement.mergeTags(
             configured = reusableTags.filter { it in selectedTags },
@@ -83,7 +87,17 @@ internal fun BookTagAddDialog(
             modifier = modifier.eInkGrayscale()
                 .fillMaxWidth(0.94f)
                 .fillMaxHeight(0.82f)
-                .widthIn(max = 620.dp),
+                .widthIn(max = 620.dp)
+                .then(
+                    if (isBlackGoldTheme) {
+                        Modifier.border(
+                            BorderStroke(1.dp, MaterialTheme.colorScheme.primary.copy(alpha = 0.28f)),
+                            MaterialTheme.shapes.large,
+                        )
+                    } else {
+                        Modifier
+                    },
+                ),
             shape = MaterialTheme.shapes.large,
             color = MaterialTheme.colorScheme.surface,
         ) {
@@ -233,6 +247,7 @@ internal fun BookTagAssignmentDialog(
     var selectedUrls by remember(assignment.groupId, assignment.tag, assignment.books) {
         mutableStateOf(assignment.initiallySelectedUrls)
     }
+    val isBlackGoldTheme = rememberIsBlackGoldTheme()
     val visibleBooks = remember(assignment.books, selectedUrls, query, filter) {
         assignment.books.asSequence()
             .filter { book ->
@@ -262,7 +277,17 @@ internal fun BookTagAssignmentDialog(
             modifier = modifier.eInkGrayscale()
                 .fillMaxWidth(0.96f)
                 .fillMaxHeight(0.90f)
-                .widthIn(max = 700.dp),
+                .widthIn(max = 700.dp)
+                .then(
+                    if (isBlackGoldTheme) {
+                        Modifier.border(
+                            BorderStroke(1.dp, MaterialTheme.colorScheme.primary.copy(alpha = 0.28f)),
+                            MaterialTheme.shapes.large,
+                        )
+                    } else {
+                        Modifier
+                    },
+                ),
             shape = MaterialTheme.shapes.large,
             color = MaterialTheme.colorScheme.surface,
         ) {
@@ -427,9 +452,19 @@ internal fun BookTagRenameDialog(
     var newName by rememberSaveable(oldTag) { mutableStateOf(oldTag) }
     val canRename = newName.trim().isNotBlank() &&
         !newName.trim().equals(oldTag, ignoreCase = true)
+    val isBlackGoldTheme = rememberIsBlackGoldTheme()
     androidx.compose.material3.AlertDialog(
         onDismissRequest = onDismiss,
-        modifier = modifier,
+        modifier = modifier.then(
+            if (isBlackGoldTheme) {
+                Modifier.border(
+                    BorderStroke(1.dp, MaterialTheme.colorScheme.primary.copy(alpha = 0.28f)),
+                    MaterialTheme.shapes.large,
+                )
+            } else {
+                Modifier
+            },
+        ),
         title = { Text(stringResource(R.string.bookshelf_tag_rename_title)) },
         text = {
             Column {

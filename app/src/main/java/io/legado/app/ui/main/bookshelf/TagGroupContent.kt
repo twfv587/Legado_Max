@@ -1,5 +1,7 @@
 package io.legado.app.ui.main.bookshelf
 
+import androidx.compose.foundation.BorderStroke
+import androidx.compose.foundation.border
 import androidx.compose.foundation.gestures.detectDragGesturesAfterLongPress
 import androidx.compose.foundation.layout.Arrangement
 import androidx.compose.foundation.layout.Column
@@ -25,6 +27,7 @@ import androidx.compose.ui.res.stringResource
 import androidx.compose.ui.text.font.FontWeight
 import androidx.compose.ui.unit.dp
 import io.legado.app.R
+import io.legado.app.ui.theme.rememberIsBlackGoldTheme
 
 /**
  * 标签列表内容区，展示当前选中分组的标签卡片，支持长按拖拽排序。
@@ -172,8 +175,19 @@ private fun TagGroupSummaryCard(
     tagCount: Int,
     onAddTags: () -> Unit
 ) {
+    val isBlackGoldTheme = rememberIsBlackGoldTheme()
     androidx.compose.material3.Card(
-        modifier = Modifier.fillMaxWidth(),
+        modifier = Modifier.fillMaxWidth().then(
+            if (isBlackGoldTheme) {
+                Modifier.border(
+                    BorderStroke(1.dp, MaterialTheme.colorScheme.primary.copy(alpha = 0.22f)),
+                    MaterialTheme.shapes.medium,
+                )
+            } else {
+                Modifier
+            },
+        ),
+        shape = MaterialTheme.shapes.medium,
         colors = androidx.compose.material3.CardDefaults.cardColors(
             containerColor = MaterialTheme.colorScheme.surfaceContainerLow
         )
@@ -209,8 +223,19 @@ private fun TagGroupSummaryCard(
 
 @Composable
 private fun EmptyTagCard() {
+    val isBlackGoldTheme = rememberIsBlackGoldTheme()
     androidx.compose.material3.Card(
-        modifier = Modifier.fillMaxWidth(),
+        modifier = Modifier.fillMaxWidth().then(
+            if (isBlackGoldTheme) {
+                Modifier.border(
+                    BorderStroke(1.dp, MaterialTheme.colorScheme.primary.copy(alpha = 0.22f)),
+                    MaterialTheme.shapes.medium,
+                )
+            } else {
+                Modifier
+            },
+        ),
+        shape = MaterialTheme.shapes.medium,
         colors = androidx.compose.material3.CardDefaults.cardColors(
             containerColor = MaterialTheme.colorScheme.surfaceContainerLow
         )

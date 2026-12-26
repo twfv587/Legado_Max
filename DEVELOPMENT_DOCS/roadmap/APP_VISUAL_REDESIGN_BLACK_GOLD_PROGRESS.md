@@ -841,3 +841,27 @@
 
 - 书架配置中的 ThemeSwitch、RadioButton、ThemeSeekBar、NumberPicker 及文本均走当前主题/墨水屏既有取色或灰阶机制；本轮仅修正 Activity AppCompat 强调色选择条件。
 - 书架页面仍需设备上验收不同布局、菜单、弹窗和壁纸组合；未完成前不进入发现页。
+
+### 2026-12-26 — Phase 2 / 批次 7：书架标签管理组件黑金描边统一
+
+**修改文件**
+
+- `app/src/main/java/io/legado/app/ui/main/bookshelf/TagCard.kt`
+- `app/src/main/java/io/legado/app/ui/main/bookshelf/TagGroupContent.kt`
+- `app/src/main/java/io/legado/app/ui/main/bookshelf/GroupSelector.kt`
+- `app/src/main/java/io/legado/app/ui/main/bookshelf/BookshelfTagDialogs.kt`
+
+**实现内容**
+
+- 标签卡片、分组摘要卡片、空状态卡片仅在黑金主题下增加低对比度金色细描边，统一书架作品卡片的边界层级。
+- 分组选择胶囊增加轻量描边；选中态边界稍清晰，未选中态保持低对比度深色表面。
+- 添加标签、批量分配书籍两个独立窗口弹窗增加细描边；重命名 AlertDialog 增加同一套边界。
+- 所有描边取自当前主题 `primary`，不硬编码金色值；其他主题完全沿用原样。
+- 删除操作文字继续使用 `MaterialTheme.colorScheme.error`，不把危险操作染成金色。
+- 保留墨水屏独立窗口的 `eInkGrayscale()` 处理、表单、筛选、拖拽排序、保存与回调逻辑。
+
+**验证状态**
+
+- 本批仅调整 Compose Modifier / Card 外观，不改数据与交互。
+- 需在本批提交后重新执行 Compile、Kotlin Format、Android Lint 和 Release S Universal APK。
+- 尚无真机视觉验收结果。
