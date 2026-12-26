@@ -155,7 +155,7 @@ class ModernSourceSearchActivity : BaseComposeActivity(), SearchScopeDialog.Call
             }
         }
         lifecycleScope.launch {
-            appDb.searchKeywordDao.flowByTime().conflate().catch { }.collect { history = it.take(20) }
+            appDb.searchKeywordDao.flowByTime().conflate().catch { }.collect { history = it.take(30) }
         }
         lifecycleScope.launch {
             repeatOnLifecycle(Lifecycle.State.RESUMED) {
