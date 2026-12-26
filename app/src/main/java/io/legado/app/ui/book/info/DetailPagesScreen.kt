@@ -807,7 +807,7 @@ internal fun ProfileDetailPage(
                 showColumns = true,
                 layout = when (worksLayout) {
                     "grid" -> UnifiedWorkLayout.GRID
-                    "poster" -> UnifiedWorkLayout.POSTER
+                    "poster", "text" -> UnifiedWorkLayout.POSTER
                     else -> UnifiedWorkLayout.ROW
                 },
                 onSort = { showSortDialog = true },
@@ -815,7 +815,7 @@ internal fun ProfileDetailPage(
                 onLayout = {
                     worksLayout = when (worksLayout) {
                         "grid" -> "list"
-                        "list" -> "poster"
+                        "list", "text" -> "poster"
                         else -> "grid"
                     }
                 },
@@ -839,7 +839,7 @@ internal fun ProfileDetailPage(
             loading && works.isEmpty() -> item { UnifiedListState(loading = true, error = null, emptyMessage = "") }
             works.isEmpty() && error != null -> item { UnifiedListState(loading = false, error = error, emptyMessage = "", onRetry = onRefresh) }
             works.isEmpty() -> item { UnifiedListState(loading = false, error = null, emptyMessage = "暂时没有获取到其他作品") }
-            worksLayout == "grid" || worksLayout == "poster" -> items(
+            worksLayout == "grid" || worksLayout == "poster" || worksLayout == "text" -> items(
                 works.chunked(workColumnCount.coerceIn(1, 10)),
                 key = { row -> row.joinToString("|") { it.bookUrl.ifBlank { it.name + it.author } } },
             ) { row ->
