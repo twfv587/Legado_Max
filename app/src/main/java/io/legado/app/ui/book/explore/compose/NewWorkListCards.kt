@@ -203,18 +203,22 @@ fun NewWorkRowCard(
     extraContent: @Composable ColumnScope.() -> Unit = {},
     glassSurface: Boolean = true,
 ) {
+    val isBlackGold = rememberIsBlackGoldTheme()
+    val rowShape = RoundedCornerShape(16.dp)
     Row(
         modifier = modifier
-            .appCardSurface(RoundedCornerShape(16.dp), enabled = glassSurface)
+            .appCardSurface(rowShape, enabled = glassSurface)
             .then(
-                if (rememberIsBlackGoldTheme() && !glassSurface) {
+                if (!isBlackGold || !glassSurface) {
                     Modifier
-                        .clip(RoundedCornerShape(16.dp))
+                        .clip(rowShape)
                         .background(MaterialTheme.colorScheme.surfaceContainerLow)
-                        .border(
-                            width = 0.75.dp,
-                            color = MaterialTheme.colorScheme.primary.copy(alpha = 0.22f),
-                            shape = RoundedCornerShape(16.dp),
+                        .then(
+                            if (isBlackGold) Modifier.border(
+                                width = 0.75.dp,
+                                color = MaterialTheme.colorScheme.primary.copy(alpha = 0.22f),
+                                shape = rowShape,
+                            ) else Modifier
                         )
                 } else Modifier
             )
