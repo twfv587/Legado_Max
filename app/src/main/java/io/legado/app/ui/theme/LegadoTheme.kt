@@ -53,7 +53,7 @@ fun LegadoTheme(
     val bgColor = ThemeStore.backgroundColor(context)
     val textPrimaryColor = ThemeStore.textColorPrimary(context)
     val textSecondaryColor = ThemeStore.textColorSecondary(context)
-    val isBlackGoldTheme = remember(isNightTheme) {
+    val isBlackGoldTheme = remember(isNightTheme, ThemeStateStore.version) {
         isNightTheme && io.legado.app.help.config.ThemeConfig.getDurConfig(context).themeName == "黑金"
     }
 
@@ -134,19 +134,35 @@ private fun buildLegadoColorScheme(
     val surfaceContainerLowest = background
     val surfaceContainerLow = lerp(
         background, elevationTarget,
-        when { isBlackGoldTheme -> 0.035f; isLight -> 0.025f; else -> 0.06f },
+        when {
+            isBlackGoldTheme -> 0.035f
+            isLight -> 0.025f
+            else -> 0.06f
+        },
     )
     val surfaceContainer = lerp(
         background, elevationTarget,
-        when { isBlackGoldTheme -> 0.06f; isLight -> 0.05f; else -> 0.12f },
+        when {
+            isBlackGoldTheme -> 0.06f
+            isLight -> 0.05f
+            else -> 0.12f
+        },
     )
     val surfaceContainerHigh = lerp(
         background, elevationTarget,
-        when { isBlackGoldTheme -> 0.09f; isLight -> 0.075f; else -> 0.18f },
+        when {
+            isBlackGoldTheme -> 0.09f
+            isLight -> 0.075f
+            else -> 0.18f
+        },
     )
     val surfaceContainerHighest = lerp(
         background, elevationTarget,
-        when { isBlackGoldTheme -> 0.12f; isLight -> 0.10f; else -> 0.24f },
+        when {
+            isBlackGoldTheme -> 0.12f
+            isLight -> 0.10f
+            else -> 0.24f
+        },
     )
 
     return if (isLight) {
