@@ -2338,3 +2338,31 @@
 - 随后提交 `fefaa79cf91ca3cbaee1bcbc8dee31ecb11efef2` 修正原生 View 轮廓提供器导入。
 - **当前范围限制：**这是原生材质容器基础设施，尚未接入作品卡片、书架列表或页面容器，也尚未完成材质管理 UI；不得视为全量 Android View 迁移完成。
 - **验证：**代码已提交；需由后续集成提交触发并检查 Quick Lint / Compile、Android Lint 与 Release S APK。尚无本批原生材质组件的 CI 通过结论和真机验收结果。
+
+
+### 2026-12-27 — Phase 26 实施进展：共享网格作品卡片原生化（第一批）
+
+**本批实际修改**
+
+- 新增 `ui/book/explore/compose/NativeWorkGridCardView.kt`：网格作品卡片主体由原生 `MaterialSurfaceView`、`LinearLayout`、`FrameLayout`、`ImageView` 和 `TextView` 构成；没有使用 `ComposeView`。
+- 封面继续复用既有 `CoverLoader.load` 图片加载管线，并按作品标识避免无意义重复发起封面请求。
+- 原生卡片已接入卡片独立材质配置，保留封面比例/固定封面槽位、封面标题、分类角标、时长角标、标题/副标题、点击和长按。
+- `NewWorkGridCard` 已改为通过 `AndroidView` 承载上述原生卡片；首页和其他未使用 Compose 插槽的网格调用可复用该实现。
+- 书架网格的阅读进度条、未读/更新状态标记已移到宿主层叠加，避免为了保留 Compose 插槽而把 Compose 内容嵌回原生卡片。
+- `NewWorkRowCard` 仍保留原 Compose 实现；书架标准/紧凑列表、行卡片扩展信息、页面容器和管理 UI 均未完成迁移。
+
+**本批提交**
+
+- `4421dd9aff4da7670d036e7f83cb75445a901a81` — 新增原生网格作品卡片 View。
+- `b97b466afecdbce5c00a00f27c16daa5b15566e0` — 网格卡片入口切换为 AndroidView 原生实现。
+- `5511586a6d4d23413a649d467f148d40a6686e86` — 按实际卡片宽度计算封面高度，修正比例布局。
+- `fcee8bb8b09c663f4324ac25bd5708755a0b9556` — 保留行卡片文本列权重。
+- `033fb0f6f3c4838e19c831a0d33c7d8951b98646` — 书架网格状态标记移至原生卡片宿主层。
+- `47d7ebf954b547b9d14b4ea579872a6357f796df` — 原生网格卡片补齐分类/时长角标与封面标题底色。
+
+**验证状态与限制**
+
+- 以上为源码提交记录，不代表编译通过；尚未获得本批提交的 Quick Lint / Compile 或 Release S 构建结果。
+- 当前只完成共享网格卡片这一条链路。行卡片仍由 Compose 绘制，书架独立标准/紧凑列表与页面容器仍待迁移。
+- 原生卡片的玻璃/磨砂仍沿用安全静态材质模拟，不启用实时背景采样；底栏实现未修改。
+- 下一步先检查本批源码与所有调用点的兼容性，触发 Quick Lint / Compile；修复编译问题后再推进行卡片和书架独立列表，不将本批标记为全量迁移完成。
