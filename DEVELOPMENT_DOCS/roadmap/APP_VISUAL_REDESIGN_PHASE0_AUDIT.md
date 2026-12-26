@@ -1407,7 +1407,7 @@ Drawable 静态扫描完成后，开始从资源层转向 Kotlin/Compose 运行�
 
 ### 28.1 本轮读取文件
 
-本轮沿 Git Tree 真实路径读取以下10个 Kotlin 文件，重点检查 Adapter、自定义 View、阅读/视频组件的运行时颜色调用：
+本轮沿 Git Tree 真实路径读取以下11个 Kotlin 文件，重点检查 Adapter、自定义 View、阅读/视频组件的运行时颜色调用：
 
 - `ui/book/cache/CacheAdapter.kt`
 - `ui/book/changesource/ChangeBookSourceAdapter.kt`
