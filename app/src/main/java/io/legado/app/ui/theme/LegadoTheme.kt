@@ -53,6 +53,9 @@ fun LegadoTheme(
     val bgColor = ThemeStore.backgroundColor(context)
     val textPrimaryColor = ThemeStore.textColorPrimary(context)
     val textSecondaryColor = ThemeStore.textColorSecondary(context)
+    val isBlackGoldTheme = remember(isNightTheme) {
+        isNightTheme && io.legado.app.help.config.ThemeConfig.getDurConfig(context).themeName == "黑金"
+    }
 
     // 色板版本号既建立重组依赖（见类注释），也作为色板对象的缓存键：
     // 输入没变时不必每次重组都重建整个 ColorScheme
@@ -64,6 +67,7 @@ fun LegadoTheme(
         bgColor,
         textPrimaryColor,
         textSecondaryColor,
+        isBlackGoldTheme,
     ) {
         buildLegadoColorScheme(
             isNightTheme = isNightTheme,
@@ -72,6 +76,7 @@ fun LegadoTheme(
             bgColor = bgColor,
             textPrimaryColor = textPrimaryColor,
             textSecondaryColor = textSecondaryColor,
+            isBlackGoldTheme = isBlackGoldTheme,
         )
     }
 
@@ -97,6 +102,7 @@ private fun buildLegadoColorScheme(
     bgColor: Int,
     textPrimaryColor: Int,
     textSecondaryColor: Int,
+    isBlackGoldTheme: Boolean,
 ): ColorScheme {
     val isLight = !isNightTheme && ColorUtils.isColorLight(bgColor)
     val background = Color(bgColor)
@@ -105,19 +111,43 @@ private fun buildLegadoColorScheme(
     val onBackground = Color(textPrimaryColor)
     val onBackgroundVariant = Color(textSecondaryColor)
 
-    val surface = lerp(background, if (isLight) Color.White else Color.Black, if (isLight) 0.04f else 0.10f)
-    val surfaceVariant = lerp(background, onBackground, if (isLight) 0.05f else 0.14f)
-    val outline = lerp(background, onBackground, if (isLight) 0.12f else 0.24f)
+    val surface = when {
+        isBlackGoldTheme -> lerp(background, onBackground, 0.06f)
+        isLight -> lerp(background, Color.White, 0.04f)
+        else -> lerp(background, Color.Black, 0.10f)
+    }
+    val surfaceVariant = when {
+        isBlackGoldTheme -> lerp(background, onBackground, 0.12f)
+        isLight -> lerp(background, onBackground, 0.05f)
+        else -> lerp(background, onBackground, 0.14f)
+    }
+    val outline = when {
+        isBlackGoldTheme -> lerp(background, onBackground, 0.20f)
+        isLight -> lerp(background, onBackground, 0.12f)
+        else -> lerp(background, onBackground, 0.24f)
+    }
     val onSurfaceVariant = onBackgroundVariant
 
     // surfaceContainer 系列（DropdownMenu、AlertDialog 等组件的容器色），
     // 由主题背景色推导，保证这些弹层随主题背景颜色自适应，而不是 M3 默认的固定白/黑色
-    val elevationTarget = if (isLight) Color.White else Color.Black
+    val elevationTarget = if (isLight) Color.White else if (isBlackGoldTheme) onBackground else Color.Black
     val surfaceContainerLowest = background
-    val surfaceContainerLow = lerp(background, elevationTarget, if (isLight) 0.025f else 0.06f)
-    val surfaceContainer = lerp(background, elevationTarget, if (isLight) 0.05f else 0.12f)
-    val surfaceContainerHigh = lerp(background, elevationTarget, if (isLight) 0.075f else 0.18f)
-    val surfaceContainerHighest = lerp(background, elevationTarget, if (isLight) 0.10f else 0.24f)
+    val surfaceContainerLow = lerp(
+        background, elevationTarget,
+        when { isBlackGoldTheme -> 0.035f; isLight -> 0.025f; else -> 0.06f },
+    )
+    val surfaceContainer = lerp(
+        background, elevationTarget,
+        when { isBlackGoldTheme -> 0.06f; isLight -> 0.05f; else -> 0.12f },
+    )
+    val surfaceContainerHigh = lerp(
+        background, elevationTarget,
+        when { isBlackGoldTheme -> 0.09f; isLight -> 0.075f; else -> 0.18f },
+    )
+    val surfaceContainerHighest = lerp(
+        background, elevationTarget,
+        when { isBlackGoldTheme -> 0.12f; isLight -> 0.10f; else -> 0.24f },
+    )
 
     return if (isLight) {
         lightColorScheme(
