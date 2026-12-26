@@ -9,7 +9,7 @@
 - 总体方案：[`APP_VISUAL_REDESIGN_BLACK_GOLD.md`](./APP_VISUAL_REDESIGN_BLACK_GOLD.md)
 - Phase 0 审计资料：[`APP_VISUAL_REDESIGN_PHASE0_AUDIT.md`](./APP_VISUAL_REDESIGN_PHASE0_AUDIT.md)
 - 当前阶段：Phase 1 — 主题基础与全局组件改造
-- 当前状态：第一批黑金主题预设已提交；全局组件和页面视觉改造尚未开始。
+- 当前状态：黑金预设、Compose 表面层级/公共页面颜色、朗读迷你栏及传统 View 强调色接入已提交；完整全局组件和页面迁移仍在进行。
 
 ### 记录原则
 
@@ -231,6 +231,50 @@
 - 其他传统控件仍需按实际颜色来源逐步接入主题配置；不直接修改 `values-night/colors.xml`，以免把所有夜间主题改成黑金。
 - 若具体页面覆写 `defaultReadAloudMiniBarColor()`，该页面仍使用自己的覆写值，后续按实际页面需求处理。
 
+### 2026-12-26 — Phase 1 / 批次 5：传统 View 控件强调色接入黑金主题
+
+**目标**
+
+让传统 View/XML 主题中的控件强调色在用户选择「黑金」夜间预设时切换为香槟金，覆盖依赖 AppCompat `colorAccent` 的系统控件着色入口；其他夜间主题保持原有资源色，不修改全局 `values-night/colors.xml`。
+
+**修改分支**
+
+`bookshelf-new-work-cards-dev`
+
+**修改文件**
+
+1. `app/src/main/java/io/legado/app/base/BaseActivity.kt`
+   - 新增 `isBlackGoldNightTheme()`，通过 `AppConfig.isNightTheme` 和 `ThemeConfig.getDurConfig(this).themeName` 判断当前是否选择黑金夜间预设。
+   - `Theme.Dark` 及自动判定为暗色的分支，在黑金夜间主题下使用专用 AppCompat 样式；其他情况保持原有 Light/Dark 样式选择。
+   - 不改变窗口背景色、背景图、系统栏和用户自定义顶栏配置。
+2. `app/src/main/res/values/styles.xml`
+   - 新增 `AppTheme.Dark.BlackGold`，继承现有 `AppTheme.Dark`，只将 AppCompat `colorAccent` 设置为 `#FFD7B477`。
+   - 不修改 `values-night/colors.xml`，避免影响其他夜间主题。
+
+**实现依据**
+
+- 当前传统控件的着色入口由既有 AppCompat 主题属性 `colorAccent` 提供；通过 Activity 在创建时选择专用主题样式，可让依赖主题属性的传统控件取得金色强调色。
+- 黑金识别条件与 Compose 公共颜色层一致：仅当前夜间主题配置名称为「黑金」时启用。
+- 墨水屏模式不以黑金夜间配置作为独立彩色渲染入口；本批没有修改墨水屏灰阶实现。
+
+**提交**
+
+- [传统 View 层启用黑金强调色](https://github.com/twfv587/Legado_Max/commit/61829013e7343bd64cb112fd3cb9fa220c672a43)
+- [新增黑金传统 View 主题样式](https://github.com/twfv587/Legado_Max/commit/ad130366abbb1b77db6c6dcecae8cec99a59f2bd)
+
+**验证结果**
+
+- 已重新读取目标分支文件并确认两个提交分别落在 BaseActivity 与 styles.xml。
+- 已确认新增样式只覆盖 `colorAccent`，继承原暗色主题的其他属性。
+- 已确认普通暗色、亮色分支仍使用原有样式选择路径。
+- 尚未取得本批提交的 CI 结果；尚未完成 APK 构建、安装和真机验收。
+
+**问题与风险**
+
+- 本批只影响依赖 AppCompat `colorAccent` 的传统控件；自定义 Drawable、硬编码颜色、独立 PopupWindow/Dialog 主题不一定自动改变。
+- 部分页面或控件可能使用独立的 ThemeOverlay（例如 PopupOverlay）并覆盖 `colorAccent`，后续需要针对实际表现继续适配。
+- Activity 主题在创建时确定；运行中切换主题仍依赖现有 Activity 重建/主题刷新流程，需在真机上验证。
+
 ### 后续批次记录模板
 
 每批按以下格式追加，保留历史记录：
@@ -263,7 +307,8 @@
 - [ ] 验证新安装、旧版本升级、用户自定义主题三种场景下的预设导入与当前主题保持行为。
 - [x] 将黑金专用表面层级接入 Compose Material3 主题公共层。
 - [x] 将黑金卡片、分组面板、标题容器和强调色接入 Compose 公共页面颜色工具。
-- [ ] 将黑金Token继续接入传统 View/XML 主题公共层（需按所选主题动态生效，不能全局覆盖所有夜间主题）。
+- [x] 将黑金强调色接入传统 View/XML Activity 主题公共层（仅黑金夜间主题启用）。
+- [ ] 继续适配独立 ThemeOverlay、PopupMenu、Dialog 及自定义 Drawable。
 - [x] 将黑金强调色接入 BaseActivity 朗读迷你栏默认强调色（仅黑金夜间主题启用）。
 - [ ] 统一全局页面背景、卡片、文字、边框和强调色。
 - [ ] 统一顶部栏、底部导航、按钮、输入框、菜单、Dialog和BottomSheet。
