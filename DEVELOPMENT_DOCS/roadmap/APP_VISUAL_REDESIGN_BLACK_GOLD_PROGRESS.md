@@ -512,3 +512,9 @@
 
 - 阅读页和漫画页的书源操作菜单现已明确接入黑金 Overlay；其他 PopupMenu 仍按各自页面/主题逻辑运行。
 - 后续继续检查传统 AlertDialog 与其他独立 PopupWindow 的真实构造上下文；不把阅读器正文、漫画画布、视频画面等专用内容区统一染成黑金。
+
+**批次 9 后续 CI 状态补记**
+
+- Quick Lint and Compile：run `51914311976`，最终 `cancelled`；job 的 Checkout、JDK、Gradle、Compile、Spotless/KtLint、Android Lint 步骤全部被跳过，没有得到代码编译或静态检查结论。
+- Build releaseS Universal APK：run `51914311967`，最终 `cancelled`；未产出可用于验收的本轮 APK。
+- 这两项工作流在连续推送多个小提交期间被取消，不能记为通过或失败的代码检查。下一轮将尽量合并同一批代码与文档变更后再触发验证，减少并发推送造成的工作流取消。
