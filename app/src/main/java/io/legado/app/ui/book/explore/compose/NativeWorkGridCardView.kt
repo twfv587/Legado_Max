@@ -60,7 +60,6 @@ class NativeWorkGridCardView(context: Context) : MaterialSurfaceView(context) {
     private var coverAspect = 1f
     private var fixedCoverHeightPx: Int? = null
     private var boundKey: String? = null
-    private var boundBook: SearchBook? = null
 
     init {
         setMaterialTarget(io.legado.app.help.config.SurfaceMaterialConfig.TARGET_CARD)
@@ -76,6 +75,12 @@ class NativeWorkGridCardView(context: Context) : MaterialSurfaceView(context) {
         coverFrame.addView(overlayTitle, FrameLayout.LayoutParams(
             LayoutParams.MATCH_PARENT, LayoutParams.WRAP_CONTENT, Gravity.BOTTOM
         ))
+        coverFrame.addView(categoryBadge, FrameLayout.LayoutParams(
+            LayoutParams.WRAP_CONTENT, LayoutParams.WRAP_CONTENT, Gravity.BOTTOM or Gravity.START
+        ).apply { leftMargin = dp(6); bottomMargin = dp(6) })
+        coverFrame.addView(durationBadge, FrameLayout.LayoutParams(
+            LayoutParams.WRAP_CONTENT, LayoutParams.WRAP_CONTENT, Gravity.BOTTOM or Gravity.END
+        ).apply { rightMargin = dp(6); bottomMargin = dp(6) })
         content.addView(title, LinearLayout.LayoutParams(
             LayoutParams.MATCH_PARENT, LayoutParams.WRAP_CONTENT
         ))
@@ -102,16 +107,13 @@ class NativeWorkGridCardView(context: Context) : MaterialSurfaceView(context) {
         val aspect = (aspectOverride ?: data.coverAspect)
             ?.takeIf { it in 0.5f..1.9f }
             ?: defaultWorkCoverAspect(data.mediaKind)
-        val coverHeight = coverSlotHeightDp?.let(::dp) ?: (resources.displayMetrics.widthPixels / resources.displayMetrics.density / aspect).roundToInt().let(::dp)
-        coverFrame.layoutParams = (coverFrame.layoutParams as LinearLayout.LayoutParams).apply {
-            height = coverHeight
-        }
-        coverFrame.requestLayout()
+        coverAspect = aspect
+        fixedCoverHeightPx = coverSlotHeightDp?.let(::dp)
+        updateCoverHeight()
 
         val key = listOf(book.origin, book.bookUrl, book.coverUrl, book.name, book.author).joinToString("|")
         if (boundKey != key) {
             boundKey = key
-            boundBook = book
             CoverLoader.load(cover, book, fixedRatio = false)
         }
         val label = titleOnCover?.takeIf(String::isNotBlank)
@@ -131,6 +133,21 @@ class NativeWorkGridCardView(context: Context) : MaterialSurfaceView(context) {
             onLongClick != null
         }
         refreshMaterial()
+    }
+
+    override fun onSizeChanged(w: Int, h: Int, oldw: Int, oldh: Int) {
+        super.onSizeChanged(w, h, oldw, oldh)
+        updateCoverHeight()
+    }
+
+    private fun updateCoverHeight() {
+        val availableWidth = (width - paddingLeft - paddingRight - dp(12)).coerceAtLeast(1)
+        val desiredHeight = fixedCoverHeightPx ?: (availableWidth / coverAspect).roundToInt()
+        val params = coverFrame.layoutParams as? LinearLayout.LayoutParams ?: return
+        if (params.height != desiredHeight) {
+            params.height = desiredHeight
+            coverFrame.layoutParams = params
+        }
     }
 
     private fun badgeTextView() = TextView(context).apply {
