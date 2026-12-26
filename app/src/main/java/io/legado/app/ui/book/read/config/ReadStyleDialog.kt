@@ -1,5 +1,6 @@
 package io.legado.app.ui.book.read.config
 
+import android.graphics.drawable.ColorDrawable
 import android.content.DialogInterface
 import android.os.Bundle
 import android.view.Gravity
