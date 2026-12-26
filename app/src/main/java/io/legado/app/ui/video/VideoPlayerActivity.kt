@@ -70,7 +70,6 @@ import io.legado.app.help.webView.WebViewPool.prepareForInlineContent
 import io.legado.app.help.webView.WebViewPool.scheduleInlineContentFit
 import io.legado.app.lib.dialogs.alert
 import io.legado.app.lib.theme.backgroundColor
-import io.legado.app.lib.theme.primaryTextColor
 import io.legado.app.model.CacheBook
 import io.legado.app.model.VideoPlay
 import io.legado.app.model.webBook.WebBook
@@ -1339,7 +1338,7 @@ class VideoPlayerActivity :
         // 订阅源/直链视频没有章节可缓存，直接隐藏；书籍视频才给缓存入口
         menu.findItem(R.id.menu_video_cache)?.apply {
             isVisible = VideoPlay.book != null
-            icon?.setTintMutate(primaryTextColor)
+            icon?.setTintMutate(binding.titleBar.topBarContentColor())
         }
         return super.onPrepareOptionsMenu(menu)
     }
@@ -1349,12 +1348,12 @@ class VideoPlayerActivity :
             starMenuItem?.isVisible = true
             starMenuItem?.setIcon(R.drawable.ic_star)
             starMenuItem?.setTitle(R.string.in_favorites)
-            starMenuItem?.icon?.setTintMutate(primaryTextColor)
+            starMenuItem?.icon?.setTintMutate(binding.titleBar.topBarContentColor())
         } else if (VideoPlay.rssRecord != null) {
             starMenuItem?.isVisible = true
             starMenuItem?.setIcon(R.drawable.ic_star_border)
             starMenuItem?.setTitle(R.string.out_favorites)
-            starMenuItem?.icon?.setTintMutate(primaryTextColor)
+            starMenuItem?.icon?.setTintMutate(binding.titleBar.topBarContentColor())
         } else {
             starMenuItem?.isVisible = false
         }
