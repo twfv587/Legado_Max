@@ -1397,3 +1397,60 @@ Drawable 静态扫描完成后，开始从资源层转向 Kotlin/Compose 运行�
 - 当前没有建立完整的页面级颜色覆盖矩阵或语义色对比度验收表。
 
 本轮仅更新审计记录，不修改 App Kotlin/XML/Drawable 业务代码，没有触发 APK 构建。
+
+
+## 28. 第十轮审计：传统 View、Adapter 与自定义控件颜色调用抽查
+
+> 审计分支：`bookshelf-new-work-cards-dev`  
+> 本轮审计起点 HEAD：`ebe05f6613d66c57761fadfeda4936571a508950`  
+> 本轮只读检查；未修改 App 业务代码，未构建 APK。
+
+### 28.1 本轮读取文件
+
+本轮沿 Git Tree 真实路径读取以下10个 Kotlin 文件，重点检查 Adapter、自定义 View、阅读/视频组件的运行时颜色调用：
+
+- `ui/book/cache/CacheAdapter.kt`
+- `ui/book/changesource/ChangeBookSourceAdapter.kt`
+- `ui/book/manage/BookAdapter.kt`
+- `ui/book/source/manage/BookSourceAdapter.kt`
+- `ui/rss/article/RssArticlesAdapter.kt`
+- `ui/video/ChapterAdapter.kt`
+- `ui/video/player/SwitchVideoAdapter.kt`
+- `ui/widget/ReaderInfoBarView.kt`
+- `ui/widget/RoundedTagBarView.kt`
+- `ui/widget/text/AccentTextView.kt`
+- `ui/widget/text/BadgeView.kt`
+
+另抽查 `ui/book/search/BookAdapter.kt`、`ui/video/player/DanmakuAdapter.kt`、`ui/video/player/VideoBatteryView.kt` 等候选路径时，需以 Tree 中实际存在路径为准；本节统计以上明确成功读取的11个文件。
+
+### 28.2 发现的主题色接入情况
+
+- `BookAdapter`、`BookSourceAdapter` 使用主题背景色，未发现该处硬编码品牌色。
+- `AccentTextView`、`BadgeView` 直接读取 `context.accentColor`，强调色可随 ThemeStore 改变。
+- `RoundedTagBarView` 通过 ThemeStore 主色、强调色、主次文字色构建选中/未选中 ColorStateList，并按背景亮度混合未选中文字色；需保留状态和可读性逻辑。
+- `ChapterAdapter` 选中章节背景使用 ThemeStore 强调色，选中文字使用白色，未选中文字使用主题主文字色。
+- `RssArticlesAdapter` 已读/未读标题分别使用次级文字色和主文字色资源，属于状态层级而非品牌装饰。
+
+### 28.3 需要后续处理或确认的颜色例外
+
+1. **缓存列表文字**：`CacheAdapter` 根据背景明暗选择 `md_light_primary_text` / `md_dark_primary_text` 和对应次级文字色。该逻辑不是直接引用 ThemeStore 文字色，需检查这些资源在黑金主题下的对比度，并考虑是否统一接入语义文字 Token。
+2. **书源切换评分**：`ChangeBookSourceAdapter` 使用红色和蓝色分别表达好评/差评图标及评分状态。这是正负反馈语义，不能把两者都改成金色；应保留正负状态可辨识性。
+3. **视频选集切换**：`SwitchVideoAdapter` 选中项使用硬编码绿色 `Color.rgb(76, 175, 80)`，未选中项固定白色。该处属于明确的运行时硬编码品牌/状态色候选，应改为主题强调色或经设计确认的选中状态 Token，同时核对选集弹层背景，避免白字在浅色主题不可见。
+4. **阅读器信息条**：`ReaderInfoBarView` 从 Material 属性 `colorOnSurface` / `colorSurface` 获取默认色，具备主题属性适配；默认黑白值只是属性缺失时的 fallback。
+5. **徽标**：`BadgeView` 默认使用主题强调色，文字黑白由徽标背景亮度决定；未高亮状态使用灰色，属于次级状态。
+6. **章节选中态**：`ChapterAdapter` 使用强调色背景和白色文字，后续需进行对比度校验，避免金色强调色亮度较高时白字对比度不足。
+
+### 28.4 本轮审计结论
+
+- Adapter 和自定义 View 中既存在直接接入 ThemeStore 的实现，也存在传统资源色、Material 属性色和硬编码颜色混用。
+- 不应仅凭页面已使用 Material3 ColorScheme 就认定页面内部所有列表项、选中态、评分、徽标和弹层已自动适配黑金。
+- 黑金迁移需要先定义语义 Token：主/次文字、选中背景/文字、成功/正向、危险/负向、未读/已读、禁用、媒体控制、阅读专用颜色等，再逐个接入调用点。
+- 书源正负评分、错误/成功、墨水屏、阅读正文、视频画面等业务语义必须与品牌强调色分离。
+
+### 28.5 当前扫描范围与限制
+
+- 本轮成功读取并检查11个明确列出的 Kotlin 文件。
+- 全仓 App 主源码仍有1,431个 Kotlin 文件；本轮是针对 Adapter/自定义控件的定向抽样，不是全量完成。
+- 后续继续沿 Git Tree 分批检查 Adapter、Activity、Fragment、Dialog、Popup、播放器、阅读器、下载/缓存、书源管理、RSS、设置等模块。
+- 需要继续追踪 XML 资源色在运行时是否被 tint 覆盖，以及颜色状态列表是否由 ThemeStore 动态生成。
+- 本轮未修改 Kotlin/XML/Drawable 业务代码，没有触发 APK 构建。
