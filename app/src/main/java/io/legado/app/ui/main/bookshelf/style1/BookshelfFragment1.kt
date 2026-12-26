@@ -52,7 +52,6 @@ import io.legado.app.ui.main.bookshelf.observeBookshelfTagSource
 import io.legado.app.ui.main.bookshelf.restoreTagSelection
 import io.legado.app.ui.main.bookshelf.style1.books.BooksFragment
 import io.legado.app.ui.widget.RoundedTagBarView
-import io.legado.app.ui.widget.StableLiquidGlassView
 import io.legado.app.ui.widget.topBarContentColor
 import io.legado.app.utils.isCreated
 import io.legado.app.utils.setEdgeEffectColor
@@ -165,7 +164,7 @@ class BookshelfFragment1() :
         val glass = binding.contentSwitcherGlass
         val isBlackGold = AppConfig.isNightTheme &&
             ThemeConfig.getDurConfig(requireContext()).themeName == "黑金"
-        if (!isBlackGold || showProfiles) {
+        if (!isBlackGold) {
             glass.release()
             glass.visibility = View.GONE
             return
@@ -173,7 +172,7 @@ class BookshelfFragment1() :
         glass.visibility = View.VISIBLE
         val density = resources.displayMetrics.density
         glass.beginBatchUpdate()
-        glass.setCornerRadius(14f * density)
+        glass.setCornerRadius(12f * density)
         glass.setRefractionHeight(24f * density)
         glass.setRefractionOffset(48f * density)
         glass.setBlurRadius(26f)
@@ -185,7 +184,7 @@ class BookshelfFragment1() :
         glass.setDraggableEnabled(false)
         glass.setElasticEnabled(false)
         glass.setTouchEffectEnabled(false)
-        glass.bind(binding.viewPagerBookshelf)
+        glass.bind(if (showProfiles) binding.composeProfiles else binding.viewPagerBookshelf)
         glass.endBatchUpdate()
     }
 
@@ -199,13 +198,21 @@ class BookshelfFragment1() :
     }
 
     private fun updateShelfTopPadding() {
-        binding.bookshelfContentContainer.post {
+        val container = binding.bookshelfContentContainer
+        container.post {
+            if (!isAdded || view == null) return@post
             val topPadding = shelfContentTopPaddingPx()
             fragmentMap.values.forEach { it.updateMainTopPadding(topPadding) }
         }
     }
 
     private fun initProfileContent() {
+        binding.composeProfiles.setPadding(
+            0,
+            (48f * resources.displayMetrics.density).toInt(),
+            0,
+            0,
+        )
         binding.composeProfiles.setViewCompositionStrategy(
             ViewCompositionStrategy.DisposeOnViewTreeLifecycleDestroyed
         )
@@ -575,6 +582,11 @@ class BookshelfFragment1() :
                 it.updateMainBottomPadding(bottomPadding)
             }
         }
+    }
+
+    override fun onDestroyView() {
+        binding.contentSwitcherGlass.release()
+        super.onDestroyView()
     }
 
     private inner class TabFragmentPageAdapter(fm: FragmentManager) : FragmentStatePagerAdapter(fm, BEHAVIOR_RESUME_ONLY_CURRENT_FRAGMENT) {

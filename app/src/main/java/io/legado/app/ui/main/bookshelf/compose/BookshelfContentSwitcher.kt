@@ -79,7 +79,7 @@ private fun SwitchItem(
             .clip(RoundedCornerShape(9.dp))
             .background(
                 if (selected) MaterialTheme.colorScheme.primary
-                else if (isBlackGold) MaterialTheme.colorScheme.surfaceContainerLow
+                else if (isBlackGold) MaterialTheme.colorScheme.surfaceContainerLow.copy(alpha = 0.24f)
                 else MaterialTheme.colorScheme.surfaceVariant
             )
             .then(
