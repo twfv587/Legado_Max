@@ -445,3 +445,33 @@ Manifest 中可见的主要页面族包括：
 - 将确认过的 API 调用点清单与 148 个命名候选文件交叉去重，形成真实窗口清单。
 
 **本轮没有修改 App Kotlin、XML、资源或业务逻辑；没有触发 APK 构建。**
+
+## 16. 第六轮审计：传统 AlertDialog 主题链与 Compose Dialog Fragment
+
+### 16.1 AndroidAlertBuilder 的真实行为
+
+继续核对 AndroidAlertBuilder.kt、AlertBuilder.kt 和 BaseComposeDialogFragment.kt，确认：
+
+- AndroidAlertBuilder 内部直接创建 AppCompat AlertDialog.Builder(ctx)，主题来源是传入 Context 的 Theme Overlay/Activity Theme；当前封装没有单独指定黑金 Dialog Theme。
+- build() 创建 Dialog 后执行窗口兼容修复；show() 通过 builder.show() 创建并调用 applyTint()，随后同样执行窗口兼容修复。
+- 窗口兼容修复在 Android 11+ 调用 setDecorFitsSystemWindows(true)，并清除 DecorView 的 systemUiVisibility，避免部分 OEM 的系统栏沉浸属性影响弹窗可见性。
+- 墨水屏模式下，AlertDialog 单独关闭 dim、设置灰阶边框，并在独立 Window 的 android.R.id.content 上挂载 EInkRender root layer。
+- AlertBuilder 支持标题、消息、自定义 View、单选、多选、列表和三类按钮；按钮槽位有项目自定义布局逻辑。改主题时不能丢失这些能力和按钮位置规则。
+
+**迁移结论：** 传统 AlertDialog 的黑金外观应通过现有 AppCompat Theme/ThemeOverlay 和统一色值桥接实现；不要在 AndroidAlertBuilder 中硬编码某个主题颜色，也不要移除 applyTint、Window 兼容修复或墨水屏处理。
+
+### 16.2 Compose Dialog Fragment 的主题边界
+
+BaseComposeDialogFragment 继承 BaseDialogFragment，并在 ComposeView 中显式包裹 LegadoTheme。它同时继承传统 DialogFragment 的 Window 生命周期与墨水屏处理。因此它属于跨 View/Compose 的混合窗口：外层 Window 由 DialogFragment 管理，内容主题由 LegadoTheme 管理。黑金 Token 必须同时覆盖两层，不能只修改 Activity 页面根主题。
+
+### 16.3 窗口基础设施风险清单补充
+
+| 风险点 | 现有实现 | 迁移要求 |
+|---|---|---|
+| AlertDialog 主题来源 | AlertDialog.Builder(ctx) 继承 Context Theme | 通过 Theme/Overlay 统一，不硬编码颜色 |
+| OEM 系统栏兼容 | setDecorFitsSystemWindows(true) + 清除 systemUiVisibility | 原样保留并回归不同 Android/OEM |
+| 墨水屏独立窗口 | Dialog 自己挂 EInkRender root layer | 保留每种 Window 的灰阶覆盖 |
+| AlertDialog 按钮布局 | negative 在无 neutral 时路由到 neutral 槽位 | 保留现有按钮位置及点击回调 |
+| Compose Dialog Fragment | DialogFragment Window + Compose LegadoTheme | Window Theme 与 Compose ColorScheme 同步 |
+
+**本轮仍属于基础设施定点审计，未完成全仓直接 API 调用点统计。没有修改 App Kotlin、XML、资源或业务逻辑；没有触发 APK 构建。**
