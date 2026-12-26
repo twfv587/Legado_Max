@@ -62,6 +62,7 @@ fun BookshelfListItem(
                 loadingSize = AppDimens.shelfListLoadingSize,
             )
         },
+        glassSurface = true,
         extraContent = {
             if (displayConfig.showLastUpdateTime) {
                 bookItem.lastUpdateText?.let {
