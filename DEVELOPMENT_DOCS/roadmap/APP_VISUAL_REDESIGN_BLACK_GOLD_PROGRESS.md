@@ -183,10 +183,10 @@
 
 - 已读取提交 diff，确认修改仅涉及公共页面颜色工具及黑金条件分支。
 - 已确认页面公共颜色工具仍保留非黑金主题原有计算路径。
-- Release S Universal APK：run `51912405072`，当前 pending，尚未产生 job 结果。
-- Quick Lint and Compile：run `51912405100`，当前 pending，尚未产生 job 结果。
+- Release S Universal APK：run `51912405072`，最终结论 `cancelled`。
+- Quick Lint and Compile：run `51912405100`，最终结论 `cancelled`。
 - 上一批对应的 Release S / Quick Lint 仍在执行中，分别为 run `51912209838` / `51912209845`；当前 job 状态均为 in_progress。
-- 尚未获得本批编译通过结论，尚未安装 APK 或进行真机验收。
+- 本批两项 Actions 均被取消，不能视为编译通过；尚未安装 APK 或进行真机验收。
 
 **问题与风险**
 
