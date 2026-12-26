@@ -920,3 +920,33 @@
 - Quick Lint run `51919991044` 当时 Compile、Kotlin Format、Commit Message 已通过，Android Lint 仍在运行；其最终结果待工作流完成后核对。
 - 本批修复与进度文档同一提交；本轮提交后的 CI / Release S APK 结果待定。
 - 暂不进行逐页体验，按既定安排待书架及后续页面改造接近完成后统一构建体验。
+
+### 2026-12-26 — Phase 2 / 书架阶段代码收尾：转入发现页改造
+
+**阶段结论**
+
+- 书架阶段的代码适配范围已覆盖旧版标签分组书架与新版文件夹继承树书架。
+- 作品列表、网格、紧凑/标准列表复用的作品卡片、封面槽位、文件夹封面、作品/人物切换栏、二级标签栏、未读/更新状态、书架顶栏、菜单、标签管理与分组管理弹窗均已完成代码层主题适配或确认沿用正确的主题配置入口。
+- 书架布局配置弹窗的三个 Spinner 已接入当前 Activity 主题；ThemeSwitch、RadioButton、ThemeSeekBar、NumberPicker 继续使用现有主题色与墨水屏灰阶机制。
+- 复核未发现需要为了视觉统一而修改的书架业务逻辑；保留用户自定义顶栏颜色、壁纸、透明度、布局列数、间距、滚动位置和交互行为。
+
+**本轮复核范围**
+
+- BookshelfFragment1 / BookshelfFragment2：两种书架页面入口与顶栏/内容切换。
+- BookshelfShelfContent / BookshelfShelfTreeContent：列表、网格与滚动容器。
+- BookshelfItemParts / BookshelfListItems / BookshelfGridItem：状态角标、元信息、进度、列表与网格条目。
+- main_bookshelf.xml：书架菜单项和搜索入口。
+- view_group_selector.xml、RoundedTagBarView、TitleBar：分组选择器、标签栏与顶栏颜色来源。
+- fragment_bookshelf1.xml / fragment_bookshelf2.xml：确认页面根容器未额外写死不透明背景，不覆盖壁纸和主题窗口背景。
+
+**CI 与构建状态**
+
+- 最新 Quick Lint / Compile run 51920471386：Compile Check、Kotlin Format Check、Commit Message 已通过；Android Lint 仍在执行中，尚无最终结论。
+- 最新 Release S Universal APK run 51920471372：APK 构建仍在执行中，尚无最终结论。
+- 更早一轮 APK 失败已定位并修复：BookshelfTagManageScreen.kt 缺少 rememberIsBlackGoldTheme 导入；当前提交后的 Compile Check 已通过。
+- 代码阶段收尾不等于设备验收完成。不同列表/网格布局、壁纸与透明度组合、弹窗和菜单仍安排在所有页面接近完成后统一安装体验。
+
+**阶段状态与下一步**
+
+- 书架：代码改造完成，待全 App 页面改造接近完成后统一真机验收。
+- 下一阶段：发现页面，统一新版发现与经典发现的视觉风格；保留两套发现页原有功能和书源能力差异，不做功能合并或删减。
