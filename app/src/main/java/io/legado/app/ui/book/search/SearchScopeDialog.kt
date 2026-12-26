@@ -55,6 +55,8 @@ class SearchScopeDialog : BaseDialogFragment(R.layout.dialog_search_scope) {
         val isBlackGold = AppConfig.isNightTheme &&
             !AppConfig.isEInkMode &&
             ThemeConfig.getDurConfig(requireContext()).themeName == "黑金"
+        view.setBackgroundColor(backgroundColor)
+        binding.llBottomBar.setBackgroundColor(backgroundColor)
         binding.toolBar.setBackgroundColor(if (isBlackGold) backgroundColor else primaryColor)
         if (isBlackGold) {
             binding.toolBar.popupTheme = R.style.AppTheme_PopupOverlay_BlackGold

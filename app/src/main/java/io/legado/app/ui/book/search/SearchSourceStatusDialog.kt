@@ -13,6 +13,7 @@ import com.google.android.material.bottomsheet.BottomSheetDialogFragment
 import io.legado.app.R
 import io.legado.app.data.appDb
 import io.legado.app.lib.theme.EInkRender
+import io.legado.app.lib.theme.ThemeStore
 import io.legado.app.lib.theme.backgroundColor
 import io.legado.app.model.webBook.SourceSearchRecord
 import io.legado.app.ui.book.source.edit.BookSourceEditLauncher
@@ -38,6 +39,7 @@ class SearchSourceStatusDialog : BottomSheetDialogFragment() {
         // （走的是 BottomSheet），没有那套统一处理，这里自己补一层灰阶
         EInkRender.applyRootLayer(dialog?.window?.findViewById(android.R.id.content))
         // 设置 BottomSheet 背景为应用主题背景色
+        view.setBackgroundColor(backgroundColor)
         (view.parent as? View)?.setBackgroundColor(backgroundColor)
 
         val recyclerView = view.findViewById<RecyclerView>(R.id.recycler_view)
@@ -104,6 +106,9 @@ class SearchSourceStatusDialog : BottomSheetDialogFragment() {
             fun bind(record: SourceSearchRecord) {
                 currentRecord = record
                 tvName.text = record.sourceName
+                val context = itemView.context
+                tvName.setTextColor(ThemeStore.textColorPrimary(context))
+                tvErrorDetail.setTextColor(ThemeStore.textColorSecondary(context))
 
                 // 状态文本：简短形式
                 val statusText = when (record.status) {
