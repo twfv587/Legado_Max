@@ -1086,3 +1086,67 @@ BaseComposeDialogFragment 继承 BaseDialogFragment，并在 ComposeView 中显�
 | 全仓 Window Theme / ThemeOverlay Kotlin 引用点 | 未完成 | 待检查 |
 
 本轮只完成 XML 静态读取与引用扫描，没有修改 App Kotlin/XML 资源或业务逻辑，没有构建 APK。
+
+
+## 25. 第七轮审计：Layout 全量补齐与 Drawable 引用图启动
+
+本轮继续在 `bookshelf-new-work-cards-dev` 分支进行只读静态审计。基线使用完整 Git Tree（`truncated=false`，3,634 个 Tree 条目），按 Blob SHA 读取资源文件；没有依赖 GitHub Code Search 的空结果推断“无引用”。
+
+### 25.1 Layout XML 直接引用扫描完成
+
+重新核对 Tree 路径后，`app/src/main/res/layout/` 普通 Layout 共 248 个，`app/src/main/res/layout-land/` 横屏 Layout 共 3 个。此前已扫描普通 Layout 前 210 个，本轮补齐剩余 38 个，并逐个读取 3 个横屏 Layout。
+
+本轮新增 41/41 文件均检查了直接 `@color/*` 与 `@style/*` 引用。新增样本包括：
+
+| 布局 | 直接引用 | 迁移注意 |
+|---|---|---|
+| `popup_action_menu.xml` | `primaryText` | 自定义 PopupWindow 菜单文字需与传统 PopupMenu 分开验收 |
+| `popup_keyboard_tool.xml` | `background_card` | 键盘工具浮层需保持与输入法/窗口层级兼容 |
+| `popup_seek_bar.xml` | `secondaryText` | 拖动提示文字属于次级信息色 |
+| `view_book_intro.xml` | `secondaryText` | 详情简介文字层级应保留 |
+| `view_book_page.xml` | `background`、`divider` | 页面内容/分隔语义需区分 |
+| `view_detail_seek_bar.xml` | `primaryText` | 进度控件文字需保持可读 |
+| `view_error.xml` | `accent`、`Style.Text.Primary.Normal` | 错误页品牌强调和正文样式需分别处理 |
+| `view_loading.xml` | `Widget.AppCompat.ProgressBar`、`Style.Text.Second.Normal.Wrap` | 保留进度反馈及次级文字样式 |
+| `view_manga_menu.xml` | `background_menu`、`primaryText` | 漫画菜单外围可主题化，漫画画布不可被普通 Surface 覆盖 |
+| `view_preference.xml` / `view_preference_seekbar.xml` | `primaryText`、`tv_text_summary` | 设置项主次文字层级需保留 |
+| `view_preference_category.xml` | `accent` | 分类强调需纳入语义 Token 映射 |
+| `view_read_menu.xml` / `view_search_menu.xml` | `transparent30`、`white`、`primaryText`、`background_menu` | 阅读/搜索菜单的透明层、内容色和菜单底色需分别处理 |
+| `view_title_bar.xml` | `ToolbarTitle`、`AppTheme.PopupOverlay` | 标题栏和下拉控件依赖主题 Overlay |
+| `view_title_bar_dark.xml` | `AppTheme.AppBarOverlay.Dark`、`ToolbarTitle`、`AppTheme.PopupOverlay` | 已有深色专用标题栏不能机械套用普通标题栏主题 |
+
+扫描结论：普通 Layout 248/248、layout-land 3/3 的直接 `@color` / `@style` 引用检查已完成。此结论仅覆盖 XML 中显式资源引用，不代表运行时 Kotlin tint、ThemeStore 取色或控件默认 Theme 已完成审计。
+
+### 25.2 Drawable XML 静态扫描进度
+
+Drawable XML 共 275 个。本轮已按 Git Tree 路径顺序读取前 24 个，检查 `@color/*`、`@style/*`、`?attr/*` 和 `@drawable/*` 引用。
+
+当前已见到的引用类型包括：
+- 墨水屏专用边框：`black`、`white`；
+- 普通操作/卡片背景：`background_action_button`、`background_card`；
+- 添加/删除按钮：`background_add_button`、`border_add_button`、`error`；
+- 分隔线和卡片边框：`bg_divider_line`、`background_card_surface`、`border_card_surface`；
+- 编辑边框和按压状态：`regex_edit_border`、`btn_bg_press`；
+- 图片边框：`background`、`bg_divider_line`。
+
+初步结论：Drawable 资源包含大量状态/组件语义，不能仅按“背景色”统一映射；EInk、错误反馈、按钮按压、编辑边框、卡片边框和分隔线必须在 Token 表中区分。
+
+本轮覆盖 24/275，剩余 251 个 Drawable XML 待扫描。当前前 24 个样本未发现直接 `@style/*`、`?attr/*` 或 `@drawable/*` 引用；这只是该批样本结果，不可外推至全部 Drawable。
+
+### 25.3 更新后的扫描矩阵
+
+| 扫描对象 | 覆盖 | 状态 |
+|---|---:|---|
+| XML Menu 直接 `@color` / `@style` | 109/109 | 完成 |
+| 普通 Layout 直接 `@color` / `@style` | 248/248 | 完成 |
+| layout-land 直接 `@color` / `@style` | 3/3 | 完成 |
+| Drawable XML 颜色/样式/属性/Drawable 引用 | 24/275 | 进行中 |
+| Kotlin/Java 运行时颜色 API | 未全量扫描 | 待检查 |
+| Compose 直接 Color 与 Material ColorScheme 使用 | 未全量扫描 | 待检查 |
+| ThemeStore 运行时颜色与资源引用映射 | 部分识别 | 待检查 |
+| Window Theme / ThemeOverlay 全仓引用图 | 部分完成 | 待检查 |
+| 语义色对比度验收表 | 未建立 | 待建立 |
+
+### 25.4 本轮执行边界
+
+本轮只读取 Git Tree 和 XML Blob，补齐 Layout 直接引用扫描并启动 Drawable 扫描。没有修改 App Kotlin/XML/Drawable 业务代码，没有触发 APK 构建。Phase 0 继续进行，Design Tokens 暂不冻结。
