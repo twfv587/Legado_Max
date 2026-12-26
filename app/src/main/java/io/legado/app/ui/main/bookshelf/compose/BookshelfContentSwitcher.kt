@@ -37,7 +37,7 @@ fun BookshelfContentSwitcher(
             .padding(horizontal = 16.dp, vertical = 6.dp)
             .clip(RoundedCornerShape(12.dp))
             .then(
-                if (isBlackGold) Modifier
+                if (isBlackGold && !showProfiles) Modifier
                 else Modifier.background(switcherSurface)
             )
             .then(

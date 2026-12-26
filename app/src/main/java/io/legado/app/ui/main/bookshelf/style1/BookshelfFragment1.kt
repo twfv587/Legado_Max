@@ -164,7 +164,7 @@ class BookshelfFragment1() :
         val glass = binding.contentSwitcherGlass
         val isBlackGold = AppConfig.isNightTheme &&
             ThemeConfig.getDurConfig(requireContext()).themeName == "黑金"
-        if (!isBlackGold) {
+        if (!isBlackGold || showProfiles) {
             glass.release()
             glass.visibility = View.GONE
             return
@@ -198,6 +198,7 @@ class BookshelfFragment1() :
     }
 
     private fun updateShelfTopPadding() {
+        if (!isAdded || view == null) return
         val container = binding.bookshelfContentContainer
         container.post {
             if (!isAdded || view == null) return@post
