@@ -1079,7 +1079,7 @@ BaseComposeDialogFragment 继承 BaseDialogFragment，并在 ComposeView 中显�
 |---|---:|---|
 | XML Menu 的直接 `@color` / `@style` 引用 | 109/109 | 完成：未发现直接引用 |
 | 普通 Layout XML 的直接 `@color` / `@style` 引用 | 210/248 | 进行中 |
-| layout-land XML | 3/3（尚未纳入本轮 Layout 批次） | 待独立检查 |
+| layout-land XML | 0/3（仅确认文件数量，尚未读取内容） | 待独立检查 |
 | Drawable XML 的颜色/样式引用 | 0/275（本轮未扫描） | 待检查 |
 | Kotlin/Java 的 `R.color`、`ContextCompat.getColor`、`setTint`、`ColorStateList` 引用 | 未全量扫描 | 待检查 |
 | ThemeStore 运行时覆盖与资源引用对应关系 | 已识别主题入口，未逐资源闭环 | 待检查 |
