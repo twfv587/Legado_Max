@@ -8,7 +8,7 @@
 - 默认实施分支：`bookshelf-new-work-cards-dev`
 - 总体方案：[`APP_VISUAL_REDESIGN_BLACK_GOLD.md`](./APP_VISUAL_REDESIGN_BLACK_GOLD.md)
 - Phase 0 审计资料：[`APP_VISUAL_REDESIGN_PHASE0_AUDIT.md`](./APP_VISUAL_REDESIGN_PHASE0_AUDIT.md)
-- 当前阶段：Phase 9–10 — 设置/管理页面与公共弹窗分批适配
+- 当前阶段：Phase 15 — 阅读器与漫画页面主题细节适配
 - 当前状态：主题基础层已建立；书架/发现/搜索/详情/媒体等页面仍按批次持续适配。最近已完成设置列表滚动反馈、书源/订阅源管理部分适配，以及多批公共弹窗；最新提交继续补齐书源检测、封面规则和导航排序弹窗。
 
 ### 记录原则
@@ -1663,3 +1663,28 @@
 
 **验证状态**
 - 代码与进度文档同次提交；等待本提交对应的 CI 工作流结果，尚未真机验收。
+
+
+### 2026-12-26 — Phase 15 / 朗读设置与引擎列表滚动强调色适配
+
+**修改文件**
+
+- `app/src/main/java/io/legado/app/ui/book/read/config/ReadAloudConfigDialog.kt`
+- `app/src/main/java/io/legado/app/ui/book/read/config/SpeakEngineDialog.kt`
+
+**改动内容**
+
+1. 朗读配置弹窗中的 Preference 列表滚动边缘反馈，原先使用主题主色 `primaryColor`；改为读取当前主题强调色 `ThemeStore.accentColor(requireContext())`。
+2. 朗读引擎管理列表的滚动边缘反馈同样改为使用当前主题强调色；引擎管理顶栏背景仍使用主题主色，保持原有层级关系。
+3. 仅调整滚动反馈颜色，不改朗读引擎选择、系统 TTS、网络 TTS 管理、缓存、导入导出及配置保存逻辑。
+
+**兼容性说明**
+
+- 黑金主题下滚动反馈会使用金色强调色，不再使用深色主色导致反馈不明显。
+- 其他主题仍读取各自配置的强调色；墨水屏模式继续遵循 ThemeStore 当前输出的灰阶/主题颜色。
+- 不覆盖用户自定义阅读正文配色或漫画画面滤镜。
+
+**验证状态**
+
+- 本批两个 Kotlin 文件与本进度文档合并为同一提交。
+- 代码静态核对确认仅替换列表滚动反馈颜色来源；尚未取得本提交的 CI 结果，也未进行 APK 安装和真机验收。

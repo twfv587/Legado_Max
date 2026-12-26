@@ -99,7 +99,7 @@ requireContext().sendToClip(text)
     private fun initView() = binding.run {
         toolBar.setBackgroundColor(primaryColor)
         toolBar.setTitle(R.string.speak_engine)
-        recyclerView.setEdgeEffectColor(primaryColor)
+        recyclerView.setEdgeEffectColor(io.legado.app.lib.theme.ThemeStore.accentColor(requireContext()))
         recyclerView.layoutManager = LinearLayoutManager(requireContext())
         recyclerView.adapter = adapter
         adapter.addHeaderView {
