@@ -303,4 +303,14 @@
         <item>By mark</item>
         <item>By regex</item>
     </string-array>
+    <string-array name="surface_material_entries">
+        <item>@string/surface_material_solid</item>
+        <item>@string/surface_material_glass</item>
+        <item>@string/surface_material_frosted</item>
+    </string-array>
+    <string-array name="surface_material_values">
+        <item>solid</item>
+        <item>glass</item>
+        <item>frosted</item>
+    </string-array>
 </resources>

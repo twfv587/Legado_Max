@@ -2865,4 +2865,11 @@ Night: %5$s / %6$s / %7$s / %8$s</string>
     <string name="mcp_module_developer">Developer</string>
     <string name="book_source_repository">Source repositories</string>
     <string name="book_source_repository_desc">Browse, download and upload book sources from GitHub repositories</string>
+    <string name="surface_material_solid">Solid</string>
+    <string name="surface_material_glass">Glass</string>
+    <string name="surface_material_frosted">Frosted</string>
+    <string name="surface_card_effect">Work card material</string>
+    <string name="surface_card_effect_summary">Choose the default material for work cards</string>
+    <string name="surface_container_effect">Page container material</string>
+    <string name="surface_container_effect_summary">Choose the default material for page containers</string>
 </resources>

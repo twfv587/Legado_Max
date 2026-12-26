@@ -20,6 +20,7 @@ import io.legado.app.databinding.DialogEditTextBinding
 import io.legado.app.databinding.DialogImageBlurringBinding
 import io.legado.app.help.LauncherIconHelp
 import io.legado.app.help.config.AppConfig
+import io.legado.app.help.config.SurfaceMaterialConfig
 import io.legado.app.help.config.ThemeConfig
 import io.legado.app.help.http.addHeaders
 import io.legado.app.help.http.newCallResponse
@@ -214,6 +215,10 @@ class ThemeConfigFragment :
     override fun onSharedPreferenceChanged(sharedPreferences: SharedPreferences?, key: String?) {
         sharedPreferences ?: return
         when (key) {
+            SurfaceMaterialConfig.PREF_CARD_EFFECT,
+            SurfaceMaterialConfig.PREF_CONTAINER_EFFECT,
+            -> recreateActivities()
+
             PreferKey.launcherIcon -> LauncherIconHelp.changeIcon(getPrefString(key))
             PreferKey.transparentStatusBar -> recreateActivities()
             PreferKey.immNavigationBar -> recreateActivities()

@@ -6,7 +6,9 @@ import androidx.compose.runtime.Composable
 import androidx.compose.ui.Modifier
 import androidx.compose.ui.graphics.Color
 import androidx.compose.ui.graphics.Shape
+import androidx.compose.ui.platform.LocalContext
 import androidx.compose.ui.unit.dp
+import io.legado.app.help.config.SurfaceMaterialConfig
 
 /**
  * 全主题通用的玻璃容器。
@@ -21,8 +23,9 @@ fun ThemeGlassSurface(
     content: @Composable () -> Unit,
 ) {
     val colors = MaterialTheme.colorScheme
+    val effect = SurfaceMaterialConfig.containerEffect(LocalContext.current)
     Surface(
-        modifier = modifier.appCardSurface(shape),
+        modifier = modifier.appCardSurface(shape, effect = effect),
         shape = shape,
         color = Color.Transparent,
         contentColor = colors.onSurface,

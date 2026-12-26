@@ -2333,4 +2333,11 @@
     <string name="mcp_module_bookshelf">書架</string>
     <string name="mcp_module_settings">設定與規則</string>
     <string name="mcp_module_developer">開發者</string>
+    <string name="surface_material_solid">實體</string>
+    <string name="surface_material_glass">玻璃</string>
+    <string name="surface_material_frosted">磨砂</string>
+    <string name="surface_card_effect">作品卡片材質</string>
+    <string name="surface_card_effect_summary">設定作品卡片的預設表面材質</string>
+    <string name="surface_container_effect">頁面容器材質</string>
+    <string name="surface_container_effect_summary">設定頁面容器的預設表面材質</string>
 </resources>

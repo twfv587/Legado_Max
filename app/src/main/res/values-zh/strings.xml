@@ -2849,4 +2849,11 @@
     <string name="mcp_module_developer">开发者</string>
     <string name="book_source_repository">书源仓库</string>
     <string name="book_source_repository_desc">添加 GitHub 仓库，浏览、下载和上传书源</string>
+    <string name="surface_material_solid">实体</string>
+    <string name="surface_material_glass">玻璃</string>
+    <string name="surface_material_frosted">磨砂</string>
+    <string name="surface_card_effect">作品卡片材质</string>
+    <string name="surface_card_effect_summary">设置作品卡片的默认表面材质</string>
+    <string name="surface_container_effect">页面容器材质</string>
+    <string name="surface_container_effect_summary">设置页面容器的默认表面材质</string>
 </resources>

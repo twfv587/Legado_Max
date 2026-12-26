@@ -86,6 +86,24 @@
             app:allowDividerBelow="false"
             app:iconSpaceReserved="false" />
 
+        <io.legado.app.lib.prefs.NameListPreference
+            android:defaultValue="glass"
+            android:entries="@array/surface_material_entries"
+            android:entryValues="@array/surface_material_values"
+            android:key="surfaceCardEffect"
+            android:summary="@string/surface_card_effect_summary"
+            android:title="@string/surface_card_effect"
+            app:iconSpaceReserved="false" />
+
+        <io.legado.app.lib.prefs.NameListPreference
+            android:defaultValue="glass"
+            android:entries="@array/surface_material_entries"
+            android:entryValues="@array/surface_material_values"
+            android:key="surfaceContainerEffect"
+            android:summary="@string/surface_container_effect_summary"
+            android:title="@string/surface_container_effect"
+            app:iconSpaceReserved="false" />
+
         <io.legado.app.lib.prefs.Preference
             android:key="navigationBarManage"
             android:summary="@string/navigation_bar_manage_summary"
