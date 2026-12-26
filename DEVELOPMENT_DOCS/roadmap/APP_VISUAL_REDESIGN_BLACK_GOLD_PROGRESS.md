@@ -873,3 +873,31 @@
 - 批次 7 代码已提交：`9bd316a8361f5da9a0cbd4cbf543564a5a7b544d`。下一次 push workflow 应验证其全部代码与本进度文档。
 
 - 批次 7 提交后的首轮 push workflow 因紧接着的进度文档提交而被 GitHub 自动取消；现以当前分支头重新触发完整验证，避免将取消的工作流误记为通过。
+
+
+### 2026-12-26 — Phase 2 / 批次 8：书架标签菜单与分组管理弹出层收尾
+
+**修改文件**
+
+- `app/src/main/java/io/legado/app/ui/widget/components/dialog/AppAdaptiveDialog.kt`
+- `app/src/main/java/io/legado/app/ui/main/bookshelf/BookshelfTagManageScreen.kt`
+- `app/src/main/java/io/legado/app/ui/book/group/GroupManageDialog.kt`
+
+**实现内容**
+
+- 通用自适应 Compose 弹窗在黑金夜间主题下增加低对比度香槟金细描边，智能标签管理弹窗因此与书架标签添加、书籍分配等独立弹窗保持统一边界；非黑金主题不变。
+- 书架标签管理页顶栏溢出菜单在黑金主题下增加细描边，菜单内容色继续沿用当前主题，不强制改成亮金。
+- 书籍分组管理弹窗仅在黑金夜间且非墨水屏模式下，将 Toolbar PopupTheme 切换为既有 `AppTheme.PopupOverlay.BlackGold`，复用黑金深色菜单背景、暖白文字和金色控件强调色；其他主题与墨水屏仍使用 XML 原样式。
+- 所有描边和 PopupTheme 条件均排除墨水屏模式，保留灰阶语义。
+- 不修改菜单项、分组排序/编辑/显示开关、标签管理数据、点击回调和弹窗关闭行为。
+
+**验证与验收**
+
+- 本批代码与本进度文档合并为单次提交，避免连续推送互相取消工作流。
+- 需以本次提交触发的 Compile、Kotlin Format、Android Lint 和 Release S Universal APK 结果为准。
+- 本轮仍按用户要求暂缓整页体验，待书架及后续页面视觉改造接近完成后统一安装体验；因此不将代码检查或 APK 构建等同于真机视觉验收。
+
+**书架阶段状态**
+
+- 已继续覆盖书架标签管理页的智能标签弹窗、顶栏溢出菜单和书籍分组管理菜单。
+- 书架仍需最后统一核对不同展示布局、所有菜单/弹窗以及壁纸透明度组合；完成后再进入发现页。

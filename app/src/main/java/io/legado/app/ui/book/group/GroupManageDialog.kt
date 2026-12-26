@@ -18,6 +18,8 @@ import io.legado.app.base.adapter.RecyclerAdapter
 import io.legado.app.constant.AppLog
 import io.legado.app.data.appDb
 import io.legado.app.data.entities.BookGroup
+import io.legado.app.help.config.AppConfig
+import io.legado.app.help.config.ThemeConfig
 import io.legado.app.databinding.DialogRecyclerViewBinding
 import io.legado.app.databinding.ItemBookGroupManageBinding
 import io.legado.app.lib.theme.accentColor
@@ -86,6 +88,13 @@ class GroupManageDialog : BaseDialogFragment(R.layout.dialog_recycler_view),
 
     private fun initMenu() {
         binding.toolBar.setOnMenuItemClickListener(this)
+        if (
+            AppConfig.isNightTheme &&
+            !AppConfig.isEInkMode &&
+            ThemeConfig.getDurConfig(requireContext()).themeName == "黑金"
+        ) {
+            binding.toolBar.setPopupTheme(R.style.AppTheme_PopupOverlay_BlackGold)
+        }
         binding.toolBar.inflateMenu(R.menu.book_group_manage)
         binding.toolBar.menu.applyTint(requireContext())
     }

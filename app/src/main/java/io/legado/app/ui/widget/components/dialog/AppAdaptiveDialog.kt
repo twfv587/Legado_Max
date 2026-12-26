@@ -1,7 +1,10 @@
 package io.legado.app.ui.widget.components.dialog
 
+import io.legado.app.help.config.AppConfig
 import io.legado.app.lib.theme.eInkGrayscale
 
+import androidx.compose.foundation.BorderStroke
+import androidx.compose.foundation.border
 import androidx.compose.foundation.layout.Arrangement
 import androidx.compose.foundation.layout.BoxWithConstraints
 import androidx.compose.foundation.layout.Column
@@ -23,6 +26,7 @@ import androidx.compose.ui.unit.Dp
 import androidx.compose.ui.unit.dp
 import androidx.compose.ui.window.Dialog
 import androidx.compose.ui.window.DialogProperties
+import io.legado.app.ui.theme.rememberIsBlackGoldTheme
 
 /**
  * 通用 Compose 弹窗，外观与 Material3 的 AlertDialog 对齐（书架「智能标签管理」原本就是那个外观）：
@@ -52,6 +56,7 @@ fun AppAdaptiveDialog(
     buttons: (@Composable RowScope.() -> Unit)? = null,
     content: @Composable ColumnScope.() -> Unit,
 ) {
+    val isBlackGold = rememberIsBlackGoldTheme() && !AppConfig.isEInkMode
     Dialog(
         onDismissRequest = onDismiss,
         properties = DialogProperties(),
@@ -59,7 +64,19 @@ fun AppAdaptiveDialog(
         AppAdaptiveDialogPanel(
             title = title,
             // 弹层是独立窗口，页面那层灰阶罩不到，这里再贴一次
-            modifier = modifier.eInkGrayscale(),
+            modifier = modifier.eInkGrayscale().then(
+                if (isBlackGold) {
+                    Modifier.border(
+                        BorderStroke(
+                            1.dp,
+                            MaterialTheme.colorScheme.primary.copy(alpha = 0.28f),
+                        ),
+                        MaterialTheme.shapes.extraLarge,
+                    )
+                } else {
+                    Modifier
+                },
+            ),
             description = description,
             minWidth = minWidth,
             maxWidth = maxWidth,

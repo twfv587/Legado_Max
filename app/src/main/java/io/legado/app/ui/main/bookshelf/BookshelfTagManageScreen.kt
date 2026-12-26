@@ -3,6 +3,8 @@ package io.legado.app.ui.main.bookshelf
 import io.legado.app.lib.theme.eInkGrayscale
 
 import androidx.activity.compose.BackHandler
+import androidx.compose.foundation.BorderStroke
+import androidx.compose.foundation.border
 import androidx.compose.foundation.layout.Box
 import androidx.compose.foundation.layout.Column
 import androidx.compose.foundation.layout.Row
@@ -44,8 +46,10 @@ import androidx.compose.ui.res.stringResource
 import androidx.compose.ui.text.font.FontWeight
 import androidx.compose.ui.text.style.TextOverflow
 import androidx.compose.ui.unit.dp
+import androidx.compose.foundation.shape.RoundedCornerShape
 import io.legado.app.R
 import io.legado.app.data.dao.BookTagInfo
+import io.legado.app.help.config.AppConfig
 import io.legado.app.help.book.BookTagManagement
 import io.legado.app.ui.theme.pageTopBarBackground
 import io.legado.app.ui.theme.pageTopBarColors
@@ -135,8 +139,21 @@ internal fun BookshelfTagManageScreen(
                                 contentDescription = stringResource(R.string.more),
                             )
                         }
+                        val isBlackGoldMenu = rememberIsBlackGoldTheme() && !AppConfig.isEInkMode
                         DropdownMenu(
-                            modifier = Modifier.eInkGrayscale(),
+                            modifier = Modifier.eInkGrayscale().then(
+                                if (isBlackGoldMenu) {
+                                    Modifier.border(
+                                        BorderStroke(
+                                            1.dp,
+                                            MaterialTheme.colorScheme.primary.copy(alpha = 0.28f),
+                                        ),
+                                        RoundedCornerShape(6.dp),
+                                    )
+                                } else {
+                                    Modifier
+                                },
+                            ),
                             expanded = menuExpanded,
                             onDismissRequest = { menuExpanded = false },
                         ) {
