@@ -326,3 +326,53 @@
 - 保留系统栏、窗口透明度、Insets、弹窗定位、菜单状态和导航状态等现有行为。
 - 墨水屏模式继续使用灰阶方案。
 - 每批先完成一个清晰目标，再构建验证；不同时铺开大量页面导致问题难以定位。
+
+
+### 2026-12-26 — Phase 1 / 批次 6：黑金主题专用 PopupMenu 样式
+
+**目标**
+
+为传统 View 层的溢出菜单建立黑金专用样式，修复通用 PopupMenu 样式固定使用旧菜单背景的问题；不改动其他主题的菜单资源和颜色。
+
+**修改分支**
+
+`bookshelf-new-work-cards-dev`
+
+**修改文件**
+
+1. `app/src/main/res/drawable/bg_popup_menu_black_gold.xml`
+   - 新增黑金专用弹出菜单背景：深灰黑底色 `#17181A`、低对比度描边 `#343438`、圆角 6dp。
+   - 不覆盖原有 `bg_popup_menu.xml`。
+2. `app/src/main/res/values/styles.xml`
+   - 黑金 Activity 样式将 `actionOverflowMenuStyle` 和 `android:popupMenuStyle` 指向黑金专用菜单样式。
+   - 黑金菜单文字使用暖白色 `#F2F0EB`，控件强调色沿用香槟金。
+   - 新增 `AppTheme.PopupOverlay.BlackGold`，供显式使用 PopupOverlay 的黑金页面采用深色弹出层及金色强调色。
+   - 原通用 `Style.PopupMenu`、`AppTheme.PopupOverlay` 和非黑金 Activity 样式保持不变。
+
+**实现依据**
+
+- 原 `Style.PopupMenu` 使用 `@drawable/bg_popup_menu`，其背景通过全局资源 `background_menu` 提供；直接修改该资源会影响其他主题。
+- 黑金 Activity 主题在创建时已由 BaseActivity 选择，因此可通过主题属性覆盖系统溢出菜单和 PopupMenu 样式，不需要改菜单业务逻辑。
+- 独立 ThemeOverlay 样式作为显式 Overlay 使用入口；本批未对所有引用点进行自动替换，避免错误覆盖阅读器/特殊页面的菜单语义。
+
+**提交**
+
+- `97b3ae0` — 新增黑金专用弹出菜单背景。
+- `264f4f6` — 黑金 Activity / PopupOverlay 接入专用 PopupMenu 样式。
+
+**验证结果**
+
+- 已重新读取目标分支的 `styles.xml` 并确认黑金专用样式引用新 Drawable。
+- 已确认原通用 PopupMenu 和 PopupOverlay 定义未被替换，非黑金主题没有新增黑金资源引用。
+- 本批 XML 资源尚未获得成功构建结果；需等待对应 GitHub Actions。
+- 尚未完成 APK 构建、安装和真机菜单显示验收。
+
+**问题与风险**
+
+- 新增的 `AppTheme.PopupOverlay.BlackGold` 是可供显式使用的样式；若某个布局或控件直接指定旧的 `AppTheme.PopupOverlay`，不会自动切换到新样式。本批已确保 BaseActivity 主题控制的系统溢出菜单和 PopupMenu 走黑金样式，独立 Overlay 引用点仍需在后续按实际使用位置适配。
+- 本批只处理传统 View PopupMenu，不代表 Compose DropdownMenu、BottomSheet 或 Dialog 已完成。
+- 菜单图标仍遵循现有 MenuExtensions 的图标着色策略；本批未将所有菜单图标强制改金，避免影响语义图标和页面顶栏自定义颜色。
+
+**下一步**
+
+继续处理公共 Dialog / BottomSheet 主题入口，优先选择共享组件和统一主题色板，不对阅读器正文、漫画画布、视频画面或代码编辑器做全局染色。
