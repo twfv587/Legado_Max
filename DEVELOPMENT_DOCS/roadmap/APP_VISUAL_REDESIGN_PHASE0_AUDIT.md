@@ -2,7 +2,7 @@
 
 > 审计日期：2026-12-26  
 > 审计分支：`bookshelf-new-work-cards-dev`  
-> 审计 HEAD：`dd8e6d9e3a51ecc070f8cc6f913fef6f5a72b7a4`  
+> 审计 HEAD：`7e2d7f61b35d4880b41ca71e7eb8d4379b7b8241`  
 > 状态：第一轮仓库结构与主题入口审计完成；逐页面行为与截图基线仍待继续。  
 > 本文仅记录审计结果，不包含 App 代码修改。
 
@@ -646,3 +646,85 @@ BaseComposeDialogFragment 继承 BaseDialogFragment，并在 ComposeView 中显�
 - 建立页面级截图基线和对比度验收标准。
 
 **本轮仅更新审计文档，没有修改 App Kotlin、XML、资源或业务逻辑，没有触发 APK 构建。**
+
+
+## 19. 第九轮审计：窗口 API 定点扫描与菜单入口样本追踪
+
+### 19.1 当前分支与统计口径校准
+
+本轮重新读取 `7e2d7f61b35d4880b41ca71e7eb8d4379b7b8241` 的完整递归 Git Tree，GitHub 返回 `truncated=false`。当前分支为 `bookshelf-new-work-cards-dev`，HEAD 为 `7e2d7f61b35d4880b41ca71e7eb8d4379b7b8241`。
+
+| 统计项 | 当前完整 Tree 统计 | 统计范围 |
+|---|---:|---|
+| 仓库跟踪文件 | 3106 | 全仓 |
+| Kotlin 文件 | 1501 | 全仓 |
+| Kotlin 文件 | 1431 | `app/src/main/java` |
+| Activity 命名文件 | 93 | 全仓文件名匹配 |
+| Fragment 命名文件 | 28 | 全仓文件名匹配 |
+| XML Layout | 248 | `app/src/main/res/layout` |
+| XML Values | 18 | `app/src/main/res/values*` |
+| XML Menu | 109 | `app/src/main/res/menu` |
+| Dialog/Popup/Menu/BottomSheet 命名候选 | 157 | `app/src/main/java` 文件名匹配 |
+
+**口径说明：** 本轮统计的 `1431` 个 Kotlin 文件仅覆盖 App 主源码目录，不能与全仓 Kotlin 总数混用；同理，命名候选统计也只针对该目录。此前文档中的 3,105/3,106 跟踪文件、1,501 Kotlin、164 全仓候选是较早 Tree 或不同范围统计，本节以当前 HEAD 完整 Tree 的结果为准。文件名匹配数不代表实际页面/窗口实例数。
+
+### 19.2 窗口 API 扫描进度（按命名候选文件分批）
+
+本轮从 `app/src/main/java` 的 157 个命名候选文件中，按 Git Tree 路径顺序抽查前 88 个，逐个读取 blob 内容并检索以下直接 API/调用标记：
+
+- Compose：`Dialog(`、`AlertDialog(`、`DropdownMenu(`、`Popup(`
+- Android/View：`PopupWindow`、`showAsDropDown`、`PopupMenu`
+- Material/平台：`BottomSheetDialog`、`MaterialAlertDialogBuilder`、`ProgressDialog`
+- 菜单：`MenuInflater`、`R.menu.*`、菜单 inflate 入口
+
+已确认的非标准窗口/菜单实现样本：
+
+| 文件 | 命中 API/标记 | 审计意义 |
+|---|---|---|
+| `ui/book/audio/SliderPopup.kt` | `Popup`、`PopupWindow`、`showAsDropDown` | 音频滑块浮层是独立 PopupWindow，不应只依赖 Dialog 主题 |
+| `ui/book/read/MangaMenu.kt` | `PopupMenu` | 漫画阅读菜单使用传统 PopupMenu |
+| `ui/book/read/ReadMenu.kt` | `Dialog`、`PopupMenu` | 小说阅读菜单同时涉及 Compose/平台窗口和传统菜单 |
+| `ui/book/read/TextActionMenu.kt` | `PopupWindow`、`MenuInflater` | 文本选中操作菜单是自定义 PopupWindow/菜单组合 |
+| `ui/book/read/TextMenuConfigDialog.kt` | `Dialog`、`AlertDialog` | 阅读器文本菜单配置存在多种弹窗 API |
+| `ui/book/read/config/highlight/HighlightRuleConfigDialog.kt` | `Dialog`、`PopupMenu` | 高亮规则配置同时使用弹窗与传统菜单 |
+| `ui/book/read/config/highlight/HighlightRuleGroupManageDialog.kt` | `Dialog`、`PopupMenu` | 高亮规则分组管理包含菜单浮层 |
+| `ui/book/search/SearchSourceStatusDialog.kt` | `BottomSheetDialog` | 搜索来源状态使用传统 BottomSheetDialog |
+| `ui/config/ValidationErrorDetailDialog.kt` | `Dialog`、`AlertDialog` | 配置错误详情不是单一 Compose Dialog 路径 |
+| `ui/config/backup/RestoreFileSelectorDialogFragment.kt` | `Dialog`、`ProgressDialog` | 恢复文件选择还包含平台进度窗口 |
+| `lib/dialogs/AndroidDialogs.kt` | `ProgressDialog` | 通用传统进度窗口入口仍需纳入全局主题迁移 |
+
+上述样本证明：仅重做 Compose Dialog 或共享 AppDialog 组件无法覆盖全部窗口。PopupWindow、PopupMenu、BottomSheetDialog、平台 ProgressDialog 和阅读器专用菜单都需要各自的主题适配与回归项。
+
+**扫描范围限制：** 88/157 个命名候选文件已完成第一轮内容检索；其余候选尚未扫描。非命名候选文件中的局部 Dialog/Popup 调用也尚未覆盖，因此不能称为全仓窗口 API 扫描完成。API 名称的字符串命中也需要结合完整上下文区分 import、封装、声明和实际创建调用。
+
+### 19.3 XML Menu 实际入口：已验证的 Activity 样本
+
+对 8 个主要 Activity 的源码 blob 做了入口检索，当前确认：
+
+| Activity | 菜单资源/调用点 | 结论 |
+|---|---|---|
+| `ui/autoTask/AutoTaskActivity.kt` | `R.menu.auto_task`（`onCreateOptionsMenu`）、`R.menu.auto_task_sel`（Toolbar `inflateMenu`） | 同一页面有系统 OptionsMenu 与 ActionBar 菜单两条入口 |
+| `ui/book/audio/AudioPlayActivity.kt` | `R.menu.audio_play`（`onCreateOptionsMenu`） | 音频播放页使用 XML OptionsMenu |
+| `ui/book/read/ReadBookActivity.kt` | `R.menu.book_read`、`book_read_change_source`、`book_read_refresh` | 阅读器同时使用 OptionsMenu 与两个 PopupMenu |
+| `ui/video/VideoPlayerActivity.kt` | `R.menu.video_play`（`onCreateOptionsMenu`） | 视频播放器菜单入口独立于播放控制层 |
+| `ui/main/MainActivity.kt` | 本轮检索到 Dialog ViewBinding inflate，未命中 `R.menu` / `MenuInflater` | 主底栏菜单应继续追踪其配置/资源映射，不能据此认为没有菜单 |
+| `ui/about/AboutActivity.kt`、`ui/book/info/BookInfoActivity.kt`、`ui/book/search/GlobalSearchActivity.kt` | 本轮未命中上述菜单标记 | 需结合 Compose 菜单和子组件继续检查 |
+
+本轮只对 8 个代表 Activity 做样本追踪，不代表 121 个 Activity/Fragment 命名文件已经全部扫描。109 个 XML Menu 的 inflate/显示调用者仍未完成逐项映射。
+
+### 19.4 本轮结论与下一步
+
+已新增的可验证结论：
+
+1. App 主源码目录中存在多种互不相同的窗口实现，阅读器、音频、搜索、备份恢复等页面有独立 Popup/BottomSheet/ProgressDialog。
+2. XML Menu 既可能由 Activity OptionsMenu inflate，也可能由 Toolbar/ActionBar 或 PopupMenu inflate；不能只查 `onCreateOptionsMenu`。
+3. 主导航、阅读器、播放器、音频页都需要分别验证菜单的可见性、启用状态、点击回调与页面状态。
+4. 当前完整 Tree 统计与历史统计已在本节分清范围，后续继续以当前 HEAD 为准。
+
+下一轮继续：
+- 扫描剩余命名候选文件，补齐窗口 API 真实创建点；
+- 对全部 Activity/Fragment 逐批检索 `R.menu.*`、`MenuInflater`、`PopupMenu`、`inflateMenu`、`onCreateOptionsMenu`；
+- 以 109 个 XML Menu 为索引反向核对 inflate 调用者，记录无调用/动态生成/Compose 菜单等情况；
+- 扫描 XML Theme 属性引用及旧颜色资源的实际使用点。
+
+**本轮仅做源码审计与文档记录，没有修改 App Kotlin、XML、资源或业务逻辑，没有触发 APK 构建。**
