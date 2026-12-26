@@ -59,6 +59,7 @@ import io.legado.app.help.glide.HtmlCoverRenderer
 import io.legado.app.model.BookCover
 import io.legado.app.ui.theme.AppDimens
 import io.legado.app.ui.theme.composeActionShape
+import io.legado.app.ui.theme.rememberIsBlackGoldTheme
 import io.legado.app.ui.widget.components.AppBookCover
 import io.legado.app.ui.widget.components.AppDrawablePainter
 import io.legado.app.ui.widget.components.BookCoverTextOverlay
@@ -338,12 +339,23 @@ fun ExploreShowWaterfallItem(
     modifier: Modifier = Modifier,
 ) {
     val cardShape = composeActionShape()
+    val isBlackGold = rememberIsBlackGoldTheme()
+    val cardFill = if (isBlackGold) {
+        MaterialTheme.colorScheme.surfaceContainerLow
+    } else {
+        WATERFALL_FILL
+    }
+    val cardBorder = if (isBlackGold) {
+        MaterialTheme.colorScheme.outlineVariant
+    } else {
+        WATERFALL_BORDER
+    }
     Column(
         modifier
             .fillMaxWidth()
             .clip(cardShape)
-            .background(WATERFALL_FILL)
-            .border(AppDimens.exploreShowWaterfallBorderWidth, WATERFALL_BORDER, cardShape)
+            .background(cardFill)
+            .border(AppDimens.exploreShowWaterfallBorderWidth, cardBorder, cardShape)
             .combinedClickable(
                 onClick = onBookClick,
                 onLongClick = onBookLongClick,
