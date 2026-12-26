@@ -5,6 +5,8 @@ import android.app.SearchManager
 import android.content.Context
 import android.content.Intent
 import android.content.pm.ResolveInfo
+import android.graphics.Color
+import android.graphics.drawable.GradientDrawable
 import android.net.Uri
 import android.os.Build
 import android.view.Gravity
@@ -26,6 +28,7 @@ import io.legado.app.constant.PreferKey
 import io.legado.app.databinding.ItemTextBinding
 import io.legado.app.databinding.PopupActionMenuBinding
 import io.legado.app.help.config.AppConfig
+import io.legado.app.help.config.ThemeConfig
 import io.legado.app.utils.getPrefBoolean
 import io.legado.app.utils.gone
 import io.legado.app.utils.isAbsUrl
@@ -79,6 +82,17 @@ class TextActionMenu(private val context: Context, private val callBack: CallBac
     init {
         @SuppressLint("InflateParams")
         contentView = binding.root
+        if (AppConfig.isNightTheme &&
+            !AppConfig.isEInkMode &&
+            ThemeConfig.getDurConfig(context).themeName == "黑金"
+        ) {
+            val density = context.resources.displayMetrics.density
+            binding.root.background = GradientDrawable().apply {
+                setColor(Color.rgb(23, 24, 26))
+                setStroke(density.toInt().coerceAtLeast(1), Color.rgb(52, 52, 56))
+                cornerRadius = 3f * density
+            }
+        }
 
         // 设置弹出窗口属性
         isTouchable = true      // 可触摸
