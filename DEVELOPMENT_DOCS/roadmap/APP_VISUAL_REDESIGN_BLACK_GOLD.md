@@ -595,3 +595,14 @@ Phase 0 审计报告：[APP_VISUAL_REDESIGN_PHASE0_AUDIT.md](APP_VISUAL_REDESIGN
 - 通用确认弹窗的危险操作继续使用语义错误色，不能改成普通金色。
 - 详细证据见 [Phase 0 审计报告第29节](APP_VISUAL_REDESIGN_PHASE0_AUDIT.md#29-第十一轮审计播放器阅读器与通用弹窗颜色链路)。
 - 本轮只更新审计文档，没有修改 App 业务代码或构建 APK；播放器/阅读器及传统 Dialog 审计仍需继续。
+
+
+### 13.10 本轮新增：传统弹窗、音频与媒体控件资源审计
+
+- 音频播放页的顶部栏、菜单图标和时间轴已有主题颜色链路；阅读器搜索菜单按阅读背景亮度动态计算文字和图标色。
+- 高亮规则菜单使用传统 Dialog，但已显式从主题背景、主文字色、强调色取值；删除动作保留错误语义色。
+- 视频章节列表选中项仍硬编码绿色 `#4CAF50`，列为明确的后续主题适配项；章节背景 Drawable `#424242` 需先追踪真实引用者。
+- PopupMenu 背景和常见按钮 Selector 通过 `background_menu`、`accent`、`background` 等语义资源及日夜限定符取色，迁移时必须保留 pressed/selected/disabled 状态。
+- 媒体浮层白色电池指示、黑色悬浮背景和弹幕辅助蓝色可能承担对比度/状态语义，不进行全局金色替换。
+- 详细证据见 [Phase 0 审计报告第30节](APP_VISUAL_REDESIGN_PHASE0_AUDIT.md#30-第十二轮审计音频控件传统弹窗selector与drawable主题覆盖)。
+- 本轮只更新审计文档；未修改 App 业务代码或构建 APK。资源引用者、窗口主题及跨主题验收仍需继续审计。
