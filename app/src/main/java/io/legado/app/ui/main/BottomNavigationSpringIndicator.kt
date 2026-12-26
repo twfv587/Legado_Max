@@ -85,7 +85,7 @@ class BottomNavigationSpringIndicator @JvmOverloads constructor(
             duration = 430L
             interpolator = OvershootInterpolator(1.15f)
             addUpdateListener {
-                currentX = startX + (targetX - startX) * progress
+                currentX = startX + (targetX - startX) * (it.animatedValue as Float)
                 // 落点圆点在动画尾段轻弹出现，再自然收敛。
                 val linear = it.animatedFraction
                 landingScale = when {
