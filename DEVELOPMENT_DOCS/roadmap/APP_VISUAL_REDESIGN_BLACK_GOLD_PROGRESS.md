@@ -2209,3 +2209,19 @@
 - 本批修改已完成代码层容器统一；尚未取得本批 Quick Lint / Compile、Android Lint 和 Release S Universal APK 结果。
 - 尚未安装 APK 或进行真机视觉验收。
 - 实时背景模糊尚未完成，不将其计为已完成页面功能。
+
+
+### 2026-12-27 — Phase 27 / 真实背景模糊试点：作品与人物详情主容器
+
+**本批实现**
+
+- 新增 QmBlurView `com.qmdeve.blurview:core:1.3.0`，其官方组件支持 API 21+，与项目 `minSdk=23` 兼容。
+- `ThemeGlassSurface` 新增显式 `backdropBlur` 开关。开启时使用 `BlurViewGroup` 从当前 Activity 的 DecorView 实时采样后方画面；其内部 `ComposeView` 继承父组合上下文，前景文字、图标和按钮仍由 Compose 正常绘制。
+- 真实模糊首批只启用在作品详情主信息容器与人物详情主资料容器；其他详情分区继续使用轻量主题玻璃表面，避免多个滚动容器重复采样整棵窗口视图树。
+- 使用 3.2 倍降采样和主题表面叠色；组件释放时销毁内部 Compose composition 并释放模糊位图资源。
+- 其他主题继续使用各自 `surface` 与 `primary` 色，黑金保留金色描边；不修改业务逻辑。
+
+**验证边界**
+
+- 这是 Compose/View 互操作的真实背景采样试点，仍需 CI 编译、APK 构建及真机验证；特别检查内部 ComposeView 测量、背景采样是否正确排除自身、滚动时帧率、内存和 Activity 销毁后的资源释放。
+- 目前尚未将实时模糊铺到全部页面或密集滚动卡片；通过试点后再按页面逐批推广。

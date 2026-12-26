@@ -246,6 +246,7 @@ internal fun DetailPagesScreen(
             ThemeGlassSurface(
                 modifier = Modifier.fillMaxWidth().padding(start = 20.dp, end = 20.dp, top = 14.dp, bottom = 18.dp),
                 shape = RoundedCornerShape(22.dp),
+                backdropBlur = true,
             ) {
                 Column(
                     Modifier.fillMaxWidth().padding(14.dp),
@@ -752,6 +753,7 @@ internal fun ProfileDetailPage(
             ThemeGlassSurface(
                 modifier = Modifier.fillMaxWidth(),
                 shape = RoundedCornerShape(22.dp),
+                backdropBlur = true,
             ) {
                 Row(Modifier.fillMaxWidth().padding(18.dp), horizontalArrangement = Arrangement.spacedBy(16.dp), verticalAlignment = Alignment.CenterVertically) {
                     val profileCover = profile?.avatarUrl?.takeIf(String::isNotBlank)

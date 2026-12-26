@@ -327,6 +327,7 @@ dependencies {
     //图像处理库Toolkit
     implementation(libs.renderscript.intrinsics.replacement.toolkit)
     implementation(libs.liquidglass)
+    implementation(libs.blurview.core)
     
     //androidX
     implementation(libs.core.ktx)
