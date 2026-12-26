@@ -1162,3 +1162,21 @@
 - 全局搜索与新版站内搜索共用输入组件；搜索历史、书源分组结果、范围入口、排序/筛选控件和弹窗已完成代码层主题适配。
 - 传统书源范围选择与来源状态 BottomSheet 已覆盖；继续检查搜索入口与传统页面跳转兼容，避免新旧搜索路径产生视觉断层。
 - 所有页面改造接近完成前不进行逐页真机体验；本阶段 CI 和 APK 结果以最新提交工作流为准。
+
+
+### 2026-12-26 — 搜索页构建问题修复：发现页自定义 SearchView 监听器类型
+
+**问题来源**
+
+- Release S Universal APK run 51921982713 在 `:app:compileAppSReleaseKotlin` 失败。
+- 编译器定位到 `ExploreFragment.kt:472`：将 `searchView` 字段切换为项目自定义 `io.legado.app.ui.widget.SearchView` 后，监听器仍写为 `SearchView.OnQueryTextListener`；该嵌套监听器类型并不由自定义子类名解析，导致参数类型不匹配与未解析引用。
+
+**修复**
+
+- 监听器显式改为 `androidx.appcompat.widget.SearchView.OnQueryTextListener`，与父类 `setOnQueryTextListener` 的实际签名一致。
+- 搜索来源状态弹窗的耗时文字补充使用 ThemeStore 次级文字色；状态成功/运行/失败语义颜色不变。
+- 不改发现页搜索过滤、搜索提交、排序、书源分组或新旧版切换行为。
+
+**验证状态**
+
+- 修复提交触发后重新检查 Compile、Kotlin Format、Android Lint 与 Release S Universal APK；未完成的工作流不标记为通过。

@@ -108,6 +108,7 @@ class SearchSourceStatusDialog : BottomSheetDialogFragment() {
                 tvName.text = record.sourceName
                 val context = itemView.context
                 tvName.setTextColor(ThemeStore.textColorPrimary(context))
+                tvDuration.setTextColor(ThemeStore.textColorSecondary(context))
                 tvErrorDetail.setTextColor(ThemeStore.textColorSecondary(context))
 
                 // 状态文本：简短形式
