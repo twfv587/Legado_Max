@@ -53,6 +53,7 @@ import io.legado.app.help.config.AppConfig
 import io.legado.app.help.book.BookTagManagement
 import io.legado.app.ui.theme.pageTopBarBackground
 import io.legado.app.ui.theme.pageTopBarColors
+import io.legado.app.ui.theme.rememberIsBlackGoldTheme
 import io.legado.app.ui.widget.components.dialog.AppAdaptiveDialog
 
 /**

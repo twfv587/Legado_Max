@@ -901,3 +901,22 @@
 
 - 已继续覆盖书架标签管理页的智能标签弹窗、顶栏溢出菜单和书籍分组管理菜单。
 - 书架仍需最后统一核对不同展示布局、所有菜单/弹窗以及壁纸透明度组合；完成后再进入发现页。
+
+
+### 2026-12-26 — Phase 2 / 批次 9：书架标签菜单编译修复与分组编辑弹窗表面适配
+
+**本轮处理**
+
+- 修复书架标签管理页对 `rememberIsBlackGoldTheme()` 的未解析引用：补齐来自 `io.legado.app.ui.theme` 的显式导入。该问题已由 Release S 构建日志确认，是上一批 APK 失败的直接原因（`BookshelfTagManageScreen.kt:142`）。
+- 书籍分组编辑弹窗新增黑金夜间、非墨水屏条件判断；仅在该条件下，弹窗内容区域与根容器使用当前 `ThemeStore.backgroundColor`，Toolbar 继续使用当前主题主色，避免固定 `background_menu`（夜间灰阶 #424242）与黑金背景产生明显色差。
+- 为分组编辑弹窗内容容器增加稳定 View ID，避免通过子 View 下标操作布局。
+- Spinner 仍保留原有局部 Holo 主题。本轮不将其全局替换为 AppCompat 样式，以免无关主题的 Spinner 外观发生变化；黑金专属 Spinner 弹出层仍列为后续单独处理点。
+- 分组名称、排序值、封面选择、刷新开关、仅更新已读、增删改回调均未修改；墨水屏模式不进入黑金背景覆盖分支。
+
+**CI 与构建记录**
+
+- 上一提交 `43b7837` 的 Compile Check 与 Kotlin Format Check 通过。
+- Release S Universal APK run `51919991013` 失败，日志已定位为 `BookshelfTagManageScreen.kt:142` 缺少 `rememberIsBlackGoldTheme` 导入；不是资源合并或 APK 打包问题。
+- Quick Lint run `51919991044` 当时 Compile、Kotlin Format、Commit Message 已通过，Android Lint 仍在运行；其最终结果待工作流完成后核对。
+- 本批修复与进度文档同一提交；本轮提交后的 CI / Release S APK 结果待定。
+- 暂不进行逐页体验，按既定安排待书架及后续页面改造接近完成后统一构建体验。
