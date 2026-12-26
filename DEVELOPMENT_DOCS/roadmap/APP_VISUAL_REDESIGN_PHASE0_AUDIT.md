@@ -927,3 +927,102 @@ BaseComposeDialogFragment 继承 BaseDialogFragment，并在 ComposeView 中显�
 3. 在前两项基础上继续补充非命名候选窗口创建点和菜单未映射资源的复核。
 4. 补齐页面状态/业务回归矩阵、截图基线与最终 Design Tokens。
 
+
+
+## 23. 第五轮审计：XML Window Theme、PopupMenu 与系统窗口入口
+
+本轮基于分支 HEAD `1da194e46102f18c9d48a87c94fe4128ba9e3500` 的完整 Git Tree（`truncated=false`，3,634 个 Tree 条目）重新读取主题资源与 Manifest。此节记录的是已直接核对的资源定义和 Manifest 声明；尚未把每个资源引用点全部闭环，不将“定义已读取”误记为“全仓引用扫描完成”。
+
+### 23.1 Application 默认主题与 Activity 显式主题
+
+`app/src/main/AndroidManifest.xml` 当前包含 **101 条 Activity 声明**。Application 默认主题为 `@style/AppTheme.Light`。在 Activity 声明中检索到以下显式主题覆盖：
+
+| Activity / 页面入口 | 显式主题 | 关键行为 | 改造约束 |
+|---|---|---|---|
+| `.ui.main.MainActivity` | `AppTheme.Main` | 继承 `AppTheme.Light`，关闭 Window Preview | 保留启动/重建期间防异色闪屏行为 |
+| `PermissionActivity` | `Activity.Permission` | 透明窗口、透明状态栏、无窗口动画、关闭预览 | 不能替换成普通不透明页面主题 |
+| `SourceLoginActivity` | `AppTheme.Transparent` | 透明窗口 | 保留 Web 登录/来源登录承载方式 |
+| `HandleFileActivity` | `AppTheme.Transparent` | 透明窗口 | 保留文件处理/转发流程 |
+| `SharedReceiverActivity` | `AppTheme.Transparent` | 透明窗口 | 保留分享接收过渡行为 |
+| `OnLineImportActivity` | `AppTheme.Transparent` | 透明窗口 | 保留在线导入确认/中转流程 |
+| `VerificationCodeActivity` | `AppTheme.Transparent` | 透明窗口 | 保留验证码流程的窗口呈现 |
+| `OpenUrlConfirmActivity` | `AppTheme.Transparent` | 透明窗口 | 保留外部 URL 确认流程 |
+| `FileAssociationActivity` | `AppTheme.Transparent` | 透明窗口 | 保留文件关联处理流程 |
+
+除上述显式声明外，Activity 默认继承 Application 的 `AppTheme.Light`。Manifest 中共有 101 条 Activity 声明，但这仍是声明数，不等于 101 个独立用户页面。
+
+### 23.2 styles.xml 主题层级和关键属性
+
+日间资源 `app/src/main/res/values/styles.xml` 已完整读取。关键层级如下：
+
+- `Base.AppTheme` 继承 `Theme.AppCompat.DayNight.NoActionBar`，设置 `colorPrimary`、`colorPrimaryDark`、`colorAccent`，并统一引用 `Style.PopupMenu`、`Style.MenuItemText`；状态栏颜色设为透明，并启用 `windowDrawsSystemBarBackgrounds`。
+- `AppTheme.Light`、`AppTheme.Dark` 分别设置 AppBar Overlay；二者都继承 `Base.AppTheme`。
+- `AppTheme.Transparent` 设置 `windowIsTranslucent=true` 和透明 Window Background。
+- `AppTheme.Main` 继承 `AppTheme.Light`，设置 `windowDisablePreview=true`。
+- `AppTheme.Welcome` 继承 `Base.AppTheme`，设置无标题窗口。
+- `AppTheme.PopupOverlay` 使用 Light ThemeOverlay，`values-night/styles.xml` 中同名资源改用 Dark ThemeOverlay；两者均保留 `overlapAnchor=false`。
+- `Activity.Permission` 独立继承 AppCompat DayNight NoActionBar，使用透明背景、半透明窗口、透明状态栏、关闭预览和关闭窗口动画。
+- `dialog_style` 继承平台 `Theme.Dialog`，设置透明 Window Background 和无标题；它不是 Compose Dialog 的统一主题入口。
+- `TextActionMenuAnimation` 只负责 Popup Window 进入/退出动画资源。
+- `Style.PopupMenu` 继承 `Widget.AppCompat.PopupMenu`，其 Popup Background 指向 `@drawable/bg_popup_menu`。
+- `Style.MenuItemText` 独立控制传统菜单文字颜色与字号。
+
+夜间 `values-night/styles.xml` 并非完整复制日间文件，只覆盖 Spinner、PopupOverlay 和顶部/底部阴影。其余样式按 Android 资源限定符继承规则沿用日间定义；后续修改不能为追求文件对称而机械复制整份 styles。
+
+### 23.3 PopupMenu 背景和状态选择资源
+
+已读取以下直接关联资源：
+
+| 资源 | 当前行为 | 黑金迁移要求 |
+|---|---|---|
+| `drawable/bg_popup_menu.xml` | 使用 `@color/background_menu` 作为实色背景，圆角 2dp | 日/夜主题分别提供正确 Surface 与描边/层级，不破坏 Popup 定位 |
+| `color/selector_btn_text_color.xml` | 启用时使用 `primaryText`，禁用时使用 `tv_text_summary` | 保留 enabled 状态语义，不能统一改成金色 |
+| `drawable/selector_btn_accent_bg.xml` | 未按下使用 `accent`，按下使用 `btn_bg_press` | 区分主操作色与按压态，不混用选中/禁用语义 |
+| `drawable/selector_common_bg.xml` | pressed/selected 使用 `btn_bg_press`，默认使用 `background` | 需分别审查按压与选中是否应在新 Token 中分离 |
+| `drawable/bg_eink_border_dialog.xml` | 纸白填充、divider 描边 | 保留墨水屏专用 Dialog 边框 |
+| `drawable-night/bg_eink_border_dialog.xml` | 黑色填充、浅色描边 | 保留夜间墨水屏边框差异 |
+| `bg_status_error.xml` / `bg_status_success.xml` | 日夜版本使用不同浅色/深色状态底色 | 错误/成功作为语义色独立保留，不被品牌金色覆盖 |
+
+### 23.4 颜色资源初步分类结论
+
+日间与夜间 `colors.xml` 均已读取。初步可按以下类别处理：
+
+1. **基础主题入口色**：`primary`、`primaryDark`、`accent`、`background`、`background_card`、`background_menu`、`dialog_surface`。
+2. **文字/图标/禁用色**：`primaryText`、`secondaryText`、`tv_text_summary`、`menu_color_default`、`disabled`，以及 `ate_*` 的 light/dark 控件语义色。
+3. **交互状态色**：`btn_bg_press`、`btn_bg_press_2`、`btn_bg_press_tp`、`highlight`、`transparent*`。
+4. **状态反馈色**：`error`、`success`，Regex 测试相关 `regex_status_*`、`regex_live_indicator`、`regex_match_count_*`、`regex_replace_preview_label`。
+5. **系统栏与窗口层色**：`status_bar_bag`、`navigation_bar_bag`、`night_mask`、`translucent`。
+6. **玻璃/水色/卡片层色**：`glass_*`、`card_bg_water`、`card_border_water`、`background_card_surface`、`border_card_surface`、`background_tab_*`。
+7. **墨水屏与主题编辑预览色**：`black`、`white`、`book_ant_10`、`background_preview_card` 及 EInk Dialog Drawable。
+8. **启动图标与品牌资源色**：`launcher_*`、`ic_launcher_background`，不应随 App 运行时主题自动替换。
+
+特别注意：`values-night/colors.xml` 只覆盖部分颜色，其他颜色通过资源限定符继承日间定义。任何全局替换必须以引用语义为准，而不是仅按颜色名称或色值判断。
+
+### 23.5 本轮尚未完成的引用闭环
+
+本轮完成了 Manifest 显式主题声明、Application 默认主题、styles 定义、PopupMenu 背景和若干 selector/status/EInk Drawable 的读取。以下事项仍待完成：
+
+- [ ] 对 `AppTheme.*`、`Activity.Permission`、`dialog_style`、`AppTheme.PopupOverlay`、`Style.PopupMenu`、`Style.MenuItemText` 做全仓 XML/Kotlin 引用点闭环。
+- [ ] 对 `primary`、`accent`、`background_menu`、`primaryText` 等旧颜色资源统计 XML/Kotlin 引用位置，并逐类检查运行时 ThemeStore 是否覆盖。
+- [ ] 追踪所有状态色 selector 的引用组件，确认 enabled/pressed/selected/focused/checked 状态矩阵。
+- [ ] 追踪系统栏颜色、WindowInsets、透明状态栏和导航栏对比度逻辑，补齐横竖屏与键盘弹出场景。
+- [ ] 对 Material ThemeOverlay、MaterialComponents Overlay 和自定义主题包装器做完整引用图。
+- [ ] 为黑金日/夜预设建立语义色对比度验收表，至少覆盖正文/次级文字、图标、控件边框、按钮文字、状态反馈、选中/焦点和禁用态。
+
+### 23.6 当前审计状态修订
+
+| 审计项 | 状态 |
+|---|---|
+| Manifest Application 默认主题 | 已核实 |
+| 101 条 Activity 声明数量 | 已核实；不是独立页面数 |
+| Activity 显式 Window Theme 覆盖 | 已核实 9 条 |
+| 日间 styles.xml 主题层级 | 已读取 |
+| 夜间 styles.xml 覆盖项 | 已读取 |
+| PopupMenu 背景 Drawable | 已读取 |
+| 部分 selector / status / EInk Drawable | 已读取 |
+| XML Window Theme 全仓引用图 | 待完成 |
+| 旧颜色资源 XML/Kotlin 引用矩阵 | 待完成 |
+| ThemeOverlay 全仓引用图 | 待完成 |
+| 语义色对比度验收标准 | 待建立 |
+
+本轮没有修改 App Kotlin/XML 资源或业务逻辑，没有触发 APK 构建。
