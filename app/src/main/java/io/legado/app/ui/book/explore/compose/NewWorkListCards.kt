@@ -42,6 +42,7 @@ import io.legado.app.ui.widgets.work.WorkCardData
 import io.legado.app.ui.widgets.work.WorkMediaKind
 import io.legado.app.ui.widgets.work.defaultWorkCoverAspect
 import io.legado.app.ui.widgets.work.WorkCoverBadges
+import io.legado.app.ui.theme.appCardSurface
 import io.legado.app.ui.theme.rememberIsBlackGoldTheme
 
 private fun SearchBook.workMediaLabel(): String = when {
@@ -148,8 +149,13 @@ fun NewWorkGridCard(
     onClick: () -> Unit,
     onLongClick: (() -> Unit)? = null,
 ) {
+    val cardShape = RoundedCornerShape(14.dp)
+    val isBlackGold = rememberIsBlackGoldTheme()
     Column(
-        modifier = modifier.combinedClickable(onClick = onClick, onLongClick = onLongClick),
+        modifier = modifier
+            .appCardSurface(cardShape)
+            .then(if (isBlackGold) Modifier.padding(6.dp) else Modifier)
+            .combinedClickable(onClick = onClick, onLongClick = onLongClick),
         verticalArrangement = Arrangement.spacedBy(4.dp),
     ) {
         NewWorkCover(
@@ -195,33 +201,22 @@ fun NewWorkRowCard(
     onLongClick: (() -> Unit)? = null,
     coverOverlay: @Composable BoxScope.() -> Unit = {},
     extraContent: @Composable ColumnScope.() -> Unit = {},
-    glassSurface: Boolean = false,
+    glassSurface: Boolean = true,
 ) {
-    val isBlackGold = rememberIsBlackGoldTheme()
-    val useGlassSurface = glassSurface && isBlackGold
     Row(
         modifier = modifier
-            .clip(RoundedCornerShape(16.dp))
+            .appCardSurface(RoundedCornerShape(16.dp), enabled = glassSurface)
             .then(
-                if (useGlassSurface) Modifier.background(
-                    Brush.linearGradient(
-                        colors = listOf(
-                            MaterialTheme.colorScheme.surfaceContainerHigh.copy(alpha = 0.82f),
-                            MaterialTheme.colorScheme.surfaceContainerLow.copy(alpha = 0.66f),
+                if (rememberIsBlackGoldTheme() && !glassSurface) {
+                    Modifier
+                        .clip(RoundedCornerShape(16.dp))
+                        .background(MaterialTheme.colorScheme.surfaceContainerLow)
+                        .border(
+                            width = 0.75.dp,
+                            color = MaterialTheme.colorScheme.primary.copy(alpha = 0.22f),
+                            shape = RoundedCornerShape(16.dp),
                         )
-                    )
-                ) else Modifier.background(MaterialTheme.colorScheme.surfaceContainerLow)
-            )
-            .then(
-                if (useGlassSurface) Modifier.border(
-                    width = 0.9.dp,
-                    color = MaterialTheme.colorScheme.primary.copy(alpha = 0.34f),
-                    shape = RoundedCornerShape(16.dp),
-                ) else if (isBlackGold) Modifier.border(
-                    width = 0.75.dp,
-                    color = MaterialTheme.colorScheme.primary.copy(alpha = 0.22f),
-                    shape = RoundedCornerShape(16.dp),
-                ) else Modifier
+                } else Modifier
             )
             .combinedClickable(onClick = onClick, onLongClick = onLongClick)
             .padding(10.dp),

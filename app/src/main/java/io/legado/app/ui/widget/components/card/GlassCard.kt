@@ -9,6 +9,8 @@ import androidx.compose.ui.Modifier
 import androidx.compose.ui.graphics.Color
 import androidx.compose.ui.unit.Dp
 import androidx.compose.ui.unit.dp
+import io.legado.app.ui.theme.appCardContainerColor
+import io.legado.app.ui.theme.appCardSurface
 
 @Composable
 fun GlassCard(
@@ -20,11 +22,12 @@ fun GlassCard(
     onClick: (() -> Unit)? = null,
     content: @Composable () -> Unit
 ) {
+    val shape = RoundedCornerShape(cornerRadius)
     Card(
-        modifier = modifier,
-        shape = RoundedCornerShape(cornerRadius),
+        modifier = modifier.appCardSurface(shape),
+        shape = shape,
         colors = CardDefaults.cardColors(
-            containerColor = containerColor,
+            containerColor = appCardContainerColor(containerColor),
             contentColor = contentColor
         ),
         elevation = CardDefaults.cardElevation(defaultElevation = elevation),
