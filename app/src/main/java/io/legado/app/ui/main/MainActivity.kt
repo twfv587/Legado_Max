@@ -338,7 +338,6 @@ class MainActivity :
         val position = binding.viewPagerMain.currentItem
         val menuItemId = fragmentIdToMenuItemId(realPositions[position])
         binding.bottomNavigationView.menu.findItem(menuItemId)?.isChecked = true
-        binding.bottomNavigationIndicator.syncToCheckedItem(animate = false)
         onBackPressedDispatcher.addCallback(this) {
             val bsPos = bookshelfPosition()
             if (pagePosition != bsPos) {
@@ -491,15 +490,6 @@ class MainActivity :
 
     private fun initView() = binding.run {
         viewPagerMain.setEdgeEffectColor(primaryColor)
-        // 一级 Tab 使用轻量的横向滑入 + 淡入过渡；position 由 ViewPager 提供，
-        // 因此底栏点击切换与手势滑动切换共用同一套方向和动画，不改 Fragment 生命周期。
-        viewPagerMain.setPageTransformer(false, ViewPager.PageTransformer { page, position ->
-            // ViewPager 自身已经负责页面横向滑动；不要再平移整页，
-            // 否则相邻页会被额外推入可视区域，露出左右内容边界。
-            page.translationX = 0f
-            val offset = position.coerceIn(-1f, 1f)
-            page.alpha = 1f - kotlin.math.abs(offset) * 0.18f
-        })
         // offscreenPageLimit 满值设为 4，确保 5 个 Tab 互相切换时 Fragment 都不会被销毁重建。
         // 之前值为 3 时，从 position 4（我的）切到 position 0（书架）距离为 4 超过预加载范围，
         // 导致书架 Fragment 被销毁重建，重新走 upGroup 流程产生分组闪烁。
@@ -529,7 +519,6 @@ class MainActivity :
         viewPagerMain.addOnPageChangeListener(PageChangeCallback())
         bottomNavigationView.setOnNavigationItemSelectedListener(this@MainActivity)
         bottomNavigationView.setOnNavigationItemReselectedListener(this@MainActivity)
-        bottomNavigationIndicator.bind(bottomNavigationView)
         refreshBottomNavigationConfig(force = true)
         bottomNavigationGlass.setOnApplyWindowInsetsListenerCompat { view, windowInsets ->
             // 只有导航栏高度真的变了才重新应用底栏：insets 在启动期会派发多次
@@ -962,7 +951,6 @@ class MainActivity :
             val fragmentId = realPositions[position]
             val menuItemId = fragmentIdToMenuItemId(fragmentId)
             binding.bottomNavigationView.menu.findItem(menuItemId)?.isChecked = true
-            binding.bottomNavigationIndicator.syncToCheckedItem(animate = true)
         }
     }
 
@@ -1121,8 +1109,6 @@ class MainActivity :
             .create()
         bottomNavigationView.post {
             applyBottomNavigationSelectedIndicator()
-            bottomNavigationIndicator.setIndicatorColor(accentColor)
-            bottomNavigationIndicator.syncToCheckedItem(animate = false)
             refreshMainContentBottomPadding()
         }
     }
