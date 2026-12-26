@@ -39,6 +39,9 @@ object DefaultData {
                 if (LocalConfig.needUpThemeConfig) {
                     upDefaultTheme()
                 }
+                if (LocalConfig.needUpBlackGoldTheme) {
+                    importBlackGoldTheme()
+                }
             }.onError {
                 it.printOnDebug()
             }
@@ -237,6 +240,16 @@ object DefaultData {
     private suspend fun upDefaultTheme() {
         ThemeConfig.upConfig()
         ThemeConfig.upDefaultThemeConfig()
+    }
+
+    /**
+     * 仅向已有主题列表追加黑金预设。
+     * 不调用 upDefaultThemeConfig，避免更改用户当前正在使用的主题。
+     */
+    private suspend fun importBlackGoldTheme() {
+        ThemeConfig.addConfigs(themeConfigs.filter {
+            it.themeName == "黑金" && it.isNightTheme
+        })
     }
 
 }
