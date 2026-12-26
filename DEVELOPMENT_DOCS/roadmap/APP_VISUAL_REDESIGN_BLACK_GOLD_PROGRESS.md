@@ -1843,6 +1843,8 @@
 
 - `app/src/main/java/io/legado/app/ui/main/explore/compose/DiscoveryHomePage.kt`
   - 新版发现目录的最近使用/全部书源卡片改用共享 `composePanelShape()` 圆角令牌，与经典发现书源行保持同一配置口径。
+- `app/src/main/java/io/legado/app/ui/main/explore/compose/ModernExploreContent.kt`
+  - 新版分类抽屉中的动态分组与旧版兼容分类分组增加主题描边，强化深色分组容器边界。
 - `app/src/main/java/io/legado/app/ui/main/explore/compose/ExploreSourceRow.kt`
   - 经典发现书源行增加主题描边，与新版书源目录卡片形成一致层级。
 - `app/src/main/java/io/legado/app/ui/main/explore/compose/ExploreKindChip.kt`
