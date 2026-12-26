@@ -636,11 +636,21 @@ private fun SearchHistorySection(
         }
         LazyColumn(verticalArrangement = Arrangement.spacedBy(2.dp)) {
             itemsIndexed(history, key = { _, item -> item.word }) { _, item ->
-                Row(Modifier.fillMaxWidth(), verticalAlignment = Alignment.CenterVertically) {
-                    TextButton(onClick = { onHistoryClick(item.word) }, modifier = Modifier.weight(1f)) {
-                        Text(item.word, maxLines = 1, overflow = TextOverflow.Ellipsis)
+                Surface(
+                    modifier = Modifier.fillMaxWidth(),
+                    color = MaterialTheme.colorScheme.surfaceContainerLow,
+                    shape = RoundedCornerShape(12.dp),
+                    border = BorderStroke(1.dp, MaterialTheme.colorScheme.outlineVariant),
+                ) {
+                    Row(
+                        Modifier.fillMaxWidth().padding(horizontal = 6.dp),
+                        verticalAlignment = Alignment.CenterVertically,
+                    ) {
+                        TextButton(onClick = { onHistoryClick(item.word) }, modifier = Modifier.weight(1f)) {
+                            Text(item.word, maxLines = 1, overflow = TextOverflow.Ellipsis)
+                        }
+                        TextButton(onClick = { onDeleteHistory(item) }) { Text("删除") }
                     }
-                    TextButton(onClick = { onDeleteHistory(item) }) { Text("删除") }
                 }
             }
         }

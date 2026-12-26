@@ -4,6 +4,7 @@ import android.content.Context
 import android.content.Intent
 import android.os.Bundle
 import androidx.compose.foundation.layout.*
+import androidx.compose.foundation.BorderStroke
 import androidx.compose.foundation.rememberScrollState
 import androidx.compose.foundation.verticalScroll
 import androidx.compose.foundation.shape.RoundedCornerShape
@@ -353,8 +354,19 @@ private fun GlobalSearchScreen(
                 Text("搜索范围", style = MaterialTheme.typography.labelLarge)
                 Spacer(Modifier.width(8.dp))
                 Box {
-                    TextButton(onClick = { onSourceMenu(true) }) {
-                        Text(scopeTitle, maxLines = 1)
+                    Surface(
+                        modifier = Modifier.clickable { onSourceMenu(true) },
+                        shape = RoundedCornerShape(12.dp),
+                        color = MaterialTheme.colorScheme.surfaceContainerLow,
+                        contentColor = MaterialTheme.colorScheme.onSurface,
+                        border = BorderStroke(1.dp, MaterialTheme.colorScheme.outlineVariant),
+                    ) {
+                        Text(
+                            scopeTitle,
+                            Modifier.padding(horizontal = 12.dp, vertical = 9.dp),
+                            maxLines = 1,
+                            style = MaterialTheme.typography.labelLarge,
+                        )
                     }
                     DropdownMenu(expanded = sourceMenuExpanded, onDismissRequest = { onSourceMenu(false) }) {
                         DropdownMenuItem(text = { Text("全部书源") }, onClick = { onSelectScope("all", "") })
@@ -429,7 +441,16 @@ private fun GlobalSearchScreen(
                     verticalArrangement = Arrangement.spacedBy(18.dp),
                 ) {
                     items(results, key = { it.source.bookSourceUrl }) { group ->
-                        Column(verticalArrangement = Arrangement.spacedBy(8.dp)) {
+                        Surface(
+                            modifier = Modifier.fillMaxWidth(),
+                            color = MaterialTheme.colorScheme.surfaceContainerLow,
+                            shape = MaterialTheme.shapes.large,
+                            border = BorderStroke(1.dp, MaterialTheme.colorScheme.outlineVariant),
+                        ) {
+                            Column(
+                                Modifier.fillMaxWidth().padding(12.dp),
+                                verticalArrangement = Arrangement.spacedBy(8.dp),
+                            ) {
                             Row(verticalAlignment = Alignment.CenterVertically) {
                                 Column(Modifier.weight(1f)) {
                                     Text(group.source.bookSourceName, style = MaterialTheme.typography.titleMedium, fontWeight = FontWeight.SemiBold)
@@ -467,6 +488,7 @@ private fun GlobalSearchScreen(
                                 Surface(color = MaterialTheme.colorScheme.surfaceContainerLow, shape = MaterialTheme.shapes.medium) {
                                     Text("正在从此书源获取作品…", Modifier.padding(14.dp), style = MaterialTheme.typography.bodySmall)
                                 }
+                            }
                             }
                         }
                     }
