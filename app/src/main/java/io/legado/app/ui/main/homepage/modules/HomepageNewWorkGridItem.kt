@@ -1,6 +1,7 @@
 package io.legado.app.ui.main.homepage.modules
 
 import androidx.compose.foundation.background
+import androidx.compose.foundation.border
 import androidx.compose.foundation.layout.Box
 import androidx.compose.foundation.layout.fillMaxWidth
 import androidx.compose.foundation.layout.padding
@@ -11,6 +12,7 @@ import androidx.compose.material.icons.Icons
 import androidx.compose.material.icons.filled.Check
 import androidx.compose.material.icons.filled.Shuffle
 import androidx.compose.material3.Icon
+import androidx.compose.material3.MaterialTheme
 import androidx.compose.runtime.Composable
 import androidx.compose.ui.Alignment
 import androidx.compose.ui.Modifier
@@ -47,19 +49,23 @@ fun HomepageNewWorkGridItem(
             BookShelfState.NOT_IN_SHELF -> null
         }
         if (shelfIcon != null && AppConfig.bookshelfIconStyle == 0) {
-            val light = !AppConfig.isNightTheme
             Box(
                 modifier = Modifier
                     .align(Alignment.TopEnd)
                     .padding(6.dp)
                     .clip(RoundedCornerShape(4.dp))
-                    .background(if (light) Color.White else Color.Black)
+                    .background(MaterialTheme.colorScheme.surfaceContainerHigh)
+                    .border(
+                        width = 0.5.dp,
+                        color = MaterialTheme.colorScheme.outlineVariant.copy(alpha = 0.65f),
+                        shape = RoundedCornerShape(4.dp),
+                    )
                     .padding(2.dp),
             ) {
                 Icon(
                     imageVector = shelfIcon,
                     contentDescription = null,
-                    tint = if (light) Color.Black else Color.White,
+                    tint = MaterialTheme.colorScheme.primary,
                     modifier = Modifier.size(14.dp),
                 )
             }
@@ -70,7 +76,7 @@ fun HomepageNewWorkGridItem(
                     .padding(6.dp)
                     .size(7.dp)
                     .clip(CircleShape)
-                    .background(Color(0xFF4CAF50)),
+                    .background(MaterialTheme.colorScheme.primary),
             )
         }
     }
