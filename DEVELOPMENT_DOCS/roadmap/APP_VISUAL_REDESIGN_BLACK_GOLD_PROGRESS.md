@@ -2039,3 +2039,5 @@
 - 已确认 Release S 使用 `app_name_a`，其他正式变体使用 `app_name`，Debug 使用 `app_name_debug` 的既有构建映射。
 - 已逐项更新中文、港澳繁体、台湾繁体及 Debug 资源。
 - 尚待 CI 编译与 APK 安装验证；构建通过前不标记为最终验收完成。
+
+- 补充修正：默认资源中的 `app_name_debug` 原为「视界D」，也已统一为「视界」，覆盖 Debug Manifest 使用的独立占位符。
