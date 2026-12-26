@@ -346,7 +346,12 @@ abstract class BaseActivity<VB : ViewBinding>(
 
     open override fun readAloudMiniBarBottomMarginDp(): Int = 76
 
-    open override fun defaultReadAloudMiniBarColor(): Int = 0xFF665185.toInt()
+    open override fun defaultReadAloudMiniBarColor(): Int =
+        if (AppConfig.isNightTheme && ThemeConfig.getDurConfig(this).themeName == "黑金") {
+            ThemeStore.accentColor(this)
+        } else {
+            0xFF665185.toInt()
+        }
 
     open override fun onReadAloudMiniBarClick() {
         BaseReadAloudService.activeBookUrl?.let { bookUrl ->
