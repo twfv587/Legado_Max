@@ -812,7 +812,7 @@ BaseComposeDialogFragment 继承 BaseDialogFragment，并在 ComposeView 中显�
 - `app/src/main/res/menu` XML：109
 - App 主源码目录命名候选窗口文件：157
 
-此前章节中 Layout XML 的 251 是历史统计；本节以当前完整 Tree 的 248 为准。Activity/Fragment 文件数 93+28 与源码目录检索的 121 个命名文件存在重叠/命名匹配差异，不能简单将两者相加作为实际页面数。
+此前章节中 Layout XML 的 251 是历史统计；本节以当前完整 Tree 的 248 为准。Activity 命名文件 93 个、Fragment 命名文件 28 个，合计 121 个，与本轮按文件名后缀检索的 121 个文件一致；但这仍是文件计数，不代表 121 个互不重叠的实际页面或独立导航入口。
 
 ### 20.5 下一步
 
