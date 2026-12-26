@@ -114,6 +114,7 @@ import io.legado.app.ui.book.explore.compose.UnifiedWorkLayout
 import io.legado.app.ui.widgets.work.resolveWorkCoverUrl
 import io.legado.app.ui.widgets.work.toWorkCardData
 import io.legado.app.ui.theme.ThemeGlassSurface
+import io.legado.app.ui.theme.appCardSurface
 import io.legado.app.ui.theme.rememberIsBlackGoldTheme
 import kotlinx.coroutines.flow.collect
 import kotlinx.coroutines.flow.distinctUntilChanged
