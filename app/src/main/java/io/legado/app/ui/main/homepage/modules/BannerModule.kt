@@ -27,7 +27,7 @@ fun BannerModule(
         items(books, key = { "${it.book.origin}:${it.book.bookUrl}" }) { item ->
             HomepageNewWorkGridItem(
                 item = item,
-                modifier = Modifier.width(112.dp),
+                modifier = Modifier.width(168.dp),
                 onClick = { onClick(item.book, null) },
                 onLongClick = onLongClick?.let { callback -> { callback(item.book, null) } },
             )
