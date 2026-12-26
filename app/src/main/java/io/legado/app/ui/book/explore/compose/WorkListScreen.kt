@@ -30,7 +30,6 @@ import androidx.compose.material.icons.filled.GridView
 import androidx.compose.material.icons.filled.Refresh
 import androidx.compose.material.icons.filled.Search
 import androidx.compose.material.icons.filled.Sort
-import androidx.compose.material.icons.filled.TextFields
 import androidx.compose.material.icons.filled.ViewList
 import androidx.compose.material.icons.filled.ViewColumn
 import androidx.compose.material3.*
@@ -138,7 +137,7 @@ fun WorkListContent(
                 showColumns = true,
                 layout = when (controller.layoutMode) {
                     EXPLORE_LAYOUT_GRID -> UnifiedWorkLayout.GRID
-                    EXPLORE_LAYOUT_TEXT -> UnifiedWorkLayout.TEXT
+                    EXPLORE_LAYOUT_POSTER -> UnifiedWorkLayout.POSTER
                     else -> UnifiedWorkLayout.ROW
                 },
                 onSort = { showSortDialog = true },
@@ -187,9 +186,9 @@ fun WorkListContent(
                     },
                 )
             } else when (controller.layoutMode) {
-                EXPLORE_LAYOUT_GRID -> NewWorkGridContent(controller, sortedBooks, cards, onOpenBook, onBookLongClick, bottomInset)
-                EXPLORE_LAYOUT_TEXT -> NewWorkRowsContent(controller, sortedBooks, cards, onOpenBook, onBookLongClick, bottomInset, true)
-                else -> NewWorkRowsContent(controller, sortedBooks, cards, onOpenBook, onBookLongClick, bottomInset, false)
+                EXPLORE_LAYOUT_GRID -> NewWorkGridContent(controller, sortedBooks, cards, onOpenBook, onBookLongClick, bottomInset, posterMode = false)
+                EXPLORE_LAYOUT_POSTER -> NewWorkGridContent(controller, sortedBooks, cards, onOpenBook, onBookLongClick, bottomInset, posterMode = true)
+                else -> NewWorkRowsContent(controller, sortedBooks, cards, onOpenBook, onBookLongClick, bottomInset)
             }
             if (!controller.isProfileDirectory && controller.books.isEmpty() && !controller.footer.isLoading && !controller.footer.isError) EmptyContent()
             if (!controller.isProfileDirectory && showBlockProgress && controller.showBlockProgress && controller.blockedCount > 0) {
@@ -681,7 +680,6 @@ private fun NewWorkRowsContent(
     onOpenBook: (SearchBook) -> Unit,
     onBookLongClick: (SearchBook) -> Unit,
     bottomInset: Dp,
-    textOnly: Boolean,
 ) {
     val state = rememberLazyListState()
     val empty = books.isEmpty() && !controller.footer.isLoading && !controller.footer.isError
@@ -700,7 +698,7 @@ private fun NewWorkRowsContent(
             UnifiedWorkCard(
                 book = book,
                 data = cards[index],
-                layout = if (textOnly) UnifiedWorkLayout.TEXT else UnifiedWorkLayout.ROW,
+                layout = UnifiedWorkLayout.ROW,
                 modifier = Modifier.fillMaxWidth(),
                 onClick = { onOpenBook(book) },
                 onLongClick = { onBookLongClick(book) },
@@ -734,11 +732,12 @@ private fun NewWorkGridContent(
     onOpenBook: (SearchBook) -> Unit,
     onBookLongClick: (SearchBook) -> Unit,
     bottomInset: Dp,
+    posterMode: Boolean,
 ) {
     val state = rememberLazyGridState()
     val empty = books.isEmpty() && !controller.footer.isLoading && !controller.footer.isError
     LazyVerticalGrid(
-        columns = GridCells.Fixed(controller.columnGrid.coerceIn(1, 10)),
+        columns = GridCells.Fixed((if (posterMode) controller.columnWaterfall else controller.columnGrid).coerceIn(1, 10)),
         state = state,
         modifier = Modifier.fillMaxSize(),
         contentPadding = PaddingValues(start = 10.dp, top = 6.dp, end = 10.dp, bottom = bottomInset),
@@ -754,7 +753,7 @@ private fun NewWorkGridContent(
             UnifiedWorkCard(
                 book = book,
                 data = cards[index],
-                layout = UnifiedWorkLayout.GRID,
+                layout = if (posterMode) UnifiedWorkLayout.POSTER else UnifiedWorkLayout.GRID,
                 onClick = { onOpenBook(book) },
                 onLongClick = { onBookLongClick(book) },
             )
