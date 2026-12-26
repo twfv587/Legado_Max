@@ -1335,3 +1335,33 @@
 - 已确认缓存菜单图标与收藏菜单图标的着色入口均切换到 TitleBar 实际前景色。
 - 其他视频详情区域已通过 LegadoTheme / MaterialTheme 读取主题颜色；播放器控制层继续保留深色半透明底和白色前景，以维持视频画面上的可读性。
 - 本提交待 GitHub Actions 验证；未进行 APK 安装和真机验收。
+
+
+### 2026-12-26 — Phase 8 / 书源管理批次 1：搜索框前景色与列表滚动强调色
+
+**分支**
+
+`bookshelf-new-work-cards-dev`
+
+**修改文件**
+
+- `app/src/main/java/io/legado/app/ui/book/source/manage/BookSourceActivity.kt`
+- `app/src/main/java/io/legado/app/ui/rss/source/manage/RssSourceActivity.kt`
+
+**改动内容**
+
+1. 书源管理、订阅源管理页面的搜索框图标与输入控件着色，改为读取 `TitleBar.topBarContentColor()`，避免固定使用全局文字色而忽略用户自定义顶栏颜色、壁纸合成亮度和透明度。
+2. 两个列表的滚动边缘反馈在黑金夜间且非墨水屏模式下使用当前主题强调色；其他主题和墨水屏继续使用原主色。
+3. 不改搜索、筛选、排序、分组、批量选择、拖拽排序、启停、编辑、导入导出和菜单业务逻辑。
+
+**代码检查结论**
+
+- 书源与订阅源列表卡片背景均读取 ThemeStore 当前背景色并保留半透明层级。
+- 条目更多菜单使用 Activity Context 创建 PopupMenu，可继承当前 Activity 的黑金 PopupMenu 样式；本批不重复包装或改写菜单。
+- 分组管理弹窗继续使用当前 ThemeStore 背景和主题主色 Toolbar，输入/编辑仍走通用 AlertDialog 主题入口。
+- 搜索框前景色统一复用 TitleBar 实际前景色计算；不覆盖用户顶栏自定义设置。
+
+**验证结果**
+
+- 已对照读取书源管理和订阅源管理 Activity、列表 Adapter 与分组管理弹窗，确认本批仅处理两个真实存在的主题取色缺口。
+- 代码和本进度文档同一提交；CI、APK 与真机验收状态以最新工作流为准。

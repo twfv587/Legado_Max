@@ -31,8 +31,10 @@ import io.legado.app.utils.putPrefBoolean
 import io.legado.app.utils.putPrefInt
 import io.legado.app.lib.dialogs.alert
 import io.legado.app.lib.theme.eInkGrayscale
+import io.legado.app.lib.theme.accentColor
 import io.legado.app.lib.theme.primaryColor
-import io.legado.app.lib.theme.primaryTextColor
+import io.legado.app.help.config.AppConfig
+import io.legado.app.help.config.ThemeConfig
 import splitties.init.appCtx
 import io.legado.app.ui.association.ImportRssSourceDialog
 import io.legado.app.ui.association.ImportUrlDialogHelper
@@ -305,7 +307,10 @@ class RssSourceActivity :
     }
 
     private fun initRecyclerView() {
-        binding.recyclerView.setEdgeEffectColor(primaryColor)
+        val isBlackGold = AppConfig.isNightTheme &&
+            !AppConfig.isEInkMode &&
+            ThemeConfig.getDurConfig(this).themeName == "黑金"
+        binding.recyclerView.setEdgeEffectColor(if (isBlackGold) accentColor else primaryColor)
         binding.recyclerView.addItemDecoration(VerticalDivider(this))
         binding.recyclerView.adapter = adapter
         binding.recyclerView.setFastScrollEnabled(true)
@@ -319,7 +324,7 @@ class RssSourceActivity :
 
     private fun initSearchView() {
         binding.titleBar.findViewById<SearchView>(R.id.search_view).let {
-            it.applyTint(primaryTextColor)
+            it.applyTint(binding.titleBar.topBarContentColor())
             it.onActionViewExpanded()
             it.queryHint = getString(R.string.search_rss_source)
             it.clearFocus()
