@@ -12,6 +12,11 @@
         <item name="actionBarStyle">@style/AppTheme.AppBarOverlay.Dark</item>
     </style>
 
+    <!-- 黑金夜间主题：只覆盖传统 View 控件的强调色，不改变其他夜间主题。 -->
+    <style name="AppTheme.Dark.BlackGold" parent="AppTheme.Dark">
+        <item name="colorAccent">#FFD7B477</item>
+    </style>
+
     <!-- 透明主题 -->
     <style name="AppTheme.Transparent" parent="Base.AppTheme">
         <item name="android:windowIsTranslucent">true</item>
