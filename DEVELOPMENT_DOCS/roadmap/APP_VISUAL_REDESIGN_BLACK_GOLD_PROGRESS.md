@@ -417,3 +417,51 @@
 **下一步**
 
 继续处理传统 View 的通用弹出操作面板（PopupWindow）和共享 Drawable 的主题适配；仅在黑金主题下动态着色，不覆盖其他主题及语义颜色。
+
+### 2026-12-26 — 批次 7 补充验证与批次 8：传统 PopupWindow 入口核对
+
+**本轮目标**
+
+继续核对传统 View 弹出操作面板的真实主题链路，并补记批次 7 的 CI 结果。避免为了追求“有代码改动”而修改已经通过动态资源适配的共享 Drawable，或改动尚未确认调用场景的弹窗组件。
+
+**分支**
+
+`bookshelf-new-work-cards-dev`
+
+**核对文件**
+
+- `app/src/main/java/io/legado/app/ui/widget/PopupAction.kt`
+- `app/src/main/res/layout/popup_action.xml`
+- `app/src/main/res/layout/popup_action_menu.xml`
+- `app/src/main/res/layout/item_text.xml`
+- `app/src/main/res/drawable/shape_card_view.xml`
+- `app/src/main/res/values/colors.xml`
+- `app/src/main/res/values-night/colors.xml`
+- `app/src/main/res/values/styles.xml`
+
+**核对结论**
+
+1. `PopupAction` 的文本项使用 `@color/primaryText`，夜间资源已提供白色文字；其按压态使用当前主题的 `selectableItemBackground`。
+2. `popup_action.xml` 与 `popup_action_menu.xml` 使用共享 `shape_card_view`；该 Drawable 引用 `@color/background_card`，日间/夜间颜色分别在对应 colors 资源中定义。因此它不是硬编码颜色，不能直接修改共享 Drawable，否则会影响所有复用该卡片背景的页面。
+3. 当前 `background_card` 的夜间值仍是通用灰阶色，不是黑金专属表面色。要让这类 PopupWindow 真正采用黑金色，需要在确认调用上下文后做局部主题覆盖，不能把所有夜间主题统一改为黑金。
+4. `PopupAction` 的仓库代码搜索没有返回可确认的调用点；搜索结果为空不等于组件未使用。暂不对该类增加主题判断或强制替换背景，避免给未知调用场景引入行为变化。
+5. 已检查 `AppTheme.PopupOverlay.BlackGold` 样式定义；当前代码搜索未返回可确认的引用位置。继续保留显式 Overlay 样式，不对所有 `AppTheme.PopupOverlay` 做全局替换。
+
+**批次 7 CI 补充结果**
+
+- Quick Lint and Compile：run `51913929277`，最终 `failure`。
+- 失败发生在 `Check Commit Messages`：当次进度文档提交标题为普通中文句子，不符合仓库 Conventional Commits 规则（缺少 type / subject）。
+- 因提交信息检查失败，`Run Compile Check`、Kotlin 格式检查和 Android Lint 均被跳过。因此这次结果不能解释为 Kotlin 编译或 Android Lint 失败，也不能视为静态检查通过。
+- Release S Universal APK：run `51913929267`，本轮复查时仍为 `in_progress`，尚无最终构建结论。
+- 该批尚未安装 APK，未进行真机验收。
+
+**本轮代码改动**
+
+- 本轮没有修改 PopupWindow / Drawable 代码。原因是目前已确认的资源均为日夜动态资源，而黑金覆盖需要先确认组件实际调用上下文；未确认引用点前不做盲目替换。
+- 本轮仅更新本进度文档，记录真实 CI 失败原因和弹窗资源核对结论。
+
+**后续执行**
+
+- 后续提交信息统一采用 Conventional Commits 格式，例如 `docs(theme): record popup audit and CI result`，避免 Commitlint 在编译前拦截。
+- 继续定位确实被页面使用、且背景/文字仍未跟随黑金色板的传统 View PopupWindow 或 Dialog，再对单一组件实施黑金条件分支。
+- 对共享 Drawable 优先寻找可复用的主题属性/运行时着色入口；不修改全局日夜资源来模拟黑金。
