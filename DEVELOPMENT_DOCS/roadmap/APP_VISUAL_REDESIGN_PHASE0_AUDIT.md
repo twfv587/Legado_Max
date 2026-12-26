@@ -1026,3 +1026,63 @@ BaseComposeDialogFragment 继承 BaseDialogFragment，并在 ComposeView 中显�
 | 语义色对比度验收标准 | 待建立 |
 
 本轮没有修改 App Kotlin/XML 资源或业务逻辑，没有触发 APK 构建。
+
+
+## 24. 第六轮审计：XML Menu 全量颜色引用与 Layout 主题引用抽查
+
+本轮基于当前审计基线 `1da194e46102f18c9d48a87c94fe4128ba9e3500` 的 Git Tree，直接读取 Blob 内容进行静态扫描。GitHub Code Search API 对本仓库返回 `incomplete_results=true` 且结果为空，因此本轮没有把代码搜索的空结果当成“无引用”；资源扫描采用 Tree 中的精确路径和 Blob SHA。
+
+### 24.1 109 个 XML Menu：直接资源引用扫描完成
+
+对 `app/src/main/res/menu/` 下 **109/109** 个 XML Menu 文件逐个读取，检查：
+
+- `@color/*` 颜色资源引用；
+- `@style/*` 样式引用。
+
+扫描结果：109 个 Menu 文件均未发现直接的 `@color/*` 或 `@style/*` 引用。
+
+这并不意味着菜单不受主题影响。菜单项颜色、Popup Background、图标 tint 和文字外观主要由宿主 Activity/Toolbar 的 Theme、`Style.PopupMenu`、`Style.MenuItemText`、AppCompat/Material 菜单控件默认样式，以及部分 Kotlin 运行时 tint/状态更新共同决定。此前第21、22节记录的菜单调用者和动态状态依赖仍然有效。后续菜单改造应优先验证宿主窗口与 Toolbar/PopupMenu 主题链，而不是给每个 XML Menu 单独添加颜色。
+
+### 24.2 Layout XML：前 210/248 个文件的直接引用扫描
+
+按 Git Tree 路径顺序读取 `app/src/main/res/layout/` 前 **210/248** 个 XML Layout，检查 `@color/*` 与 `@style/*` 直接引用。此扫描尚未覆盖剩余 38 个 Layout，也不包含 layout-land（其文件另行统计）。
+
+已确认的典型引用：
+
+| 页面/布局 | 直接引用样本 | 风险与处理要求 |
+|---|---|---|
+| `activity_audio_play.xml` | `background`、`accent`、Material 黑白/次级色 | 音频控制页存在旧主题色和 Material 色混用，需结合播放器控件运行时 tint 核对 |
+| `activity_book_read.xml` | `background_menu` | 阅读器菜单外围颜色应迁移，正文画布仍服从阅读设置 |
+| `activity_code_edit.xml` | `background_card`、`primaryText`、文字 selector | 代码编辑器要保留编辑器语义色和可读性，不应整体套普通卡片方案 |
+| `activity_manga.xml`、`item_book_manga_page.xml` | `background`、`white`、`book_ant_10` | 漫画页面/图片背景属于阅读内容呈现，不能被普通页面黑金 Surface 直接覆盖 |
+| `activity_video_player.xml` | `primaryText`、`tv_text_summary` | 视频画面和沉浸层分开迁移，控制层文字才纳入常规 Token |
+| `activity_main.xml` | `transparent` | 主窗口透明/边到边结构不可被全局背景替换破坏 |
+| `dialog_book_change_source.xml`、`dialog_book_group_edit.xml`、`dialog_chapter_change_source.xml` | `AppTheme.PopupOverlay`、`ToolbarTitle`、基础颜色 | 多个 Dialog 内部 Toolbar/Spinner 依赖 PopupOverlay，不能只改 Dialog Surface |
+| `dialog_open_url_confirm.xml`、`dialog_search_scope.xml`、`dialog_source_picker.xml` 等 | `AppTheme.PopupOverlay`、`ToolbarTitle` | 这些弹窗内部下拉菜单和标题需要与弹窗本体一起验证 |
+| `item_book_manga_edge.xml`、`item_book_manga_page.xml` | `book_ant_10`、`white` | 内容画布/漫画边缘专用色需独立保留 |
+| `item_change_source.xml` | `md_red_A200`、`md_blue_A200` | 来源切换状态可能用红/蓝表达，不得全部替换为金色 |
+| `item_book_source.xml`、`item_backup_category.xml` | `primaryText`、`secondaryText`、绿色/强调色 | 状态与品牌强调必须分离 |
+| `popup_action_menu.xml` | `primaryText` | 自定义 Popup Window 需要与 XML PopupMenu 分开追踪 |
+
+### 24.3 本轮确认的主题迁移规则补充
+
+1. XML Menu 文件没有直接颜色/样式引用，不代表无需迁移；必须以宿主 Window、Toolbar 和 Popup 控件的主题继承为主线。
+2. Layout 中存在大量直接引用基础颜色资源的传统 View 页面，尤其 Dialog、设置、来源管理、编辑器、阅读器和媒体页面。
+3. `AppTheme.PopupOverlay` 在多个 Dialog Layout 中被显式用作 Spinner/Toolbar 等子控件的 Theme Overlay；其日夜版本需保持正确的控件文字、下拉菜单和弹出背景对比度。
+4. 阅读器/漫画的 `book_ant_10`、`white`、内容背景和播放器控制色属于内容/媒体专用语义，不得简单归并到全局 Surface。
+5. 红/蓝/绿等色值在来源状态、备份分类、Regex 和其他状态提示中可能承载语义；黑金品牌色只替换品牌强调，不替换成功/错误/状态色。
+6. Layout 中的 `@color` 引用是静态资源引用；Kotlin 运行时 setTextColor、setTint、ColorStateList、ThemeStore 取色和 Compose ColorScheme 仍需单独追踪。
+
+### 24.4 扫描覆盖与剩余
+
+| 扫描对象 | 覆盖 | 状态 |
+|---|---:|---|
+| XML Menu 的直接 `@color` / `@style` 引用 | 109/109 | 完成：未发现直接引用 |
+| 普通 Layout XML 的直接 `@color` / `@style` 引用 | 210/248 | 进行中 |
+| layout-land XML | 3/3（尚未纳入本轮 Layout 批次） | 待独立检查 |
+| Drawable XML 的颜色/样式引用 | 0/275（本轮未扫描） | 待检查 |
+| Kotlin/Java 的 `R.color`、`ContextCompat.getColor`、`setTint`、`ColorStateList` 引用 | 未全量扫描 | 待检查 |
+| ThemeStore 运行时覆盖与资源引用对应关系 | 已识别主题入口，未逐资源闭环 | 待检查 |
+| 全仓 Window Theme / ThemeOverlay Kotlin 引用点 | 未完成 | 待检查 |
+
+本轮只完成 XML 静态读取与引用扫描，没有修改 App Kotlin/XML 资源或业务逻辑，没有构建 APK。
