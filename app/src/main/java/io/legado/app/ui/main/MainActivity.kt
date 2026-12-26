@@ -494,8 +494,10 @@ class MainActivity :
         // 一级 Tab 使用轻量的横向滑入 + 淡入过渡；position 由 ViewPager 提供，
         // 因此底栏点击切换与手势滑动切换共用同一套方向和动画，不改 Fragment 生命周期。
         viewPagerMain.setPageTransformer(false, ViewPager.PageTransformer { page, position ->
+            // ViewPager 自身已经负责页面横向滑动；不要再平移整页，
+            // 否则相邻页会被额外推入可视区域，露出左右内容边界。
+            page.translationX = 0f
             val offset = position.coerceIn(-1f, 1f)
-            page.translationX = -offset * page.width * 0.06f
             page.alpha = 1f - kotlin.math.abs(offset) * 0.18f
         })
         // offscreenPageLimit 满值设为 4，确保 5 个 Tab 互相切换时 Fragment 都不会被销毁重建。
