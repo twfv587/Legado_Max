@@ -465,3 +465,50 @@
 - 后续提交信息统一采用 Conventional Commits 格式，例如 `docs(theme): record popup audit and CI result`，避免 Commitlint 在编译前拦截。
 - 继续定位确实被页面使用、且背景/文字仍未跟随黑金色板的传统 View PopupWindow 或 Dialog，再对单一组件实施黑金条件分支。
 - 对共享 Drawable 优先寻找可复用的主题属性/运行时着色入口；不修改全局日夜资源来模拟黑金。
+
+### 2026-12-26 — 批次 9：阅读页与漫画页书源菜单接入黑金 PopupOverlay
+
+**本轮目标**
+
+把前面已经定义、但尚未实际使用的 `AppTheme.PopupOverlay.BlackGold` 接入真实的传统 View 弹出菜单；只处理阅读页和漫画页的“书源操作”菜单，不全局替换其他 PopupMenu。
+
+**分支**
+
+`bookshelf-new-work-cards-dev`
+
+**修改文件**
+
+- `app/src/main/java/io/legado/app/ui/book/read/ReadMenu.kt`
+- `app/src/main/java/io/legado/app/ui/book/read/MangaMenu.kt`
+
+**实现内容**
+
+1. 两个页面分别新增 `sourcePopupContext()`。
+2. 仅当 `AppConfig.isNightTheme` 为 true，且当前夜间主题名称为“黑金”时，使用 `ContextThemeWrapper(context, R.style.AppTheme_PopupOverlay_BlackGold)` 创建 PopupMenu。
+3. 其他夜间主题、日间主题继续使用原始 `context`，保持原有弹出菜单样式。
+4. 菜单条目、可见性判断、点击回调、书源登录/付费/编辑/禁用等业务逻辑均未修改。
+5. 黑金 Overlay 继承 AppCompat Dark PopupOverlay，并使用此前定义的黑金菜单背景、暖白文字和香槟金强调色。
+
+**提交记录**
+
+- ReadMenu 接入：`2bb0deb33866c33ac108dc4501fa2b20f7da76f9`
+- MangaMenu 接入：`8e348b1e4bc60a4286023cefb3aadfa65f697d8f`
+- import 排序整理：`29fffa2d37a27dc5099ad7d8f4d5af2de61a2e9c`、`e41a61a07732a1aaadb5750d4e5c7a7ae20c263d`
+
+**验证结果**
+
+- 已重新从目标分支读取两个 Kotlin 文件，确认两处均引用 `ContextThemeWrapper` 和 `AppTheme.PopupOverlay.BlackGold`。
+- 代码层面确认主题条件只在两个书源操作 PopupMenu 构造时生效，未更改全局 PopupMenu 默认样式。
+- 本轮尚未取得 Quick Lint / Kotlin 编译 / Android Lint 的最终结果。
+- 尚未生成并安装本轮 APK，真机验收未完成。
+
+**此前 CI 状态更新**
+
+- 批次 7 的 Quick Lint and Compile：run `51913929277` 最终失败，失败点为 Commit Message 检查；编译、格式检查和 Android Lint 未执行。
+- 批次 7 的 Release S Universal APK：run `51913929267` 最终为 `cancelled`，不能视为构建成功。
+- 本轮后续代码提交已使用 Conventional Commits 风格，仍需以新触发的工作流结果验证。
+
+**风险与后续**
+
+- 阅读页和漫画页的书源操作菜单现已明确接入黑金 Overlay；其他 PopupMenu 仍按各自页面/主题逻辑运行。
+- 后续继续检查传统 AlertDialog 与其他独立 PopupWindow 的真实构造上下文；不把阅读器正文、漫画画布、视频画面等专用内容区统一染成黑金。
