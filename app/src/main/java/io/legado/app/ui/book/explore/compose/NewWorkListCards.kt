@@ -1,6 +1,7 @@
 package io.legado.app.ui.book.explore.compose
 
 import androidx.compose.foundation.background
+import androidx.compose.foundation.border
 import androidx.compose.foundation.combinedClickable
 import androidx.compose.foundation.layout.Arrangement
 import androidx.compose.foundation.layout.Box
@@ -40,6 +41,7 @@ import io.legado.app.ui.widgets.work.WorkCardData
 import io.legado.app.ui.widgets.work.WorkMediaKind
 import io.legado.app.ui.widgets.work.defaultWorkCoverAspect
 import io.legado.app.ui.widgets.work.WorkCoverBadges
+import io.legado.app.ui.theme.rememberIsBlackGoldTheme
 
 private fun SearchBook.workMediaLabel(): String = when {
     (type and io.legado.app.constant.BookType.video) != 0 -> "视频"
@@ -59,6 +61,7 @@ private fun NewWorkCover(
     overlayTitle: String? = null,
     coverOverlay: @Composable BoxScope.() -> Unit = {},
 ) {
+    val isBlackGold = rememberIsBlackGoldTheme()
     val aspect = aspectOverride?.takeIf { it in 0.5f..1.9f }
         ?: data.coverAspect?.takeIf { it in 0.5f..1.9f }
         ?: defaultWorkCoverAspect(data.mediaKind)
@@ -66,7 +69,14 @@ private fun NewWorkCover(
         modifier = modifier
             .then(if (coverSlotHeight == null) Modifier.aspectRatio(aspect) else Modifier.height(coverSlotHeight))
             .clip(RoundedCornerShape(6.dp))
-            .background(MaterialTheme.colorScheme.surfaceContainerHigh),
+            .background(MaterialTheme.colorScheme.surfaceContainerHigh)
+            .then(
+                if (isBlackGold) Modifier.border(
+                    width = 0.75.dp,
+                    color = MaterialTheme.colorScheme.primary.copy(alpha = 0.28f),
+                    shape = RoundedCornerShape(6.dp),
+                ) else Modifier
+            ),
         contentAlignment = Alignment.Center,
     ) {
         BoxWithConstraints(
@@ -185,10 +195,18 @@ fun NewWorkRowCard(
     coverOverlay: @Composable BoxScope.() -> Unit = {},
     extraContent: @Composable ColumnScope.() -> Unit = {},
 ) {
+    val isBlackGold = rememberIsBlackGoldTheme()
     Row(
         modifier = modifier
             .clip(RoundedCornerShape(16.dp))
             .background(MaterialTheme.colorScheme.surfaceContainerLow)
+            .then(
+                if (isBlackGold) Modifier.border(
+                    width = 0.75.dp,
+                    color = MaterialTheme.colorScheme.primary.copy(alpha = 0.22f),
+                    shape = RoundedCornerShape(16.dp),
+                ) else Modifier
+            )
             .combinedClickable(onClick = onClick, onLongClick = onLongClick)
             .padding(10.dp),
         horizontalArrangement = Arrangement.spacedBy(12.dp),
