@@ -409,3 +409,39 @@ Manifest 中可见的主要页面族包括：
 | 页面级迁移矩阵 | 第一版完成 |
 | 真机截图基线 | 待获取 |
 
+
+## 15. 第五轮审计：实际窗口 API 与 XML Window Theme 抽查
+
+本轮开始从“文件名候选”转向“真实窗口实现”。检查范围包括共享弹窗组件、传统弹窗封装、DialogFragment 基类、主 Activity 入口以及 values/styles.xml、values-night/styles.xml。这是**基础设施定点审查**，不是全仓 API 调用点扫描完成的声明。
+
+### 15.1 已直接核对的实现
+
+| 文件 | 实际实现/行为 | 黑金迁移约束 |
+|---|---|---|
+| ui/widget/components/dialog/AppDialogScaffold.kt | Compose Surface + TopAppBar 组成弹窗骨架；默认颜色来自 pageCardContainerColor() / pageTopBarColors() | 应改为消费统一语义 Token；保留可覆盖的容器色、顶栏色和业务操作槽位 |
+| ui/widget/components/dialog/AppAdaptiveDialog.kt | 使用 Compose Dialog + DialogProperties，内部面板使用 MaterialTheme.shapes.extraLarge 和 surfaceContainerHigh | 统一 Dialog Surface、Shape、文字和间距；不能改动平台默认宽度与自适应高度约束 |
+| ui/widget/components/dialog/AppConfirmDialog.kt | 使用 Material3 AlertDialog；危险操作按钮明确使用 colorScheme.error；叠加 eInkGrayscale() | 保留危险操作语义色和墨水屏独立灰阶处理；避免统一金色覆盖 error |
+| ui/widget/components/modalBottomSheet/AppModalBottomSheet.kt | 使用 Material3 ModalBottomSheet；只保留 Bottom safeDrawing inset，另行补偿状态栏高度；灰阶层挂在内容根节点 | 不得随意改动 WindowInsets、sheet 锚点和灰阶层挂载位置；视觉调整应集中在 surface、标题、操作区 |
+| base/BaseDialogFragment.kt | 传统 DialogFragment 基类；onStart 中处理 EInkRender root layer、透明窗口、dim、gravity 边框；onViewCreated 设置主题背景 | 黑金不能绕过墨水屏边框、软键盘适配、窗口重力和生命周期处理 |
+| lib/dialogs/AndroidDialogs.kt | Context.alert() / Fragment.alert() 统一经 AndroidAlertBuilder(...).show()；进度弹窗仍使用平台 ProgressDialog | 必须检查 AndroidAlertBuilder 的主题构造和调用点；ProgressDialog 是单独迁移对象，不能只改 Compose 弹窗 |
+| ui/main/MainActivity.kt | 主入口导入并使用传统 alert 扩展，同时承载主导航/主题切换等流程 | 主题改造不能只覆盖 Compose 树；主 Activity 中的传统弹窗也需纳入 View Theme |
+| values/styles.xml | Base.AppTheme 为 Theme.AppCompat.DayNight.NoActionBar；声明 PopupMenu 样式、菜单文字色、状态栏透明等；另有 Main/Welcome/Transparent/Permission 专用主题 | 日间/夜间资源必须成对审查；保留透明/权限/启动窗口等专用 Window 语义 |
+| values-night/styles.xml | 夜间资源覆盖 Spinner、PopupOverlay 和阴影资源；PopupOverlay 使用 Dark ThemeOverlay | 黑金方案需要同步日夜资源，不可只修改 values 或仅修改 Compose ColorScheme |
+
+### 15.2 由本轮源码可确认的关键结论
+
+1. **窗口层不止 Material3。** Compose Dialog、Material3 AlertDialog/ModalBottomSheet、传统 DialogFragment、AppCompat AlertDialog 扩展和 ProgressDialog 并存。
+2. **弹窗外观并非只由页面主题决定。** 部分弹窗使用独立 Window；墨水屏渲染需要在弹窗窗口重新挂载，不能假设 Activity 根视图的效果会自动覆盖。
+3. **XML Window Theme 仍参与全局外观。** Base.AppTheme、PopupMenu、PopupOverlay、专用 Activity Theme 和 values-night 资源都在迁移范围内。
+4. **现有共享组件有可复用的样式入口，但不等于全量覆盖。** 仍需扫描所有调用位置、第三方窗口和局部直接 API。
+5. **不能用全局替换方式改造窗口。** Insets、Dialog 宽度、高度、重力、软键盘、EInkRender 和危险操作语义都属于功能约束。
+
+### 15.3 下一轮实际扫描范围
+
+- 对 Kotlin 源码全量检索直接调用：Dialog(、AlertDialog(、DropdownMenu(、Popup(、PopupWindow、BottomSheetDialog、MaterialAlertDialogBuilder、ProgressDialog、PopupMenu。
+- 将调用点按“Compose 窗口 / Android Dialog / DialogFragment / Popup / BottomSheet / 第三方专用窗口”分类，并记录宿主页面。
+- 对 XML 的 window、dialogTheme、alertDialogTheme、popupMenuStyle、popupBackground、菜单资源和 Activity Theme 做全量引用核对。
+- 追踪 AndroidAlertBuilder 的主题创建路径及其实际调用分布。
+- 将确认过的 API 调用点清单与 148 个命名候选文件交叉去重，形成真实窗口清单。
+
+**本轮没有修改 App Kotlin、XML、资源或业务逻辑；没有触发 APK 构建。**
