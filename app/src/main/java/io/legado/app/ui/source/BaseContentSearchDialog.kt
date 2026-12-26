@@ -35,6 +35,7 @@ import io.legado.app.lib.dialogs.SelectItem
 import io.legado.app.lib.dialogs.selector
 import io.legado.app.lib.theme.primaryColor
 import io.legado.app.lib.theme.accentColor
+import io.legado.app.lib.theme.ThemeStore
 import io.legado.app.ui.book.read.config.SpeakEngineContentSearchDialog
 import io.legado.app.ui.book.source.manage.SourceContentSearchDialog
 import io.legado.app.ui.book.toc.rule.TxtTocRuleContentSearchDialog
@@ -119,6 +120,7 @@ abstract class BaseContentSearchDialog : BaseDialogFragment(R.layout.dialog_rule
     }
 
     override fun onFragmentCreated(view: View, savedInstanceState: Bundle?) {
+        view.setBackgroundColor(ThemeStore.backgroundColor(requireContext()))
         binding.toolBar.setBackgroundColor(primaryColor)
         binding.toolBar.title = getDialogTitle()
         binding.toolBar.inflateMenu(R.menu.dialog_help_search)
@@ -286,7 +288,7 @@ abstract class BaseContentSearchDialog : BaseDialogFragment(R.layout.dialog_rule
         val labelView = TextView(context).apply {
             text = label
             textSize = 13f
-            setTextColor(ContextCompat.getColor(context, R.color.secondaryText))
+            setTextColor(ThemeStore.textColorSecondary(context))
             setPadding(0, 0, dpToPx(8), 0)
         }
         row.addView(labelView)
@@ -373,7 +375,7 @@ abstract class BaseContentSearchDialog : BaseDialogFragment(R.layout.dialog_rule
         val allLabel = TextView(requireContext()).apply {
             text = "分类"
             textSize = 13f
-            setTextColor(ContextCompat.getColor(requireContext(), R.color.secondaryText))
+            setTextColor(ThemeStore.textColorSecondary(requireContext()))
             setPadding(0, 0, dpToPx(8), 0)
         }
         chipLayout.addView(allLabel)
@@ -552,7 +554,7 @@ abstract class BaseContentSearchDialog : BaseDialogFragment(R.layout.dialog_rule
         val titleView = TextView(context).apply {
             text = "搜索历史"
             textSize = 12f
-            setTextColor(ContextCompat.getColor(context, R.color.secondaryText))
+            setTextColor(ThemeStore.textColorSecondary(context))
             layoutParams = LinearLayout.LayoutParams(
                 0,
                 LinearLayout.LayoutParams.WRAP_CONTENT,
@@ -615,7 +617,7 @@ abstract class BaseContentSearchDialog : BaseDialogFragment(R.layout.dialog_rule
         // 圆角背景 - 和主窗口同色 + 边框
         container.background = android.graphics.drawable.GradientDrawable().apply {
             cornerRadius = dpToPx(8).toFloat()
-            setColor(ContextCompat.getColor(context, R.color.background))
+            setColor(ThemeStore.backgroundColor(context))
             setStroke(dpToPx(1), ContextCompat.getColor(context, R.color.divider))
         }
 
@@ -831,7 +833,7 @@ abstract class BaseContentSearchDialog : BaseDialogFragment(R.layout.dialog_rule
             text = "没有匹配项"
             gravity = Gravity.CENTER
             setPadding(0, dpToPx(24), 0, dpToPx(24))
-            setTextColor(ContextCompat.getColor(context, R.color.secondaryText))
+            setTextColor(ThemeStore.textColorSecondary(context))
         }
         val listView = ListView(context).apply {
             this.adapter = adapter
@@ -965,7 +967,7 @@ abstract class BaseContentSearchDialog : BaseDialogFragment(R.layout.dialog_rule
         val termLower = searchTerm.lowercase()
         val textLower = text.lowercase()
         var startIndex = 0
-        val highlightColor = ContextCompat.getColor(requireContext(), R.color.accent)
+        val highlightColor = ThemeStore.accentColor(requireContext())
         val bgColor = android.graphics.Color.argb(
             60,
             android.graphics.Color.red(highlightColor),
@@ -997,7 +999,7 @@ abstract class BaseContentSearchDialog : BaseDialogFragment(R.layout.dialog_rule
             // 高亮规则语法 + 搜索关键词，并设置可滚动
             text = highlightRuleSyntaxAndSearchTerm(item.fullValue, currentSearchTerm)
             textSize = 14f
-            setTextColor(ContextCompat.getColor(requireContext(), R.color.primaryText))
+            setTextColor(ThemeStore.textColorPrimary(requireContext()))
             typeface = android.graphics.Typeface.MONOSPACE
             setTextIsSelectable(true)
         }
@@ -1023,8 +1025,8 @@ abstract class BaseContentSearchDialog : BaseDialogFragment(R.layout.dialog_rule
 
     private fun highlightRuleSyntaxAndSearchTerm(text: String, searchTerm: String): SpannableString {
         val spannable = SpannableString(text)
-        val accentColor = ContextCompat.getColor(requireContext(), R.color.accent)
-        val searchHighlightColor = ContextCompat.getColor(requireContext(), R.color.accent)
+        val accentColor = ThemeStore.accentColor(requireContext())
+        val searchHighlightColor = ThemeStore.accentColor(requireContext())
         
         // 先高亮搜索关键词
         if (searchTerm.isNotBlank()) {
@@ -1268,7 +1270,7 @@ abstract class BaseContentSearchDialog : BaseDialogFragment(R.layout.dialog_rule
                     LinearLayout.LayoutParams.WRAP_CONTENT,
                     1f
                 )
-                setTextColor(ContextCompat.getColor(context, R.color.primaryText))
+                setTextColor(ThemeStore.textColorPrimary(context))
                 textSize = 14f
             }
             row.addView(textView)
@@ -1276,7 +1278,7 @@ abstract class BaseContentSearchDialog : BaseDialogFragment(R.layout.dialog_rule
             val deleteBtn = TextView(context).apply {
                 text = "✕"
                 textSize = 12f
-                setTextColor(ContextCompat.getColor(context, R.color.secondaryText))
+                setTextColor(ThemeStore.textColorSecondary(context))
                 setPadding(dpToPx(8), dpToPx(4), dpToPx(8), dpToPx(4))
                 isClickable = true
                 isFocusable = true
