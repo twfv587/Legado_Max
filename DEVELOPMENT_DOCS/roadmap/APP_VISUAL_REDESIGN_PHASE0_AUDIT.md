@@ -238,3 +238,114 @@ Manifest 中可见的主要页面族包括：
 - [ ] 补齐现有版本截图基线（需用户设备/Actions APK 可运行环境配合）。
 - [ ] 与用户确认黑金主题是否仅作为可选预设（当前推荐），还是首次升级自动启用。
 - [ ] 冻结最终 Design Tokens，之后进入 Phase 1。
+
+## 10. 第三轮审计：弹窗/菜单基础设施与主导航布局
+
+### 10.1 已确认的共享弹窗基础设施
+
+仓库中存在一批可作为全局改造支点的共享组件：
+
+| 基础设施 | 代码入口 | 主要职责 | 黑金改造策略 |
+|---|---|---|---|
+| Compose 弹窗面板 | `ui/widget/components/dialog/AppDialogScaffold.kt` | 标题栏、导航按钮、操作区、内容和底栏布局 | 统一 Surface、标题、图标、分隔线、操作按钮语义色 |
+| Compose 自适应弹窗 | `ui/widget/components/dialog/AppAdaptiveDialog.kt` | Compose Dialog 窗口与自适应面板 | 使用统一 Dialog Surface/Shape/Spacing Token |
+| Compose 确认弹窗 | `ui/widget/components/dialog/AppConfirmDialog.kt` | 确认/危险操作 AlertDialog | 保留 error 语义，统一容器和按钮层级 |
+| Compose Modal Bottom Sheet | `ui/widget/components/modalBottomSheet/AppModalBottomSheet.kt` | Material3 底部弹层、WindowInsets、安全区域 | 统一 sheet surface、拖动手柄、标题和安全区 |
+| Compose Dialog Fragment 宿主 | `ui/widget/components/dialog/BaseComposeDialogFragment.kt` | Compose Dialog Fragment 宿主 | 与 Compose Theme/Window 背景保持一致 |
+| View DialogFragment 基类 | `base/BaseDialogFragment.kt` | 传统 XML 弹窗、窗口宽高/重力、墨水屏边框 | 统一 Window 背景和传统 View 语义色，不破坏 gravity/inset |
+| 偏好设置弹窗基类 | `base/BasePrefDialogFragment.kt` | Preference Dialog 生命周期与 Window | 保留系统行为并统一颜色 |
+| 传统 AlertDialog 扩展 | `lib/dialogs/AndroidDialogs.kt` | Context/Fragment alert、进度弹窗 | 统一 AppCompat AlertDialog Theme 和按钮色 |
+| 通用 Book Bottom Sheet | `ui/widget/components/BookBottomSheet.kt` | 作品相关底部操作面板 | 与全局 sheet Token 对齐 |
+
+这些组件可覆盖相当一部分弹窗，但**不能据此推断所有弹窗都已经使用统一组件**。当前仓库仍有大量业务专用 DialogFragment、Compose Dialog、PopupWindow 和自定义 XML Dialog，需要逐个确认宿主和主题来源。
+
+### 10.2 弹窗按功能域分类
+
+从当前 Git Tree 的 Dialog/BottomSheet/Popup/Menu 命名 Kotlin 文件和 XML Dialog Layout 初步归类：
+
+| 分类 | 代表流程 | 改造重点 |
+|---|---|---|
+| 通用确认与选择 | 确认、单选、多选、标签选择、数字选择、文件选择 | 通用容器、按钮层级、列表选中态 |
+| 书架/作品管理 | 加入书架、分组、标签、换封面、换源、书签 | 与作品卡片、书架主题统一 |
+| 搜索/发现 | 搜索范围、来源状态、分类查询、来源菜单 | 搜索输入框、筛选 Chip、菜单背景 |
+| 书源/RSS 管理 | 来源分组、内容搜索、JSON 编辑、登录、调试 | 表单、代码编辑器、错误提示和高密度列表 |
+| 阅读器/漫画 | 阅读菜单、字体/背景、翻页、朗读、划线规则、漫画滤镜 | 阅读器专属配色优先，避免强制覆盖正文 |
+| 播放器/音频 | 选集、倍速、缓存区间、跳过片头片尾、播放设置 | 沉浸式深色控制面板，金色仅作强调 |
+| 主题/导航配置 | 主题编辑、组件选项、顶栏/底栏编辑 | 主题预览和编辑态必须反映最终 Token |
+| 下载/缓存/文件 | 缓存章节、清理确认、备份恢复、文件选择 | 危险操作语义、进度状态、存储信息 |
+| 调试/日志/规则 | 日志详情、规则编辑、替换、词典、代码弹窗 | 保留高信息密度与代码可读性，不做装饰性卡片化 |
+| 导入/权限/辅助 | 导入书源/主题/规则、URL 确认、验证码、权限 | 明确风险提示、来源信息和安全确认 |
+
+### 10.3 主导航布局补充核查
+
+`activity_main.xml` 确认主容器包含：
+- `ViewPager` 内容区域；
+- `bottom_navigation_glass` 与内部玻璃 View；
+- `bottom_navigation_shell_overlay`；
+- 自定义 `ThemeBottomNavigationView`，菜单资源为 `main_bnv`。
+
+`MainActivity.kt` 还包含：
+- Fragment ID 与菜单项 ID 的映射；
+- 书架不同实现映射到同一书架导航项；
+- 底栏菜单数量与实际位置的计算；
+- 背景图异步加载和主题背景过渡；
+- 保存/恢复当前 Tab 的处理；
+- Fragment 生命周期和 ViewPager adapter 恢复冲突的专门处理；
+- NavigationBarConfig 对底栏菜单/样式的自定义。
+
+**迁移约束：** 视觉改造不能破坏玻璃背景层、shell overlay、主题背景过渡、书架子类型映射、Tab 状态恢复和自定义导航菜单。底栏改造需要以现有 View 结构为基础进行皮肤升级或提供兼容宿主，不应先拆掉再重建。
+
+### 10.4 需要保留的特殊表面
+
+- **阅读器：** 正文页是内容画布，不是普通 App Surface。外围菜单/工具栏可采用黑金风格，正文显示配置仍独立。
+- **视频播放器：** 视频画面不应被卡片化或叠加全屏背景；控制层、列表和设置面板统一视觉即可。
+- **音频播放器：** 播放状态、进度、缓存和系统媒体控制需要保持可辨识。
+- **代码/规则编辑器：** 保留等宽字体、语法高亮、选择/光标和错误行提示；黑金只统一外围框架。
+- **墨水屏：** 所有 Dialog/Sheet 必须保留现有 EInkRender root layer 和边框处理。
+
+## 11. 页面迁移矩阵（第一版）
+
+下表定义后续逐页迁移时必须记录的验收面，不表示这些页面已经改造。
+
+| 页面域 | 主要 UI 技术形态 | 共享基础设施 | 必须回归的功能 |
+|---|---|---|---|
+| 主导航/首页 | Activity + ViewPager/Fragment + Compose 模块 | MainActivity、ThemeStore、Compose Theme | Tab 顺序/自定义、状态恢复、模块增删排序、搜索入口、背景图 |
+| 书架 | Fragment + RecyclerView/Compose 混合 | 书架卡片、列表/网格组件、主题控件 | 分类/分组、标签、排序、批量操作、拖动、最近浏览、状态保持 |
+| 发现 | Fragment + Compose | 来源行、分类 Chip、作品卡片、Sheet | 来源兼容、动态分类、筛选、分页、刷新、作品详情跳转 |
+| 全局/来源搜索 | Activity + Compose/传统控件混合 | 搜索框、搜索范围弹窗、结果卡片 | 搜索历史、单源/多源范围、重复搜索、键盘搜索、分页、取消 |
+| 作品/人物详情 | Activity + Compose/传统页面 | 作品卡片、人物卡片、详情媒体区 | 作品字段、封面、人物头像、推荐作品、来源跳转、收藏 |
+| 阅读器/漫画 | 专用 Activity + View/自定义渲染 | 阅读菜单、设置弹窗、主题配置 | 翻页、目录、书签、朗读、手势、排版、正文自定义颜色 |
+| 视频/音频 | 专用 Activity + Player View | 播放控制层、选集/设置弹窗 | 播放/暂停、进度、倍速、横竖屏、全屏、后台音频、播放列表 |
+| RSS | Fragment + Compose/Activity | RSS 卡片、来源菜单、文章列表 | 订阅管理、分组、更新、收藏、文章阅读、排序 |
+| 我的/设置 | Fragment + Compose + Preference/XML | 设置分组卡片、主题/导航管理 | 所有设置项可达、配置持久化、导入导出、主题切换 |
+| 书源/规则/任务管理 | Activity + XML/Compose | 表单、编辑器、列表、确认弹窗 | 规则执行、调试、登录、导入导出、错误提示、后台任务 |
+| 下载/缓存/存储 | Activity + XML/Compose | 文件选择、进度、确认弹窗 | 下载状态、暂停/继续、清理、备份恢复、权限 |
+| 工具/辅助 | Activity + XML/Compose | 通用页面容器、菜单、弹窗 | 原有入口、分享/导入、权限、无障碍和错误处理 |
+
+每个页面进入改造前，必须补齐以下字段：
+- 实际入口（Activity/Fragment/Composable/XML）；
+- 使用的主题入口和 Window Theme；
+- 页面内共享组件；
+- 页面独有组件；
+- 数据加载、空态、错误态和加载态；
+- 交互状态与持久化偏好；
+- 横竖屏、系统栏和键盘适配；
+- 墨水屏与用户主题适配；
+- 最小回归用例和截图基线。
+
+## 12. Phase 0 进度更新
+
+| 审计项 | 状态 |
+|---|---|
+| 仓库结构与文件统计 | 完成 |
+| 主导航 ViewPager/BottomNavigation 结构 | 完成第一轮 |
+| Manifest Activity 入口 | 完成第一轮，需按用户流程去重 |
+| Compose / View 主题链路 | 完成第一轮 |
+| 日夜/自定义/墨水屏模式关系 | 完成第一轮 |
+| 共享弹窗基础设施 | 已识别核心基类与组件 |
+| 业务弹窗全量宿主分类 | 进行中 |
+| 页面迁移矩阵 | 第一版完成，逐页面入口待补 |
+| 页面状态与业务回归用例 | 待逐页补齐 |
+| 设备截图基线 | 待获取 |
+| 黑金 Design Tokens 最终冻结 | 待用户确认主题启用策略 |
+
