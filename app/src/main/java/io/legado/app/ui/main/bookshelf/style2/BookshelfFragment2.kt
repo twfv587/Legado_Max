@@ -204,11 +204,8 @@ class BookshelfFragment2() :
         if (showProfiles == show) return
         showProfiles = show
         BookshelfContentMode.setShowProfiles(requireContext(), show)
-        if (show && groupId != BookGroup.IdRoot) {
-            groupId = BookGroup.IdRoot
-            tagFilter = null
-            initBooksData()
-        }
+        // Preserve the selected group and tag filter while the profile collection is visible.
+        // Returning to works restores the same bookshelf location.
         if (show) {
             tagBar?.visibility = View.GONE
             binding.tvEmptyMsg.isGone = true

@@ -48,6 +48,26 @@ data class JsProfileFilter(
  * 来源内的人物实体。sourceUrl + sourceProfileId/profileUrl 才能构成人物身份；
  * name 只用于显示，不作为跨来源合并依据。
  */
+/** Stable identity shared by persistence, deduplication and Compose list keys. */
+fun Profile.favoriteIdentityKey(): String = listOf(
+    sourceUrl.trim(),
+    profileType.trim().lowercase(),
+    sourceProfileId?.takeIf(String::isNotBlank) ?: profileUrl.trim(),
+).joinToString("|")
+
+/** Consistent human-readable type label for all profile collection surfaces. */
+fun Profile.displayTypeLabel(): String = when (profileType.trim().lowercase()) {
+    "actor" -> "演员"
+    "maker" -> "发行商"
+    "author" -> "作者"
+    else -> "人物"
+}
+
+/** Avoid exposing a long raw source URL in compact profile cards. */
+fun Profile.displaySourceLabel(): String = runCatching {
+    java.net.URI(sourceUrl.trim()).host?.removePrefix("www.")?.takeIf(String::isNotBlank)
+}.getOrNull() ?: sourceUrl.trim().removeSuffix("/").substringAfterLast('/').ifBlank { sourceUrl.trim() }
+
 data class Profile(
     val sourceUrl: String,
     val sourceProfileId: String?,

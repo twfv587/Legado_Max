@@ -2,6 +2,7 @@ package io.legado.app.ui.book.info
 
 import android.content.Context
 import io.legado.app.model.jsSource.Profile
+import io.legado.app.model.jsSource.favoriteIdentityKey
 import io.legado.app.utils.GSON
 
 /**
@@ -19,6 +20,7 @@ object ProfileFavoritesStore {
         val json = preferences(context).getString(KEY_PROFILES, null) ?: return emptyList()
         return runCatching {
             GSON.fromJson(json, Array<Profile>::class.java)?.toList().orEmpty()
+                .distinctBy(Profile::favoriteIdentityKey)
         }.getOrDefault(emptyList())
     }
 
@@ -44,9 +46,5 @@ object ProfileFavoritesStore {
         preferences(context).edit().putString(KEY_PROFILES, GSON.toJson(updated)).apply()
     }
 
-    private fun identity(profile: Profile): String = listOf(
-        profile.sourceUrl.trim(),
-        profile.profileType.trim().lowercase(),
-        profile.sourceProfileId?.takeIf(String::isNotBlank) ?: profile.profileUrl.trim(),
-    ).joinToString("|")
+    private fun identity(profile: Profile): String = profile.favoriteIdentityKey()
 }

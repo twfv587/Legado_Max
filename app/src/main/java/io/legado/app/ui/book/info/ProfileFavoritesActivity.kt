@@ -45,6 +45,9 @@ import androidx.compose.ui.viewinterop.AndroidView
 import com.bumptech.glide.Glide
 import io.legado.app.base.BaseComposeActivity
 import io.legado.app.model.jsSource.Profile
+import io.legado.app.model.jsSource.favoriteIdentityKey
+import io.legado.app.model.jsSource.displayTypeLabel
+import io.legado.app.model.jsSource.displaySourceLabel
 import io.legado.app.ui.theme.LegadoTheme
 import io.legado.app.utils.GSON
 import io.legado.app.utils.startActivity
@@ -110,7 +113,7 @@ class ProfileFavoritesActivity : BaseComposeActivity() {
                     ) {
                         items(
                             profiles,
-                            key = { "${it.sourceUrl}|${it.profileType}|${it.sourceProfileId ?: it.profileUrl}" },
+                            key = { it.favoriteIdentityKey() },
                         ) { profile ->
                             Card(
                                 modifier = Modifier.fillMaxWidth(),
@@ -157,7 +160,7 @@ class ProfileFavoritesActivity : BaseComposeActivity() {
                                             overflow = TextOverflow.Ellipsis,
                                         )
                                         Text(
-                                            "${if (profile.profileType == "actor") "演员" else "作者"} · ${profile.sourceUrl}",
+                                            "${profile.displayTypeLabel()} · ${profile.displaySourceLabel()}",
                                             style = MaterialTheme.typography.labelSmall,
                                             color = MaterialTheme.colorScheme.onSurfaceVariant,
                                             maxLines = 1,

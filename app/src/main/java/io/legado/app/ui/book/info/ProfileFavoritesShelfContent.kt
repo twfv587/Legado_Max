@@ -35,6 +35,9 @@ import androidx.compose.ui.unit.dp
 import androidx.compose.ui.viewinterop.AndroidView
 import com.bumptech.glide.Glide
 import io.legado.app.model.jsSource.Profile
+import io.legado.app.model.jsSource.favoriteIdentityKey
+import io.legado.app.model.jsSource.displayTypeLabel
+import io.legado.app.model.jsSource.displaySourceLabel
 
 /** 书架内的人物收藏列表，不把 Profile 转换成普通 Book。 */
 @Composable
@@ -63,7 +66,7 @@ fun ProfileFavoritesShelfContent(
     ) {
         items(
             items = profiles,
-            key = { "${it.sourceUrl}|${it.profileType}|${it.sourceProfileId ?: it.profileUrl}" },
+            key = { it.favoriteIdentityKey() },
         ) { profile ->
             Card(
                 modifier = Modifier.fillMaxWidth(),
@@ -114,11 +117,7 @@ fun ProfileFavoritesShelfContent(
                             overflow = TextOverflow.Ellipsis,
                         )
                         Text(
-                            "${when (profile.profileType) {
-                                "actor" -> "演员"
-                                "maker" -> "发行商"
-                                else -> "作者"
-                            }} · ${profile.sourceUrl}",
+                            "${profile.displayTypeLabel()} · ${profile.displaySourceLabel()}",
                             style = MaterialTheme.typography.labelSmall,
                             color = MaterialTheme.colorScheme.onSurfaceVariant,
                             maxLines = 1,
