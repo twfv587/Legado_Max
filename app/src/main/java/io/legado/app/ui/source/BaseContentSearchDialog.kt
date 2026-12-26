@@ -339,7 +339,7 @@ abstract class BaseContentSearchDialog : BaseDialogFragment(R.layout.dialog_rule
                 btn.setTextColor(accentColor)
                 btn.background = createChipBackground(true)
             } else {
-                btn.setTextColor(ContextCompat.getColor(btn.context, R.color.primaryText))
+                btn.setTextColor(ThemeStore.textColorPrimary(btn.context))
                 btn.background = createChipBackground(false)
             }
         }
@@ -449,7 +449,7 @@ abstract class BaseContentSearchDialog : BaseDialogFragment(R.layout.dialog_rule
                     child.setTextColor(accentColor)
                     child.background = createChipBackground(true)
                 } else {
-                    child.setTextColor(ContextCompat.getColor(child.context, R.color.primaryText))
+                    child.setTextColor(ThemeStore.textColorPrimary(child.context))
                     child.background = createChipBackground(false)
                 }
             }
