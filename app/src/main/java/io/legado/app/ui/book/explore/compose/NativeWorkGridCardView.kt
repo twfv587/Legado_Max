@@ -54,7 +54,7 @@ class NativeWorkGridCardView(context: Context) : MaterialSurfaceView(context) {
         minLines = 2
         setTextColor(resolveColor(android.R.attr.textColorSecondary, Color.LTGRAY))
     }
-    private var boundKey: String? = null
+    private var coverAspect = 1f\n    private var fixedCoverHeightPx: Int? = null\n    private var boundKey: String? = null
     private var boundBook: SearchBook? = null
 
     init {
