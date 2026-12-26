@@ -103,6 +103,7 @@ import io.legado.app.ui.book.search.GlobalSearchActivity
 import io.legado.app.ui.rss.read.ReadRssActivity
 import io.legado.app.ui.main.homepage.modules.RankingModule
 import io.legado.app.ui.main.homepage.modules.WaterfallItem
+import io.legado.app.ui.widgets.work.toWorkCardData
 import io.legado.app.ui.theme.pageAccentColor
 import io.legado.app.ui.theme.pageCardElevatedContainerColor
 import io.legado.app.ui.theme.pageSecondaryTextColor
@@ -1342,62 +1343,26 @@ private fun HomepageQuickAccessHeader(
                         .horizontalScroll(rememberScrollState()),
                     horizontalArrangement = Arrangement.spacedBy(10.dp),
                 ) {
-                    viewed.forEach { book ->
-                        Surface(
-                            modifier = Modifier
-                                .width(224.dp)
-                                .clickable { onRecentBookClick(book) },
-                            shape = RoundedCornerShape(16.dp),
-                            color = MaterialTheme.colorScheme.surfaceVariant.copy(alpha = 0.36f),
-                            border = BorderStroke(
-                                1.dp,
-                                MaterialTheme.colorScheme.outlineVariant.copy(alpha = 0.45f),
-                            ),
-                        ) {
-                            Row(
-                                modifier = Modifier.padding(10.dp),
-                                horizontalArrangement = Arrangement.spacedBy(12.dp),
-                                verticalAlignment = Alignment.CenterVertically,
-                            ) {
-                                HomepageBookCover(
-                                    name = book.name,
-                                    author = book.author,
-                                    coverUrl = book.getDisplayCover(),
-                                    identity = "${book.origin}:${book.bookUrl}",
-                                    modifier = Modifier
-                                        .width(58.dp)
-                                        .height(78.dp),
-                                    cornerRadius = 10.dp,
-                                )
-                                Column(
-                                    modifier = Modifier.weight(1f),
-                                    verticalArrangement = Arrangement.spacedBy(5.dp),
-                                ) {
-                                    Text(
-                                        text = book.name,
-                                        style = MaterialTheme.typography.bodyMedium,
-                                        fontWeight = FontWeight.SemiBold,
-                                        color = MaterialTheme.colorScheme.onSurface,
-                                        maxLines = 2,
-                                        overflow = TextOverflow.Ellipsis,
-                                    )
-                                    Text(
-                                        text = book.durChapterTitle.orEmpty().ifBlank { "继续上次浏览" },
-                                        style = MaterialTheme.typography.labelSmall,
-                                        color = MaterialTheme.colorScheme.onSurfaceVariant,
-                                        maxLines = 2,
-                                        overflow = TextOverflow.Ellipsis,
-                                    )
-                                    Text(
-                                        text = book.originName,
-                                        style = MaterialTheme.typography.labelSmall,
-                                        color = MaterialTheme.colorScheme.primary,
-                                        maxLines = 1,
-                                        overflow = TextOverflow.Ellipsis,
-                                    )
-                                }
-                            }
-                        }
+                    viewed.forEach { recent ->
+                        val work = SearchBook(
+                            bookUrl = recent.bookUrl,
+                            origin = recent.origin,
+                            originName = recent.originName,
+                            type = recent.type,
+                            name = recent.name,
+                            author = recent.author,
+                            kind = recent.kind,
+                            coverUrl = recent.getDisplayCover(),
+                            intro = recent.getDisplayIntro(),
+                            wordCount = recent.wordCount,
+                            latestChapterTitle = recent.durChapterTitle,
+                        )
+                        io.legado.app.ui.book.explore.compose.NewWorkGridCard(
+                            book = work,
+                            data = work.toWorkCardData(),
+                            modifier = Modifier.width(180.dp),
+                            onClick = { onRecentBookClick(recent) },
+                        )
                     }
                 }
             }
