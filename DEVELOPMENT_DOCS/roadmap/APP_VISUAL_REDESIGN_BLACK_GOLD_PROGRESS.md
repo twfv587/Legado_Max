@@ -865,3 +865,9 @@
 - 本批仅调整 Compose Modifier / Card 外观，不改数据与交互。
 - 需在本批提交后重新执行 Compile、Kotlin Format、Android Lint 和 Release S Universal APK。
 - 尚无真机视觉验收结果。
+
+### 2026-12-26 — 批次 6 CI 记录与批次 7 验证安排
+
+- 批次 6 提交 `df180d5866f1e6a34dcc9dcae53ad8f99c10035e` 的 Compile Check 与 Kotlin Format Check 已通过。
+- Android Lint 与 Release S Universal APK 在批次 7 代码进入分支前仍处于执行中；由于随后需要验证包含批次 7 的最新代码，本轮以批次 7 最新提交的 CI 结果作为最终验收依据，不将尚未结束的旧工作流标记为通过。
+- 批次 7 代码已提交：`9bd316a8361f5da9a0cbd4cbf543564a5a7b544d`。下一次 push workflow 应验证其全部代码与本进度文档。
