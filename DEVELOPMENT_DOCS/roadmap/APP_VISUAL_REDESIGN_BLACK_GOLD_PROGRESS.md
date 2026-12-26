@@ -573,3 +573,46 @@
 - `BaseDialogFragment` 已通过 `ThemeStore.backgroundColor()` 设置对话框内容根背景，并保留 EInkRender 和墨水屏窗口处理；当前路径是主题动态取色，不需要再增加黑金硬编码判断。
 - `BasePrefDialogFragment` 继承宿主 Activity 的主题上下文，并保留墨水屏窗口处理；暂未发现需要在基类强制覆盖主题的依据。
 - 因此本轮不修改这两个基类，避免破坏自定义 DialogFragment 的布局和墨水屏行为。
+
+### 2026-12-26 — 批次 11：等待弹窗背景跟随当前主题配置
+
+**本轮目标**
+
+修复传统 View 等待弹窗仍使用固定日/夜灰色资源作为表面背景的问题，使其使用当前主题实际配置的背景色。
+
+**分支**
+
+`bookshelf-new-work-cards-dev`
+
+**修改文件**
+
+- `app/src/main/java/io/legado/app/ui/widget/dialog/WaitDialog.kt`
+
+**实现内容**
+
+1. 在 `WaitDialog` 初始化时，通过 `ThemeStore.backgroundColor(context)` 读取当前主题实际配置的背景色。
+2. 将读取到的颜色应用于等待弹窗根视图，避免夜间资源中的固定灰色覆盖黑金主题配置的深黑背景。
+3. 等待文案继续使用 `@color/primaryText`，夜间仍为浅色文字；进度条继续使用 `ThemeProgressBar`，其着色来自当前主题 accent，不另加硬编码金色。
+4. 不修改 Dialog 窗口、取消策略、加载文案和进度行为；其他主题也会使用各自当前配置的背景色。
+
+**提交**
+
+- `a3d429cea9807404f689e058b264da6cf3f31052` — 等待弹窗背景改为读取当前主题配置。
+
+**验证结果**
+
+- 已读取并核对 `WaitDialog.kt`、`dialog_wait.xml`、`ThemeProgressBar.kt` 及日/夜颜色资源。
+- 确认等待弹窗原根背景引用 `@color/background`，夜间资源是固定灰色；确认进度条已通过 `ThemeProgressBar` 跟随当前主题强调色，文字通过 `primaryText` 跟随日夜资源。
+- 本批只调整根背景取色，不修改进度条、文字、布局及窗口行为。
+- 尚未获得本轮 Kotlin 编译、格式检查、Android Lint 或 APK 构建结果；未进行真机验收。
+
+**额外审查结论**
+
+- `BaseDialogFragment` 已在非墨水屏模式下通过 `ThemeStore.backgroundColor()` 设置根视图背景，因此无需在基类重复增加黑金分支。
+- `AppConfirmDialog` 已通过 `destructive=true` 将危险确认按钮设为 Material3 error 色；该语义色机制应保留。
+- `AndroidAlertBuilder` 的 `applyTint()` 会将 AlertDialog 的可用按钮槽位统一设为主题 accent。该 API 目前缺少按钮危险语义参数，不能仅凭按钮位置判断是否危险；本轮不擅自把所有 positive 或 negative 按钮改成 error 色。后续需定位具体危险操作调用点后逐项处理。
+- `WaitDialog` 是当前确认到的独立传统 Dialog 表面资源问题；`UrlOptionDialog` 的卡片背景使用共享动态 `shape_card_view`，本轮不做全局覆盖。
+
+**下一步**
+
+继续核对独立 Dialog 及传统弹窗布局中的固定颜色引用，优先处理已确认影响黑金表面层级的项目；避免修改共享资源造成其他页面和用户主题回归。
