@@ -2,8 +2,9 @@
 
 > 审计日期：2026-12-26  
 > 审计分支：`bookshelf-new-work-cards-dev`  
-> 审计 HEAD：`7e2d7f61b35d4880b41ca71e7eb8d4379b7b8241`  
-> 状态：第一轮仓库结构与主题入口审计完成；逐页面行为与截图基线仍待继续。  
+> 初始审计基线：`7e2d7f61b35d4880b41ca71e7eb8d4379b7b8241`  
+> 本轮审计分支 HEAD：`f6c78c9317f0217c1231faa17fe667676b8bc6f0`  
+> 状态：Phase 0 持续进行；Drawable XML 静态审计已完成，Kotlin/Compose 运行时颜色链路正在分批核查。  
 > 本文仅记录审计结果，不包含 App 代码修改。
 
 ## 1. 仓库结构统计
@@ -1306,3 +1307,93 @@ Drawable 静态扫描完成后，开始从资源层转向 Kotlin/Compose 运行�
 | 语义色对比度验收表 | 未建立 | 待建立 |
 
 本轮未修改 App Kotlin/XML/Drawable 业务代码，没有触发 APK 构建。
+
+
+## 27. 第九轮审计：主题运行时颜色链路与核心页面抽查
+
+> 审计分支：`bookshelf-new-work-cards-dev`  
+> 本轮分支 HEAD：`f6c78c9317f0217c1231faa17fe667676b8bc6f0`  
+> 本轮为只读源码审计；未修改 App 业务代码，未构建 APK。
+
+### 27.1 主题核心数据流复核
+
+本轮重新读取以下文件并按当前分支内容核对：
+
+- `ui/theme/LegadoTheme.kt`
+- `ui/theme/CommonPageColors.kt`
+- `lib/theme/ThemeStore.kt`
+- `help/config/ThemeConfig.kt`
+- `base/BaseActivity.kt`
+- `ui/main/MainActivity.kt`
+
+确认主要链路：
+
+1. `ThemeConfig` 负责读取/应用传统日间、夜间主题配置，并通过既有配置和主题存储更新颜色。
+2. `ThemeStore` 持久化主色、强调色、状态栏色、导航栏色、主次文字色、背景色等。
+3. `LegadoTheme` 从 `ThemeStore` 读取颜色并构建 Material3 `ColorScheme`。
+4. `CommonPageColors` 从 `MaterialTheme.colorScheme` 派生页面卡片、面板、标题、次级文字、强调色等通用语义色。
+5. `BaseActivity` 继续负责传统 View 页面状态栏、导航栏和 Toolbar 菜单 tint；不能只修改 Compose 主题而忽略 View 体系。
+
+### 27.2 Compose 核心页面抽查
+
+本轮读取并检查颜色相关调用的页面：
+
+- `ui/main/homepage/HomepageScreen.kt`
+- `ui/main/explore/compose/DiscoveryHomePage.kt`
+- `ui/main/bookshelf/style1/books/BookshelfShelfContent.kt`
+- `ui/main/bookshelf/style2/BookshelfShelfTreeContent.kt`
+- `ui/book/explore/compose/WorkListScreen.kt`
+- `ui/book/info/DetailPagesScreen.kt`
+- `ui/main/my/MySettingsScreen.kt`
+- `ui/main/rss/compose/ModernRssContent.kt`
+- `ui/config/theme/application/ApplicationThemeScreen.kt`
+- `ui/config/navigationbar/NavigationBarManageScreen.kt`
+
+已核实样本中的现代 Compose 页面大多通过 `MaterialTheme.colorScheme` 或 `CommonPageColors` 获取背景、Surface、文字、分割线、强调色和错误色。首页、发现、作品列表、作品详情、RSS等页面具有较好的集中换肤基础。
+
+但本轮仅是核心页面抽样，不代表1,431个 Kotlin 文件全量完成；仍需检查页面内部自定义 Canvas/DrawScope、第三方控件、业务状态色、独立弹窗和非Compose View。
+
+### 27.3 底部导航真实 tint 链路
+
+读取 `MainActivity.kt` 与 `lib/theme/view/ThemeBottomNavigationVIew.kt` 后确认：
+
+- 底部导航图标和文字的默认 tint 通过 `ColorStateList` 设置。
+- 默认未选中颜色取次级文字色，选中颜色取 `ThemeStore.accentColor`。
+- `MainActivity.applyNavigationBarPackage()` 会读取 `NavigationBarConfig`，应用自定义图标、文字色、背景、边框、阴影和布局模式。
+- 底部导航存在独立背景配置；不能假设它始终使用 `MaterialTheme.colorScheme.surface`。
+- Drawable 中发现的旧蓝色图标需要继续追踪自定义图标、tint禁用选项和配置覆盖情况，不能仅凭资源色认定最终显示蓝色。
+
+### 27.4 TintHelper 与控件状态色
+
+读取 `lib/theme/TintHelper.kt`，确认系统控件 tint 不只是单一颜色，还包括：
+
+- 默认状态色；
+- 按压状态色；
+- 激活/选中状态色；
+- 禁用状态色；
+- Ripple 反馈色；
+- 文字颜色与深浅主题判断。
+
+后续黑金主题需要沿用状态选择器机制，只替换语义 Token，不得将禁用、按压、错误等状态全部染成强调金色。
+
+### 27.5 本轮发现的硬编码/特殊颜色
+
+- `LegadoTheme.kt` 的 Material3 错误色存在日间/夜间硬编码红色；应保留错误语义，后续纳入统一错误色 Token，而非替换成金色。
+- `BaseActivity.defaultReadAloudMiniBarColor()` 存在紫色默认值；需追踪朗读迷你栏覆盖点，判断其属于品牌强调色还是功能状态色。
+- `DetailPagesScreen.kt` 图片预览使用纯黑画布与白色关闭图标，属于沉浸式图片预览专用对比色。
+- 首页与发现页的主色/强调色大量从主题色方案读取；发现页将 `tertiary`、`primary`、`error` 分别用作活动态、成功态和警告/错误态，黑金主题必须保留语义区分。
+- `ThemeConfig` 中的图片平均色、墨水屏纸张/墨色和用户导入主题颜色是独立语义来源，不能被预设主题全局覆盖。
+
+### 27.6 统计口径与未完成项
+
+- App 主源码 Kotlin 文件：1,431 个。
+- 本轮新增读取核心主题/基类文件：6 个。
+- 本轮新增抽查 Compose 页面：10 个。
+- 本轮新增读取 tint 基础设施：2 个。
+- 上述读取数是本轮样本，不应与此前已审计的10个核心文件简单相加为全量完成数；后续需维护去重文件清单。
+- 全仓 Kotlin/Java 颜色 API、Compose 直接色值、View tint、ThemeOverlay/Window Theme 引用仍未全量完成。
+- 仍需继续检查：`R.color.*`、`ContextCompat.getColor`、`resources.getColor`、`setTextColor`、`setTint`、`imageTintList`、`ColorStateList`、`Color.parseColor`、Compose `Color(...)`、Canvas/DrawScope、Adapter/自定义 View。
+- 底部导航旧蓝色 Vector 的最终显示效果仍需沿图标资源、NavigationBarConfig自定义图标和运行时 tint 开关完整闭环。
+- 当前没有建立完整的页面级颜色覆盖矩阵或语义色对比度验收表。
+
+本轮仅更新审计记录，不修改 App Kotlin/XML/Drawable 业务代码，没有触发 APK 构建。
