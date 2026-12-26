@@ -2,6 +2,7 @@ package io.legado.app.ui.book.read.config
 
 import android.content.DialogInterface
 import android.graphics.Canvas
+import android.graphics.drawable.ColorDrawable
 import android.graphics.Paint
 import android.os.Bundle
 import android.view.Gravity
@@ -31,7 +32,7 @@ class UnderlineWidthDialog : BaseDialogFragment(R.layout.dialog_underline_width)
         super.onStart()
         dialog?.window?.run {
             clearFlags(WindowManager.LayoutParams.FLAG_DIM_BEHIND)
-            setBackgroundDrawableResource(R.color.background)
+            setBackgroundDrawable(ColorDrawable(requireContext().bottomBackground))
             decorView.setPadding(0, 0, 0, 0)
             val attr = attributes
             attr.dimAmount = 0.0f

@@ -1618,3 +1618,28 @@
 
 - 三个设置面板与进度文档合并为单次提交。
 - 等待本次提交对应的 Quick Lint / Compile 与 Release S Universal APK 工作流结果；暂不进行逐页真机体验。
+
+
+### 2026-12-26 — Phase 13 / 阅读器自动阅读、下划线与信息模板颜色适配
+
+**修改文件**
+
+- `app/src/main/java/io/legado/app/ui/book/read/config/AutoReadDialog.kt`
+- `app/src/main/java/io/legado/app/ui/book/read/config/UnderlineWidthDialog.kt`
+- `app/src/main/java/io/legado/app/ui/book/read/config/TipConfigDialog.kt`
+
+**改动内容**
+
+1. 自动阅读控制面板和下划线样式面板的 Dialog Window 背景，统一从固定的 `R.color.background` 改为当前主题的 `bottomBackground`，与各自已经适配主题的内容根视图保持一致。
+2. 阅读信息模板编辑器中的占位符文字，原先固定读取 `R.color.primaryText`；改为 `ThemeStore.textColorPrimary(requireContext())`，跟随当前主题文字色。
+3. 保留原有自动阅读速度、控制项、下划线参数与预览绘制、信息模板占位符插入及保存逻辑。
+
+**兼容性说明**
+
+- 不改变用户自定义阅读正文背景/文字颜色、下划线预览画布、信息模板内容或自动阅读行为。
+- 主题令牌仍遵循当前黑金、自定义主题及墨水屏模式的既有配置。
+
+**验证状态**
+
+- 三个文件与本进度文档合并为单次提交。
+- 等待本次提交对应的 Quick Lint / Compile 与 Release S Universal APK 工作流结果；尚未进行真机验收。

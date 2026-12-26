@@ -21,7 +21,7 @@ import io.legado.app.lib.dialogs.alert
 import io.legado.app.lib.dialogs.selector
 import io.legado.app.utils.checkByIndex
 import io.legado.app.utils.dpToPx
-import io.legado.app.utils.getCompatColor
+import io.legado.app.lib.theme.ThemeStore
 import io.legado.app.utils.getIndexById
 import io.legado.app.utils.hexString
 import io.legado.app.utils.observeEvent
@@ -337,7 +337,7 @@ class TipConfigDialog : BaseDialogFragment(R.layout.dialog_tip_config) {
             val placeholderView = TextView(requireContext()).apply {
                 text = placeholder
                 textSize = 13f
-                setTextColor(requireContext().getCompatColor(R.color.primaryText))
+                setTextColor(ThemeStore.textColorPrimary(requireContext()))
                 setBackgroundResource(R.drawable.reader_info_placeholder_bg)
                 val paddingHorizontal = 10.dpToPx()
                 val paddingVertical = 5.dpToPx()
