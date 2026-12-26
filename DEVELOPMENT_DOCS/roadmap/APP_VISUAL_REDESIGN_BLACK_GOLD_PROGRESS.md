@@ -1436,3 +1436,27 @@
 - 共享 XML 布局不做全局修改，避免影响其他使用 `dialog_recycler_view` 的页面；仅在两个导入弹窗运行时设置黑金 PopupTheme。
 - CodeDialog 继续保留代码编辑器专用语法配色，不强制改成普通黑金正文色。
 - 本批代码与进度文档同一提交；CI/APK 尚待验证，未进行真机验收。
+
+
+### 2026-12-26 — Phase 10 / 公共弹窗批次 2：规则、朗读引擎与主题导入弹窗
+
+**修改文件**
+
+- `app/src/main/java/io/legado/app/ui/association/ImportDictRuleDialog.kt`
+- `app/src/main/java/io/legado/app/ui/association/ImportHttpTtsDialog.kt`
+- `app/src/main/java/io/legado/app/ui/association/ImportReplaceRuleDialog.kt`
+- `app/src/main/java/io/legado/app/ui/association/ImportThemeDialog.kt`
+- `app/src/main/java/io/legado/app/ui/association/ImportTxtTocRuleDialog.kt`
+
+**改动内容**
+
+1. 五类导入弹窗统一读取当前 ThemeStore 页面背景色，避免共享 RecyclerView 弹窗根视图透出旧的固定窗口底色。
+2. 提示文字与取消操作文字改为当前主题次级文字色；列表滚动边缘反馈仅在黑金夜间且非墨水屏模式下使用主题强调色，其他主题和墨水屏保持原行为。
+3. Toolbar 继续沿用现有主题主色；黑金夜间且非墨水屏模式下切换到黑金 PopupTheme，覆盖规则导入弹窗的溢出菜单。
+4. 不修改规则/主题数据解析、重复项判断、新增/更新状态、全选与反选、代码预览编辑、分组设置、确认导入、数据库写入和完成回调。
+5. CodeDialog 与 WaitDialog 保留各自专用窗口/编辑器主题，不把代码语法高亮和等待状态强制改成普通弹窗样式。
+
+**验证状态**
+
+- 本批五个导入弹窗与进度文档合并为单次提交，避免逐文件推送造成 Actions 相互取消。
+- 需以本次提交触发的 Quick Lint / Compile、Android Lint 与 Release S Universal APK 结果为准；本轮不进行逐页真机体验，继续按整体改造完成度统一验收。
