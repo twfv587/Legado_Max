@@ -50,6 +50,7 @@ import java.io.File
 
 fun TitleBar.applyTopBarConfig() {
     if (skipTopBarConfig) return
+    applyPopupTheme()
     if (AppConfig.isEInkMode) {
         applyEInkTopBarConfig()
         return
@@ -69,6 +70,21 @@ fun TitleBar.applyTopBarConfig() {
     }
     val config = TopBarConfig.currentConfig(context, AppConfig.isNightTheme)
     applyTopBarConfig(config)
+}
+
+/**
+ * Toolbar XML 默认使用 AppTheme.PopupOverlay；黑金夜间主题需要显式切换到深色弹出层，
+ * 否则经典发现等仍使用 View Toolbar 的页面，溢出菜单会继续显示旧浅色菜单。
+ * 非黑金主题恢复 XML 原有 PopupOverlay，不改变用户其他主题。
+ */
+private fun TitleBar.applyPopupTheme() {
+    val isBlackGold = AppConfig.isNightTheme &&
+        !AppConfig.isEInkMode &&
+        ThemeConfig.getDurConfig(context).themeName == "黑金"
+    toolbar.setPopupTheme(
+        if (isBlackGold) R.style.AppTheme_PopupOverlay_BlackGold
+        else R.style.AppTheme_PopupOverlay,
+    )
 }
 
 /**
