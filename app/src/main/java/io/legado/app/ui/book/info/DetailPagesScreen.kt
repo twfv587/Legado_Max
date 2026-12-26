@@ -257,88 +257,88 @@ internal fun DetailPagesScreen(
                     Modifier.fillMaxWidth().padding(if (isBlackGold) 14.dp else 0.dp),
                     verticalArrangement = Arrangement.spacedBy(18.dp),
                 ) {
-                if (book.isVideo) {
-                    DetailCover(book, typeLabel, coverRevision, Modifier.fillMaxWidth()) { previewCoverUrl = resolveWorkCoverUrl(book.getDisplayCover(), book.bookUrl) }
-                    DetailTitleBlock(book, typeLabel, author) {
-                        openProfileOrFallback(firstAuthor(author))
-                    }
-                } else {
-                    Row(horizontalArrangement = Arrangement.spacedBy(16.dp), verticalAlignment = Alignment.Top) {
-                        DetailCover(book, typeLabel, coverRevision, Modifier.width(112.dp)) { previewCoverUrl = resolveWorkCoverUrl(book.getDisplayCover(), book.bookUrl) }
-                        Column(Modifier.weight(1f), verticalArrangement = Arrangement.spacedBy(10.dp)) {
-                            DetailTitleBlock(book, typeLabel, author) {
-                                openProfileOrFallback(firstAuthor(author))
+                    if (book.isVideo) {
+                        DetailCover(book, typeLabel, coverRevision, Modifier.fillMaxWidth()) { previewCoverUrl = resolveWorkCoverUrl(book.getDisplayCover(), book.bookUrl) }
+                        DetailTitleBlock(book, typeLabel, author) {
+                            openProfileOrFallback(firstAuthor(author))
+                        }
+                    } else {
+                        Row(horizontalArrangement = Arrangement.spacedBy(16.dp), verticalAlignment = Alignment.Top) {
+                            DetailCover(book, typeLabel, coverRevision, Modifier.width(112.dp)) { previewCoverUrl = resolveWorkCoverUrl(book.getDisplayCover(), book.bookUrl) }
+                            Column(Modifier.weight(1f), verticalArrangement = Arrangement.spacedBy(10.dp)) {
+                                DetailTitleBlock(book, typeLabel, author) {
+                                    openProfileOrFallback(firstAuthor(author))
+                                }
                             }
                         }
                     }
-                }
-
-                if (book.isVideo) {
-                    Row(
-                        Modifier.fillMaxWidth(),
-                        horizontalArrangement = Arrangement.spacedBy(8.dp),
-                        verticalAlignment = Alignment.CenterVertically,
-                    ) {
-                        Button(
-                            onClick = onRead,
-                            modifier = Modifier.weight(1f).height(50.dp),
-                            shape = RoundedCornerShape(14.dp),
-                            contentPadding = PaddingValues(horizontal = 8.dp),
+    
+                    if (book.isVideo) {
+                        Row(
+                            Modifier.fillMaxWidth(),
+                            horizontalArrangement = Arrangement.spacedBy(8.dp),
+                            verticalAlignment = Alignment.CenterVertically,
                         ) {
-                            Icon(Icons.Default.PlayArrow, contentDescription = null)
-                            Spacer(Modifier.width(5.dp))
-                            Text("立即播放", maxLines = 1, overflow = TextOverflow.Ellipsis)
+                            Button(
+                                onClick = onRead,
+                                modifier = Modifier.weight(1f).height(50.dp),
+                                shape = RoundedCornerShape(14.dp),
+                                contentPadding = PaddingValues(horizontal = 8.dp),
+                            ) {
+                                Icon(Icons.Default.PlayArrow, contentDescription = null)
+                                Spacer(Modifier.width(5.dp))
+                                Text("立即播放", maxLines = 1, overflow = TextOverflow.Ellipsis)
+                            }
+                            OutlinedButton(onClick = onShelf, modifier = Modifier.size(50.dp), shape = RoundedCornerShape(14.dp), contentPadding = PaddingValues(0.dp)) {
+                                Icon(if (inBookshelf) Icons.Default.Bookmark else Icons.Default.BookmarkBorder, contentDescription = if (inBookshelf) "已在书架" else "加入书架")
+                            }
+                            OutlinedButton(onClick = onDownload, modifier = Modifier.size(50.dp), shape = RoundedCornerShape(14.dp), contentPadding = PaddingValues(0.dp)) {
+                                Icon(Icons.Default.Download, contentDescription = "下载")
+                            }
+                            OutlinedButton(onClick = onMore, modifier = Modifier.size(50.dp), shape = RoundedCornerShape(14.dp), contentPadding = PaddingValues(0.dp)) {
+                                Icon(Icons.Default.MoreHoriz, contentDescription = "更多")
+                            }
                         }
-                        OutlinedButton(onClick = onShelf, modifier = Modifier.size(50.dp), shape = RoundedCornerShape(14.dp), contentPadding = PaddingValues(0.dp)) {
-                            Icon(if (inBookshelf) Icons.Default.Bookmark else Icons.Default.BookmarkBorder, contentDescription = if (inBookshelf) "已在书架" else "加入书架")
+                    } else {
+                        Row(
+                            Modifier.fillMaxWidth(),
+                            horizontalArrangement = Arrangement.spacedBy(10.dp),
+                            verticalAlignment = Alignment.CenterVertically,
+                        ) {
+                            Button(
+                                onClick = onRead,
+                                modifier = Modifier.weight(1.5f).height(50.dp),
+                                shape = RoundedCornerShape(16.dp),
+                                contentPadding = PaddingValues(horizontal = 10.dp),
+                            ) {
+                                Icon(if (book.isAudio) Icons.Default.PlayArrow else Icons.Default.MenuBook, contentDescription = null)
+                                Spacer(Modifier.width(6.dp))
+                                Text(if (book.isAudio) "播放音频" else "开始阅读", maxLines = 1, overflow = TextOverflow.Ellipsis)
+                            }
+                            OutlinedButton(
+                                onClick = onShelf,
+                                modifier = Modifier.weight(1f).height(50.dp),
+                                shape = RoundedCornerShape(16.dp),
+                                contentPadding = PaddingValues(horizontal = 8.dp),
+                            ) {
+                                Icon(if (inBookshelf) Icons.Default.Bookmark else Icons.Default.BookmarkBorder, contentDescription = if (inBookshelf) "已在书架" else "加入书架")
+                                Spacer(Modifier.width(5.dp))
+                                Text("书架", maxLines = 1)
+                            }
                         }
-                        OutlinedButton(onClick = onDownload, modifier = Modifier.size(50.dp), shape = RoundedCornerShape(14.dp), contentPadding = PaddingValues(0.dp)) {
-                            Icon(Icons.Default.Download, contentDescription = "下载")
-                        }
-                        OutlinedButton(onClick = onMore, modifier = Modifier.size(50.dp), shape = RoundedCornerShape(14.dp), contentPadding = PaddingValues(0.dp)) {
-                            Icon(Icons.Default.MoreHoriz, contentDescription = "更多")
+                        Row(Modifier.fillMaxWidth(), horizontalArrangement = Arrangement.spacedBy(10.dp)) {
+                            OutlinedButton(onClick = onDownload, modifier = Modifier.weight(1f).height(44.dp), shape = RoundedCornerShape(14.dp)) {
+                                Icon(Icons.Default.Download, contentDescription = null)
+                                Spacer(Modifier.width(6.dp))
+                                Text("下载")
+                            }
+                            OutlinedButton(onClick = onMore, modifier = Modifier.weight(1f).height(44.dp), shape = RoundedCornerShape(14.dp)) {
+                                Icon(Icons.Default.MoreHoriz, contentDescription = null)
+                                Spacer(Modifier.width(6.dp))
+                                Text("更多")
+                            }
                         }
                     }
-                } else {
-                    Row(
-                        Modifier.fillMaxWidth(),
-                        horizontalArrangement = Arrangement.spacedBy(10.dp),
-                        verticalAlignment = Alignment.CenterVertically,
-                    ) {
-                        Button(
-                            onClick = onRead,
-                            modifier = Modifier.weight(1.5f).height(50.dp),
-                            shape = RoundedCornerShape(16.dp),
-                            contentPadding = PaddingValues(horizontal = 10.dp),
-                        ) {
-                            Icon(if (book.isAudio) Icons.Default.PlayArrow else Icons.Default.MenuBook, contentDescription = null)
-                            Spacer(Modifier.width(6.dp))
-                            Text(if (book.isAudio) "播放音频" else "开始阅读", maxLines = 1, overflow = TextOverflow.Ellipsis)
-                        }
-                        OutlinedButton(
-                            onClick = onShelf,
-                            modifier = Modifier.weight(1f).height(50.dp),
-                            shape = RoundedCornerShape(16.dp),
-                            contentPadding = PaddingValues(horizontal = 8.dp),
-                        ) {
-                            Icon(if (inBookshelf) Icons.Default.Bookmark else Icons.Default.BookmarkBorder, contentDescription = if (inBookshelf) "已在书架" else "加入书架")
-                            Spacer(Modifier.width(5.dp))
-                            Text("书架", maxLines = 1)
-                        }
-                    }
-                    Row(Modifier.fillMaxWidth(), horizontalArrangement = Arrangement.spacedBy(10.dp)) {
-                        OutlinedButton(onClick = onDownload, modifier = Modifier.weight(1f).height(44.dp), shape = RoundedCornerShape(14.dp)) {
-                            Icon(Icons.Default.Download, contentDescription = null)
-                            Spacer(Modifier.width(6.dp))
-                            Text("下载")
-                        }
-                        OutlinedButton(onClick = onMore, modifier = Modifier.weight(1f).height(44.dp), shape = RoundedCornerShape(14.dp)) {
-                            Icon(Icons.Default.MoreHoriz, contentDescription = null)
-                            Spacer(Modifier.width(6.dp))
-                            Text("更多")
-                        }
-                    }
-                }
                 }
             }
         }
@@ -938,25 +938,25 @@ private fun DetailSection(
         ) else null,
         tonalElevation = 0.dp,
     ) {
-    Column(
-        Modifier.fillMaxWidth().padding(if (isBlackGold) 14.dp else 0.dp),
-        verticalArrangement = Arrangement.spacedBy(10.dp),
-    ) {
-        Row(verticalAlignment = Alignment.CenterVertically) {
-            Text(title, style = MaterialTheme.typography.titleMedium, fontWeight = FontWeight.SemiBold, modifier = Modifier.weight(1f))
-            if (action != null && onAction != null) {
-                TextButton(onClick = onAction, contentPadding = PaddingValues(0.dp)) {
-                    Text(action)
-                    Icon(
-                        if (refreshAction) Icons.Default.Refresh else Icons.Default.ChevronRight,
-                        contentDescription = if (refreshAction) "重新加载作者其他作品" else null,
-                        modifier = Modifier.size(16.dp),
-                    )
+        Column(
+            Modifier.fillMaxWidth().padding(if (isBlackGold) 14.dp else 0.dp),
+            verticalArrangement = Arrangement.spacedBy(10.dp),
+        ) {
+            Row(verticalAlignment = Alignment.CenterVertically) {
+                Text(title, style = MaterialTheme.typography.titleMedium, fontWeight = FontWeight.SemiBold, modifier = Modifier.weight(1f))
+                if (action != null && onAction != null) {
+                    TextButton(onClick = onAction, contentPadding = PaddingValues(0.dp)) {
+                        Text(action)
+                        Icon(
+                            if (refreshAction) Icons.Default.Refresh else Icons.Default.ChevronRight,
+                            contentDescription = if (refreshAction) "重新加载作者其他作品" else null,
+                            modifier = Modifier.size(16.dp),
+                        )
+                    }
                 }
             }
+            Column(Modifier.fillMaxWidth(), verticalArrangement = Arrangement.spacedBy(8.dp), content = content)
         }
-        Column(Modifier.fillMaxWidth(), verticalArrangement = Arrangement.spacedBy(8.dp), content = content)
-    }
     }
 }
 
