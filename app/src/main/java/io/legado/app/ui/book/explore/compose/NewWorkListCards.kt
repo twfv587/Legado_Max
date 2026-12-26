@@ -1,8 +1,9 @@
 package io.legado.app.ui.book.explore.compose
 
-import androidx.compose.foundation.background
+import android.view.ViewGroup
+import android.widget.ImageView
+import androidx.compose.foundation.combinedClickable\nimport androidx.compose.foundation.background
 import androidx.compose.foundation.border
-import androidx.compose.foundation.combinedClickable
 import androidx.compose.foundation.layout.Arrangement
 import androidx.compose.foundation.layout.Box
 import androidx.compose.foundation.layout.BoxWithConstraints
@@ -10,17 +11,12 @@ import androidx.compose.foundation.layout.BoxScope
 import androidx.compose.foundation.layout.ColumnScope
 import androidx.compose.foundation.layout.Column
 import androidx.compose.foundation.layout.Row
-import androidx.compose.foundation.layout.Spacer
-import androidx.compose.foundation.layout.fillMaxWidth
-import androidx.compose.foundation.layout.height
 import androidx.compose.foundation.layout.aspectRatio
 import androidx.compose.foundation.layout.fillMaxSize
+import androidx.compose.foundation.layout.height
 import androidx.compose.foundation.layout.padding
 import androidx.compose.foundation.layout.width
 import androidx.compose.foundation.shape.RoundedCornerShape
-import androidx.compose.material.icons.Icons
-import androidx.compose.material.icons.filled.PlayArrow
-import androidx.compose.material3.Icon
 import androidx.compose.material3.MaterialTheme
 import androidx.compose.material3.Surface
 import androidx.compose.material3.Text
@@ -28,18 +24,14 @@ import androidx.compose.runtime.Composable
 import androidx.compose.ui.Alignment
 import androidx.compose.ui.Modifier
 import androidx.compose.ui.draw.clip
-import androidx.compose.ui.graphics.Brush
 import androidx.compose.ui.text.font.FontWeight
 import androidx.compose.ui.text.style.TextOverflow
 import androidx.compose.ui.unit.dp
 import androidx.compose.ui.unit.Dp
 import androidx.compose.ui.viewinterop.AndroidView
-import android.widget.ImageView
-import android.view.ViewGroup
 import io.legado.app.help.glide.CoverLoader
 import io.legado.app.data.entities.SearchBook
 import io.legado.app.ui.widgets.work.WorkCardData
-import io.legado.app.ui.widgets.work.WorkMediaKind
 import io.legado.app.ui.widgets.work.defaultWorkCoverAspect
 import io.legado.app.ui.widgets.work.WorkCoverBadges
 import io.legado.app.ui.theme.appCardSurface
@@ -70,20 +62,11 @@ private fun NewWorkCover(
             .then(if (coverSlotHeight == null) Modifier.aspectRatio(aspect) else Modifier.height(coverSlotHeight))
             .clip(RoundedCornerShape(6.dp))
             .background(MaterialTheme.colorScheme.surfaceContainerHigh)
-            .border(
-                width = 0.75.dp,
-                color = MaterialTheme.colorScheme.outlineVariant.copy(alpha = 0.58f),
-                shape = RoundedCornerShape(6.dp),
-            ),
+            .border(0.75.dp, MaterialTheme.colorScheme.outlineVariant.copy(alpha = 0.58f), RoundedCornerShape(6.dp)),
         contentAlignment = Alignment.Center,
     ) {
-        BoxWithConstraints(
-            modifier = Modifier.fillMaxSize(),
-            contentAlignment = Alignment.Center,
-        ) {
-            val imageModifier = if (coverSlotHeight == null) {
-                Modifier.fillMaxSize()
-            } else {
+        BoxWithConstraints(Modifier.fillMaxSize(), contentAlignment = Alignment.Center) {
+            val imageModifier = if (coverSlotHeight == null) Modifier.fillMaxSize() else {
                 val imageWidth = minOf(maxWidth, maxHeight * aspect)
                 Modifier.width(imageWidth).height(imageWidth / aspect)
             }
@@ -93,8 +76,7 @@ private fun NewWorkCover(
                         scaleType = ImageView.ScaleType.FIT_CENTER
                         adjustViewBounds = true
                         layoutParams = ViewGroup.LayoutParams(
-                            ViewGroup.LayoutParams.MATCH_PARENT,
-                            ViewGroup.LayoutParams.MATCH_PARENT,
+                            ViewGroup.LayoutParams.MATCH_PARENT, ViewGroup.LayoutParams.MATCH_PARENT
                         )
                     }
                 },
@@ -131,7 +113,7 @@ private fun NewWorkCover(
     }
 }
 
-/** 新版网格卡片：封面完整展示，信息区独立排版，不继承旧列表卡片布局。 */
+/** 网格作品卡片主体使用原生 Android View；书架/首页等宿主可在卡片外叠加业务状态标记。 */
 @Composable
 fun NewWorkGridCard(
     book: SearchBook,
@@ -141,52 +123,28 @@ fun NewWorkGridCard(
     coverSlotHeight: Dp? = null,
     showTitleBelow: Boolean = true,
     overlayTitle: String? = null,
-    coverOverlay: @Composable BoxScope.() -> Unit = {},
     onClick: () -> Unit,
     onLongClick: (() -> Unit)? = null,
 ) {
-    val cardShape = RoundedCornerShape(14.dp)
-    Column(
-        modifier = modifier
-            .appCardSurface(cardShape)
-            .padding(6.dp)
-            .combinedClickable(onClick = onClick, onLongClick = onLongClick),
-        verticalArrangement = Arrangement.spacedBy(4.dp),
-    ) {
-        NewWorkCover(
-            book = book,
-            data = data,
-            modifier = Modifier.fillMaxWidth(),
-            aspectOverride = coverAspectOverride,
-            coverSlotHeight = coverSlotHeight,
-            overlayTitle = overlayTitle,
-            coverOverlay = coverOverlay,
-        )
-        if (showTitleBelow) {
-            Text(
-                data.title,
-                modifier = Modifier.fillMaxWidth().padding(top = 2.dp),
-                style = MaterialTheme.typography.bodySmall,
-                color = MaterialTheme.colorScheme.onSurface,
-                fontWeight = FontWeight.Medium,
-                minLines = 2,
-                maxLines = 2,
-                overflow = TextOverflow.Ellipsis,
+    AndroidView(
+        modifier = modifier,
+        factory = { context -> NativeWorkGridCardView(context) },
+        update = { view ->
+            view.bind(
+                book = book,
+                data = data,
+                aspectOverride = coverAspectOverride,
+                coverSlotHeightDp = coverSlotHeight?.value,
+                showTitleBelow = showTitleBelow,
+                titleOnCover = overlayTitle,
+                onClick = onClick,
+                onLongClick = onLongClick,
             )
-        }
-        Text(
-            data.subtitle.orEmpty(),
-            modifier = Modifier.fillMaxWidth(),
-            style = MaterialTheme.typography.labelSmall,
-            color = MaterialTheme.colorScheme.onSurfaceVariant,
-            minLines = 2,
-            maxLines = 2,
-            overflow = TextOverflow.Ellipsis,
-        )
-    }
+        },
+    )
 }
 
-/** 新版图文卡片：封面、作者、简介和最新章节分层显示。 */
+/** 新版图文行卡片暂保留原扩展插槽；下一阶段将书架状态与扩展信息一并迁移为原生子 View。 */
 @Composable
 fun NewWorkRowCard(
     book: SearchBook,
@@ -208,10 +166,7 @@ fun NewWorkRowCard(
         verticalAlignment = Alignment.CenterVertically,
     ) {
         NewWorkCover(book, data, Modifier.width(116.dp), coverOverlay = coverOverlay)
-        Column(
-            modifier = Modifier.weight(1f),
-            verticalArrangement = Arrangement.spacedBy(5.dp),
-        ) {
+        Column(verticalArrangement = Arrangement.spacedBy(5.dp)) {
             Row(verticalAlignment = Alignment.CenterVertically, horizontalArrangement = Arrangement.spacedBy(6.dp)) {
                 Surface(color = MaterialTheme.colorScheme.secondaryContainer, shape = RoundedCornerShape(5.dp)) {
                     Text(
