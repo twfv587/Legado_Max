@@ -39,6 +39,8 @@ import androidx.compose.ui.unit.dp
 import androidx.compose.ui.unit.sp
 import io.legado.app.R
 import io.legado.app.help.config.ShareNoteTemplateManager
+import io.legado.app.ui.theme.appCardContainerColor
+import io.legado.app.ui.theme.appCardSurface
 import io.legado.app.ui.book.read.ShareNoteTemplatePreview
 import java.io.File
 import java.text.SimpleDateFormat
@@ -72,9 +74,9 @@ internal fun ShareNoteTemplateItemCard(
     val canEdit = entry.source == ShareNoteTemplateManager.Source.LOCAL
     var moreMenuExpanded by remember { mutableStateOf(false) }
     Surface(
-        modifier = Modifier.fillMaxWidth(),
+        modifier = Modifier.fillMaxWidth().appCardSurface(RoundedCornerShape(12.dp)),
         shape = RoundedCornerShape(12.dp),
-        color = MaterialTheme.colorScheme.surfaceVariant,
+        color = appCardContainerColor(MaterialTheme.colorScheme.surfaceVariant),
         contentColor = MaterialTheme.colorScheme.onSurfaceVariant,
     ) {
         Column(modifier = Modifier.padding(10.dp)) {

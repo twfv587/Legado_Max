@@ -27,6 +27,8 @@ import io.legado.app.R
 import io.legado.app.ui.book.storage.CacheBookItem
 import io.legado.app.ui.book.storage.toCacheSizeText
 import io.legado.app.ui.theme.AppDimens
+import io.legado.app.ui.theme.appCardContainerColor
+import io.legado.app.ui.theme.appCardSurface
 import io.legado.app.ui.theme.composeActionShape
 import io.legado.app.ui.theme.composePanelShape
 import io.legado.app.ui.widget.components.AppBookCover
@@ -49,9 +51,9 @@ fun CacheManageBookCard(
     val book = item.book
     val hasCache = item.hasCache
     Card(
-        modifier = modifier.fillMaxWidth(),
+        modifier = modifier.fillMaxWidth().appCardSurface(composePanelShape()),
         shape = composePanelShape(),
-        colors = CardDefaults.cardColors(containerColor = MaterialTheme.colorScheme.surface)
+        colors = CardDefaults.cardColors(containerColor = appCardContainerColor(MaterialTheme.colorScheme.surface))
     ) {
         Row(
             modifier = Modifier

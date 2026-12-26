@@ -46,9 +46,12 @@ import androidx.compose.ui.semantics.semantics
 import androidx.compose.ui.text.font.FontWeight
 import androidx.compose.ui.text.style.TextOverflow
 import androidx.compose.ui.unit.dp
+import androidx.compose.foundation.shape.RoundedCornerShape
 import io.legado.app.R
 import io.legado.app.service.DownloadStatus
 import io.legado.app.service.DownloadTask
+import io.legado.app.ui.theme.appCardContainerColor
+import io.legado.app.ui.theme.appCardSurface
 import io.legado.app.ui.theme.pageCardContainerColor
 import io.legado.app.utils.ConvertUtils
 
@@ -68,9 +71,11 @@ fun DownloadTaskCard(
     val containerColor = pageCardContainerColor()
     var showMenu by remember { mutableStateOf(false) }
 
+    val cardShape = RoundedCornerShape(12.dp)
     Card(
         modifier = Modifier
             .fillMaxWidth()
+            .appCardSurface(cardShape)
             // 无障碍：合并卡片内文本节点（accessibility.md §15.2）
             .semantics(mergeDescendants = true) {}
             .then(
@@ -80,7 +85,8 @@ fun DownloadTaskCard(
                     Modifier
                 },
             ),
-        colors = CardDefaults.cardColors(containerColor = containerColor),
+        shape = cardShape,
+        colors = CardDefaults.cardColors(containerColor = appCardContainerColor(containerColor)),
         elevation = CardDefaults.cardElevation(defaultElevation = 2.dp),
     ) {
         Column(
