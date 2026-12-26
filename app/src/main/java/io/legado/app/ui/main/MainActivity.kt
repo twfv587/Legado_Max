@@ -338,6 +338,7 @@ class MainActivity :
         val position = binding.viewPagerMain.currentItem
         val menuItemId = fragmentIdToMenuItemId(realPositions[position])
         binding.bottomNavigationView.menu.findItem(menuItemId)?.isChecked = true
+        binding.bottomNavigationIndicator.syncToCheckedItem(animate = false)
         onBackPressedDispatcher.addCallback(this) {
             val bsPos = bookshelfPosition()
             if (pagePosition != bsPos) {
@@ -519,6 +520,7 @@ class MainActivity :
         viewPagerMain.addOnPageChangeListener(PageChangeCallback())
         bottomNavigationView.setOnNavigationItemSelectedListener(this@MainActivity)
         bottomNavigationView.setOnNavigationItemReselectedListener(this@MainActivity)
+        bottomNavigationIndicator.bind(bottomNavigationView)
         refreshBottomNavigationConfig(force = true)
         bottomNavigationGlass.setOnApplyWindowInsetsListenerCompat { view, windowInsets ->
             // 只有导航栏高度真的变了才重新应用底栏：insets 在启动期会派发多次
@@ -951,6 +953,7 @@ class MainActivity :
             val fragmentId = realPositions[position]
             val menuItemId = fragmentIdToMenuItemId(fragmentId)
             binding.bottomNavigationView.menu.findItem(menuItemId)?.isChecked = true
+            binding.bottomNavigationIndicator.syncToCheckedItem(animate = true)
         }
     }
 
@@ -1109,6 +1112,8 @@ class MainActivity :
             .create()
         bottomNavigationView.post {
             applyBottomNavigationSelectedIndicator()
+            bottomNavigationIndicator.setIndicatorColor(accentColor)
+            bottomNavigationIndicator.syncToCheckedItem(animate = false)
             refreshMainContentBottomPadding()
         }
     }
