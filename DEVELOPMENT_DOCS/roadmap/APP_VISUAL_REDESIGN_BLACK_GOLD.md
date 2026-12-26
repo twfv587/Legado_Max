@@ -553,3 +553,13 @@ Phase 0 审计报告：[APP_VISUAL_REDESIGN_PHASE0_AUDIT.md](APP_VISUAL_REDESIGN
 - Drawable 定义扫描完成，但 Kotlin 调用者、运行时 tint、Compose 颜色和 ThemeStore 映射仍待追踪。
 
 详情见 [Phase 0 审计报告第 25.7 节](APP_VISUAL_REDESIGN_PHASE0_AUDIT.md#257-drawable-xml-全量扫描完成275275)。
+
+
+### 13.6 本轮新增：Kotlin/Compose 主题核心入口审计
+
+- 首批读取 10 个核心主题/基类/公共弹窗文件，确认 ThemeStore 是颜色持久化中心，ThemeConfig 管理日夜默认色及应用流程，LegadoTheme 将其转换为 Material3 ColorScheme。
+- BaseActivity 仍负责系统栏颜色、背景图和 Toolbar tint；公共 Compose 页面容器与 Dialog/BottomSheet 从 ColorScheme 派生颜色。
+- 发现错误状态色、朗读迷你栏紫色、背景图平均色等特殊颜色，需保留语义或确认调用链。
+- 该批仅为主题核心入口，不代表全仓 Kotlin 颜色扫描完成；后续继续追踪 1,431 个 Kotlin 文件中的颜色 API 和 Drawable tint。
+
+详情见 [Phase 0 审计报告第 26 节](APP_VISUAL_REDESIGN_PHASE0_AUDIT.md#26-第八轮审计主题核心-kotlin-入口与颜色数据流首批)。
