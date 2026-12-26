@@ -38,6 +38,9 @@ import io.legado.app.R
 import io.legado.app.ui.config.theme.manage.ThemeItem
 import io.legado.app.ui.config.widget.ConfigActionButton
 import io.legado.app.ui.config.widget.ConfigBadge
+import io.legado.app.ui.theme.appCardContainerColor
+import io.legado.app.ui.theme.appCardSurface
+import io.legado.app.ui.theme.rememberIsBlackGoldTheme
 
 /** 颜色 hex 解析容错，避免非法色值导致崩溃 */
 private fun parseColorOrDefault(hex: String, default: Int): Int = runCatching { hex.toColorInt() }.getOrDefault(default)
@@ -71,16 +74,16 @@ fun ThemeCard(
     val isLightBg = MaterialTheme.colorScheme.background.luminance() > 0.5f
     val cardColor = MaterialTheme.colorScheme.surfaceVariant.copy(alpha = if (isLightBg) 0.55f else 0.42f)
     val borderColor = MaterialTheme.colorScheme.outline.copy(alpha = if (isLightBg) 0.06f else 0.10f)
+    val isBlackGold = rememberIsBlackGoldTheme()
     val onColor = MaterialTheme.colorScheme.onSurfaceVariant
     val iconTint = onColor.copy(alpha = 0.85f)
 
     Surface(
         modifier = Modifier
             .fillMaxWidth()
-            .clip(RoundedCornerShape(12.dp))
-            .border(0.5.dp, borderColor, RoundedCornerShape(12.dp)),
+            .then(if (isBlackGold) Modifier.appCardSurface(RoundedCornerShape(12.dp)) else Modifier.clip(RoundedCornerShape(12.dp)).border(0.5.dp, borderColor, RoundedCornerShape(12.dp))),
         shape = RoundedCornerShape(12.dp),
-        color = cardColor,
+        color = appCardContainerColor(cardColor),
         shadowElevation = 0.dp,
     ) {
         Row(

@@ -30,7 +30,10 @@ import androidx.compose.ui.text.style.TextOverflow
 import androidx.compose.ui.unit.dp
 import io.legado.app.R
 import io.legado.app.ui.theme.AppDimens
+import io.legado.app.ui.theme.appCardContainerColor
+import io.legado.app.ui.theme.appCardSurface
 import io.legado.app.ui.theme.composePanelShape
+import io.legado.app.ui.theme.rememberIsBlackGoldTheme
 
 /**
  * 配置管理页统一卡片（主题列表/应用主题/底栏/顶栏/气泡共用）。
@@ -74,15 +77,15 @@ fun ConfigManageCard(
     val isLightBg = MaterialTheme.colorScheme.background.luminance() > 0.5f
     val cardColor = MaterialTheme.colorScheme.surfaceVariant.copy(alpha = if (isLightBg) 0.55f else 0.42f)
     val borderColor = MaterialTheme.colorScheme.outline.copy(alpha = if (isLightBg) 0.06f else 0.10f)
+    val isBlackGold = rememberIsBlackGoldTheme()
     val shape = composePanelShape()
 
     Surface(
         modifier = modifier
             .fillMaxWidth()
-            .clip(shape)
-            .border(AppDimens.manageCardBorderWidth, borderColor, shape),
+            .then(if (isBlackGold) Modifier.appCardSurface(shape) else Modifier.clip(shape).border(AppDimens.manageCardBorderWidth, borderColor, shape)),
         shape = shape,
-        color = cardColor,
+        color = appCardContainerColor(cardColor),
         shadowElevation = 0.dp,
     ) {
         Row(

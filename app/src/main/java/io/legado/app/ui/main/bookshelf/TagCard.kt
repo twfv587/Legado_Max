@@ -1,7 +1,5 @@
 package io.legado.app.ui.main.bookshelf
 
-import androidx.compose.foundation.BorderStroke
-import androidx.compose.foundation.border
 import androidx.compose.foundation.layout.Arrangement
 import androidx.compose.foundation.layout.Column
 import androidx.compose.foundation.layout.Row
@@ -23,7 +21,8 @@ import androidx.compose.ui.text.font.FontWeight
 import androidx.compose.ui.text.style.TextOverflow
 import androidx.compose.ui.unit.dp
 import io.legado.app.R
-import io.legado.app.ui.theme.rememberIsBlackGoldTheme
+import io.legado.app.ui.theme.appCardContainerColor
+import io.legado.app.ui.theme.appCardSurface
 
 /**
  * 单个标签卡片，显示标签名、书籍数、显隐开关、操作按钮。
@@ -37,22 +36,11 @@ internal fun TagCard(
     onRename: () -> Unit,
     modifier: Modifier = Modifier
 ) {
-    // 黑金主题沿用全局主色描边，其他主题保持原卡片外观。
-    val isBlackGoldTheme = rememberIsBlackGoldTheme()
     Card(
-        modifier = modifier.fillMaxWidth().then(
-            if (isBlackGoldTheme) {
-                Modifier.border(
-                    BorderStroke(1.dp, MaterialTheme.colorScheme.primary.copy(alpha = 0.22f)),
-                    MaterialTheme.shapes.medium,
-                )
-            } else {
-                Modifier
-            },
-        ),
+        modifier = modifier.fillMaxWidth().appCardSurface(MaterialTheme.shapes.medium),
         shape = MaterialTheme.shapes.medium,
         colors = CardDefaults.cardColors(
-            containerColor = MaterialTheme.colorScheme.surfaceContainerLow
+            containerColor = appCardContainerColor(MaterialTheme.colorScheme.surfaceContainerLow)
         )
     ) {
         Column(modifier = Modifier.padding(16.dp)) {
