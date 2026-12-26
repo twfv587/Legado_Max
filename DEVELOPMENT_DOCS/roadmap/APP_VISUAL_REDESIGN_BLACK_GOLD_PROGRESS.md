@@ -518,3 +518,45 @@
 - Quick Lint and Compile：run `51914311976`，最终 `cancelled`；job 的 Checkout、JDK、Gradle、Compile、Spotless/KtLint、Android Lint 步骤全部被跳过，没有得到代码编译或静态检查结论。
 - Build releaseS Universal APK：run `51914311967`，最终 `cancelled`；未产出可用于验收的本轮 APK。
 - 这两项工作流在连续推送多个小提交期间被取消，不能记为通过或失败的代码检查。下一轮将尽量合并同一批代码与文档变更后再触发验证，减少并发推送造成的工作流取消。
+
+### 2026-12-26 — 批次 10：通用传统 AlertDialog 黑金主题适配
+
+**本轮目标**
+
+为应用自有的通用 AppCompat AlertDialog 构建入口接入黑金主题色板，避免逐个页面修改调用点；同时明确排除墨水屏模式和其他主题。
+
+**分支**
+
+`bookshelf-new-work-cards-dev`
+
+**修改文件**
+
+- `app/src/main/java/io/legado/app/lib/dialogs/AndroidAlertBuilder.kt`
+
+**实现内容**
+
+1. 新增 `dialogContext()`，在创建 AlertDialog.Builder 前判断当前应用是否处于夜间主题、是否启用墨水屏模式，以及当前夜间主题名称是否为“黑金”。
+2. 仅在黑金夜间主题且非墨水屏模式时，通过 `ContextThemeWrapper(ctx, R.style.AppTheme_Dark_BlackGold)` 创建对话框上下文。
+3. 其他主题和墨水屏模式均继续使用原始 `ctx`，不改变原有 AlertDialog 主题行为。
+4. 通过既有 `AppTheme.Dark.BlackGold` 继承 AppCompat 暗色对话框表面与文字色板，并使用黑金 accent；没有全局修改 AppCompat 默认样式或普通夜间主题。
+5. 对话框标题、消息、列表、单选/多选、自定义 View、按钮回调和取消行为均未修改；墨水屏专用窗口 dim、边框及 EInkRender 根层处理完整保留。
+
+**提交**
+
+- `37b2fa5710492d4e7b145d25ad0f21b271aab589` — 通用 AlertDialog 使用黑金专属 Context。
+
+**验证结果**
+
+- 已重新读取修改后的 `AndroidAlertBuilder.kt`，确认主题判断、ContextThemeWrapper 和专用样式引用均已写入目标分支。
+- 代码核对确认 `AppConfig.isEInkMode` 为显式排除条件；墨水屏模式不会套用黑金色板。
+- 本轮尚未取得 Kotlin 编译、格式检查、Android Lint 或 APK 构建结果；未进行真机验收。
+- 本适配作用于应用自有 `AndroidAlertBuilder` 工厂创建的 AlertDialog。第三方库直接创建的 Dialog、独立 DialogFragment 或自定义 Dialog Window 不在本批覆盖范围内。
+
+**语义颜色边界**
+
+- 本轮仅切换通用 AlertDialog 的主题上下文与 AppCompat 色板，不对自定义内容视图中的错误/警告/成功色进行替换。
+- AlertDialog 标准按钮按 AppCompat 的 `colorAccent` 呈现；若某个危险操作需要红色按钮，必须在其具体调用点保留或显式设置错误色，不能将危险操作一概改成金色。本批没有批量重写各页面按钮颜色。
+
+**下一步**
+
+继续检查自有 Dialog / DialogFragment 中绕过 `AndroidAlertBuilder` 的构造入口，筛选真实使用且仍存在硬编码灰色表面的组件；按组件逐一接入黑金主题，不影响第三方对话框、阅读器内容区及墨水屏模式。
