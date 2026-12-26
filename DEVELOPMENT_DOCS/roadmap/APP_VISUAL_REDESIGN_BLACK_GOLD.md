@@ -534,3 +534,13 @@ Phase 0 审计报告：[APP_VISUAL_REDESIGN_PHASE0_AUDIT.md](APP_VISUAL_REDESIGN
 - 后续主题改造必须同时核对自有颜色资源、Material Theme 属性、控件状态 Drawable 与第三方/框架内置资源。
 
 详情见 [Phase 0 审计报告第 25.5 节](APP_VISUAL_REDESIGN_PHASE0_AUDIT.md#255-drawable-扫描续批累计-72275)。
+
+
+### 13.4 本轮新增：Drawable Vector 硬编码色审计
+
+- Drawable XML 累计完成 210/275，剩余 65 个；本轮除资源引用外，也检查了 Vector Drawable 中的硬编码色值。
+- 发现部分底部导航图标使用固定蓝色，需追踪运行时 tint 后再决定是否主题化；大量通用图标存在固定黑/灰/白色，必须结合宿主背景、夜间变体和媒体用途分类。
+- 启动器/品牌图标保持品牌资产，不纳入页面主题自动换色；红/绿信号状态图标保留语义色。
+- Material `?attr` 控件颜色属性应继续由 Theme 提供，不应被静态色值覆盖。
+
+详情见 [Phase 0 审计报告第 25.6 节](APP_VISUAL_REDESIGN_PHASE0_AUDIT.md#256-drawable-扫描续批累计-210275并纳入-vector-硬编码色)。
