@@ -2327,3 +2327,14 @@
 - 背景色和边框色未显式设置时返回 `null)，由后续 View 渲染层跟随当前主题色板；显式设置后保留用户颜色。
 - 不透明度范围统一限制为 0–100；卡片与容器的默认透明度为 86%；底栏配置键和实现不变。
 - 此提交仅完成配置数据层，不包含 Android View 卡片迁移、管理 UI 或实时玻璃采样实现；不能作为迁移完成或构建通过的依据。
+
+
+**Phase 26 实施补记（原生材质 View 第一批）**
+
+- 提交 `01663b20fc8a4723d757e579b5be42647af7c1ef` — `feat(theme): add native material surface view`。
+- 新增 `ui/widget/MaterialSurfaceView.kt`：基于原生 `FrameLayout`，读取卡片/页面容器各自的材质配置，绘制圆角背景和边框；支持设置目标类型、圆角半径及配置刷新。
+- 实体/玻璃/磨砂均由原生 Drawable 绘制；玻璃和磨砂目前是不同透明度/主题染色的静态材质，**不是实时背景模糊**。
+- 不绑定 DecorView、contentContainer 或其他可能包含自身的采样源，因此本组件当前不会启动递归背景采样；没有改动 `StableLiquidGlassView` 和底栏。
+- 随后提交 `fefaa79cf91ca3cbaee1bcbc8dee31ecb11efef2` 修正原生 View 轮廓提供器导入。
+- **当前范围限制：**这是原生材质容器基础设施，尚未接入作品卡片、书架列表或页面容器，也尚未完成材质管理 UI；不得视为全量 Android View 迁移完成。
+- **验证：**代码已提交；需由后续集成提交触发并检查 Quick Lint / Compile、Android Lint 与 Release S APK。尚无本批原生材质组件的 CI 通过结论和真机验收结果。
