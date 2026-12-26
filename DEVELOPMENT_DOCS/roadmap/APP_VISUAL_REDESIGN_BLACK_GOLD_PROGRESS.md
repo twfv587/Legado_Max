@@ -1593,3 +1593,28 @@
 
 - 代码与进度文档合并提交。
 - 等待本次提交对应的 Quick Lint / Compile 与 Release S Universal APK 工作流结果；尚未进行真机验收。
+
+
+### 2026-12-26 — Phase 12 / 阅读与漫画设置面板窗口背景统一跟随主题
+
+**修改文件**
+
+- `app/src/main/java/io/legado/app/ui/book/read/config/MoreConfigDialog.kt`
+- `app/src/main/java/io/legado/app/ui/book/read/config/ReadStyleDialog.kt`
+- `app/src/main/java/io/legado/app/ui/book/manga/config/MangaQuickSettingDialog.kt`
+
+**改动内容**
+
+1. 阅读“更多设置”、阅读样式和漫画快捷设置面板的 Dialog Window 原先固定使用 `R.color.background`；现在统一使用当前主题的 `bottomBackground`。
+2. 三个面板的内容根视图原本已经读取 `bottomBackground`，本次补齐窗口 Decor/边缘背景，避免窗口背景与内容容器在黑金、自定义主题及墨水屏模式下出现色差。
+3. 保留各面板原有的底部定位、窗口尺寸、无 dim 遮罩、PreferenceFragment 配置项、滚动强调色和阅读样式预览。
+
+**兼容性说明**
+
+- 不改变阅读正文背景、用户自定义阅读配色、漫画图片滤镜、页脚配置或任何阅读/翻页行为。
+- 主题背景仍由现有 `bottomBackground` 主题令牌决定，不强制把其他主题或墨水屏模式改成黑金配色。
+
+**验证状态**
+
+- 三个设置面板与进度文档合并为单次提交。
+- 等待本次提交对应的 Quick Lint / Compile 与 Release S Universal APK 工作流结果；暂不进行逐页真机体验。
