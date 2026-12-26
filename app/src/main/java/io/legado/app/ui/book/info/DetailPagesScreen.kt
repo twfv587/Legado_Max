@@ -807,7 +807,7 @@ internal fun ProfileDetailPage(
                 showColumns = true,
                 layout = when (worksLayout) {
                     "grid" -> UnifiedWorkLayout.GRID
-                    "poster", "text" -> UnifiedWorkLayout.POSTER
+                    "poster" -> UnifiedWorkLayout.POSTER
                     else -> UnifiedWorkLayout.ROW
                 },
                 onSort = { showSortDialog = true },
@@ -815,7 +815,7 @@ internal fun ProfileDetailPage(
                 onLayout = {
                     worksLayout = when (worksLayout) {
                         "grid" -> "list"
-                        "list", "text" -> "poster"
+                        "list" -> "poster"
                         else -> "grid"
                     }
                 },
@@ -839,19 +839,22 @@ internal fun ProfileDetailPage(
             loading && works.isEmpty() -> item { UnifiedListState(loading = true, error = null, emptyMessage = "") }
             works.isEmpty() && error != null -> item { UnifiedListState(loading = false, error = error, emptyMessage = "", onRetry = onRefresh) }
             works.isEmpty() -> item { UnifiedListState(loading = false, error = null, emptyMessage = "暂时没有获取到其他作品") }
-            worksLayout == "grid" || worksLayout == "poster" || worksLayout == "text" -> items(
+            worksLayout == "grid" || worksLayout == "poster" -> items(
                 works.chunked(workColumnCount.coerceIn(1, 10)),
                 key = { row -> row.joinToString("|") { it.bookUrl.ifBlank { it.name + it.author } } },
             ) { row ->
                 if (workColumnCount == 1) {
                     // 单列模式使用更宽的卡片并居中，避免卡片仍缩在双列宽度内。
-                    Box(Modifier.fillMaxWidth(), contentAlignment = Alignment.Center) {
+                    Column(
+                        Modifier.fillMaxWidth(),
+                        horizontalAlignment = Alignment.CenterHorizontally,
+                        verticalArrangement = Arrangement.spacedBy(12.dp),
+                    ) {
                         row.forEach { work ->
                             UnifiedWorkCard(
                                 book = work,
                                 data = work.toWorkCardData(),
-                                layout = UnifiedWorkLayout.GRID,
-                                coverAspectOverride = if (worksLayout != "grid") 2f / 3f else null,
+                                layout = if (worksLayout == "poster") UnifiedWorkLayout.POSTER else UnifiedWorkLayout.GRID,
                                 modifier = Modifier.fillMaxWidth(0.72f),
                                 onClick = { onOpenWork(work) },
                                 onLongClick = {},
@@ -864,8 +867,7 @@ internal fun ProfileDetailPage(
                             UnifiedWorkCard(
                                 book = work,
                                 data = work.toWorkCardData(),
-                                layout = UnifiedWorkLayout.GRID,
-                                coverAspectOverride = if (worksLayout == "poster") 2f / 3f else null,
+                                layout = if (worksLayout == "poster") UnifiedWorkLayout.POSTER else UnifiedWorkLayout.GRID,
                                 modifier = Modifier.weight(1f),
                                 onClick = { onOpenWork(work) },
                                 onLongClick = {},
