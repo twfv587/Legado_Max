@@ -401,8 +401,14 @@ internal fun DetailPagesScreen(
                 ) {
                     chapters.take(8).forEachIndexed { index, chapter ->
                         Row(
-                            Modifier.fillMaxWidth().clip(RoundedCornerShape(10.dp))
-                                .clickable(onClick = onOpenToc).padding(horizontal = 8.dp, vertical = 13.dp),
+                            Modifier.fillMaxWidth()
+                                .clip(RoundedCornerShape(10.dp))
+                                .background(
+                                    if (rememberIsBlackGoldTheme()) MaterialTheme.colorScheme.surfaceContainerHigh
+                                    else MaterialTheme.colorScheme.surface,
+                                )
+                                .clickable(onClick = onOpenToc)
+                                .padding(horizontal = 10.dp, vertical = 13.dp),
                             verticalAlignment = Alignment.CenterVertically,
                         ) {
                             Text((index + 1).toString().padStart(2, '0'), style = MaterialTheme.typography.labelMedium, color = MaterialTheme.colorScheme.primary)
@@ -851,13 +857,33 @@ internal fun ProfileDetailPage(
             }
         }
         if (profile?.profileType != "maker") item {
-            Row(horizontalArrangement = Arrangement.spacedBy(10.dp)) {
-                Button(onClick = onSearch, modifier = Modifier.weight(1f)) { Text("搜索相关作品") }
-                OutlinedButton(onClick = onRefresh, modifier = Modifier.weight(1f)) { Text("刷新资料") }
+            Surface(
+                modifier = Modifier.fillMaxWidth(),
+                shape = RoundedCornerShape(16.dp),
+                color = if (isBlackGold) MaterialTheme.colorScheme.surfaceContainerLow
+                    else MaterialTheme.colorScheme.surface,
+                border = if (isBlackGold) BorderStroke(1.dp, MaterialTheme.colorScheme.outlineVariant) else null,
+            ) {
+                Row(
+                    Modifier.fillMaxWidth().padding(10.dp),
+                    horizontalArrangement = Arrangement.spacedBy(10.dp),
+                ) {
+                    Button(onClick = onSearch, modifier = Modifier.weight(1f)) { Text("搜索相关作品") }
+                    OutlinedButton(onClick = onRefresh, modifier = Modifier.weight(1f)) { Text("刷新资料") }
+                }
             }
         }
         item {
             UnifiedListControlBar(
+                modifier = Modifier
+                    .fillMaxWidth()
+                    .then(
+                        if (isBlackGold) Modifier
+                            .clip(RoundedCornerShape(16.dp))
+                            .background(MaterialTheme.colorScheme.surfaceContainerLow)
+                            .border(1.dp, MaterialTheme.colorScheme.outlineVariant, RoundedCornerShape(16.dp))
+                        else Modifier
+                    ),
                 title = if (profile?.profileType == "maker") "发行商作品" else "全部作品",
                 countText = "第 $page 页",
                 showSort = sortOptions.isNotEmpty(),
