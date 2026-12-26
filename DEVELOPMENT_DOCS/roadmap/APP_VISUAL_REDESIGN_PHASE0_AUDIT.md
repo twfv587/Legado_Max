@@ -1247,3 +1247,62 @@ Drawable XML 的 275/275 静态扫描已完成。本轮发现：
 | 语义色对比度验收表 | 未建立 | 待建立 |
 
 下一阶段应从资源定义转入源码调用关系审计，重点覆盖 `R.color`、`ContextCompat.getColor`、`resources.getColor`、`setTextColor`、`setTint`、`imageTintList`、`ColorStateList`、`Color.parseColor`、Compose `Color(...)`、Material ColorScheme 以及 ThemeStore/ThemeConfig。需先建立调用点和宿主页面映射，再决定哪些颜色转成黑金 Token。
+
+
+## 26. 第八轮审计：主题核心 Kotlin 入口与颜色数据流（首批）
+
+Drawable 静态扫描完成后，开始从资源层转向 Kotlin/Compose 运行时颜色链路。本轮读取并检查以下 10 个核心文件：`LegadoTheme.kt`、`AppTypography.kt`、`ComposeShapes.kt`、`CommonPageColors.kt`、`ThemeStore.kt`、`ThemeConfig.kt`、`BaseActivity.kt`、`BaseComposeActivity.kt`、`AppDialogScaffold.kt`、`AppModalBottomSheet.kt`。这只是主题核心入口首批，不代表 1,431 个 Kotlin 文件已完成扫描。
+
+### 26.1 已确认的颜色数据流
+
+1. **ThemeStore 是 View/Compose 主题颜色的持久化中心**
+   - 通过 SharedPreferences 保存 primary、primaryDark、accent、statusBar、navigationBar、primary/secondary text、inverse text、background、bottomBackground 等颜色。
+   - 同时提供 ColorRes 和 Theme Attr 转换入口（例如 `ContextCompat.getColor`、`ThemeUtils.resolveColor`）。
+   - `ThemeStore.apply()` 会更新配置并写入变更时间/配置状态，主题编辑逻辑依赖这套机制。
+   - 黑金预设应复用现有 ThemeStore 数据模型，不另造独立持久化色板；同时必须保留用户自定义色值。
+
+2. **ThemeConfig 管理日间/夜间默认色与主题应用**
+   - 日间默认颜色通过 `R.color.default_primary`、`default_accent`、`default_background`、`default_bottom_background` 读取。
+   - 夜间有对应 `default_night_*` 默认值。
+   - 主题编辑流程将 primary/accent/background 写入 ThemeStore；墨水屏流程另有纸白/墨黑设置逻辑。
+   - 因此黑金主题预设应是现有主题配置中的一个可选方案，不能覆盖日夜默认色、用户色板或 EInk 专用逻辑。
+
+3. **LegadoTheme 将 ThemeStore 颜色转换为 Compose Material 颜色体系**
+   - 读取 primary、accent、background、primary/secondary text。
+   - 构建 Material3 `ColorScheme`，再通过 `MaterialTheme` 提供给 Compose 页面。
+   - error/errorContainer 等语义色仍有显式定义。
+   - 页面通用容器、卡片、次级文字、强调色、Surface Variant 等由 `CommonPageColors.kt` 从 Material ColorScheme 派生，部分计算依赖背景亮度。
+   - 黑金 Token 应优先映射到 ThemeStore + ColorScheme，再让公共页面组件从统一 ColorScheme 派生，不要让每个页面各自写死金色色值。
+
+4. **View 页面和系统栏仍由 BaseActivity 主题链处理**
+   - `BaseActivity` 使用 ThemeConfig 处理背景图缓存/签名，并通过 ThemeStore 读取状态栏/导航栏颜色。
+   - Toolbar 菜单颜色另有 `menu.applyTint` 运行时处理。
+   - `BaseComposeActivity` 负责纯 Compose UI 与 `LegadoTheme` 的接入约定。
+   - Compose Dialog/BottomSheet 公共组件默认使用 `pageCardContainerColor()`、Material `surface` 和 `onSurface`，所以主题色板的影响可通过公共层传递。
+
+### 26.2 本轮发现的硬编码/特殊颜色风险
+
+- `LegadoTheme.kt` 显式设置 error 颜色（例如 `#E53935`、`#FF5252`），需保留错误语义并检查日夜对比度。
+- `BaseActivity.defaultReadAloudMiniBarColor()` 返回固定紫色 `0xFF665185`，属于朗读迷你栏专用颜色，需确认其调用页面与用户自定义主题的预期。
+- `CommonPageColors.kt` 中部分公共颜色通过 Material ColorScheme 计算，不能把这些计算逻辑删掉或用单一金色常量替代。
+- ThemeConfig 中图像平均色提取、背景图色彩与主题配置存在关联；黑金预设不得破坏壁纸背景功能。
+- ThemeStore 同时保存状态栏/导航栏、反色文字和底栏背景，不只是三个品牌色；预设应用必须完整设置或保留合理默认值。
+
+### 26.3 扫描范围与限制
+
+本轮只对上述 10 个核心文件逐行检查了颜色 API、ThemeStore/ThemeConfig、Compose ColorScheme 和运行时 tint 标记。尚未覆盖其他业务页面、Adapter、View、Fragment、Compose Screen、播放器/阅读器/编辑器等 1,421 个 Kotlin 文件，也未建立所有 `R.color` 与 `setTint` 调用点的完整索引。不能将本轮结果视为全仓颜色 API 扫描完成。
+
+| 扫描对象 | 覆盖 | 状态 |
+|---|---:|---|
+| XML Menu 直接引用 | 109/109 | 完成 |
+| 普通 Layout 直接引用 | 248/248 | 完成 |
+| layout-land 直接引用 | 3/3 | 完成 |
+| Drawable XML 引用及硬编码色 | 275/275 | 完成 |
+| 主题核心 Kotlin/Compose 文件 | 10 个核心文件 | 首批完成 |
+| 全仓 Kotlin/Java 颜色 API 与 Drawable tint 调用图 | 1,431 个 Kotlin 文件未全量完成 | 待检查 |
+| Compose Screen/组件直接颜色与 ColorScheme 使用 | 未全量扫描 | 待检查 |
+| ThemeStore/ThemeConfig 调用点与用户主题兼容矩阵 | 核心入口已识别，调用方待查 | 进行中 |
+| Window Theme / ThemeOverlay 全仓引用图 | 部分完成 | 待检查 |
+| 语义色对比度验收表 | 未建立 | 待建立 |
+
+本轮未修改 App Kotlin/XML/Drawable 业务代码，没有触发 APK 构建。
