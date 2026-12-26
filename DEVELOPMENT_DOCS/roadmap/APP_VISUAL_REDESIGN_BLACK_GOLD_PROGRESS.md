@@ -1061,3 +1061,28 @@
 **下一步**
 
 - 发现页阶段完成，进入搜索页面，统一搜索框、搜索结果与筛选区域的黑金视觉风格；保留现有书源搜索能力与筛选逻辑。
+
+
+### 2026-12-26 — Phase 4 / 搜索页批次 1：统一全局搜索与站内搜索输入组件
+
+**修改文件**
+
+- app/src/main/java/io/legado/app/ui/book/search/SearchInputField.kt（新增）
+- app/src/main/java/io/legado/app/ui/book/search/GlobalSearchActivity.kt
+- app/src/main/java/io/legado/app/ui/book/search/ModernSourceSearchActivity.kt
+
+**改动内容**
+
+- 新增搜索页共用输入框组件，统一圆角、输入文字、提示文字、光标、搜索/清空图标和边框状态；颜色全部读取当前 Material3 色板，黑金主题下自然使用暖白文字与香槟金焦点强调，其他主题不受硬编码颜色影响。
+- 全局搜索与新版站内搜索均接入同一输入组件，保留各自提示文案、输入状态、焦点监听、IME 搜索动作、清空行为和搜索启用条件。
+- 站内搜索的排序、筛选弹窗统一使用主题高层表面和圆角样式；搜索进度条、排序和筛选入口增加低对比度主题边界，便于区分操作区域与结果内容。
+- 未修改 SearchViewModel、书源搜索请求、搜索范围、分页、排序/筛选数据结构、历史记录或结果点击逻辑。
+
+**验证状态**
+
+- 代码层修改已准备提交；需以本次提交触发的 Compile、Kotlin Format、Android Lint 和 Release S Universal APK 工作流结果为准。
+- 尚未进行真机视觉验收，按既定安排待各页面接近完成后统一体验。
+
+**下一步**
+
+- 继续统一全局搜索的书源结果分组、历史记录和搜索范围控件，并检查旧版书源范围选择弹窗与搜索状态弹窗的 View 主题适配。

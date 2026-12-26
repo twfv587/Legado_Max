@@ -7,24 +7,18 @@ import androidx.compose.foundation.layout.*
 import androidx.compose.foundation.rememberScrollState
 import androidx.compose.foundation.verticalScroll
 import androidx.compose.foundation.shape.RoundedCornerShape
-import androidx.compose.ui.focus.onFocusChanged
 import androidx.compose.foundation.clickable
 import androidx.compose.foundation.lazy.LazyColumn
 import androidx.compose.foundation.lazy.LazyRow
 import androidx.compose.foundation.lazy.items
 import androidx.compose.material.icons.Icons
 import androidx.compose.material.icons.automirrored.filled.ArrowBack
-import androidx.compose.material.icons.filled.Clear
-import androidx.compose.material.icons.filled.Search
 import androidx.compose.material.icons.filled.Tune
 import androidx.compose.material3.*
 import androidx.compose.runtime.*
 import androidx.compose.ui.Alignment
 import androidx.compose.ui.Modifier
 import androidx.compose.ui.text.font.FontWeight
-import androidx.compose.ui.text.input.ImeAction
-import androidx.compose.foundation.text.KeyboardActions
-import androidx.compose.foundation.text.KeyboardOptions
 import androidx.compose.ui.unit.dp
 import androidx.lifecycle.lifecycleScope
 import io.legado.app.base.BaseComposeActivity
@@ -345,24 +339,14 @@ private fun GlobalSearchScreen(
             Modifier.fillMaxSize().padding(padding).padding(horizontal = 14.dp),
             verticalArrangement = Arrangement.spacedBy(10.dp),
         ) {
-            OutlinedTextField(
+            SearchInputField(
                 value = keyword,
                 onValueChange = onKeywordChange,
-                modifier = Modifier.fillMaxWidth().onFocusChanged { onHistoryFocus(it.isFocused) },
-                singleLine = true,
-                keyboardOptions = KeyboardOptions(imeAction = ImeAction.Search),
-                keyboardActions = KeyboardActions(onSearch = { onSearch() }),
-                placeholder = { Text("搜索作品、作者或关键词") },
-                trailingIcon = {
-                    Row(verticalAlignment = Alignment.CenterVertically) {
-                        if (keyword.isNotEmpty()) IconButton(onClick = onClearKeyword) {
-                            Icon(Icons.Default.Clear, contentDescription = "清空")
-                        }
-                        IconButton(onClick = onSearch, enabled = keyword.isNotBlank() && !searching) {
-                            Icon(Icons.Default.Search, contentDescription = "搜索")
-                        }
-                    }
-                },
+                modifier = Modifier.onFocusChanged { onHistoryFocus(it.isFocused) },
+                placeholder = "搜索作品、作者或关键词",
+                onSearch = onSearch,
+                onClear = onClearKeyword,
+                searchEnabled = keyword.isNotBlank() && !searching,
             )
             Row(verticalAlignment = Alignment.CenterVertically) {
                 Text("搜索范围", style = MaterialTheme.typography.labelLarge)

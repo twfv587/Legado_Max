@@ -43,7 +43,6 @@ import androidx.compose.material3.ExperimentalMaterial3Api
 import androidx.compose.material3.Icon
 import androidx.compose.material3.IconButton
 import androidx.compose.material3.MaterialTheme
-import androidx.compose.material3.OutlinedTextField
 import androidx.compose.material3.Scaffold
 import androidx.compose.material3.Surface
 import androidx.compose.material3.Text
@@ -60,11 +59,10 @@ import androidx.compose.runtime.snapshotFlow
 import androidx.compose.ui.Alignment
 import androidx.compose.ui.Modifier
 import androidx.compose.ui.text.font.FontWeight
-import androidx.compose.ui.text.input.ImeAction
-import androidx.compose.foundation.text.KeyboardActions
-import androidx.compose.foundation.text.KeyboardOptions
 import androidx.compose.ui.text.style.TextOverflow
 import androidx.compose.ui.unit.dp
+import androidx.compose.foundation.shape.RoundedCornerShape
+import androidx.compose.foundation.BorderStroke
 import androidx.lifecycle.Lifecycle
 import androidx.lifecycle.lifecycleScope
 import androidx.lifecycle.repeatOnLifecycle
@@ -370,6 +368,9 @@ private fun ModernSourceSearchScreen(
         AlertDialog(
             onDismissRequest = { showSortDialog = false },
             title = { Text("作品排序") },
+            shape = RoundedCornerShape(22.dp),
+            containerColor = MaterialTheme.colorScheme.surfaceContainerHigh,
+            tonalElevation = 0.dp,
             text = {
                 Column(
                     modifier = Modifier.heightIn(max = 420.dp).verticalScroll(rememberScrollState()),
@@ -402,6 +403,9 @@ private fun ModernSourceSearchScreen(
         AlertDialog(
             onDismissRequest = { showFilterDialog = false },
             title = { Text("作品筛选") },
+            shape = RoundedCornerShape(22.dp),
+            containerColor = MaterialTheme.colorScheme.surfaceContainerHigh,
+            tonalElevation = 0.dp,
             text = {
                 Column(
                     modifier = Modifier.heightIn(max = 420.dp).verticalScroll(rememberScrollState()),
@@ -487,26 +491,13 @@ private fun ModernSourceSearchScreen(
             Modifier.fillMaxSize().padding(padding).padding(horizontal = 12.dp),
             verticalArrangement = Arrangement.spacedBy(8.dp),
         ) {
-            OutlinedTextField(
+            SearchInputField(
                 value = keyword,
                 onValueChange = onKeywordChange,
-                modifier = Modifier.fillMaxWidth(),
-                singleLine = true,
-                keyboardOptions = KeyboardOptions(imeAction = ImeAction.Search),
-                keyboardActions = KeyboardActions(onSearch = { onSearch() }),
-                placeholder = { Text("搜索当前书源的作品") },
-                trailingIcon = {
-                    Row(verticalAlignment = Alignment.CenterVertically) {
-                        if (keyword.isNotEmpty()) {
-                            IconButton(onClick = { onKeywordChange("") }) {
-                                Icon(Icons.Default.Clear, contentDescription = "清空")
-                            }
-                        }
-                        IconButton(onClick = onSearch, enabled = keyword.isNotBlank() && !searching) {
-                            Icon(Icons.Default.Search, contentDescription = "搜索")
-                        }
-                    }
-                },
+                placeholder = "搜索当前书源的作品",
+                onSearch = onSearch,
+                onClear = { onKeywordChange("") },
+                searchEnabled = keyword.isNotBlank() && !searching,
             )
             Row(verticalAlignment = Alignment.CenterVertically) {
                 if (singleSourceMode) {
@@ -529,6 +520,7 @@ private fun ModernSourceSearchScreen(
                 Surface(
                     color = MaterialTheme.colorScheme.surfaceContainerHigh,
                     shape = MaterialTheme.shapes.large,
+                    border = BorderStroke(1.dp, MaterialTheme.colorScheme.outlineVariant),
                 ) {
                     Text(progressLabel, Modifier.fillMaxWidth().padding(horizontal = 12.dp, vertical = 8.dp), style = MaterialTheme.typography.labelSmall)
                 }
@@ -540,8 +532,9 @@ private fun ModernSourceSearchScreen(
                     Text("${sortedBooks.size} 个结果", style = MaterialTheme.typography.labelLarge)
                     Spacer(Modifier.weight(1f))
                     Surface(
-                        color = MaterialTheme.colorScheme.surfaceContainerHigh,
-                        shape = androidx.compose.foundation.shape.RoundedCornerShape(11.dp),
+                        color = MaterialTheme.colorScheme.surfaceContainerLow,
+                        shape = RoundedCornerShape(12.dp),
+                        border = BorderStroke(1.dp, MaterialTheme.colorScheme.outlineVariant),
                         modifier = Modifier.clickable { showSortDialog = true },
                     ) {
                         Row(
@@ -558,8 +551,9 @@ private fun ModernSourceSearchScreen(
                         }
                     }
                     Surface(
-                        color = MaterialTheme.colorScheme.surfaceContainerHigh,
-                        shape = androidx.compose.foundation.shape.RoundedCornerShape(11.dp),
+                        color = MaterialTheme.colorScheme.surfaceContainerLow,
+                        shape = RoundedCornerShape(12.dp),
+                        border = BorderStroke(1.dp, MaterialTheme.colorScheme.outlineVariant),
                         modifier = Modifier.clickable { showFilterDialog = true },
                     ) {
                         Row(
