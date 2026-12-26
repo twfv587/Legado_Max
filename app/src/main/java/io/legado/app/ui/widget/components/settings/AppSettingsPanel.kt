@@ -12,6 +12,9 @@ import androidx.compose.runtime.Composable
 import androidx.compose.ui.Modifier
 import androidx.compose.ui.draw.clip
 import io.legado.app.ui.theme.AppDimens
+import io.legado.app.ui.theme.appCardContainerColor
+import io.legado.app.ui.theme.appCardSurface
+import io.legado.app.ui.theme.rememberIsBlackGoldTheme
 import io.legado.app.ui.theme.composePanelShape
 import io.legado.app.ui.theme.pagePanelContainerColor
 import io.legado.app.ui.theme.pageSecondaryTextColor
@@ -31,12 +34,18 @@ fun AppSettingsPanel(
     content: @Composable ColumnScope.() -> Unit
 ) {
     val shape = composePanelShape()
+    val isBlackGold = rememberIsBlackGoldTheme()
     Column(
         modifier = modifier
             .fillMaxWidth()
-            .clip(shape)
-            .background(pagePanelContainerColor())
-            .border(AppDimens.dividerThickness, MaterialTheme.colorScheme.outlineVariant, shape),
+            .then(
+                if (isBlackGold) Modifier.appCardSurface(shape)
+                else Modifier
+                    .clip(shape)
+                    .background(pagePanelContainerColor())
+                    .border(AppDimens.dividerThickness, MaterialTheme.colorScheme.outlineVariant, shape)
+            )
+            .background(if (isBlackGold) appCardContainerColor(pagePanelContainerColor()) else androidx.compose.ui.graphics.Color.Transparent),
         content = content
     )
 }
