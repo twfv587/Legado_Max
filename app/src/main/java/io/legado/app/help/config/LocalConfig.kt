@@ -179,10 +179,17 @@ by appCtx.getSharedPreferences("local_plus", Context.MODE_PRIVATE) {
 
     /**
      * 是否需要更新默认主题配置
-     * version=2, 版本号低于此值时会导入黑金主题预设，并保留用户当前主题
+     * version=1, 仅执行原有默认主题迁移逻辑
      */
     val needUpThemeConfig: Boolean
-        get() = !isLastVersion(2, "themeConfigVersion")
+        get() = !isLastVersion(1, "themeConfigVersion")
+
+    /**
+     * 是否需要导入黑金主题预设
+     * 使用独立版本标记，避免为新增预设触发旧版默认主题迁移
+     */
+    val needUpBlackGoldTheme: Boolean
+        get() = !isLastVersion(1, "blackGoldThemePresetVersion")
 
     /**
      * 应用版本号
