@@ -665,3 +665,9 @@
 **下一步**
 
 继续完成书架页面背景、顶部工具栏与标签栏适配，再检查所有书架展示模式；书架验收后进入发现页新版与经典版视觉统一。
+
+**提交记录补充**
+
+- `c8b6109` — [书架复用作品卡片增加黑金边框](https://github.com/twfv587/Legado_Max/commit/c8b61097c24d2e2c32d8a8bea25484962e54456d)
+- `420a966` — [公开黑金主题识别函数供跨页面卡片组件复用](https://github.com/twfv587/Legado_Max/commit/420a966e76ec315df4e8fe171b856cad5e6abd74)
+- 本批代码检查确认共享主题识别函数已改为可跨 package 调用；Quick Lint / Release S workflow 已触发，当前等待最终结果。
