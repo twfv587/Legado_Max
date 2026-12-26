@@ -9,7 +9,7 @@
         android:pathData="M112,0 H400 C461.9,0 512,50.1 512,112 V400 C512,461.9 461.9,512 400,512 H112 C50.1,512 0,461.9 0,400 V112 C0,50.1 50.1,0 112,0 Z" />
     <path
         android:fillColor="#15100A"
-        android:pathData="M0,0h512v512h-512z" />
+        android:pathData="M112,0 H400 C461.9,0 512,50.1 512,112 V400 C512,461.9 461.9,512 400,512 H112 C50.1,512 0,461.9 0,400 V112 C0,50.1 50.1,0 112,0 Z" />
     <path
         android:fillColor="#00000000"
         android:strokeColor="#A87935"
