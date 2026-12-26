@@ -30,11 +30,11 @@ import androidx.compose.material.icons.automirrored.filled.ArrowBack
 import androidx.compose.material.icons.filled.Clear
 import androidx.compose.material.icons.filled.FilterList
 import androidx.compose.material.icons.filled.GridView
+import androidx.compose.material.icons.filled.Image
 import androidx.compose.material.icons.filled.MoreVert
 import androidx.compose.material.icons.filled.Search
 import androidx.compose.material.icons.filled.Sort
 import androidx.compose.material.icons.filled.Stop
-import androidx.compose.material.icons.filled.TextFields
 import androidx.compose.material.icons.filled.ViewList
 import androidx.compose.material3.AlertDialog
 import androidx.compose.material3.DropdownMenu
@@ -84,7 +84,6 @@ import io.legado.app.model.blockrule.BlockRuleStore
 import io.legado.app.ui.book.info.NewBookDetailActivity
 import io.legado.app.ui.book.explore.compose.NewWorkGridCard
 import io.legado.app.ui.book.explore.compose.NewWorkRowCard
-import io.legado.app.ui.book.explore.compose.NewWorkTextCard
 import io.legado.app.ui.widgets.work.WorkMediaKind
 import io.legado.app.ui.widgets.work.gridAspectFor
 import io.legado.app.ui.widgets.work.toWorkCardData
@@ -579,11 +578,11 @@ private fun ModernSourceSearchScreen(
                             when (layoutMode) {
                                 0 -> Icons.Default.GridView
                                 1 -> Icons.Default.ViewList
-                                else -> Icons.Default.TextFields
+                                else -> Icons.Default.Image
                             },
                             contentDescription = null,
                         )
-                        Text(listOf("网格", "图文", "文字")[layoutMode])
+                        Text(listOf("网格", "图文", "海报")[layoutMode])
                     }
                 }
                 if (sortedBooks.isEmpty() && !searching) {
@@ -595,8 +594,9 @@ private fun ModernSourceSearchScreen(
                     }
                 } else {
                     when (layoutMode) {
-                        0 -> SearchGridResults(sortedBooks, searching, hasMore, onLoadMore, onOpenBook, onAddToShelf)
-                        else -> SearchListResults(sortedBooks, searching, hasMore, layoutMode == 2, onLoadMore, onOpenBook, onAddToShelf)
+                        0 -> SearchGridResults(sortedBooks, searching, hasMore, posterMode = false, onLoadMore, onOpenBook, onAddToShelf)
+                        1 -> SearchListResults(sortedBooks, searching, hasMore, onLoadMore, onOpenBook, onAddToShelf)
+                        else -> SearchGridResults(sortedBooks, searching, hasMore, posterMode = true, onLoadMore, onOpenBook, onAddToShelf)
                     }
                 }
             }
@@ -635,6 +635,7 @@ private fun SearchGridResults(
     books: List<SearchBook>,
     searching: Boolean,
     hasMore: Boolean,
+    posterMode: Boolean,
     onLoadMore: () -> Unit,
     onOpenBook: (SearchBook) -> Unit,
     onAddToShelf: (SearchBook) -> Unit,
@@ -652,7 +653,13 @@ private fun SearchGridResults(
         verticalArrangement = Arrangement.spacedBy(12.dp),
     ) {
         itemsIndexed(books, key = { index, book -> "${book.origin}_${book.bookUrl}_$index" }) { index, book ->
-            NewWorkGridCard(book, cards[index], coverAspectOverride = aspect, onClick = { onOpenBook(book) }, onLongClick = { onAddToShelf(book) })
+            NewWorkGridCard(
+                book,
+                cards[index],
+                coverAspectOverride = if (posterMode) 2f / 3f else aspect,
+                onClick = { onOpenBook(book) },
+                onLongClick = { onAddToShelf(book) },
+            )
         }
         item(span = { GridItemSpan(maxLineSpan) }) {
             SearchLoadMoreFooter(searching, hasMore, onLoadMore)
@@ -674,7 +681,6 @@ private fun SearchListResults(
     books: List<SearchBook>,
     searching: Boolean,
     hasMore: Boolean,
-    textOnly: Boolean,
     onLoadMore: () -> Unit,
     onOpenBook: (SearchBook) -> Unit,
     onAddToShelf: (SearchBook) -> Unit,
@@ -689,11 +695,7 @@ private fun SearchListResults(
         verticalArrangement = Arrangement.spacedBy(4.dp),
     ) {
         itemsIndexed(books, key = { index, book -> "${book.origin}_${book.bookUrl}_$index" }) { index, book ->
-            if (textOnly) {
-                NewWorkTextCard(book, cards[index], Modifier.fillMaxWidth(), onClick = { onOpenBook(book) }, onLongClick = { onAddToShelf(book) })
-            } else {
-                NewWorkRowCard(book, cards[index], Modifier.fillMaxWidth(), onClick = { onOpenBook(book) }, onLongClick = { onAddToShelf(book) })
-            }
+            NewWorkRowCard(book, cards[index], Modifier.fillMaxWidth(), onClick = { onOpenBook(book) }, onLongClick = { onAddToShelf(book) })
         }
         item { SearchLoadMoreFooter(searching, hasMore, onLoadMore) }
     }
