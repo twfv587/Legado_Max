@@ -10,12 +10,14 @@ import androidx.preference.Preference
 import io.legado.app.R
 import io.legado.app.constant.PreferKey
 import io.legado.app.help.config.AppConfig
+import io.legado.app.help.config.ThemeConfig
 import io.legado.app.help.http.addHeaders
 import io.legado.app.help.http.newCallResponse
 import io.legado.app.help.http.okHttpClient
 import io.legado.app.lib.dialogs.selector
 import io.legado.app.lib.prefs.SwitchPreference
 import io.legado.app.lib.prefs.fragment.PreferenceFragment
+import io.legado.app.lib.theme.accentColor
 import io.legado.app.lib.theme.primaryColor
 import io.legado.app.model.BookCover
 import io.legado.app.model.analyzeRule.AnalyzeUrl
@@ -71,7 +73,10 @@ class WelcomeConfigFragment : PreferenceFragment(),
     override fun onViewCreated(view: View, savedInstanceState: Bundle?) {
         super.onViewCreated(view, savedInstanceState)
         activity?.setTitle(R.string.welcome_style)
-        listView.setEdgeEffectColor(primaryColor)
+        val isBlackGold = AppConfig.isNightTheme &&
+            !AppConfig.isEInkMode &&
+            ThemeConfig.getDurConfig(requireContext()).themeName == "黑金"
+        listView.setEdgeEffectColor(if (isBlackGold) accentColor else primaryColor)
     }
 
     override fun onCreate(savedInstanceState: Bundle?) {

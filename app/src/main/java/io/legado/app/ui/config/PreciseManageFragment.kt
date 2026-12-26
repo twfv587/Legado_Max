@@ -4,7 +4,10 @@ import android.os.Bundle
 import android.view.View
 import androidx.preference.Preference
 import io.legado.app.R
+import io.legado.app.help.config.AppConfig
+import io.legado.app.help.config.ThemeConfig
 import io.legado.app.lib.prefs.fragment.PreferenceFragment
+import io.legado.app.lib.theme.accentColor
 import io.legado.app.lib.theme.primaryColor
 import io.legado.app.service.McpService
 import io.legado.app.ui.autoTask.AutoTaskActivity
@@ -27,7 +30,10 @@ class PreciseManageFragment : PreferenceFragment() {
     override fun onViewCreated(view: View, savedInstanceState: Bundle?) {
         super.onViewCreated(view, savedInstanceState)
         activity?.setTitle(R.string.precise_manage)
-        listView.setEdgeEffectColor(primaryColor)
+        val isBlackGold = AppConfig.isNightTheme &&
+            !AppConfig.isEInkMode &&
+            ThemeConfig.getDurConfig(requireContext()).themeName == "黑金"
+        listView.setEdgeEffectColor(if (isBlackGold) accentColor else primaryColor)
     }
 
     override fun onPreferenceTreeClick(preference: Preference): Boolean {

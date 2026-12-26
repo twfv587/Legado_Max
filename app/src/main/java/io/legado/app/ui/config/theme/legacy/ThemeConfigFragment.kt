@@ -28,6 +28,7 @@ import io.legado.app.lib.dialogs.alert
 import io.legado.app.lib.dialogs.selector
 import io.legado.app.lib.prefs.ColorPreference
 import io.legado.app.lib.prefs.fragment.PreferenceFragment
+import io.legado.app.lib.theme.accentColor
 import io.legado.app.lib.theme.primaryColor
 import io.legado.app.model.analyzeRule.AnalyzeUrl
 import io.legado.app.ui.config.ConfigActivity
@@ -134,7 +135,10 @@ class ThemeConfigFragment :
     override fun onViewCreated(view: View, savedInstanceState: Bundle?) {
         super.onViewCreated(view, savedInstanceState)
         activity?.setTitle(R.string.theme_setting)
-        listView.setEdgeEffectColor(primaryColor)
+        val isBlackGold = AppConfig.isNightTheme &&
+            !AppConfig.isEInkMode &&
+            ThemeConfig.getDurConfig(requireContext()).themeName == "黑金"
+        listView.setEdgeEffectColor(if (isBlackGold) accentColor else primaryColor)
         listView.applyNavigationBarPadding(withInitialPadding = true)
         activity?.addMenuProvider(this, viewLifecycleOwner)
     }
