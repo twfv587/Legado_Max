@@ -20,6 +20,7 @@ import io.legado.app.constant.PreferKey
 import io.legado.app.help.config.AppConfig
 import io.legado.app.help.config.ReadBookConfig
 import io.legado.app.lib.prefs.fragment.PreferenceFragment
+import io.legado.app.lib.theme.accentColor
 import io.legado.app.lib.theme.bottomBackground
 import io.legado.app.lib.theme.primaryColor
 import io.legado.app.model.ReadBook
@@ -116,7 +117,10 @@ class MoreConfigDialog : BasePrefDialogFragment() {
 
         override fun onViewCreated(view: View, savedInstanceState: Bundle?) {
             super.onViewCreated(view, savedInstanceState)
-            listView.setEdgeEffectColor(primaryColor)
+            val isBlackGold = AppConfig.isNightTheme &&
+                !AppConfig.isEInkMode &&
+                io.legado.app.help.config.ThemeConfig.getDurConfig(requireContext()).themeName == "黑金"
+            listView.setEdgeEffectColor(if (isBlackGold) accentColor else primaryColor)
         }
 
         override fun onResume() {
