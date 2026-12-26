@@ -1998,3 +1998,14 @@
 - APK 工作流在完整 Release Kotlin 编译阶段失败，尚未生成 APK。
 - 本次已提交修复：`a491b103` — `fix(theme): import ColorDrawable in read style dialog`。
 - 修复后的 Quick Lint / Compile 与 Release S Universal APK 工作流需重新完成；通过后再进入三页面真机验证。
+
+
+## Phase 25：LUX HUB 品牌图标与「视界」动态开屏
+
+- 应用桌面名称调整为「视界」（正式版、测试版和 Debug 标签同步）。
+- 默认桌面图标替换为黑金书页/播放键视觉，保留原有备用图标 Activity。
+- 默认开屏替换为 LUX HUB 黑金电影光影风格：动态金色光束、品牌与图标渐显、宣传文字淡入、底部进度动画。
+- 动画使用 Android 原生 Canvas/ValueAnimator 与 ViewPropertyAnimator/ObjectAnimator，不引入视频文件或额外动画依赖。
+- 保留 WelcomeActivity 主入口、进入主界面/继续上次阅读的逻辑，以及用户自定义开屏背景和文字/图标显示开关。
+- 默认开屏展示时间调整为约 2.6 秒；设置为 0 时仍可跳过开屏。
+- 本阶段待 Quick Lint、Release S APK 构建和设备启动实测；未验证前不标记最终完成。

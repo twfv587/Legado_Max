@@ -1,84 +1,118 @@
 <?xml version="1.0" encoding="utf-8"?>
 <androidx.constraintlayout.widget.ConstraintLayout xmlns:android="http://schemas.android.com/apk/res/android"
-    xmlns:tools="http://schemas.android.com/tools"
     xmlns:app="http://schemas.android.com/apk/res-auto"
-    android:orientation="vertical"
+    xmlns:tools="http://schemas.android.com/tools"
     android:layout_width="match_parent"
     android:layout_height="match_parent"
-    android:gravity="center_horizontal">
+    android:background="@android:color/transparent">
+
+    <io.legado.app.ui.welcome.SplashGlowView
+        android:id="@+id/splash_glow"
+        android:layout_width="0dp"
+        android:layout_height="0dp"
+        app:layout_constraintBottom_toBottomOf="parent"
+        app:layout_constraintEnd_toEndOf="parent"
+        app:layout_constraintStart_toStartOf="parent"
+        app:layout_constraintTop_toTopOf="parent" />
 
     <androidx.constraintlayout.widget.ConstraintLayout
         android:id="@+id/tv_legado"
         android:layout_width="wrap_content"
         android:layout_height="wrap_content"
-        app:layout_constraintVertical_bias="0.4"
-        app:layout_constraintLeft_toLeftOf="parent"
-        app:layout_constraintRight_toRightOf="parent"
+        app:layout_constraintBottom_toTopOf="@id/iv_book"
+        app:layout_constraintEnd_toEndOf="parent"
+        app:layout_constraintStart_toStartOf="parent"
         app:layout_constraintTop_toTopOf="parent"
-        app:layout_constraintBottom_toTopOf="@+id/iv_book">
+        app:layout_constraintVertical_bias="0.68">
 
         <View
             android:id="@+id/vw_title_line"
-            android:layout_width="6dp"
-            android:layout_height="0dp"
-            android:background="@color/accent"
-            app:layout_constraintTop_toTopOf="@+id/tv_title"
-            app:layout_constraintBottom_toBottomOf="@+id/tv_title"
-            app:layout_constraintLeft_toLeftOf="parent" />
+            android:layout_width="3dp"
+            android:layout_height="34dp"
+            android:background="#D7AB5D"
+            app:layout_constraintBottom_toBottomOf="@id/tv_title"
+            app:layout_constraintStart_toStartOf="parent"
+            app:layout_constraintTop_toTopOf="@id/tv_title" />
 
-        <io.legado.app.ui.widget.text.AccentTextView
+        <TextView
             android:id="@+id/tv_title"
             android:layout_width="wrap_content"
             android:layout_height="wrap_content"
-            android:layout_marginLeft="6dp"
-            android:ems="1"
-            android:text="阅读"
-            android:textSize="49sp"
-            app:layout_constraintRight_toLeftOf="@+id/tv_sub_title"
-            app:layout_constraintLeft_toRightOf="@+id/vw_title_line"
+            android:layout_marginStart="14dp"
+            android:fontFamily="serif"
+            android:letterSpacing="0.16"
+            android:text="LUX HUB"
+            android:textColor="#F4E0B7"
+            android:textSize="30sp"
+            android:textStyle="bold"
+            app:layout_constraintStart_toEndOf="@id/vw_title_line"
             app:layout_constraintTop_toTopOf="parent"
-            tools:ignore="HardcodedText,RtlHardcoded" />
+            tools:ignore="HardcodedText" />
 
-        <io.legado.app.ui.widget.text.AccentTextView
+        <TextView
             android:id="@+id/tv_sub_title"
             android:layout_width="wrap_content"
             android:layout_height="wrap_content"
-            android:layout_marginTop="60dp"
-            android:layout_marginLeft="6dp"
-            android:ems="1"
-            android:text="享受美好时光"
-            android:textSize="16sp"
-            app:layout_constraintTop_toTopOf="@+id/tv_title"
-            app:layout_constraintLeft_toRightOf="@id/tv_title"
-            tools:ignore="HardcodedText,RtlHardcoded" />
-
-
+            android:layout_marginTop="12dp"
+            android:letterSpacing="0.12"
+            android:text="视界 · 书漫 · 万象聚合"
+            android:textColor="#CDB996"
+            android:textSize="14sp"
+            app:layout_constraintStart_toStartOf="@id/tv_title"
+            app:layout_constraintTop_toBottomOf="@id/tv_title"
+            tools:ignore="HardcodedText" />
     </androidx.constraintlayout.widget.ConstraintLayout>
 
     <ImageView
         android:id="@+id/iv_book"
-        android:layout_width="120dp"
-        android:layout_height="120dp"
-        android:layout_marginBottom="32dp"
-        android:src="@drawable/icon_read_book"
-        android:scaleType="fitCenter"
+        android:layout_width="148dp"
+        android:layout_height="148dp"
+        android:layout_marginBottom="38dp"
         android:contentDescription="@string/welcome"
-        app:layout_constraintBottom_toTopOf="@+id/tv_gzh"
-        app:layout_constraintLeft_toLeftOf="parent"
-        app:layout_constraintRight_toRightOf="parent" />
+        android:scaleType="fitCenter"
+        android:src="@drawable/ic_lux_hub_launcher"
+        app:layout_constraintBottom_toTopOf="@id/tv_gzh"
+        app:layout_constraintEnd_toEndOf="parent"
+        app:layout_constraintStart_toStartOf="parent" />
 
-    <io.legado.app.ui.widget.text.AccentTextView
+    <TextView
         android:id="@+id/tv_gzh"
         android:layout_width="wrap_content"
         android:layout_height="wrap_content"
-        android:text="品读万千故事"
-        android:letterSpacing="0.1"
-        android:textSize="16sp"
-        android:layout_marginBottom="32dp"
-        android:gravity="center_horizontal"
+        android:layout_marginBottom="46dp"
+        android:gravity="center"
+        android:letterSpacing="0.08"
+        android:text="视频 · 小说 · 漫画，一站沉浸悦享"
+        android:textColor="#D9B36E"
+        android:textSize="14sp"
+        app:layout_constraintBottom_toTopOf="@id/splash_progress"
+        app:layout_constraintEnd_toEndOf="parent"
+        app:layout_constraintStart_toStartOf="parent"
+        tools:ignore="HardcodedText" />
+
+    <View
+        android:id="@+id/splash_progress"
+        android:layout_width="148dp"
+        android:layout_height="3dp"
+        android:layout_marginBottom="28dp"
+        android:background="@drawable/splash_progress_track"
+        android:transformPivotX="0dp"
+        app:layout_constraintBottom_toTopOf="@id/tv_splash_caption"
+        app:layout_constraintEnd_toEndOf="parent"
+        app:layout_constraintStart_toStartOf="parent" />
+
+    <TextView
+        android:id="@+id/tv_splash_caption"
+        android:layout_width="wrap_content"
+        android:layout_height="wrap_content"
+        android:layout_marginBottom="34dp"
+        android:letterSpacing="0.18"
+        android:text="LUX HUB · 私人光影与书房"
+        android:textColor="#806F58"
+        android:textSize="11sp"
         app:layout_constraintBottom_toBottomOf="parent"
-        app:layout_constraintLeft_toLeftOf="parent"
-        app:layout_constraintRight_toRightOf="parent"
+        app:layout_constraintEnd_toEndOf="parent"
+        app:layout_constraintStart_toStartOf="parent"
         tools:ignore="HardcodedText" />
 
 </androidx.constraintlayout.widget.ConstraintLayout>

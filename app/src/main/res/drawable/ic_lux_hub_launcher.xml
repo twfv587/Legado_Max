@@ -1,0 +1,49 @@
+<?xml version="1.0" encoding="utf-8"?>
+<vector xmlns:android="http://schemas.android.com/apk/res/android"
+    android:width="108dp"
+    android:height="108dp"
+    android:viewportWidth="512"
+    android:viewportHeight="512">
+    <path
+        android:fillColor="#080707"
+        android:pathData="M0,0h512v512h-512z" />
+    <path
+        android:fillColor="#15100A"
+        android:pathData="M0,0h512v512h-512z" />
+    <path
+        android:fillColor="#00000000"
+        android:strokeColor="#A87935"
+        android:strokeWidth="2"
+        android:pathData="M24,12h464a12,12 0,0 1,12 12v464a12,12 0,0 1,-12 12h-464a12,12 0,0 1,-12 -12v-464a12,12 0,0 1,12 -12z" />
+    <path
+        android:fillColor="#00000000"
+        android:strokeColor="#9B702F"
+        android:strokeAlpha="0.55"
+        android:strokeWidth="1.5"
+        android:pathData="M256,256m-178,0a178,178 0,1 1,356 0a178,178 0,1 1,-356 0" />
+    <path
+        android:fillColor="#00000000"
+        android:strokeColor="#E5BD78"
+        android:strokeWidth="10"
+        android:pathData="M256,256m-142,0a142,142 0,1 1,284 0a142,142 0,1 1,-284 0" />
+    <path
+        android:fillColor="#0A0908"
+        android:strokeColor="#E2B86F"
+        android:strokeWidth="7"
+        android:strokeLineJoin="round"
+        android:pathData="M174,205 C214,184 298,184 338,205 L338,308 C298,329 214,329 174,308 Z" />
+    <path
+        android:fillColor="#00000000"
+        android:strokeColor="#B98A49"
+        android:strokeAlpha="0.75"
+        android:strokeWidth="4"
+        android:pathData="M174,244 L338,244 M229,205 L229,244 M278,308 L278,274 L338,274" />
+    <path
+        android:fillColor="#E7C07B"
+        android:strokeColor="#FFF0CC"
+        android:strokeWidth="2"
+        android:pathData="M240,224 C244,220 250,220 256,224 L293,247 C300,251 300,260 293,265 L256,288 C249,292 240,288 240,280 Z" />
+    <path
+        android:fillColor="#FFF2D2"
+        android:pathData="M256,68 L262,88 L282,94 L262,100 L256,120 L250,100 L230,94 L250,88 Z" />
+</vector>

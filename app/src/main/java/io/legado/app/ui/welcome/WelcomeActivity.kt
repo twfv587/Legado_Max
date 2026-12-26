@@ -1,7 +1,11 @@
 package io.legado.app.ui.welcome
 
+import android.animation.AnimatorSet
+import android.animation.ObjectAnimator
 import android.content.Intent
 import android.os.Bundle
+import android.view.View
+import android.view.animation.DecelerateInterpolator
 import androidx.core.graphics.drawable.toDrawable
 import androidx.core.view.postDelayed
 import io.legado.app.base.BaseActivity
@@ -30,20 +34,72 @@ open class WelcomeActivity : BaseActivity<ActivityWelcomeBinding>() {
 
     override val binding by viewBinding(ActivityWelcomeBinding::inflate)
 
+    private var splashAnimator: AnimatorSet? = null
+
     override fun onActivityCreated(savedInstanceState: Bundle?) {
         if (intent.flags and Intent.FLAG_ACTIVITY_BROUGHT_TO_FRONT != 0) {
             // 避免从桌面启动程序后，会重新实例化入口类的activity
             finish()
         } else {
-            val welcomeShowTime = getPrefInt(PreferKey.welcomeShowTime, 500)
+            val welcomeShowTime = getPrefInt(PreferKey.welcomeShowTime, 2600)
             if (welcomeShowTime == 0) {
                 startMainActivity()
             } else {
-                binding.root.postDelayed(welcomeShowTime.toLong()) { startMainActivity() }
+                binding.root.postDelayed(maxOf(welcomeShowTime, 2600).toLong()) { startMainActivity() }
             }
         }
-        binding.ivBook.setColorFilter(accentColor)
         binding.vwTitleLine.setBackgroundColor(accentColor)
+        startSplashAnimation()
+    }
+
+    private fun startSplashAnimation() {
+        val views = listOf(binding.tvLegado, binding.ivBook, binding.tvGzh, binding.splashProgress, binding.tvSplashCaption)
+        views.forEach {
+            it.alpha = 0f
+            it.translationY = 18f
+        }
+        binding.ivBook.scaleX = 0.82f
+        binding.ivBook.scaleY = 0.82f
+        binding.splashProgress.pivotX = 0f
+        binding.splashProgress.scaleX = 0f
+
+        val brand = ObjectAnimator.ofFloat(binding.tvLegado, View.ALPHA, 0f, 1f).apply {
+            startDelay = 360L
+            duration = 720L
+        }
+        val logo = AnimatorSet().apply {
+            playTogether(
+                ObjectAnimator.ofFloat(binding.ivBook, View.ALPHA, 0f, 1f),
+                ObjectAnimator.ofFloat(binding.ivBook, View.SCALE_X, 0.82f, 1f),
+                ObjectAnimator.ofFloat(binding.ivBook, View.SCALE_Y, 0.82f, 1f),
+                ObjectAnimator.ofFloat(binding.ivBook, View.TRANSLATION_Y, 18f, 0f)
+            )
+            startDelay = 180L
+            duration = 900L
+            interpolator = DecelerateInterpolator()
+        }
+        val tagline = ObjectAnimator.ofFloat(binding.tvGzh, View.ALPHA, 0f, 1f).apply {
+            startDelay = 1120L
+            duration = 650L
+        }
+        val caption = ObjectAnimator.ofFloat(binding.tvSplashCaption, View.ALPHA, 0f, 1f).apply {
+            startDelay = 1480L
+            duration = 650L
+        }
+        val progress = ObjectAnimator.ofFloat(binding.splashProgress, View.SCALE_X, 0f, 1f).apply {
+            startDelay = 650L
+            duration = 1900L
+        }
+        splashAnimator = AnimatorSet().apply {
+            playTogether(brand, logo, tagline, caption, progress)
+            start()
+        }
+    }
+
+    override fun onDestroy() {
+        splashAnimator?.cancel()
+        splashAnimator = null
+        super.onDestroy()
     }
 
     override fun setupSystemBar() {
@@ -54,6 +110,9 @@ open class WelcomeActivity : BaseActivity<ActivityWelcomeBinding>() {
 
     override fun upBackgroundImage() {
         if (getPrefBoolean(PreferKey.customWelcome)) {
+            binding.splashGlow.visibility = View.GONE
+            binding.splashProgress.visibility = View.GONE
+            binding.tvSplashCaption.visibility = View.GONE
             kotlin.runCatching {
                 when (ThemeConfig.getTheme()) {
                     Theme.Dark -> {
