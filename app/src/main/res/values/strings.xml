@@ -3,7 +3,7 @@
     <!--App-->
     <string name="app_name">视界</string>
     <string name="app_name_a">视界</string>
-    <string name="app_name_debug" translatable="false">视界D</string>
+    <string name="app_name_debug" translatable="false">视界</string>
     <string name="receiving_shared_label">Legado·search</string>
     <string name="tip_perm_request_storage">Legado needs storage access to find and read books. please go "App Settings" to allow "Storage permission".</string>
 
