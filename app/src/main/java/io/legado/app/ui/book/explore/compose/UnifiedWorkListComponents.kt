@@ -34,7 +34,6 @@ import androidx.compose.material.icons.filled.Image
 import androidx.compose.material.icons.filled.Sort
 import androidx.compose.material.icons.filled.ViewColumn
 import androidx.compose.material.icons.filled.ViewList
-import androidx.compose.ui.graphics.Color
 import androidx.compose.material3.CircularProgressIndicator
 import androidx.compose.material3.MaterialTheme
 import androidx.compose.material3.Text
@@ -175,7 +174,7 @@ private fun UnifiedListControlButton(
         modifier = Modifier,
     ) {
         IconButton(onClick = onClick, modifier = Modifier.size(40.dp)) {
-            Icon(icon, contentDescription = description, modifier = Modifier.size(18.dp), tint = Color(0xFF5B7BA8))
+            Icon(icon, contentDescription = description, modifier = Modifier.size(18.dp), tint = MaterialTheme.colorScheme.primary)
         }
     }
 }
