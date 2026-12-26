@@ -4,8 +4,6 @@ on:
   push:
     branches:
       - bookshelf-new-work-cards-dev
-    paths:
-      - '.github/workflows/build-releaseS-universal.yml'
 
 permissions:
   contents: read
