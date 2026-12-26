@@ -196,11 +196,17 @@ abstract class BaseActivity<VB : ViewBinding>(
 
     open fun onCompatOptionsItemSelected(item: MenuItem) = super.onOptionsItemSelected(item)
 
+    private fun isBlackGoldNightTheme(): Boolean =
+        AppConfig.isNightTheme && ThemeConfig.getDurConfig(this).themeName == "黑金"
+
     open fun initTheme() {
         when (theme) {
             Theme.Transparent -> setTheme(R.style.AppTheme_Transparent)
             Theme.Dark -> {
-                setTheme(R.style.AppTheme_Dark)
+                setTheme(
+                    if (isBlackGoldNightTheme()) R.style.AppTheme_Dark_BlackGold
+                    else R.style.AppTheme_Dark
+                )
                 window.decorView.applyBackgroundTint(backgroundColor)
             }
 
@@ -213,7 +219,10 @@ abstract class BaseActivity<VB : ViewBinding>(
                 if (ColorUtils.isColorLight(primaryColor)) {
                     setTheme(R.style.AppTheme_Light)
                 } else {
-                    setTheme(R.style.AppTheme_Dark)
+                    setTheme(
+                        if (isBlackGoldNightTheme()) R.style.AppTheme_Dark_BlackGold
+                        else R.style.AppTheme_Dark
+                    )
                 }
                 window.decorView.applyBackgroundTint(backgroundColor)
             }
