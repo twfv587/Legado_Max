@@ -30,6 +30,7 @@ import androidx.compose.foundation.shape.RoundedCornerShape
 import androidx.compose.material.icons.Icons
 import androidx.compose.material.icons.filled.FilterList
 import androidx.compose.material.icons.filled.GridView
+import androidx.compose.material.icons.filled.Image
 import androidx.compose.material.icons.filled.Sort
 import androidx.compose.material.icons.filled.TextFields
 import androidx.compose.material.icons.filled.ViewColumn
@@ -67,6 +68,7 @@ internal fun UnifiedListToolbar(
 internal enum class UnifiedWorkLayout {
     GRID,
     ROW,
+    TEXT,
     POSTER,
 }
 
@@ -84,6 +86,7 @@ internal fun UnifiedWorkCard(
     when (layout) {
         UnifiedWorkLayout.GRID -> NewWorkGridCard(book, data, modifier, coverAspectOverride = coverAspectOverride, onClick = onClick, onLongClick = onLongClick)
         UnifiedWorkLayout.TEXT -> NewWorkTextCard(book, data, modifier, onClick = onClick, onLongClick = onLongClick)
+        UnifiedWorkLayout.POSTER -> NewWorkGridCard(book, data, modifier, coverAspectOverride = coverAspectOverride ?: (2f / 3f), onClick = onClick, onLongClick = onLongClick)
         UnifiedWorkLayout.ROW -> NewWorkRowCard(book, data, modifier, onClick = onClick, onLongClick = onLongClick)
     }
 }
@@ -154,6 +157,7 @@ internal fun UnifiedListControlBar(
             val icon = when (layout) {
                 UnifiedWorkLayout.GRID -> Icons.Default.GridView
                 UnifiedWorkLayout.ROW -> Icons.Default.ViewList
+                UnifiedWorkLayout.TEXT -> Icons.Default.TextFields
                 UnifiedWorkLayout.POSTER -> Icons.Default.Image
             }
             UnifiedListControlButton(icon, "切换列表布局", onLayout)
