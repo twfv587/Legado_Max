@@ -1976,3 +1976,25 @@
 4. 作品详情：小说/漫画/视频/音频封面比例、标题信息、主次操作、标签、简介、章节/选集、作者其他作品和来源信息。
 5. 人物详情：有头像/无头像、有简介/无简介、有扩展资料/无扩展资料、收藏按钮、作品列表布局、筛选/排序、跳页、自动加载更多、错误/空状态。
 6. 发现页和人物页必须验证旧书源兼容性；无能力声明时不得显示伪造的人物或筛选入口。
+
+
+### 2026-12-26 — Phase 24 / Release S 构建错误修复
+
+**错误来源**
+
+- Release S Universal APK 工作流：`51930458659`
+- 失败任务：`Build releaseS Universal APK`
+- 编译文件：`app/src/main/java/io/legado/app/ui/book/read/config/ReadStyleDialog.kt`
+- 错误：第 47 行使用 `ColorDrawable`，但文件缺少对应 import，导致 `Unresolved reference: ColorDrawable`。
+
+**修复**
+
+- 在 `ReadStyleDialog.kt` 补充 `import android.graphics.drawable.ColorDrawable`。
+- 不改变 Dialog 窗口背景、布局、阅读样式配置或阅读业务逻辑。
+
+**验证情况**
+
+- 同一提交的 Quick Lint / Compile 工作流已通过编译检查与 Kotlin 格式检查；Android Lint 当时仍在执行。
+- APK 工作流在完整 Release Kotlin 编译阶段失败，尚未生成 APK。
+- 本次已提交修复：`a491b103` — `fix(theme): import ColorDrawable in read style dialog`。
+- 修复后的 Quick Lint / Compile 与 Release S Universal APK 工作流需重新完成；通过后再进入三页面真机验证。
