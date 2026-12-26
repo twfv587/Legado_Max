@@ -1454,3 +1454,76 @@ Drawable 静态扫描完成后，开始从资源层转向 Kotlin/Compose 运行�
 - 后续继续沿 Git Tree 分批检查 Adapter、Activity、Fragment、Dialog、Popup、播放器、阅读器、下载/缓存、书源管理、RSS、设置等模块。
 - 需要继续追踪 XML 资源色在运行时是否被 tint 覆盖，以及颜色状态列表是否由 ThemeStore 动态生成。
 - 本轮未修改 Kotlin/XML/Drawable 业务代码，没有触发 APK 构建。
+
+
+## 29. 第十一轮审计：播放器、阅读器与通用弹窗颜色链路
+
+> 审计分支：`bookshelf-new-work-cards-dev`  
+> 本轮审计起点 HEAD：`df1b733a7325ad01babe465ad7f90ec0c21991fb`  
+> 本轮只读源码审计；未修改 App 业务代码，未构建 APK。
+
+### 29.1 播放器控制层与视频信息面板
+
+本轮检查：
+
+- `ui/video/VideoPlayerActivity.kt`
+- `ui/video/VideoInfoPanel.kt`
+- `ui/video/config/VideoSettingsContent.kt`
+- `ui/video/player/ChoiceEpisodeDialog.kt`
+- `ui/video/player/ChoiceSpeedDialog.kt`
+- `ui/video/player/VideoPlayer.kt`
+
+发现：
+
+1. 视频信息面板的 Compose 区域使用 `MaterialTheme.colorScheme`，能够继承主题表面色和文字色。
+2. `VideoPlayerActivity` 根视图使用主题背景色；Toolbar菜单图标 tint 取主文字色，仍需保留来源登录、收藏等菜单的动态显隐与状态。
+3. `VideoPlayer` 播放器进度条已使用 ThemeStore 强调色作为已播放色，但缓冲区仍有固定蓝色 `0xFF29B6F6`，未播放轨道使用灰色。该蓝色是媒体进度状态层，不应直接把整条进度轨道改为金色；建议后续将已播放/缓冲/未播放分别定义为媒体语义 Token。
+4. 播放器画面区域的白色文字和黑色/半透明控件底色属于视频叠加控制层的对比度设计，不能套用普通页面卡片样式。
+5. `ChoiceEpisodeDialog` 是传统自建 Dialog，包含硬编码深色背景 `0xE6121212`、卡片色 `0xFF151A22`、半透明白字 `0xCCFFFFFF` 和白色选中图标。这套选集 UI 没有直接跟随 ThemeStore/Material3 ColorScheme，属于黑金主题的明确适配候选。
+6. 倍速 Dialog 本轮未发现直接硬编码颜色命中；仍需结合其布局、Window Theme 和宿主上下文确认实际外观。
+
+### 29.2 小说阅读器菜单
+
+检查 `ui/book/read/ReadMenu.kt`：
+
+- 阅读菜单背景色、正文文字色、顶栏文字色和底栏文字色会根据阅读设置、背景亮度和沉浸式菜单配置动态计算。
+- 菜单按键按压态由 `Selector.colorBuild()` 基于当前菜单背景生成。
+- 自定义按钮和自动亮度图标使用 ThemeStore 强调色。
+- 该菜单属于阅读器专用 UI，其颜色由阅读背景/字体配置共同决定；不能强行覆盖成黑金页面表面色。
+- 黑金改造只应影响阅读器外围系统入口、通用弹窗或用户未自定义的控件，不得覆盖用户设定的正文背景、文字颜色、透明度和沉浸式菜单行为。
+
+检查 `ui/book/read/config/ReadStyleDialog.kt`、`BgTextConfigDialog.kt`：
+
+- 阅读样式设置弹窗按当前阅读背景亮度动态选择主文字色。
+- 背景色、文字强调色、下划线色等由用户选择器持久化，属于阅读器个性化数据。
+- 背景颜色选择器存在默认回退色 `#015A86`；这是用户未设置背景色时的阅读背景回退值，不是 App 品牌色，不能在全局换肤时直接替换。
+- 下划线预览字母的黑/白文字根据用户选择颜色亮度计算，需保留。
+
+### 29.3 漫画阅读器
+
+检查 `ui/book/manga/ReadMangaActivity.kt` 和 `ui/book/read/MangaMenu.kt`：
+
+- 漫画页面内容画布使用专用 `book_ant_10` 背景和白色加载提示色。
+- 漫画菜单根据当前阅读背景计算标题栏、底部菜单文字色，并通过菜单 tint 传递。
+- 漫画画面、墨水屏/灰阶处理、加载状态和菜单层必须分开审计；内容画布不能因全 App 黑金化而自动换成黑金卡片。
+
+### 29.4 通用 Compose 弹窗与底部面板
+
+检查：
+
+- `ui/widget/components/dialog/AppDialogScaffold.kt`
+- `AppAdaptiveDialog.kt`
+- `AppConfirmDialog.kt`
+- `ui/widget/components/modalBottomSheet/AppModalBottomSheet.kt`
+
+确认这些公共 Compose 组件主要使用 `MaterialTheme.colorScheme`、`pageCardContainerColor()`、`pageTopBarColors()` 和 Material Shapes。确认弹窗的危险操作使用 `colorScheme.error`，普通确认使用 `colorScheme.primary`。因此黑金主题主要通过既有主题 Token 即可覆盖这些公共弹窗，不需要逐个写死黑金色值；危险操作仍应保留错误语义色。
+
+### 29.5 本轮结论与后续工作
+
+- 公共 Compose 弹窗的主题适配基础较好；主要风险集中在传统自建 Dialog、播放器控制层和阅读/漫画专用 UI。
+- `ChoiceEpisodeDialog` 深色硬编码配色与黑金预设存在视觉不一致风险，应列入后续适配清单。
+- 播放器缓冲色固定蓝色，需要定义媒体专用 Token，保留播放进度、缓冲和未播放状态区分。
+- 阅读器用户自定义背景、字体、强调色、下划线和漫画内容画布必须保持独立，不能纳入全局品牌色覆盖。
+- 本轮成功读取10个核心 Kotlin 文件；本轮属于重点模块抽查，并非所有 Dialog、Popup、播放器/阅读器文件全量完成。
+- 尚需继续审计传统 Dialog 的 Window Theme、XML 背景/文字 selector、PopupWindow tint，以及未纳入本轮的音频弹窗、播放器浮窗和阅读器工具菜单。
+- 本轮未修改 App Kotlin/XML/Drawable 业务代码，没有触发 APK 构建。
