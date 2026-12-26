@@ -3,6 +3,7 @@ package io.legado.app.ui.theme
 import android.view.ViewGroup
 import androidx.compose.material3.MaterialTheme
 import androidx.compose.material3.Surface
+import androidx.compose.foundation.border
 import androidx.compose.runtime.Composable
 import androidx.compose.runtime.rememberCompositionContext
 import androidx.compose.runtime.rememberUpdatedState
@@ -13,8 +14,8 @@ import androidx.compose.ui.graphics.Color
 import androidx.compose.ui.graphics.Shape
 import androidx.compose.ui.graphics.toArgb
 import androidx.compose.ui.platform.ComposeView
-import androidx.compose.ui.unit.dp
 import androidx.compose.ui.platform.LocalDensity
+import androidx.compose.ui.unit.dp
 import androidx.compose.ui.viewinterop.AndroidView
 import com.qmdeve.blurview.widget.BlurViewGroup
 
@@ -33,7 +34,7 @@ fun ThemeGlassSurface(
     content: @Composable () -> Unit,
 ) {
     val colors = MaterialTheme.colorScheme
-    val density = androidx.compose.ui.platform.LocalDensity.current
+    val density = LocalDensity.current
     val radiusPx = with(density) { 18.dp.toPx() }
     val cornerRadiusPx = with(density) { 22.dp.toPx() }
     val overlayColor = colors.surface.copy(alpha = 0.60f).toArgb()
