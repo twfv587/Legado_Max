@@ -475,3 +475,82 @@ BaseComposeDialogFragment 继承 BaseDialogFragment，并在 ComposeView 中显�
 | Compose Dialog Fragment | DialogFragment Window + Compose LegadoTheme | Window Theme 与 Compose ColorScheme 同步 |
 
 **本轮仍属于基础设施定点审计，未完成全仓直接 API 调用点统计。没有修改 App Kotlin、XML、资源或业务逻辑；没有触发 APK 构建。**
+
+
+## 17. 第七轮审计：全仓资源树复核与 XML 菜单/窗口主题盘点
+
+### 17.1 当前分支与仓库规模复核
+
+本轮直接读取目标分支 Git Tree，并确认返回的 Tree 未截断。当前审计基线：
+
+- 分支：`bookshelf-new-work-cards-dev`
+- HEAD：`ee543e55447e5b743a11c61267669658c9aa194c`
+- 跟踪文件：3,106
+- Kotlin 文件：1,501
+- XML Layout：251
+- XML Values：18
+- XML Menu：109
+
+与早期盘点相比，跟踪文件数由 3,105 变为 3,106。后续统计应以本轮完整 Tree 为准。
+
+### 17.2 Dialog/Popup/Menu 命名候选口径修正
+
+本轮对全仓 Kotlin 路径重新筛选，文件名包含 Dialog、Popup、BottomSheet 或 Menu 的候选共 **164 个**。此前报告第 13 节统计的 **148 个**限定在 `ui/` 目录，两个数字统计范围不同，并不矛盾：
+
+| 统计口径 | 数量 | 用途 |
+|---|---:|---|
+| UI 目录内命名候选 | 148 | 业务页面域分类 |
+| 全仓 Kotlin 命名候选 | 164 | 补入 base/lib/utils 等基础设施和工具类 |
+
+两组数据均为文件名候选，不能解释为实际弹窗数量，也不能直接用于估算改造工作量。真实窗口清单必须以实际 API 创建调用、宿主页面、复用关系为依据。
+
+### 17.3 XML 菜单资源进入正式迁移范围
+
+完整 Tree 中发现 **109 个 XML Menu 资源**。覆盖范围包括：
+
+- 主导航、首页、书架、发现；
+- 阅读器、漫画、书签、目录、搜索；
+- 书源、规则编辑、词典、替换；
+- RSS 订阅、文章、收藏；
+- 音频、视频播放；
+- 备份恢复、文件选择、字体选择；
+- 主题、导航栏、顶栏、气泡配置；
+- 日志、崩溃信息、调试和导入流程。
+
+因此菜单不是弹窗审计的附属项，而是独立的全局视觉迁移对象。后续需核对 MenuInflater/Toolbar/PopupMenu/ContextMenu 的实际调用者，并保留菜单项可见性、启用状态、快捷操作和动态菜单生成逻辑。
+
+### 17.4 XML Window/Popup 样式的已确认入口
+
+本轮读取 `values/styles.xml` 与 `values-night/styles.xml` 全文，确认：
+
+| 资源 | 当前作用 | 黑金迁移要求 |
+|---|---|---|
+| `Base.AppTheme` | AppCompat DayNight 基础主题；定义主色、强调色、状态栏及 PopupMenu Style | 作为传统 View/Window 的统一语义色入口 |
+| `AppTheme.Light` / `AppTheme.Dark` | 日间/夜间 ActionBar Overlay | 分别映射日夜语义色，不混用固定亮色 |
+| `AppTheme.PopupOverlay` | Popup Overlay；values 与 values-night 分别继承 Light/Dark Overlay | 保留日夜分离，统一菜单文字/强调色 |
+| `Style.PopupMenu` | AppCompat PopupMenu，背景来自 `@drawable/bg_popup_menu` | 需追踪 drawable 及菜单文字颜色，不能只换主题 Accent |
+| `Style.MenuItemText` | 平台菜单项文字样式 | 纳入文字颜色、字号与可读性检查 |
+| `dialog_style` | 平台 Theme.Dialog，透明 Window 背景、无标题 | 追踪实际使用位置，不能贸然统一为不透明卡片 |
+| `TextActionMenuAnimation` | 文本操作菜单进入/退出动画 | 保留现有动画语义，后续统一动效时需回归 |
+| `Activity.Permission` | 透明、半透明状态栏的权限 Activity Theme | 作为特殊 Window 单独处理，不套普通页面 Surface |
+
+`values-night/styles.xml` 当前只覆盖部分样式，例如 PopupOverlay 与阴影资源；它不是 `values/styles.xml` 的完整副本。后续需要按 Android 资源覆盖规则核对哪些值继承、哪些值被 night 资源替换，不能机械复制整份 styles.xml。
+
+### 17.5 本轮结论与未完成项
+
+已确认：
+1. 全仓命名候选比 UI 目录候选多 16 个，主要是基础设施和工具代码。
+2. XML 菜单资源共有 109 个，应纳入全 App 黑金迁移矩阵。
+3. PopupMenu 通过 Base.AppTheme、Style.PopupMenu、bg_popup_menu 与菜单文字样式共同决定外观。
+4. PopupOverlay 有独立日夜定义；dialog_style 和 TextActionMenuAnimation 需要按真实使用点单独迁移。
+5. 当前代码搜索索引未提供可用的全仓结果，因此不能据此宣称直接 API 调用点已经扫描完成。
+
+仍待完成：
+- 全量扫描 Kotlin 中 Dialog/AlertDialog/DropdownMenu/Popup/PopupWindow/BottomSheetDialog/ProgressDialog/PopupMenu 等直接创建调用；
+- 追踪 109 个 XML Menu 的实际 inflate/显示入口和调用页面；
+- 递归核对 XML 中 window、dialogTheme、alertDialogTheme、popupMenuStyle、popupBackground、ThemeOverlay 和 Activity Theme 的引用；
+- 将 API 调用点与 164 个命名候选文件去重，生成真实窗口与菜单调用清单；
+- 完成逐页面功能/状态矩阵和真机截图基线；
+- 冻结黑金 Design Tokens。
+
+**本轮仅更新审计结论；没有修改 App Kotlin、XML、资源或业务逻辑，没有触发 APK 构建。**
