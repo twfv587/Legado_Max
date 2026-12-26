@@ -1004,3 +1004,31 @@
 **下一步**
 
 - 继续处理经典发现页面：检查旧版书源列表、展开分类区域、顶栏与菜单的黑金视觉一致性，并确保旧版书源分类规则、分组、排序、搜索和操作保持原样。
+
+### 2026-12-26 — Phase 3 / 发现页批次 3：经典发现书源行与展开分类控件适配
+
+**修改文件**
+
+- app/src/main/java/io/legado/app/ui/main/explore/compose/ExploreSourceRow.kt
+- app/src/main/java/io/legado/app/ui/main/explore/compose/ExploreKindChip.kt
+- app/src/main/java/io/legado/app/ui/main/explore/compose/ExploreKindTextField.kt
+
+**改动内容**
+
+- 经典发现书源列表行标题容器由 onSurface 透明叠色改为 Material3 surfaceContainerHigh，避免黑金模式下用暖白前景色叠加产生偏灰亮块，和新版发现首页书源卡片使用同一表面层级。
+- 经典发现展开后的 URL / button / toggle 分类胶囊统一使用 surfaceContainerLow；文本输入型分类控件也使用 surfaceContainerLow，与新版分类抽屉和新版首页的分组容器保持一致。
+- 分类文字、输入文字、光标、辅助提示、加载指示器、展开箭头仍使用既有主题语义色；危险状态与错误提示不改色。
+- `ExploreKindSelectField` 的 FilterChip、OutlinedTextField 继续使用 Material3 默认主题色；不覆盖书源声明的分类布局样式、网格占格算法和筛选值。
+- 经典发现仍由原有 View Toolbar + Compose 书源列表组成；TitleBar 继续走 TopBarConfig / AppCompat 黑金主题，搜索、排序、分组菜单和书源长按菜单的业务逻辑未改。
+
+**验证状态**
+
+- 已检查 `ExploreFragment` 的新旧模式切换：经典模式保留 TitleBar 搜索、排序、分组和三点菜单；新版模式仍由 DiscoveryHomePage 提供首页头部与发现分类入口。
+- 已检查 `fragment_explore.xml` 根布局未写死不透明背景，继续保留主题窗口背景和用户壁纸设置。
+- 已检查 HTML/WebView 分类内容承载链路：书源提供的网页/富文本内容不强制套用 App 黑金颜色，避免破坏站点自身样式。
+- 本批仅调整经典发现列表与分类控件表面色，不改搜索过滤、排序、分组、展开、书源 JS、HTML/WebView、分页或导航行为。
+- CI / APK 结果待本轮提交触发的工作流完成后记录；真机验收按计划统一安排。
+
+**下一步**
+
+- 复核发现页 View Toolbar 的搜索框、排序/分组图标、三点菜单与弹出菜单在黑金主题下的色彩入口，完成发现页面阶段收尾。

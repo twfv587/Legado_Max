@@ -35,7 +35,7 @@ internal fun ExploreKindChip(
     Box(
         modifier = modifier
             .clip(composeActionShape())
-            .background(MaterialTheme.colorScheme.surfaceVariant)
+            .background(MaterialTheme.colorScheme.surfaceContainerLow)
             .clickable(onClick = onClick)
             .padding(
                 horizontal = LocalExploreKindChipPadding.current,

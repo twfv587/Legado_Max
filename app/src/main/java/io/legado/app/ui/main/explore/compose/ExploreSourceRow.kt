@@ -85,7 +85,7 @@ internal fun ExploreSourceRow(
                     .fillMaxWidth()
                     .clip(composePanelShape())
                     .background(
-                        MaterialTheme.colorScheme.onSurface.copy(alpha = AppDimens.EXPLORE_TITLE_BG_ALPHA),
+                        MaterialTheme.colorScheme.surfaceContainerHigh,
                     )
                     .combinedClickable(
                         onClick = { actions.onToggleExpand(sourceItem) },

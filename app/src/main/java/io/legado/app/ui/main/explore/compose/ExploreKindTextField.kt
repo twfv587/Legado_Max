@@ -82,7 +82,7 @@ internal fun ExploreKindTextField(
             Box(
                 modifier = Modifier
                     .clip(composeActionShape())
-                    .background(MaterialTheme.colorScheme.surfaceVariant)
+                    .background(MaterialTheme.colorScheme.surfaceContainerLow)
                     .padding(
                         horizontal = AppDimens.exploreKindHorizontalPadding,
                         vertical = AppDimens.exploreKindVerticalPadding,
