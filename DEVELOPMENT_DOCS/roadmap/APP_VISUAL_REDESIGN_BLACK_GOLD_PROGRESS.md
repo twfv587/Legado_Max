@@ -2126,3 +2126,30 @@
 - 最新 Quick Lint and Compile：run `52011542555`；提交信息检查、Kotlin Compile Check、Spotless/KtLint 均已通过，Android Lint 当时仍在执行。
 - 最新 Release S Universal APK：run `52011542542`，首次构建失败。失败点是 `BookshelfGridItem.kt` 移除旧卡片容器时，误删了进度条绘制仍需使用的 `foundation.background` import；不是卡片材质 API 或 Kotlin 类型错误。
 - 本次补回该 import，后续以修复提交触发的最新工作流为准；修复后的 APK 尚未得到结果。
+
+
+### 2026-12-27 — 全主题玻璃卡片系统 / 第一批：共享材质入口与作品卡片
+
+**目标**
+
+将此前仅在黑金主题生效的卡片材质改为全主题通用。统一圆角轮廓、半透明表面、边缘描线与层次；颜色全部从当前 Material3 色板读取，不把其他主题改成黑金。
+
+**分支与范围**
+
+- 分支：`bookshelf-new-work-cards-dev`
+- 修改共享材质入口 `ui/theme/AppCardStyle.kt`。
+- 修改共享作品卡片 `NewWorkListCards.kt`，让书架网格、发现/搜索等复用作品卡片的入口不再依赖黑金主题判断。
+- 其他已接入 `appCardSurface` 的 Compose 卡片将随共享入口统一获得新材质；尚未接入的 Compose 与 XML/View 卡片仍需逐类盘点和迁移。
+
+**实现说明**
+
+- 移除 `rememberIsBlackGoldTheme()` 对共享卡片材质的限制。
+- 卡片渐变、描边均读取当前主题的 `surfaceContainerHigh`、`surfaceContainerLow`、`surface`、`outlineVariant` 与 `onSurface`。
+- 作品网格卡片统一内边距；作品行卡片不再额外叠加黑金专用背景分支。
+- 不改变卡片业务点击、长按、封面加载及状态覆盖层。
+- 本批未实现真正的“背景采样模糊”。Compose 的普通 `Modifier.blur` 只会模糊卡片自身绘制内容，并不能模糊卡片后面的页面背景；不能把这种效果冒充背景磨砂。先落地跨主题半透明玻璃表面，后续单独评估 Android 版本兼容、背景采样实现与滚动性能，再决定是否加入真实 backdrop blur。
+
+**验证边界**
+
+- 本批属于共享材质入口和共享作品卡片的第一批代码修改，不代表 XML/View 或全部页面卡片已完成。
+- 需要以本提交触发的 Quick Lint、Android Lint 和 Release S Universal APK 结果验证编译；尚未真机验收。

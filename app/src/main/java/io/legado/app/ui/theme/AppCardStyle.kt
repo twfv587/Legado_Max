@@ -12,13 +12,18 @@ import androidx.compose.ui.graphics.Color
 import androidx.compose.ui.graphics.Shape
 import androidx.compose.ui.unit.dp
 
-/** 黑金主题下共享的深色渐变卡片表面；其他主题不改变原有样式。 */
+/**
+ * 全主题共享的玻璃质感卡片表面。
+ *
+ * 形状、半透明层次和边缘高光统一；具体色相完全来自当前 MaterialTheme，
+ * 因此黑金、普通深色、浅色及用户自定义主题均保留各自配色。
+ */
 @Composable
 fun Modifier.appCardSurface(
     shape: Shape = RoundedCornerShape(16.dp),
     enabled: Boolean = true,
 ): Modifier {
-    if (!enabled || !rememberIsBlackGoldTheme()) return this
+    if (!enabled) return this
     val colors = MaterialTheme.colorScheme
     return this
         .clip(shape)
@@ -26,18 +31,28 @@ fun Modifier.appCardSurface(
             Brush.linearGradient(
                 colors = listOf(
                     colors.surfaceContainerHigh.copy(alpha = 0.82f),
-                    colors.surfaceContainerLow.copy(alpha = 0.66f),
+                    colors.surfaceContainerLow.copy(alpha = 0.74f),
+                    colors.surface.copy(alpha = 0.78f),
                 ),
             ),
         )
         .border(
             width = 0.9.dp,
-            color = colors.primary.copy(alpha = 0.34f),
+            brush = Brush.linearGradient(
+                colors = listOf(
+                    colors.onSurface.copy(alpha = 0.16f),
+                    colors.outlineVariant.copy(alpha = 0.52f),
+                    colors.onSurface.copy(alpha = 0.08f),
+                ),
+            ),
             shape = shape,
         )
 }
 
-/** 黑金主题下让 Card/Surface 容器透明，以显示统一渐变材质。 */
+/**
+ * Card 容器本身透明，统一显示 appCardSurface 绘制的主题化玻璃表面。
+ * defaultColor 保留在签名中，避免现有调用点需要同时迁移。
+ */
+@Suppress("UNUSED_PARAMETER")
 @Composable
-fun appCardContainerColor(defaultColor: Color): Color =
-    if (rememberIsBlackGoldTheme()) Color.Transparent else defaultColor
+fun appCardContainerColor(defaultColor: Color): Color = Color.Transparent

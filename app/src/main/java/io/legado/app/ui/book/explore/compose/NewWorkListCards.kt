@@ -43,7 +43,6 @@ import io.legado.app.ui.widgets.work.WorkMediaKind
 import io.legado.app.ui.widgets.work.defaultWorkCoverAspect
 import io.legado.app.ui.widgets.work.WorkCoverBadges
 import io.legado.app.ui.theme.appCardSurface
-import io.legado.app.ui.theme.rememberIsBlackGoldTheme
 
 private fun SearchBook.workMediaLabel(): String = when {
     (type and io.legado.app.constant.BookType.video) != 0 -> "视频"
@@ -63,7 +62,6 @@ private fun NewWorkCover(
     overlayTitle: String? = null,
     coverOverlay: @Composable BoxScope.() -> Unit = {},
 ) {
-    val isBlackGold = rememberIsBlackGoldTheme()
     val aspect = aspectOverride?.takeIf { it in 0.5f..1.9f }
         ?: data.coverAspect?.takeIf { it in 0.5f..1.9f }
         ?: defaultWorkCoverAspect(data.mediaKind)
@@ -72,12 +70,10 @@ private fun NewWorkCover(
             .then(if (coverSlotHeight == null) Modifier.aspectRatio(aspect) else Modifier.height(coverSlotHeight))
             .clip(RoundedCornerShape(6.dp))
             .background(MaterialTheme.colorScheme.surfaceContainerHigh)
-            .then(
-                if (isBlackGold) Modifier.border(
-                    width = 0.75.dp,
-                    color = MaterialTheme.colorScheme.primary.copy(alpha = 0.28f),
-                    shape = RoundedCornerShape(6.dp),
-                ) else Modifier
+            .border(
+                width = 0.75.dp,
+                color = MaterialTheme.colorScheme.outlineVariant.copy(alpha = 0.58f),
+                shape = RoundedCornerShape(6.dp),
             ),
         contentAlignment = Alignment.Center,
     ) {
@@ -150,11 +146,10 @@ fun NewWorkGridCard(
     onLongClick: (() -> Unit)? = null,
 ) {
     val cardShape = RoundedCornerShape(14.dp)
-    val isBlackGold = rememberIsBlackGoldTheme()
     Column(
         modifier = modifier
             .appCardSurface(cardShape)
-            .then(if (isBlackGold) Modifier.padding(6.dp) else Modifier)
+            .padding(6.dp)
             .combinedClickable(onClick = onClick, onLongClick = onLongClick),
         verticalArrangement = Arrangement.spacedBy(4.dp),
     ) {
@@ -203,25 +198,10 @@ fun NewWorkRowCard(
     extraContent: @Composable ColumnScope.() -> Unit = {},
     glassSurface: Boolean = true,
 ) {
-    val isBlackGold = rememberIsBlackGoldTheme()
     val rowShape = RoundedCornerShape(16.dp)
     Row(
         modifier = modifier
             .appCardSurface(rowShape, enabled = glassSurface)
-            .then(
-                if (!isBlackGold || !glassSurface) {
-                    Modifier
-                        .clip(rowShape)
-                        .background(MaterialTheme.colorScheme.surfaceContainerLow)
-                        .then(
-                            if (isBlackGold) Modifier.border(
-                                width = 0.75.dp,
-                                color = MaterialTheme.colorScheme.primary.copy(alpha = 0.22f),
-                                shape = rowShape,
-                            ) else Modifier
-                        )
-                } else Modifier
-            )
             .combinedClickable(onClick = onClick, onLongClick = onLongClick)
             .padding(10.dp),
         horizontalArrangement = Arrangement.spacedBy(12.dp),
