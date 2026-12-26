@@ -544,3 +544,12 @@ Phase 0 审计报告：[APP_VISUAL_REDESIGN_PHASE0_AUDIT.md](APP_VISUAL_REDESIGN
 - Material `?attr` 控件颜色属性应继续由 Theme 提供，不应被静态色值覆盖。
 
 详情见 [Phase 0 审计报告第 25.6 节](APP_VISUAL_REDESIGN_PHASE0_AUDIT.md#256-drawable-扫描续批累计-210275并纳入-vector-硬编码色)。
+
+
+### 13.5 本轮新增：Drawable XML 静态扫描完成
+
+- 275/275 Drawable XML 已完成资源引用与硬编码颜色检查。
+- 发现播放器控制层、进度条、缓冲色、输入光标、状态选择器、高亮规则编辑器等独立语义；这些资源不能直接套用通用金色。
+- Drawable 定义扫描完成，但 Kotlin 调用者、运行时 tint、Compose 颜色和 ThemeStore 映射仍待追踪。
+
+详情见 [Phase 0 审计报告第 25.7 节](APP_VISUAL_REDESIGN_PHASE0_AUDIT.md#257-drawable-xml-全量扫描完成275275)。
