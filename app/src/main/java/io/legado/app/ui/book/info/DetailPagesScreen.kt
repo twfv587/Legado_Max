@@ -3,6 +3,8 @@ package io.legado.app.ui.book.info
 import android.widget.ImageView
 import androidx.activity.compose.BackHandler
 import androidx.compose.foundation.background
+import androidx.compose.foundation.BorderStroke
+import androidx.compose.foundation.border
 import androidx.compose.foundation.clickable
 import androidx.compose.foundation.text.selection.SelectionContainer
 import androidx.compose.foundation.gestures.detectTransformGestures
@@ -111,6 +113,7 @@ import io.legado.app.ui.book.explore.compose.UnifiedWorkCard
 import io.legado.app.ui.book.explore.compose.UnifiedWorkLayout
 import io.legado.app.ui.widgets.work.resolveWorkCoverUrl
 import io.legado.app.ui.widgets.work.toWorkCardData
+import io.legado.app.ui.theme.rememberIsBlackGoldTheme
 import kotlinx.coroutines.flow.collect
 import kotlinx.coroutines.flow.distinctUntilChanged
 
@@ -238,10 +241,22 @@ internal fun DetailPagesScreen(
         }
 
         item {
-            Column(
-                Modifier.fillMaxWidth().padding(start = 20.dp, end = 20.dp, top = 14.dp, bottom = 18.dp),
-                verticalArrangement = Arrangement.spacedBy(18.dp),
+            val isBlackGold = rememberIsBlackGoldTheme()
+            Surface(
+                modifier = Modifier.fillMaxWidth().padding(start = 20.dp, end = 20.dp, top = 14.dp, bottom = 18.dp),
+                shape = RoundedCornerShape(22.dp),
+                color = if (isBlackGold) MaterialTheme.colorScheme.surfaceContainerLow
+                    else androidx.compose.ui.graphics.Color.Transparent,
+                border = if (isBlackGold) BorderStroke(
+                    1.dp,
+                    MaterialTheme.colorScheme.primary.copy(alpha = 0.24f),
+                ) else null,
+                tonalElevation = 0.dp,
             ) {
+                Column(
+                    Modifier.fillMaxWidth().padding(if (isBlackGold) 14.dp else 0.dp),
+                    verticalArrangement = Arrangement.spacedBy(18.dp),
+                ) {
                 if (book.isVideo) {
                     DetailCover(book, typeLabel, coverRevision, Modifier.fillMaxWidth()) { previewCoverUrl = resolveWorkCoverUrl(book.getDisplayCover(), book.bookUrl) }
                     DetailTitleBlock(book, typeLabel, author) {
@@ -323,6 +338,7 @@ internal fun DetailPagesScreen(
                             Text("更多")
                         }
                     }
+                }
                 }
             }
         }
@@ -455,11 +471,20 @@ internal fun DetailPagesScreen(
 
 @Composable
 private fun DetailCover(book: Book, label: String, coverRevision: Int, modifier: Modifier = Modifier, onPreview: () -> Unit = {}) {
+    val isBlackGold = rememberIsBlackGoldTheme()
+    val coverShape = RoundedCornerShape(12.dp)
     Box(
         modifier = modifier
             .aspectRatio(if (book.isVideo) 16f / 9f else 0.72f)
-            .clip(RoundedCornerShape(12.dp))
+            .clip(coverShape)
             .background(MaterialTheme.colorScheme.surfaceContainerHigh)
+            .then(
+                if (isBlackGold) Modifier.border(
+                    1.dp,
+                    MaterialTheme.colorScheme.primary.copy(alpha = 0.30f),
+                    coverShape,
+                ) else Modifier,
+            )
             .clickable(onClick = onPreview),
         contentAlignment = Alignment.Center,
     ) {
@@ -901,7 +926,22 @@ private fun DetailSection(
     refreshAction: Boolean = false,
     content: @Composable ColumnScope.() -> Unit,
 ) {
-    Column(Modifier.fillMaxWidth().padding(horizontal = 20.dp, vertical = 12.dp), verticalArrangement = Arrangement.spacedBy(10.dp)) {
+    val isBlackGold = rememberIsBlackGoldTheme()
+    Surface(
+        modifier = Modifier.fillMaxWidth().padding(horizontal = 20.dp, vertical = 12.dp),
+        shape = RoundedCornerShape(18.dp),
+        color = if (isBlackGold) MaterialTheme.colorScheme.surfaceContainerLow
+            else androidx.compose.ui.graphics.Color.Transparent,
+        border = if (isBlackGold) BorderStroke(
+            1.dp,
+            MaterialTheme.colorScheme.primary.copy(alpha = 0.20f),
+        ) else null,
+        tonalElevation = 0.dp,
+    ) {
+    Column(
+        Modifier.fillMaxWidth().padding(if (isBlackGold) 14.dp else 0.dp),
+        verticalArrangement = Arrangement.spacedBy(10.dp),
+    ) {
         Row(verticalAlignment = Alignment.CenterVertically) {
             Text(title, style = MaterialTheme.typography.titleMedium, fontWeight = FontWeight.SemiBold, modifier = Modifier.weight(1f))
             if (action != null && onAction != null) {
@@ -917,22 +957,42 @@ private fun DetailSection(
         }
         Column(Modifier.fillMaxWidth(), verticalArrangement = Arrangement.spacedBy(8.dp), content = content)
     }
+    }
 }
 
 @Composable
 private fun EntityChip(name: String, onClick: () -> Unit) {
-    Surface(onClick = onClick, shape = RoundedCornerShape(12.dp), color = MaterialTheme.colorScheme.secondaryContainer, contentColor = MaterialTheme.colorScheme.onSecondaryContainer) {
+    val isBlackGold = rememberIsBlackGoldTheme()
+    Surface(
+        onClick = onClick,
+        shape = RoundedCornerShape(12.dp),
+        color = if (isBlackGold) MaterialTheme.colorScheme.surfaceContainerHigh
+            else MaterialTheme.colorScheme.secondaryContainer,
+        contentColor = if (isBlackGold) MaterialTheme.colorScheme.onSurface
+            else MaterialTheme.colorScheme.onSecondaryContainer,
+        border = if (isBlackGold) BorderStroke(
+            1.dp,
+            MaterialTheme.colorScheme.primary.copy(alpha = 0.24f),
+        ) else null,
+    ) {
         Text(name, Modifier.padding(horizontal = 12.dp, vertical = 8.dp), style = MaterialTheme.typography.labelLarge, fontWeight = FontWeight.Medium)
     }
 }
 
 @Composable
 private fun TagChip(name: String, onClick: () -> Unit) {
+    val isBlackGold = rememberIsBlackGoldTheme()
     Surface(
         onClick = onClick,
         shape = RoundedCornerShape(12.dp),
-        color = MaterialTheme.colorScheme.secondaryContainer,
-        contentColor = MaterialTheme.colorScheme.onSecondaryContainer,
+        color = if (isBlackGold) MaterialTheme.colorScheme.surfaceContainerHigh
+            else MaterialTheme.colorScheme.secondaryContainer,
+        contentColor = if (isBlackGold) MaterialTheme.colorScheme.onSurface
+            else MaterialTheme.colorScheme.onSecondaryContainer,
+        border = if (isBlackGold) BorderStroke(
+            1.dp,
+            MaterialTheme.colorScheme.primary.copy(alpha = 0.24f),
+        ) else null,
     ) {
         Text(
             name,
