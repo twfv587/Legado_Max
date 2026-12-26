@@ -10,13 +10,15 @@ import androidx.compose.ui.draw.clip
 import androidx.compose.ui.graphics.Brush
 import androidx.compose.ui.graphics.Color
 import androidx.compose.ui.graphics.Shape
+import androidx.compose.ui.graphics.lerp
 import androidx.compose.ui.unit.dp
 
 /**
- * 全主题共享的玻璃质感卡片表面。
+ * 全主题共享的强调色玻璃卡片表面。
  *
- * 形状、半透明层次和边缘高光统一；具体色相完全来自当前 MaterialTheme，
- * 因此黑金、普通深色、浅色及用户自定义主题均保留各自配色。
+ * 主题表面色负责玻璃主体，primary 强调色负责轻微染色、边缘轮廓和高光。
+ * primary 来自当前 LegadoTheme 的 accentColor，因此黑金使用香槟金，
+ * 其他主题和用户自定义主题继续使用自己的强调色。
  */
 @Composable
 fun Modifier.appCardSurface(
@@ -25,24 +27,31 @@ fun Modifier.appCardSurface(
 ): Modifier {
     if (!enabled) return this
     val colors = MaterialTheme.colorScheme
+    val accent = colors.primary
+
+    // 只把少量强调色混入表面色，避免整张卡片变成高饱和纯色块。
+    val glassTop = lerp(colors.surfaceContainerHigh, accent, 0.10f)
+    val glassMiddle = lerp(colors.surfaceContainerLow, accent, 0.08f)
+    val glassBottom = lerp(colors.surface, accent, 0.06f)
+
     return this
         .clip(shape)
         .background(
             Brush.linearGradient(
                 colors = listOf(
-                    colors.surfaceContainerHigh.copy(alpha = 0.82f),
-                    colors.surfaceContainerLow.copy(alpha = 0.74f),
-                    colors.surface.copy(alpha = 0.78f),
+                    glassTop.copy(alpha = 0.90f),
+                    glassMiddle.copy(alpha = 0.86f),
+                    glassBottom.copy(alpha = 0.88f),
                 ),
             ),
         )
         .border(
-            width = 0.9.dp,
+            width = 1.15.dp,
             brush = Brush.linearGradient(
                 colors = listOf(
-                    colors.onSurface.copy(alpha = 0.16f),
-                    colors.outlineVariant.copy(alpha = 0.52f),
-                    colors.onSurface.copy(alpha = 0.08f),
+                    accent.copy(alpha = 0.72f),
+                    accent.copy(alpha = 0.48f),
+                    colors.onSurface.copy(alpha = 0.24f),
                 ),
             ),
             shape = shape,
