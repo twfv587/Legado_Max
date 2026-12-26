@@ -179,10 +179,10 @@ by appCtx.getSharedPreferences("local_plus", Context.MODE_PRIVATE) {
 
     /**
      * 是否需要更新默认主题配置
-     * version=1, 版本号低于此值时会更新默认主题为"红柚白"和"A屏黑"
+     * version=2, 版本号低于此值时会导入黑金主题预设，并保留用户当前主题
      */
     val needUpThemeConfig: Boolean
-        get() = !isLastVersion(1, "themeConfigVersion")
+        get() = !isLastVersion(2, "themeConfigVersion")
 
     /**
      * 应用版本号
