@@ -574,3 +574,13 @@ Phase 0 审计报告：[APP_VISUAL_REDESIGN_PHASE0_AUDIT.md](APP_VISUAL_REDESIGN
 - 错误色、成功/警告状态、朗读迷你栏紫色、图片预览黑白色、墨水屏纸墨色和用户导入主题均需按语义分类，不得统一替换成金色。
 - 详细证据与文件清单见 [Phase 0 审计报告第27节](APP_VISUAL_REDESIGN_PHASE0_AUDIT.md#27-第九轮审计主题运行时颜色链路与核心页面抽查)。
 - 全仓1,431个 Kotlin 文件运行时颜色 API 尚未完成全量扫描；Phase 0 继续进行，本轮没有修改 App 业务代码或构建 APK。
+
+
+### 13.8 本轮新增：传统 View / Adapter / 自定义控件颜色抽查
+
+- 本轮在 Adapter、自定义 View、RSS、视频选集、缓存与书源切换等模块成功读取11个 Kotlin 文件。
+- 发现大部分常用控件已有 ThemeStore/Material 属性接入，但仍存在传统日夜资源色和少量硬编码状态色。
+- 重点例外：视频选集选中项硬编码绿色 `Color.rgb(76, 175, 80)`；缓存列表按背景亮度选用固定日夜文字资源；书源切换评分使用红/蓝表达正负反馈。
+- 迁移时应把选中、正负反馈、已读/未读、徽标、禁用和媒体控制分别定义语义 Token，不得统一改成金色。
+- 详细文件证据见 [Phase 0 审计报告第28节](APP_VISUAL_REDESIGN_PHASE0_AUDIT.md#28-第十轮审计传统-view-adapter-与自定义控件颜色调用抽查)。
+- 本轮只更新审计文档，没有修改 App 业务代码或构建 APK；全仓 Kotlin 颜色 API 扫描仍在进行。
