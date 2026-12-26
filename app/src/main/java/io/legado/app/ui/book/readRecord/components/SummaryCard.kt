@@ -26,6 +26,9 @@ import io.legado.app.R
 import io.legado.app.ui.book.readRecord.readRecordCardBorder
 import io.legado.app.ui.book.readRecord.readRecordSecondaryTextColor
 import io.legado.app.ui.book.readRecord.readRecordSummaryCardContainerColor
+import io.legado.app.ui.theme.appCardContainerColor
+import io.legado.app.ui.theme.appCardSurface
+import io.legado.app.ui.theme.rememberIsBlackGoldTheme
 
 @Composable
 fun SummaryCard(
@@ -49,6 +52,7 @@ fun SummaryCard(
         readRecordSummaryCardContainerColor()
     }
     val border = readRecordCardBorder()
+    val isBlackGold = rememberIsBlackGoldTheme()
     val secondaryTextColor = readRecordSecondaryTextColor()
     val context = LocalContext.current
 
@@ -56,10 +60,10 @@ fun SummaryCard(
         modifier = Modifier
             .fillMaxWidth()
             .padding(horizontal = 16.dp, vertical = 12.dp)
-            .shadow(if (isDarkBackground) 0.dp else 8.dp, shape, clip = false),
+            .then(if (isBlackGold) Modifier.appCardSurface(shape) else Modifier.shadow(if (isDarkBackground) 0.dp else 8.dp, shape, clip = false)),
         shape = shape,
-        color = cardColor,
-        border = border
+        color = appCardContainerColor(cardColor),
+        border = if (isBlackGold) null else border
     ) {
         Column(
             modifier = Modifier

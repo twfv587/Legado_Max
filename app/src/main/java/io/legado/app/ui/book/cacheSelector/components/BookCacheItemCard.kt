@@ -35,6 +35,8 @@ import io.legado.app.ui.book.cacheSelector.BookCacheItem
 import io.legado.app.ui.book.cacheSelector.cacheSelectorTintContainerColor
 import io.legado.app.model.BookCover
 import io.legado.app.help.config.AppConfig
+import io.legado.app.ui.theme.appCardContainerColor
+import io.legado.app.ui.theme.appCardSurface
 
 @OptIn(ExperimentalGlideComposeApi::class)
 @Composable
@@ -53,14 +55,14 @@ fun BookCacheItemCard(
     Card(
         modifier = Modifier
             .fillMaxWidth()
-            .border(1.dp, borderColor, shape)
+            .then(if (item.isSelected) Modifier.border(1.dp, borderColor, shape) else Modifier.appCardSurface(shape))
             .clickable { onToggleSelect() },
         shape = shape,
         colors = CardDefaults.cardColors(
             containerColor = if (item.isSelected) {
                 cacheSelectorTintContainerColor(accentColor)
             } else {
-                MaterialTheme.colorScheme.surface
+                appCardContainerColor(MaterialTheme.colorScheme.surface)
             }
         )
     ) {

@@ -42,6 +42,8 @@ import androidx.compose.ui.unit.dp
 import io.legado.app.R
 import io.legado.app.help.storage.CacheDetail
 import io.legado.app.ui.book.storage.CacheItem
+import io.legado.app.ui.theme.appCardContainerColor
+import io.legado.app.ui.theme.appCardSurface
 
 @Composable
 fun CacheItemCard(
@@ -62,10 +64,13 @@ fun CacheItemCard(
             .fillMaxWidth()
             // 无障碍：合并卡片内文本节点（accessibility.md §15.2）
             .semantics(mergeDescendants = true) {}
-            .border(1.dp, borderColor, RoundedCornerShape(12.dp)),
+            .then(
+                if (item.isExpanded) Modifier.border(1.dp, borderColor, RoundedCornerShape(12.dp))
+                else Modifier.appCardSurface(RoundedCornerShape(12.dp))
+            ),
         shape = RoundedCornerShape(12.dp),
         colors = CardDefaults.cardColors(
-            containerColor = MaterialTheme.colorScheme.surface
+            containerColor = if (item.isExpanded) MaterialTheme.colorScheme.surface else appCardContainerColor(MaterialTheme.colorScheme.surface)
         )
     ) {
         Column {
