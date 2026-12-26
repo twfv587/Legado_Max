@@ -53,6 +53,7 @@ import io.legado.app.ui.main.bookshelf.restoreTagSelection
 import io.legado.app.ui.main.bookshelf.style1.books.BooksFragment
 import io.legado.app.ui.widget.RoundedTagBarView
 import io.legado.app.ui.widget.topBarContentColor
+import io.legado.app.utils.DevicePerformanceUtils
 import io.legado.app.utils.isCreated
 import io.legado.app.utils.setEdgeEffectColor
 import io.legado.app.utils.observeEvent
@@ -164,7 +165,7 @@ class BookshelfFragment1() :
         val glass = binding.contentSwitcherGlass
         val isBlackGold = AppConfig.isNightTheme &&
             ThemeConfig.getDurConfig(requireContext()).themeName == "黑金"
-        if (!isBlackGold || showProfiles) {
+        if (!isBlackGold || showProfiles || !DevicePerformanceUtils.supportsRealtimeGlass) {
             glass.release()
             glass.visibility = View.GONE
             return
@@ -184,7 +185,7 @@ class BookshelfFragment1() :
         glass.setDraggableEnabled(false)
         glass.setElasticEnabled(false)
         glass.setTouchEffectEnabled(false)
-        glass.bind(if (showProfiles) binding.composeProfiles else binding.viewPagerBookshelf)
+        glass.bind(binding.viewPagerBookshelf)
         glass.endBatchUpdate()
     }
 

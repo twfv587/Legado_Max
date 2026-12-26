@@ -50,18 +50,19 @@
             <io.legado.app.ui.widget.StableLiquidGlassView
                 android:id="@+id/content_switcher_glass"
                 android:layout_width="match_parent"
-                android:layout_height="match_parent"
+                android:layout_height="24dp"
                 android:layout_marginStart="16dp"
                 android:layout_marginEnd="16dp"
-                android:layout_marginTop="6dp"
-                android:layout_marginBottom="6dp"
+                android:layout_marginTop="12dp"
+                android:layout_marginBottom="12dp"
                 android:clickable="false"
                 android:focusable="false" />
 
             <androidx.compose.ui.platform.ComposeView
                 android:id="@+id/compose_content_switch"
                 android:layout_width="match_parent"
-                android:layout_height="match_parent" />
+                android:layout_height="wrap_content"
+                android:layout_gravity="center_vertical" />
 
         </FrameLayout>
 
