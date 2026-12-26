@@ -25,6 +25,7 @@ import io.legado.app.help.config.AppConfig
 import io.legado.app.help.source.SourceRecycleBinHelp
 import io.legado.app.lib.dialogs.SelectItem
 import io.legado.app.lib.dialogs.alert
+import io.legado.app.lib.theme.ThemeStore
 import io.legado.app.lib.theme.primaryColor
 import io.legado.app.model.ReadAloud
 import io.legado.app.model.ReadBook
@@ -99,7 +100,9 @@ requireContext().sendToClip(text)
     private fun initView() = binding.run {
         toolBar.setBackgroundColor(primaryColor)
         toolBar.setTitle(R.string.speak_engine)
-        recyclerView.setEdgeEffectColor(io.legado.app.lib.theme.ThemeStore.accentColor(requireContext()))
+        recyclerView.setEdgeEffectColor(ThemeStore.accentColor(requireContext()))
+        tvMsg.setTextColor(ThemeStore.textColorSecondary(requireContext()))
+        tvCancel.setTextColor(ThemeStore.textColorSecondary(requireContext()))
         recyclerView.layoutManager = LinearLayoutManager(requireContext())
         recyclerView.adapter = adapter
         adapter.addHeaderView {
@@ -286,6 +289,8 @@ requireContext().sendToClip(text)
         ) {
             binding.apply {
                 cbName.text = item.name
+                ivEdit.setColorFilter(ThemeStore.textColorPrimary(context))
+                ivMenuDelete.setColorFilter(ThemeStore.textColorPrimary(context))
                 val isChecked = item.id.toString() == ttsEngine
                 if (isChecked) {
                     currentSelect = holder.layoutPosition - getHeaderCount()
