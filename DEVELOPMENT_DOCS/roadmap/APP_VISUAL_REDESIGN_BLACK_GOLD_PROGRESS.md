@@ -376,3 +376,44 @@
 **下一步**
 
 继续处理公共 Dialog / BottomSheet 主题入口，优先选择共享组件和统一主题色板，不对阅读器正文、漫画画布、视频画面或代码编辑器做全局染色。
+
+
+### 2026-12-26 — Phase 1 / 批次 7：公共 BottomSheet 与弹窗工具栏强调色
+
+**目标**
+
+让公共 Compose 底部面板的拖动手柄、通用弹窗工具栏操作图标跟随当前主题强调色。黑金主题呈现香槟金；其他主题继续使用自身主题主色，不改业务状态色。
+
+**修改分支**
+
+`bookshelf-new-work-cards-dev`
+
+**修改文件与实现**
+
+1. `app/src/main/java/io/legado/app/ui/widget/components/modalBottomSheet/AppModalBottomSheet.kt`
+   - 为 Material3 ModalBottomSheet 显式设置 dragHandle。
+   - 手柄颜色使用公共 `pageAccentColor()`，黑金主题取金色主强调色。
+   - 保留原有容器色、内容色、窗口 Insets、滚动和墨水屏灰阶逻辑。
+2. `app/src/main/java/io/legado/app/ui/widget/components/BookBottomSheet.kt`
+   - 书籍/作品详情底部面板采用相同的主题强调色拖动手柄。
+   - 不改变作品信息、视频预览、加入书架和关闭行为。
+3. `app/src/main/java/io/legado/app/ui/widget/components/dialog/AppDialogScaffold.kt`
+   - 弹窗顶栏的导航图标和操作图标改为跟随 `pageAccentColor()`。
+   - 标题文字仍按顶栏实际内容色计算，避免自定义顶栏背景/壁纸下的对比度问题。
+
+**提交**
+
+- `2f7c336` — 公共 AppModalBottomSheet 主题强调色。
+- `ccddfa2` — BookBottomSheet 主题强调色。
+- `f02185f` — AppDialogScaffold 顶栏图标主题强调色。
+
+**验证结果**
+
+- 已重新读取三个修改文件，确认新增参数位于 Material3 ModalBottomSheet / TopAppBar 对应参数位置。
+- 颜色全部通过现有公共主题函数解析，没有新增黑金硬编码颜色，也不改变其他主题的主题色语义。
+- 保留墨水屏灰阶修饰符和既有弹窗窗口行为。
+- 本批尚未获得成功编译、APK 构建或真机验收结果。
+
+**下一步**
+
+继续处理传统 View 的通用弹出操作面板（PopupWindow）和共享 Drawable 的主题适配；仅在黑金主题下动态着色，不覆盖其他主题及语义颜色。
