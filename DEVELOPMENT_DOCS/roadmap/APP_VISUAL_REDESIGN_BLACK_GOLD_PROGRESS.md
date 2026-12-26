@@ -732,3 +732,30 @@
 **下一步**
 
 继续完成书架页面级核对：旧版/新版书架、网格/标准列表/紧凑列表、文件夹列表/网格、标签栏和顶部工具栏；确认所有配置选项和壁纸显示不受影响。
+### 2026-12-26 — Phase 2 / 书架阶段性复核与 CI 结果
+
+**书架布局复核**
+
+- 旧版 style1 与新版 style2 的根布局均未写死不透明背景；继续保留主题窗口背景与用户壁纸透出，不添加黑金专用根背景。
+- 新版 style2 的作品列表、网格、文件夹列表/网格复用同一组 `rememberShelfSpacing` 计算；本轮不覆盖用户的列数、边距、底部导航避让和滚动状态配置。
+- 标准/紧凑列表条目复用 `NewWorkRowCard`，网格复用 `NewWorkGridCard`；黑金描边已由共享作品卡片组件统一承载，避免在书架页面重复叠加边框。
+- 文件夹封面由 `FolderCover` 独立渲染，已在前一批补齐相同低对比度金色描边；文件夹名称仍使用 `onSurface`，不引入固定文字色。
+- `TitleBar` 继续使用 `TopBarConfig` / `topBarContentColor()` 的既有颜色与透明度配置；`RoundedTagBarView` 保留透明栏背景、当前主题 accent 选中胶囊、按真实背景亮度计算未选中文字色。没有发现需要绕过用户自定义顶栏设置的黑金专用硬编码，因此不改这两个公共控件。
+- 作品/人物切换栏、标签筛选、文件夹进入/返回、书架配置对话框和书架菜单的业务逻辑均未改动。
+
+**最新 CI：提交 `ac3fd082a40ab4e9e73493488fbde3eba091957a`**
+
+- Quick Lint / Compile run `51915809782`：最终 `failure`。Commit Message 检查、Compile Check、Kotlin Format Check 均成功；失败发生在 Android Lint。
+- Android Lint 报告共 43 errors、307 warnings、4 hints（另有 baseline 过滤项）。首个错误为既有文件 `app/src/main/java/io/legado/app/service/AutoTaskProcessDiagnostics.kt:59` 调用 `ActivityManager.getHistoricalProcessExitReasons` 要求 API 30，而项目 minSdk 为 23。该文件不属于本次黑金书架改造范围，本轮不擅自修改无关诊断功能。
+- Release S Universal APK run `51915809772`：最终 `success`。已生成 `releaseS-universal` artifact（约 22.5 MB），可在 Actions 运行页下载。
+- 本次 APK 构建成功不等于真机验收通过；尚未获得用户安装后的界面反馈。
+
+**书架阶段状态**
+
+- 已完成：共享作品封面与横向卡片黑金细描边、作品/人物切换栏、文件夹封面黑金细描边；旧版/新版书架背景、顶栏与标签栏的现有用户配置链路已复核并保留。
+- 尚未完成：实际设备上逐项检查网格/标准列表/紧凑列表和两种文件夹布局；检查书架弹出菜单、配置弹窗及不同壁纸/透明度组合的视觉表现。
+- 发现页尚未开始，必须在书架页面验收收尾后再进入。
+
+**下一步**
+
+继续处理书架的剩余公共交互外观（书架菜单与布局配置弹窗），保持现有菜单业务项、配置选项和危险操作语义；随后再做书架全布局验收。
