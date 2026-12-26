@@ -1412,3 +1412,29 @@
 - 配置管理 Compose Scaffold 复用 AppScaffold / AppPageTopBar，颜色由统一主题层提供。
 - 本批仅修正仍直接使用主题主色作为 EdgeEffect 的六个旧版设置列表，避免黑金主题主色过暗导致滚动边缘反馈不明显。
 - 代码和进度文档同一提交；待 Actions 验证，尚未进行真机验收。
+
+
+### 2026-12-26 — Phase 9 / 设置页面批次 1：偏好列表滚动反馈统一
+
+**修改文件**
+
+- `app/src/main/java/io/legado/app/ui/config/CoverConfigFragment.kt`
+- `app/src/main/java/io/legado/app/ui/config/WelcomeConfigFragment.kt`
+- `app/src/main/java/io/legado/app/ui/config/PreciseManageFragment.kt`
+- `app/src/main/java/io/legado/app/ui/config/OtherConfigFragment.kt`
+- `app/src/main/java/io/legado/app/ui/config/BackupConfigFragment.kt`
+- `app/src/main/java/io/legado/app/ui/config/theme/legacy/ThemeConfigFragment.kt`
+
+**改动内容**
+
+- 六个传统 Preference 设置页面的列表滚动边缘反馈，在黑金夜间且非墨水屏模式下改用当前主题强调色；其他主题继续原主色，墨水屏仍保持原灰阶/主题行为。
+- 使用统一条件：夜间主题、非墨水屏、当前夜间主题名为「黑金」。
+- 不修改 Preference 条目、配置值、摘要、点击跳转、备份恢复、封面/启动页选择、主题切换和任何设置业务逻辑。
+
+**检查结论**
+
+- 新版下载管理页及任务卡片已经通过 MaterialTheme.colorScheme / pageCardContainerColor() 使用主题色板；运行、等待、成功、失败状态颜色继续保留各自语义。
+- 阅读记录页和 URL 访问记录页已使用统一 MaterialTheme / 页面颜色 helper，保留状态码、请求方法和错误状态的语义色。
+- 配置管理 Compose Scaffold 复用 AppScaffold / AppPageTopBar，颜色由统一主题层提供。
+- 本批仅修正仍直接使用主题主色作为 EdgeEffect 的六个旧版设置列表，避免黑金主题主色过暗导致滚动边缘反馈不明显。
+- 代码和进度文档同一提交；待 Actions 验证，尚未进行真机验收。
