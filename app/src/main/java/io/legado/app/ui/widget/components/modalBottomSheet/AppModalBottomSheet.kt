@@ -17,6 +17,7 @@ import androidx.compose.foundation.layout.safeDrawing
 import androidx.compose.foundation.layout.statusBars
 import androidx.compose.foundation.rememberScrollState
 import androidx.compose.foundation.verticalScroll
+import androidx.compose.material3.BottomSheetDefaults
 import androidx.compose.material3.ExperimentalMaterial3Api
 import androidx.compose.material3.MaterialTheme
 import androidx.compose.material3.ModalBottomSheet
@@ -27,6 +28,7 @@ import androidx.compose.ui.Alignment
 import androidx.compose.ui.Modifier
 import androidx.compose.ui.text.font.FontWeight
 import androidx.compose.ui.unit.dp
+import io.legado.app.ui.theme.pageAccentColor
 
 @OptIn(ExperimentalMaterial3Api::class)
 @Composable
@@ -50,6 +52,12 @@ fun AppModalBottomSheet(
             modifier = modifier,
             containerColor = MaterialTheme.colorScheme.surface,
             contentColor = MaterialTheme.colorScheme.onSurface,
+            // 拖动手柄跟随当前主题强调色；黑金主题显示香槟金，其他主题仍使用各自主色。
+            dragHandle = {
+                BottomSheetDefaults.DragHandle(
+                    color = pageAccentColor().copy(alpha = 0.72f),
+                )
+            },
             // 只保留 Bottom 侧 insets：M3 默认的 safeDrawing(Top+Bottom) 中 Top 部分会因
             // ModalBottomSheet 内部 consumeWindowInsets(top = sheetState.offset) 随 offset 变化，
             // 导致内容顶 padding → sheet 高度 → Expanded 锚点(fullHeight-sheetHeight) 联动。
