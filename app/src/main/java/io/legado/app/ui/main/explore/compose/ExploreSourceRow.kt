@@ -5,6 +5,7 @@ import io.legado.app.lib.theme.eInkGrayscale
 import androidx.compose.foundation.ExperimentalFoundationApi
 import androidx.compose.foundation.Image
 import androidx.compose.foundation.background
+import androidx.compose.foundation.border
 import androidx.compose.foundation.combinedClickable
 import androidx.compose.foundation.layout.Box
 import androidx.compose.foundation.layout.Column
@@ -35,6 +36,7 @@ import androidx.compose.ui.semantics.Role
 import androidx.compose.ui.semantics.role
 import androidx.compose.ui.semantics.semantics
 import androidx.compose.ui.text.style.TextOverflow
+import androidx.compose.ui.unit.dp
 import io.legado.app.R
 import io.legado.app.ui.theme.AppDimens
 import io.legado.app.ui.theme.composePanelShape
@@ -84,8 +86,11 @@ internal fun ExploreSourceRow(
                 modifier = Modifier
                     .fillMaxWidth()
                     .clip(composePanelShape())
-                    .background(
-                        MaterialTheme.colorScheme.surfaceContainerHigh,
+                    .background(MaterialTheme.colorScheme.surfaceContainerHigh)
+                    .border(
+                        width = 1.dp,
+                        color = MaterialTheme.colorScheme.outlineVariant,
+                        shape = composePanelShape(),
                     )
                     .combinedClickable(
                         onClick = { actions.onToggleExpand(sourceItem) },
