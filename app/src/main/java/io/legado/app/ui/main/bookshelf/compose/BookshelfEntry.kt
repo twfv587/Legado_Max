@@ -1,6 +1,8 @@
 package io.legado.app.ui.main.bookshelf.compose
 
 import androidx.compose.foundation.ExperimentalFoundationApi
+import androidx.compose.foundation.background
+import androidx.compose.foundation.border
 import androidx.compose.foundation.combinedClickable
 import androidx.compose.foundation.layout.Box
 import androidx.compose.foundation.layout.Column
@@ -15,11 +17,16 @@ import androidx.compose.material3.Text
 import androidx.compose.runtime.Composable
 import androidx.compose.runtime.Immutable
 import androidx.compose.ui.Modifier
+import androidx.compose.ui.draw.clip
 import androidx.compose.ui.text.style.TextAlign
 import androidx.compose.ui.text.style.TextOverflow
+import androidx.compose.ui.graphics.Shape
+import androidx.compose.foundation.shape.RoundedCornerShape
 import androidx.compose.ui.unit.sp
+import androidx.compose.ui.unit.dp
 import io.legado.app.data.entities.BookGroup
 import io.legado.app.ui.theme.AppDimens
+import io.legado.app.ui.theme.rememberIsBlackGoldTheme
 import io.legado.app.ui.widget.components.AppBookCover
 
 /** 分组（文件夹）条目只保留渲染字段：BookGroup 是可变实体，直接持有会破坏 Compose 的相等性判断 */
@@ -161,8 +168,21 @@ fun BookshelfFolderItemView(
 
 @Composable
 private fun FolderCover(modifier: Modifier, folder: BookshelfFolderItem) {
+    val isBlackGold = rememberIsBlackGoldTheme()
+    val coverShape = RoundedCornerShape(6.dp)
     AppBookCover(
-        modifier = modifier.aspectRatio(1f / AppDimens.BOOK_COVER_ASPECT),
+        modifier = modifier
+            .aspectRatio(1f / AppDimens.BOOK_COVER_ASPECT)
+            .then(
+                if (isBlackGold) Modifier
+                    .clip(coverShape)
+                    .background(MaterialTheme.colorScheme.surfaceContainerHigh)
+                    .border(
+                        width = 0.75.dp,
+                        color = MaterialTheme.colorScheme.primary.copy(alpha = 0.28f),
+                        shape = coverShape,
+                    ) else Modifier
+            ),
         name = folder.name,
         author = null,
         coverPath = folder.cover,
