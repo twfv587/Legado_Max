@@ -58,6 +58,7 @@ import androidx.compose.runtime.remember
 import androidx.compose.runtime.snapshotFlow
 import androidx.compose.ui.Alignment
 import androidx.compose.ui.Modifier
+import androidx.compose.ui.focus.onFocusChanged
 import androidx.compose.ui.text.font.FontWeight
 import androidx.compose.ui.text.style.TextOverflow
 import androidx.compose.ui.unit.dp
@@ -253,7 +254,6 @@ class ModernSourceSearchActivity : BaseComposeActivity(), SearchScopeDialog.Call
             onKeywordChange = { keyword = it },
             onSearch = { submitSearch(keyword) },
             onHistoryClick = { submitSearch(it) },
-            onDeleteHistory = { viewModel.deleteHistory(it) },
             onClearHistory = { viewModel.clearHistory() },
             onScopeClick = ::openScopeDialog,
             onLayoutChange = { layoutMode = (layoutMode + 1) % 3 },
@@ -326,7 +326,6 @@ private fun ModernSourceSearchScreen(
     onKeywordChange: (String) -> Unit,
     onSearch: () -> Unit,
     onHistoryClick: (String) -> Unit,
-    onDeleteHistory: (SearchKeyword) -> Unit,
     onClearHistory: () -> Unit,
     onScopeClick: () -> Unit,
     onLayoutChange: () -> Unit,
@@ -340,6 +339,8 @@ private fun ModernSourceSearchScreen(
 ) {
     var showSortDialog by remember { mutableStateOf(false) }
     var showFilterDialog by remember { mutableStateOf(false) }
+    var historyFocused by remember { mutableStateOf(false) }
+    var hasSearched by remember { mutableStateOf(keyword.isNotBlank()) }
     var selectedKind by remember { mutableStateOf<String?>(null) }
     val kindOptions = remember(books) {
         books.flatMap { book ->
@@ -494,8 +495,9 @@ private fun ModernSourceSearchScreen(
             SearchInputField(
                 value = keyword,
                 onValueChange = onKeywordChange,
+                modifier = Modifier.onFocusChanged { historyFocused = it.isFocused },
                 placeholder = "搜索当前书源的作品",
-                onSearch = onSearch,
+                onSearch = { hasSearched = true; onSearch() },
                 onClear = { onKeywordChange("") },
                 searchEnabled = keyword.isNotBlank() && !searching,
             )
@@ -525,9 +527,46 @@ private fun ModernSourceSearchScreen(
                     Text(progressLabel, Modifier.fillMaxWidth().padding(horizontal = 12.dp, vertical = 8.dp), style = MaterialTheme.typography.labelSmall)
                 }
             }
-            if (keyword.isBlank() && books.isEmpty()) {
-                SearchHistorySection(history, onHistoryClick, onDeleteHistory, onClearHistory)
-            } else {
+            if ((!hasSearched || historyFocused) && history.isNotEmpty()) {
+                Column(verticalArrangement = Arrangement.spacedBy(6.dp)) {
+                    Row(verticalAlignment = Alignment.CenterVertically) {
+                        Text("最近搜索", style = MaterialTheme.typography.titleSmall, fontWeight = FontWeight.SemiBold)
+                        Spacer(Modifier.weight(1f))
+                        TextButton(onClick = onClearHistory) { Text("清空记录") }
+                    }
+                    Column(
+                        Modifier.fillMaxWidth().heightIn(max = 190.dp).verticalScroll(rememberScrollState()),
+                        verticalArrangement = Arrangement.spacedBy(7.dp),
+                    ) {
+                        history.chunked(3).forEach { rowItems ->
+                            Row(Modifier.fillMaxWidth(), horizontalArrangement = Arrangement.spacedBy(7.dp)) {
+                                rowItems.forEach { item ->
+                                    Surface(
+                                        modifier = Modifier.weight(1f).heightIn(min = 42.dp)
+                                            .clickable { hasSearched = true; onHistoryClick(item.word) },
+                                        shape = RoundedCornerShape(14.dp),
+                                        color = MaterialTheme.colorScheme.surfaceContainerHighest,
+                                        contentColor = MaterialTheme.colorScheme.onSurface,
+                                        tonalElevation = 2.dp,
+                                        shadowElevation = 1.dp,
+                                        border = BorderStroke(1.dp, MaterialTheme.colorScheme.outlineVariant),
+                                    ) {
+                                        Text(
+                                            item.word,
+                                            Modifier.padding(horizontal = 12.dp, vertical = 9.dp),
+                                            maxLines = 1,
+                                            overflow = TextOverflow.Ellipsis,
+                                            style = MaterialTheme.typography.bodySmall,
+                                        )
+                                    }
+                                }
+                                repeat(3 - rowItems.size) { Spacer(Modifier.weight(1f)) }
+                            }
+                        }
+                    }
+                }
+            }
+            if (hasSearched) {
                 Row(verticalAlignment = Alignment.CenterVertically) {
                     Text("${sortedBooks.size} 个结果", style = MaterialTheme.typography.labelLarge)
                     Spacer(Modifier.weight(1f))
@@ -614,42 +653,6 @@ private fun ModernSourceSearchScreen(
                             onOpenBook = onOpenBook,
                             onAddToShelf = onAddToShelf,
                         )
-                    }
-                }
-            }
-        }
-    }
-}
-
-@Composable
-private fun SearchHistorySection(
-    history: List<SearchKeyword>,
-    onHistoryClick: (String) -> Unit,
-    onDeleteHistory: (SearchKeyword) -> Unit,
-    onClearHistory: () -> Unit,
-) {
-    Column(verticalArrangement = Arrangement.spacedBy(6.dp)) {
-        Row(verticalAlignment = Alignment.CenterVertically) {
-            Text("搜索历史", style = MaterialTheme.typography.titleSmall, fontWeight = FontWeight.SemiBold)
-            Spacer(Modifier.weight(1f))
-            TextButton(onClick = onClearHistory) { Text("清空") }
-        }
-        LazyColumn(verticalArrangement = Arrangement.spacedBy(2.dp)) {
-            itemsIndexed(history, key = { _, item -> item.word }) { _, item ->
-                Surface(
-                    modifier = Modifier.fillMaxWidth(),
-                    color = MaterialTheme.colorScheme.surfaceContainerLow,
-                    shape = RoundedCornerShape(12.dp),
-                    border = BorderStroke(1.dp, MaterialTheme.colorScheme.outlineVariant),
-                ) {
-                    Row(
-                        Modifier.fillMaxWidth().padding(horizontal = 6.dp),
-                        verticalAlignment = Alignment.CenterVertically,
-                    ) {
-                        TextButton(onClick = { onHistoryClick(item.word) }, modifier = Modifier.weight(1f)) {
-                            Text(item.word, maxLines = 1, overflow = TextOverflow.Ellipsis)
-                        }
-                        TextButton(onClick = { onDeleteHistory(item) }) { Text("删除") }
                     }
                 }
             }
