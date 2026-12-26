@@ -1166,3 +1166,47 @@ Drawable XML 共 275 个。本轮已按 Git Tree 路径顺序读取前 24 个，
 - `bg_textfield_search.xml` 引用 AppCompat 内置搜索框 Drawable；部分图标 Drawable 直接使用 `?attr/colorControlNormal`，需保留控件状态与 Theme 属性继承。
 
 本批未发现直接 `@style/*` 引用。当前累计 72/275，剩余 203 个。以上结果仅代表已读取样本，不外推至未扫描文件。
+
+
+### 25.6 Drawable 扫描续批：累计 210/275，并纳入 Vector 硬编码色
+
+本轮继续读取第 73–210 个 Drawable XML。扫描除 `@color/*`、`@style/*`、`?attr/*`、`@drawable/*` 外，同时检查 Vector Drawable 的 `fillColor`、`strokeColor`、`tint` 和 `color` 属性中的硬编码十六进制色值，避免漏掉不经资源引用的图标颜色。
+
+#### 本批重要发现
+
+1. **底部导航图标**
+   - `ic_bottom_books.xml`、`ic_bottom_explore.xml`、`ic_bottom_home.xml`、`ic_bottom_person.xml`、`ic_bottom_rss_feed.xml` 由成对的选中/未选中 Drawable 组合。
+   - 部分子 Vector 使用硬编码 `#2f45a6`。需要确认主导航是否由宿主 BottomNavigationView 运行时 tint 覆盖；若未覆盖，这些资源会成为黑金主题下的遗留蓝色。
+   - 不得直接合并选中/未选中资源，必须保留导航状态切换。
+
+2. **通用图标硬编码色**
+   - 本批大量传统图标使用 `#000000`、`#FF000000`、`#595757`、`#333333`、`#4A4B4A`、`#707070` 等固定色值。
+   - 另有少量白色图标 `#FFFFFF` / `#FFFFFFFF`，主要用于深色媒体控件或反白图标。
+   - 这些固定色值不等于全部都应该改成主题色：需要结合实际宿主背景、是否有运行时 tint、夜间资源变体及媒体/阅读场景逐个归类。
+
+3. **Material 控件属性**
+   - `ic_outline_cloud_24.xml`、`ic_sort.xml` 等直接引用 `?attr/colorControlNormal`，应保留控件主题属性继承。
+   - 主题 Drawable 中存在 `?attr/colorSurface`、`?attr/colorPrimary`，说明自有颜色 Token 和 Material Theme 属性必须一起核对。
+
+4. **品牌图标与状态图标**
+   - `ic_launcher*`、`ic_launcher_folio*`、`ic_launcher_ink*`、`ic_launcher_seal*`、`ic_launcher_shelf*` 等启动器/品牌图标含有大量多色硬编码色。这些属于品牌资产，不纳入 App 页面主题的自动换色范围。
+   - `ic_signal_green.xml` 与 `ic_signal_red.xml` 分别使用绿色/红色，属于状态反馈语义，不能改为金色。
+   - `ic_download`、播放/暂停、全屏等白色图标可能服务媒体控制层，必须结合背景和 tint 链路确认。
+
+#### 扫描覆盖更新
+
+当前 Drawable XML 累计完成 **210/275**，剩余 **65**。本轮未发现直接 `@style/*` 引用；已发现的 `@drawable/*` 主要用于底部导航选中/未选中资源组合。该结论仅针对已扫描范围。
+
+| 扫描对象 | 覆盖 | 状态 |
+|---|---:|---|
+| XML Menu 直接 `@color` / `@style` | 109/109 | 完成 |
+| 普通 Layout 直接 `@color` / `@style` | 248/248 | 完成 |
+| layout-land 直接 `@color` / `@style` | 3/3 | 完成 |
+| Drawable XML 资源引用及 Vector 硬编码色 | 210/275 | 进行中 |
+| Kotlin/Java 运行时颜色 API | 未全量扫描 | 待检查 |
+| Compose 直接 Color 与 Material ColorScheme 使用 | 未全量扫描 | 待检查 |
+| ThemeStore 运行时颜色与资源引用映射 | 部分识别 | 待检查 |
+| Window Theme / ThemeOverlay 全仓引用图 | 部分完成 | 待检查 |
+| 语义色对比度验收表 | 未建立 | 待建立 |
+
+本轮仍为只读资源审计，没有修改 App Kotlin/XML/Drawable 业务代码，没有触发 APK 构建。
