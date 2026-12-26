@@ -595,6 +595,7 @@ internal fun ProfileDetailPage(
     isFavorited: Boolean = false,
     onToggleFavorite: (() -> Unit)? = null,
 ) {
+    val isBlackGold = rememberIsBlackGoldTheme()
     var worksLayout by rememberSaveable(profile?.sourceUrl + profile?.sourceProfileId + name) { mutableStateOf("grid") }
     var showSortDialog by remember { mutableStateOf(false) }
     var showFilterDialog by remember { mutableStateOf(false) }
@@ -748,7 +749,14 @@ internal fun ProfileDetailPage(
             }
         }
         if (profile?.profileType != "maker") item {
-            Card(shape = RoundedCornerShape(22.dp), colors = CardDefaults.cardColors(containerColor = MaterialTheme.colorScheme.surfaceContainerLow)) {
+            Card(
+                shape = RoundedCornerShape(22.dp),
+                colors = CardDefaults.cardColors(containerColor = MaterialTheme.colorScheme.surfaceContainerLow),
+                border = if (isBlackGold) BorderStroke(
+                    1.dp,
+                    MaterialTheme.colorScheme.primary.copy(alpha = 0.22f),
+                ) else null,
+            ) {
                 Row(Modifier.fillMaxWidth().padding(18.dp), horizontalArrangement = Arrangement.spacedBy(16.dp), verticalAlignment = Alignment.CenterVertically) {
                     val profileCover = profile?.avatarUrl?.takeIf(String::isNotBlank)
                         ?: works.firstNotNullOfOrNull { work -> resolveWorkCoverUrl(work.coverUrl, work.bookUrl) }
@@ -804,12 +812,38 @@ internal fun ProfileDetailPage(
         }
         profile?.intro?.takeIf(String::isNotBlank)?.let { introText ->
             item {
-                Text(introText, style = MaterialTheme.typography.bodyMedium, color = MaterialTheme.colorScheme.onSurfaceVariant)
+                if (isBlackGold) {
+                    Surface(
+                        modifier = Modifier.fillMaxWidth(),
+                        shape = RoundedCornerShape(16.dp),
+                        color = MaterialTheme.colorScheme.surfaceContainerLow,
+                        border = BorderStroke(1.dp, MaterialTheme.colorScheme.outlineVariant),
+                    ) {
+                        Text(
+                            introText,
+                            modifier = Modifier.padding(14.dp),
+                            style = MaterialTheme.typography.bodyMedium,
+                            color = MaterialTheme.colorScheme.onSurfaceVariant,
+                        )
+                    }
+                } else {
+                    Text(
+                        introText,
+                        style = MaterialTheme.typography.bodyMedium,
+                        color = MaterialTheme.colorScheme.onSurfaceVariant,
+                    )
+                }
             }
         }
         profile?.extraInfo?.takeIf { it.isNotEmpty() }?.let { extra ->
             item {
-                Card(colors = CardDefaults.cardColors(containerColor = MaterialTheme.colorScheme.surfaceContainerLow)) {
+                Card(
+                    colors = CardDefaults.cardColors(containerColor = MaterialTheme.colorScheme.surfaceContainerLow),
+                    border = if (isBlackGold) BorderStroke(
+                        1.dp,
+                        MaterialTheme.colorScheme.outlineVariant,
+                    ) else null,
+                ) {
                     Column(Modifier.fillMaxWidth().padding(14.dp), verticalArrangement = Arrangement.spacedBy(8.dp)) {
                         extra.forEach { (label, value) -> InfoLine(label, value) }
                     }
