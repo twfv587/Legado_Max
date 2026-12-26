@@ -19,6 +19,7 @@ import androidx.compose.runtime.Composable
 import androidx.compose.ui.Modifier
 import androidx.compose.ui.graphics.Color
 import androidx.compose.ui.text.font.FontWeight
+import io.legado.app.ui.theme.pageAccentColor
 import io.legado.app.ui.theme.pageCardContainerColor
 import io.legado.app.ui.theme.pageTopBarColors
 // 弹窗骨架
@@ -63,7 +64,9 @@ fun AppDialogScaffold(
                 actions = actions,
                 colors = TopAppBarDefaults.topAppBarColors(
                     containerColor = topBarContainerColor,
-                    titleContentColor = topBarColors.contentColor
+                    titleContentColor = topBarColors.contentColor,
+                    navigationIconContentColor = pageAccentColor(),
+                    actionIconContentColor = pageAccentColor(),
                 )
             )
 
