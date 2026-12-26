@@ -211,8 +211,14 @@ class BookshelfFragment2() :
             binding.tvEmptyMsg.isGone = true
             binding.refreshLayout.isEnabled = false
         } else {
-            initBooksData()
-            rebuildEntries()
+            val previousTagFilter = tagFilter
+            loadTagBar()
+            if (!AppConfig.showBookshelfTagBar && previousTagFilter != null) {
+                restartBooksFlow()
+            }
+            binding.tvEmptyMsg.isGone = shelfEntries.isNotEmpty()
+            binding.refreshLayout.isEnabled = enableRefresh && shelfEntries.isNotEmpty()
+            updateTagBarVisibility()
         }
     }
 
