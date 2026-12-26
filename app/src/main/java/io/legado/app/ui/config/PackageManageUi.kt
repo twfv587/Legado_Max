@@ -49,7 +49,7 @@ object PackageManageUi {
             setPadding(14.dp(context), 0, 14.dp(context), 0)
             background = UiCorner.surfaceRounded(
                 context,
-                ContextCompat.getColor(context, R.color.background_card_surface),
+                ThemeStore.bottomBackground(context),
                 UiCorner.actionRadius(context)
             )
             layoutParams = LinearLayout.LayoutParams(ViewGroup.LayoutParams.MATCH_PARENT, 46.dp(context)).apply {
