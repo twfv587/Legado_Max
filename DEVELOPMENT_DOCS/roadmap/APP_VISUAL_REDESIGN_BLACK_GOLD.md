@@ -490,3 +490,18 @@
 **当前执行状态：用户已授权开始改造；Phase 0 已完成仓库结构、主题入口、Manifest、主导航和共享弹窗等多轮审计。109 个 XML Menu 已逐个读取，121 个 Activity/Fragment 文件和159个窗口/菜单命名候选文件已完成第二轮静态扫描，已确认多处菜单复用及动态可见性依赖；但109个菜单的完整调用者/回调矩阵、非命名文件直接窗口 API、XML Window Theme/旧颜色全量引用、逐页面回归矩阵、截图基线和 Design Token 冻结仍待完成。完成前不进入页面代码改造。**
 
 Phase 0 审计报告：[APP_VISUAL_REDESIGN_PHASE0_AUDIT.md](APP_VISUAL_REDESIGN_PHASE0_AUDIT.md)，其中包含 148 个 UI 弹窗/菜单候选文件的业务域分类。
+
+
+## 13. Phase 0 最新审计记录（2026-12-26）
+
+本轮在 `bookshelf-new-work-cards-dev` 分支完成了 XML Window Theme / PopupMenu 主题资源的下一批审计，并更新独立审计报告。
+
+- 当前基线 HEAD（本轮审计开始时）：`1da194e46102f18c9d48a87c94fe4128ba9e3500`。
+- Manifest：Application 默认主题为 `AppTheme.Light`；101 条 Activity 声明中核实到 9 条显式主题覆盖，包含主界面、权限窗口及透明中转 Activity。
+- XML 主题：已读取日间完整 `values/styles.xml` 和夜间覆盖 `values-night/styles.xml`，梳理 AppCompat 基础主题、透明窗口、权限窗口、PopupOverlay、PopupMenu、传统 Dialog Theme 和菜单文字样式。
+- 弹出菜单与状态资源：已读取 PopupMenu 背景、按钮文字 selector、按压/选中背景 selector、日夜状态提示 Drawable 和墨水屏 Dialog 边框。
+- 颜色分类：已初步区分基础主题色、文字/禁用色、交互状态色、状态反馈色、系统栏/窗口层色、玻璃/卡片层色、墨水屏/预览色和启动图标色。
+
+**重要限制：** 资源定义读取不等于全仓引用扫描完成。XML/Kotlin 引用图、ThemeOverlay 使用点、旧颜色运行时覆盖关系、状态栏/导航栏与 WindowInsets 回归仍未闭环。Phase 0 继续进行，不开始页面代码改造。
+
+详细记录见 [Phase 0 审计报告第 23 节](APP_VISUAL_REDESIGN_PHASE0_AUDIT.md#23-第五轮审计xml-window-theme-popupmenu-与系统窗口入口)。
