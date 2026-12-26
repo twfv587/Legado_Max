@@ -33,6 +33,7 @@ import io.legado.app.constant.EventBus
 import io.legado.app.constant.Theme
 import io.legado.app.help.config.AppConfig
 import io.legado.app.help.config.TopBarConfig
+import io.legado.app.help.config.ThemeConfig
 import io.legado.app.lib.theme.ThemeStateStore
 import io.legado.app.lib.theme.elevation
 import io.legado.app.lib.theme.primaryColor
@@ -204,6 +205,15 @@ private fun rememberTopBarConfigVersion(): Int {
 }
 
 @Composable
+private fun rememberIsBlackGoldTheme(): Boolean {
+    val context = LocalContext.current
+    val isNightTheme = AppConfig.isNightTheme
+    return remember(isNightTheme, ThemeStateStore.version) {
+        isNightTheme && ThemeConfig.getDurConfig(context).themeName == "黑金"
+    }
+}
+
+@Composable
 fun pageCardContainerColor(): Color = MaterialTheme.colorScheme.surfaceVariant
 
 @Composable
@@ -211,10 +221,12 @@ fun pageCardElevatedContainerColor(): Color {
     val background = MaterialTheme.colorScheme.background
     val surface = MaterialTheme.colorScheme.surface
     val onSurface = MaterialTheme.colorScheme.onSurface
-    return if (background.luminance() < 0.18f) {
-        lerp(surface, onSurface, 0.06f).copy(alpha = 0.98f)
-    } else {
-        surface.copy(alpha = 0.95f)
+    return when {
+        rememberIsBlackGoldTheme() ->
+            MaterialTheme.colorScheme.surfaceContainerHigh.copy(alpha = 0.98f)
+        background.luminance() < 0.18f ->
+            lerp(surface, onSurface, 0.06f).copy(alpha = 0.98f)
+        else -> surface.copy(alpha = 0.95f)
     }
 }
 
@@ -226,17 +238,26 @@ fun pageCardElevatedContainerColor(): Color {
  * 暗色下不做加亮：首页那套同样只调 alpha，保持一致才能"像首页一样"。
  */
 @Composable
-fun pagePanelContainerColor(): Color = MaterialTheme.colorScheme.surfaceVariant.copy(alpha = 0.7f)
+fun pagePanelContainerColor(): Color {
+    val surfaceVariant = MaterialTheme.colorScheme.surfaceVariant
+    return if (rememberIsBlackGoldTheme()) {
+        surfaceVariant.copy(alpha = 0.92f)
+    } else {
+        surfaceVariant.copy(alpha = 0.7f)
+    }
+}
 
 @Composable
 fun pageHeaderContainerColor(): Color {
     val background = MaterialTheme.colorScheme.background
     val surfaceVariant = MaterialTheme.colorScheme.surfaceVariant
     val onSurface = MaterialTheme.colorScheme.onSurface
-    return if (background.luminance() < 0.18f) {
-        lerp(surfaceVariant, onSurface, 0.08f).copy(alpha = 0.92f)
-    } else {
-        surfaceVariant.copy(alpha = 0.7f)
+    return when {
+        rememberIsBlackGoldTheme() ->
+            MaterialTheme.colorScheme.surfaceContainerHigh.copy(alpha = 0.96f)
+        background.luminance() < 0.18f ->
+            lerp(surfaceVariant, onSurface, 0.08f).copy(alpha = 0.92f)
+        else -> surfaceVariant.copy(alpha = 0.7f)
     }
 }
 
@@ -256,10 +277,10 @@ fun pageSecondaryTextColor(): Color {
 fun pageAccentColor(): Color {
     val background = MaterialTheme.colorScheme.background
     val primary = MaterialTheme.colorScheme.primary
-    return if (background.luminance() < 0.18f) {
-        lerp(primary, Color.White, 0.2f)
-    } else {
-        primary
+    return when {
+        rememberIsBlackGoldTheme() -> primary
+        background.luminance() < 0.18f -> lerp(primary, Color.White, 0.2f)
+        else -> primary
     }
 }
 
@@ -268,10 +289,10 @@ fun pageSurfaceVariantColor(): Color {
     val background = MaterialTheme.colorScheme.background
     val surfaceVariant = MaterialTheme.colorScheme.surfaceVariant
     val onSurface = MaterialTheme.colorScheme.onSurface
-    return if (background.luminance() < 0.18f) {
-        lerp(surfaceVariant, onSurface, 0.08f)
-    } else {
-        surfaceVariant
+    return when {
+        rememberIsBlackGoldTheme() -> surfaceVariant
+        background.luminance() < 0.18f -> lerp(surfaceVariant, onSurface, 0.08f)
+        else -> surfaceVariant
     }
 }
 
