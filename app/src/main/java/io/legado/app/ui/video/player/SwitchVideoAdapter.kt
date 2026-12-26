@@ -11,6 +11,9 @@ import android.widget.TextView
 import android.widget.ImageView
 import com.bumptech.glide.Glide
 import io.legado.app.R
+import io.legado.app.help.config.AppConfig
+import io.legado.app.help.config.ThemeConfig
+import io.legado.app.lib.theme.ThemeStore
 
 class SwitchVideoAdapter<T>(
     context: Context,
@@ -29,7 +32,15 @@ class SwitchVideoAdapter<T>(
         textView.text = titleProvider(item)
         textView.isSelected = position == selectedIndex
         textView.setTypeface(null, if (position == selectedIndex) Typeface.BOLD else Typeface.NORMAL)
-        textView.setTextColor(if (position == selectedIndex) Color.rgb(76, 175, 80) else Color.WHITE)
+        val isBlackGold = AppConfig.isNightTheme &&
+            !AppConfig.isEInkMode &&
+            ThemeConfig.getDurConfig(context).themeName == "黑金"
+        val selectedColor = if (isBlackGold) {
+            ThemeStore.accentColor(context)
+        } else {
+            Color.rgb(76, 175, 80)
+        }
+        textView.setTextColor(if (position == selectedIndex) selectedColor else Color.WHITE)
         coverProvider?.invoke(item)?.takeIf { it.isNotBlank() }?.let { cover ->
             imageView.visibility = View.VISIBLE
             Glide.with(context).load(cover).centerCrop().into(imageView)

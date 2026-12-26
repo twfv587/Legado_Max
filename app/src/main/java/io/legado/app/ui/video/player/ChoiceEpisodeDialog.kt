@@ -22,6 +22,9 @@ import com.bumptech.glide.Glide
 import io.legado.app.R
 import io.legado.app.data.entities.BookChapter
 import io.legado.app.data.entities.SearchBook
+import io.legado.app.help.config.AppConfig
+import io.legado.app.help.config.ThemeConfig
+import io.legado.app.lib.theme.ThemeStore
 
 class ChoiceEpisodeDialog(private val mContext: Context) :
     Dialog(
@@ -117,6 +120,18 @@ class ChoiceEpisodeDialog(private val mContext: Context) :
         val display = mContext.resources.displayMetrics
         val density = display.density
         fun dp(value: Int) = (value * density + 0.5f).toInt()
+        val isBlackGold = AppConfig.isNightTheme &&
+            !AppConfig.isEInkMode &&
+            ThemeConfig.getDurConfig(mContext).themeName == "黑金"
+        val accentColor = if (isBlackGold) {
+            ThemeStore.accentColor(mContext)
+        } else {
+            Color.rgb(76, 230, 110)
+        }
+        val panelColor = if (isBlackGold) 0xF017181A.toInt() else 0xE6121212.toInt()
+        val cardColor = if (isBlackGold) 0xFF1B1C1F.toInt() else 0xFF151A22.toInt()
+        val secondaryStrokeColor = if (isBlackGold) 0xFF343438.toInt() else 0x665A6472
+        val contentColor = if (isBlackGold) 0xFFF2F0EB.toInt() else Color.WHITE
         val videoAdapter = SwitchVideoAdapter(
             mContext,
             data,
@@ -130,11 +145,11 @@ class ChoiceEpisodeDialog(private val mContext: Context) :
             val root = LinearLayout(mContext).apply {
                 orientation = LinearLayout.VERTICAL
                 setPadding(dp(12), dp(8), dp(12), dp(8))
-                setBackgroundColor(0xE6121212.toInt())
+                setBackgroundColor(panelColor)
             }
             val header = TextView(mContext).apply {
                 text = "$title（${data.size}）"
-                setTextColor(0xCCFFFFFF.toInt())
+                setTextColor(if (isBlackGold) 0xFFF2F0EB.toInt() else 0xCCFFFFFF.toInt())
                 textSize = 14f
                 setPadding(dp(4), dp(2), dp(4), dp(8))
             }
@@ -151,9 +166,9 @@ class ChoiceEpisodeDialog(private val mContext: Context) :
                 val card = LinearLayout(mContext).apply {
                     orientation = LinearLayout.VERTICAL
                     background = GradientDrawable().apply {
-                        setColor(0xFF151A22.toInt())
+                        setColor(cardColor)
                         cornerRadius = dp(12).toFloat()
-                        setStroke(dp(if (selected) 3 else 1), if (selected) Color.rgb(76, 230, 110) else 0x665A6472)
+                        setStroke(dp(if (selected) 3 else 1), if (selected) accentColor else secondaryStrokeColor)
                     }
                     setPadding(dp(3), dp(3), dp(3), dp(3))
                     isClickable = true
@@ -171,7 +186,7 @@ class ChoiceEpisodeDialog(private val mContext: Context) :
                 ))
                 val label = TextView(mContext).apply {
                     text = item.name
-                    setTextColor(Color.WHITE)
+                    setTextColor(contentColor)
                     textSize = 13f
                     maxLines = 1
                     ellipsize = android.text.TextUtils.TruncateAt.END
