@@ -1527,3 +1527,100 @@ Drawable 静态扫描完成后，开始从资源层转向 Kotlin/Compose 运行�
 - 本轮成功读取10个核心 Kotlin 文件；本轮属于重点模块抽查，并非所有 Dialog、Popup、播放器/阅读器文件全量完成。
 - 尚需继续审计传统 Dialog 的 Window Theme、XML 背景/文字 selector、PopupWindow tint，以及未纳入本轮的音频弹窗、播放器浮窗和阅读器工具菜单。
 - 本轮未修改 App Kotlin/XML/Drawable 业务代码，没有触发 APK 构建。
+
+
+## 30. 第十二轮审计：音频控件、传统弹窗、Selector 与 Drawable 主题覆盖
+
+> 审计分支：`bookshelf-new-work-cards-dev`  
+> 本轮审计起点 HEAD：`e078f77f94ecf0977c752e80525bb681868e1d03`  
+> 本轮只读源码与资源；未修改 App 业务代码，未构建 APK。
+
+### 30.1 音频播放页与阅读器搜索菜单
+
+检查 `ui/book/audio/AudioPlayActivity.kt`、`AudioCacheRangeDialog.kt`、`SliderPopup.kt`：
+
+- 音频页标题栏背景设为透明，内容色由 `refreshTopBarContentColor()` 根据当前主题刷新。
+- 缓存菜单图标使用 `primaryTextColor` tint。
+- 音频时间轴颜色使用 ThemeStore 强调色。
+- 缓存范围 Dialog 与 SliderPopup 本身没有命中直接硬编码颜色；其最终外观仍需结合基类、布局和 Window Theme核对。
+- 不能把音频播放进度、时间轴状态色与页面品牌装饰混为一谈。
+
+检查 `ui/book/read/SearchMenu.kt`：
+
+- 搜索工具菜单背景取 `context.bottomBackground`。
+- 文字和图标颜色按背景亮度动态取主文字色。
+- 浮动按钮背景、按压态由 ColorStateList/Selector 构建。
+- 该菜单是阅读器搜索浮层，随阅读/页面主题动态变化，不应无条件替换为固定黑金色。
+
+### 30.2 传统阅读器弹窗与高亮规则菜单
+
+检查 `TextMenuConfigDialog.kt`：
+
+- 主体使用 Compose Material3、`pageCardContainerColor()`、`MaterialTheme.colorScheme`，属于可通过主题 Token 集中适配的组件。
+
+检查 `HighlightRuleItemMenuDialog.kt`：
+
+- 使用裸 `Dialog(context, R.style.dialog_style)`，并非 Compose Dialog。
+- 背景取 `context.bottomBackground`，文字按背景亮度选择，图标使用 ThemeStore 强调色。
+- 删除操作单独使用 `R.color.error`，需保留危险操作语义。
+- 这类传统 Dialog 已有显式运行时主题适配，不应仅通过更换 Window Theme 覆盖其动态 tint。
+
+### 30.3 视频章节列表与浮窗控件
+
+检查 `SwitchVideoAdapter.kt`、`FloatingPlayer.kt`、`SegmentedCacheProgressDrawable.kt`、`VideoBatteryView.kt`、`DanmakuAdapter.kt`：
+
+- `SwitchVideoAdapter` 选中项文字硬编码为 `Color.rgb(76, 175, 80)`（Material Green 500），未选中项为白色。此处是明确的主题适配遗漏；后续应改为播放器选中态 Token/强调色，并验证弹窗背景上的对比度。
+- `VideoBatteryView` 自绘电池文字/图形默认白色，适用于沉浸式视频控制层；应保留高对比媒体语义，不应直接改为金色。
+- `SegmentedCacheProgressDrawable` 由播放器传入颜色，属于分段缓存进度自绘控件；颜色策略应集中在播放器主题 Token，而不是在 Drawable 内写死。
+- 弹幕解析/适配器使用半透明蓝色背景标注弹幕来源/文本层级，属于媒体内容辅助信息，需单独评估，不能当作普通卡片背景批量换色。
+- `FloatingPlayer` 本轮未发现直接颜色设置；不能据此认定系统悬浮窗/播放器窗口完全不受主题影响，仍需检查其布局、GSY 控件继承和窗口创建调用。
+
+### 30.4 Drawable 与 Color Selector 实际覆盖
+
+本轮逐个读取以下资源：
+
+- `drawable/bg_popup_menu.xml`
+- `drawable/bg_video_chapter_item.xml`
+- `drawable/bg_action_button.xml`
+- `drawable/bg_config_card.xml`
+- `drawable/bg_primary_corner.xml`
+- `drawable/floating_rounded_background.xml`
+- `drawable/selector_btn_accent_bg.xml`
+- `drawable/selector_circle_btn_bg.xml`
+- `drawable/selector_common_bg.xml`
+- `drawable/selector_fillet_btn_bg.xml`
+- `drawable/shape_highlight_rule_tab_selector.xml`
+- `color/selector_btn_text_color.xml`
+
+确认：
+
+1. `bg_popup_menu` 使用 `@color/background_menu`，会随 values/values-night 资源变化；其圆角目前为2dp，与新设计语言的圆角规范存在差异，但改造时需评估传统PopupMenu尺寸和锚点兼容。
+2. `bg_video_chapter_item` 固定使用 `#424242` 深灰背景，没有本轮读取到的夜间专用版本。该资源若用于章节卡片，会在黑金主题下形成固定灰块，需要检查实际引用和选中态关系。
+3. `bg_action_button`、`bg_config_card` 通过语义颜色资源取色；`bg_config_card` 有背景与边框两级资源，可作为卡片层级迁移入口。
+4. `bg_primary_corner` 通过主题属性 `?attr/colorPrimary` 取色，可继承宿主 Theme。
+5. `floating_rounded_background` 固定黑色，可能用于媒体/悬浮层；不可仅凭文件名就认定其应换成品牌金或普通卡片色，必须追踪使用位置。
+6. `selector_btn_accent_bg` 和 `shape_highlight_rule_tab_selector` 依赖 `@color/accent`；`selector_common_bg` 依赖背景/按压资源；`selector_btn_text_color` 依赖主文字/禁用文字资源。上述 Selector 能通过语义资源集中换色，但仍需保留pressed/selected/disabled状态。
+7. `selector_circle_btn_bg` 与 `selector_fillet_btn_bg` 复用其他 shape Drawable；其最终颜色需沿引用链检查，不能只改Selector文件。
+
+### 30.5 values 与 values-night 旧主题色基线
+
+本轮重新读取 `values/colors.xml` 和 `values-night/colors.xml`：
+
+- 日间 `accent` 当前引用 `md_pink_800`，夜间 `accent` 当前引用 `md_deep_orange_800`。
+- 日间 `background` 为 `md_grey_50`，夜间为 `md_grey_900`。
+- 日间 `background_menu` 为 `md_grey_200`，夜间为 `md_grey_800`。
+- `primaryText`、`tv_text_summary`、`btn_bg_press` 等均有日夜资源差异。
+- 新增的卡片表面色/边框色也有日夜资源版本。
+
+注意：这些是Android资源默认值基线，并不代表用户自定义 ThemeStore 颜色运行时一定等于这些值。黑金主题预设应通过现有 ThemeStore/ThemeConfig 正式应用，并验证 View 侧资源与运行时 tint 的覆盖顺序，不能只替换 values/colors.xml。
+
+### 30.6 本轮结论与后续工作
+
+- 音频播放页已有主题色链路；阅读器搜索菜单和高亮规则菜单也已有运行时适配。
+- 视频章节列表选中态绿色硬编码是明确待修复项。
+- 视频章节背景Drawable固定深灰，需先追踪引用范围，再决定是否改为播放器专用语义资源。
+- PopupMenu背景、Selector状态、日夜资源和主题属性之间存在多层继承，实施时必须验证完整状态矩阵。
+- `floating_rounded_background`、白色电池指示、弹幕蓝色背景等可能属于媒体可读性/状态语义，不应自动品牌化。
+- 本轮新增读取12个 Kotlin 文件和12个 Drawable/Color XML资源；属于聚焦检查，不代表全仓所有引用调用链已闭环。
+- 尚需完成关键 Drawable 的引用者追踪、传统 Window Theme/PopupWindow的全量使用关系、音频/视频专用布局颜色覆盖检查，以及不同日夜/自定义主题/墨水屏模式的验收矩阵。
+- 本轮没有修改 App Kotlin/XML/Drawable 业务代码，没有触发 APK 构建。
