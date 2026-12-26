@@ -2,6 +2,7 @@ package io.legado.app.ui.book.read
 
 import android.annotation.SuppressLint
 import android.content.Context
+import android.view.ContextThemeWrapper
 import android.graphics.drawable.GradientDrawable
 import android.util.AttributeSet
 import android.view.LayoutInflater
@@ -15,6 +16,7 @@ import io.legado.app.R
 import io.legado.app.databinding.ViewMangaMenuBinding
 import io.legado.app.help.book.isLocal
 import io.legado.app.help.config.AppConfig
+import io.legado.app.help.config.ThemeConfig
 import io.legado.app.help.source.getSourceType
 import io.legado.app.lib.dialogs.alert
 import io.legado.app.lib.theme.bottomBackground
@@ -59,8 +61,15 @@ class MangaMenu @JvmOverloads constructor(
     }
     private var isMenuOutAnimating = false
     private var bgColor = context.bottomBackground
+    private fun sourcePopupContext(): Context =
+        if (AppConfig.isNightTheme && ThemeConfig.getDurConfig(context).themeName == "黑金") {
+            ContextThemeWrapper(context, R.style.AppTheme_PopupOverlay_BlackGold)
+        } else {
+            context
+        }
+
     private val sourceMenu by lazy {
-        PopupMenu(context, binding.tvSourceAction).apply {
+        PopupMenu(sourcePopupContext(), binding.tvSourceAction).apply {
             inflate(R.menu.book_read_source)
             menu.findItem(R.id.menu_login)?.isVisible = false
             menu.findItem(R.id.menu_chapter_pay)?.isVisible = false
