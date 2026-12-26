@@ -18,7 +18,7 @@ fun GridModule(
     onClick: (SearchBook, String?) -> Unit,
     onLongClick: ((SearchBook, String?) -> Unit)? = null,
     modifier: Modifier = Modifier,
-    columns: Int = 3,
+    columns: Int = 2,
     maxRows: Int? = null,
 ) {
     if (books.isEmpty() || columns <= 0) return
