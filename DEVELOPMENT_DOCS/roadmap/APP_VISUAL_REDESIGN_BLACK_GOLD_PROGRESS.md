@@ -1526,3 +1526,23 @@
 **验证状态**
 
 - 这是根据实际构建日志定位的编译修复；等待修复提交对应的 Quick Lint / Compile 和 Release S Universal APK 工作流确认。
+
+
+### 2026-12-26 — Phase 9 / 配置管理公共组件批次 3：配置包管理控件跟随当前主题
+
+**修改文件**
+
+- `app/src/main/java/io/legado/app/ui/config/PackageManageUi.kt`
+- `app/src/main/java/io/legado/app/ui/config/theme/legacy/ThemeConfigFragment.kt`
+
+**改动内容**
+
+1. 顶栏、底栏、气泡等配置管理页面共用的名称输入框和选项行，原先固定读取 `background_card_surface`、`primaryText`、`secondaryText`、`background_menu` 静态资源；改为读取 ThemeStore 当前主题的底部/卡片承载背景、主文字、次级文字和页面背景色。
+2. 颜色预览圆点仍展示配置项本身的颜色，仅将其描边切换为当前主题背景色，避免黑金主题下边缘对比不协调。
+3. 清理旧版主题设置 Fragment 中重复的 `accentColor` import，不改变主题切换、背景图、颜色配置或滚动反馈逻辑。
+4. 本次通过公共组件工厂覆盖所有复用该工厂的配置管理页面，不逐个页面复制颜色逻辑。
+
+**验证状态**
+
+- 已确认备份选择器、备份验证详情弹窗和恢复文件选择器已通过 Compose Material 3 色板读取容器、文字及强调色，本批不重复覆盖。
+- 本批代码与进度文档合并为同一提交；需等待对应 Quick Lint / Compile 与 Release S Universal APK 工作流结果，尚未进行真机验收。

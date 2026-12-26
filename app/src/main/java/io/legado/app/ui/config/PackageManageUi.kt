@@ -10,6 +10,7 @@ import android.widget.LinearLayout
 import android.widget.TextView
 import androidx.core.content.ContextCompat
 import io.legado.app.R
+import io.legado.app.lib.theme.ThemeStore
 import io.legado.app.lib.theme.UiCorner
 import io.legado.app.lib.theme.applyUiInputStyle
 import io.legado.app.lib.theme.uiTypeface
@@ -31,7 +32,7 @@ object PackageManageUi {
             applyUiInputStyle(context)
             background = UiCorner.surfaceRounded(
                 context,
-                ContextCompat.getColor(context, R.color.background_card_surface),
+                ThemeStore.bottomBackground(context),
                 UiCorner.actionRadius(context)
             )
             layoutParams = LinearLayout.LayoutParams(ViewGroup.LayoutParams.MATCH_PARENT, 44.dp(context))
@@ -59,7 +60,7 @@ object PackageManageUi {
             addView(TextView(context).apply {
                 text = title
                 textSize = 15f
-                setTextColor(ContextCompat.getColor(context, R.color.primaryText))
+                setTextColor(ThemeStore.textColorPrimary(context))
                 typeface = context.uiTypeface()
                 layoutParams = LinearLayout.LayoutParams(0, ViewGroup.LayoutParams.WRAP_CONTENT, 1f)
             })
@@ -68,7 +69,7 @@ object PackageManageUi {
                     background = GradientDrawable().apply {
                         shape = GradientDrawable.OVAL
                         setColor(colorPreview)
-                        setStroke(1.dp(context), ContextCompat.getColor(context, R.color.background_menu))
+                        setStroke(1.dp(context), ThemeStore.backgroundColor(context))
                     }
                     layoutParams = LinearLayout.LayoutParams(18.dp(context), 18.dp(context)).apply {
                         marginEnd = 8.dp(context)
@@ -78,7 +79,7 @@ object PackageManageUi {
             addView(TextView(context).apply {
                 text = value
                 textSize = 13f
-                setTextColor(ContextCompat.getColor(context, R.color.secondaryText))
+                setTextColor(ThemeStore.textColorSecondary(context))
                 typeface = context.uiTypeface()
             })
             setOnClickListener { onClick() }
