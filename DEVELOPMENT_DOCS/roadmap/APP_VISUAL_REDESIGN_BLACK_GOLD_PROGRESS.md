@@ -2182,3 +2182,30 @@
 - 已更新共享材质实现并记录本批设计参数；提交后以对应 Quick Lint / Compile 和 Release S Universal APK 工作流结果为准。
 - 本次尚未真机检查黑金、普通深色、浅色及自定义主题的卡片对比度、边缘强度和文字可读性。
 - 该共享入口会影响所有已经调用 appCardSurface 的 Compose 卡片；未接入的 XML/View 卡片不在本批范围内。
+
+
+### 2026-12-27 — Phase 26 / 详情页容器全主题通用化与真实背景模糊技术审计
+
+**本批完成：详情页容器结构通用化**
+
+- 新增 `app/src/main/java/io/legado/app/ui/theme/ThemeGlassSurface.kt`，提供统一的玻璃容器入口。
+- 作品详情主信息容器、作品详情分区容器、人物详情资料卡、人物简介、扩展资料和资料操作面板统一使用 `ThemeGlassSurface`。
+- 容器材质复用 `AppCardStyle.kt` 的 `appCardSurface`：主体表面、强调色染色、描边均读取当前主题 Material3 色板；黑金保留金色强调，绿色/蓝色/浅色及自定义主题沿用各自颜色。
+- 人物简介不再只在黑金主题下显示卡片；现在所有主题均使用同一容器结构。
+- 人物详情列表工具栏也接入共享玻璃表面。
+- 不改变作品/人物数据、接口、收藏、筛选、排序、分页、点击和跳转逻辑。
+- 本批仍是半透明玻璃材质；**没有把它标记为实时背景模糊**。
+
+**真实背景模糊技术审计**
+
+- App `minSdk=23`，当前 Compose BOM 为 `2026.08.00`。
+- 已有 `com.qmdeve.liquidglass:core:1.0.3` 依赖，但该库官方说明完整液态玻璃效果要求 Android API 33+，Android 13 以下不渲染效果，因此不能单独满足本 App 的 Android 6.0 起步兼容要求。
+- 已确认 `com.qmdeve.blurview:core` 的 QmBlurView 提供 API 21+ 的实时高斯模糊组件，且 `BlurViewGroup` 支持对自身后方内容实时模糊；但它是 Android View 组件。要用于当前 Compose 页面，必须验证 AndroidView/ComposeView 的层级采样、滚动刷新、资源释放和硬件加速行为，不能仅凭库文档认定嵌套场景已经可用。
+- 因此本批不盲目把一个未验证的 View 模糊组件铺到所有页面，也不使用 `Modifier.blur()` 冒充 backdrop blur。
+- 下一步：先在作品详情页与书架各做一个真实背景采样试点，覆盖 API 23 兼容降级和当前 Android 设备；验证通过后再抽象到共享容器并逐页面推广。静态面板与详情容器优先，密集滚动卡片采用降采样/刷新节流，避免全屏多卡片同时高成本采样。
+
+**验证边界**
+
+- 本批修改已完成代码层容器统一；尚未取得本批 Quick Lint / Compile、Android Lint 和 Release S Universal APK 结果。
+- 尚未安装 APK 或进行真机视觉验收。
+- 实时背景模糊尚未完成，不将其计为已完成页面功能。

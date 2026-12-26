@@ -113,6 +113,7 @@ import io.legado.app.ui.book.explore.compose.UnifiedWorkCard
 import io.legado.app.ui.book.explore.compose.UnifiedWorkLayout
 import io.legado.app.ui.widgets.work.resolveWorkCoverUrl
 import io.legado.app.ui.widgets.work.toWorkCardData
+import io.legado.app.ui.theme.ThemeGlassSurface
 import io.legado.app.ui.theme.rememberIsBlackGoldTheme
 import kotlinx.coroutines.flow.collect
 import kotlinx.coroutines.flow.distinctUntilChanged
@@ -241,20 +242,12 @@ internal fun DetailPagesScreen(
         }
 
         item {
-            val isBlackGold = rememberIsBlackGoldTheme()
-            Surface(
+            ThemeGlassSurface(
                 modifier = Modifier.fillMaxWidth().padding(start = 20.dp, end = 20.dp, top = 14.dp, bottom = 18.dp),
                 shape = RoundedCornerShape(22.dp),
-                color = if (isBlackGold) MaterialTheme.colorScheme.surfaceContainerLow
-                    else androidx.compose.ui.graphics.Color.Transparent,
-                border = if (isBlackGold) BorderStroke(
-                    1.dp,
-                    MaterialTheme.colorScheme.primary.copy(alpha = 0.24f),
-                ) else null,
-                tonalElevation = 0.dp,
             ) {
                 Column(
-                    Modifier.fillMaxWidth().padding(if (isBlackGold) 14.dp else 0.dp),
+                    Modifier.fillMaxWidth().padding(14.dp),
                     verticalArrangement = Arrangement.spacedBy(18.dp),
                 ) {
                     if (book.isVideo) {
@@ -755,13 +748,9 @@ internal fun ProfileDetailPage(
             }
         }
         if (profile?.profileType != "maker") item {
-            Card(
+            ThemeGlassSurface(
+                modifier = Modifier.fillMaxWidth(),
                 shape = RoundedCornerShape(22.dp),
-                colors = CardDefaults.cardColors(containerColor = MaterialTheme.colorScheme.surfaceContainerLow),
-                border = if (isBlackGold) BorderStroke(
-                    1.dp,
-                    MaterialTheme.colorScheme.primary.copy(alpha = 0.22f),
-                ) else null,
             ) {
                 Row(Modifier.fillMaxWidth().padding(18.dp), horizontalArrangement = Arrangement.spacedBy(16.dp), verticalAlignment = Alignment.CenterVertically) {
                     val profileCover = profile?.avatarUrl?.takeIf(String::isNotBlank)
@@ -818,23 +807,13 @@ internal fun ProfileDetailPage(
         }
         profile?.intro?.takeIf(String::isNotBlank)?.let { introText ->
             item {
-                if (isBlackGold) {
-                    Surface(
-                        modifier = Modifier.fillMaxWidth(),
-                        shape = RoundedCornerShape(16.dp),
-                        color = MaterialTheme.colorScheme.surfaceContainerLow,
-                        border = BorderStroke(1.dp, MaterialTheme.colorScheme.outlineVariant),
-                    ) {
-                        Text(
-                            introText,
-                            modifier = Modifier.padding(14.dp),
-                            style = MaterialTheme.typography.bodyMedium,
-                            color = MaterialTheme.colorScheme.onSurfaceVariant,
-                        )
-                    }
-                } else {
+                ThemeGlassSurface(
+                    modifier = Modifier.fillMaxWidth(),
+                    shape = RoundedCornerShape(16.dp),
+                ) {
                     Text(
                         introText,
+                        modifier = Modifier.padding(14.dp),
                         style = MaterialTheme.typography.bodyMedium,
                         color = MaterialTheme.colorScheme.onSurfaceVariant,
                     )
@@ -843,12 +822,9 @@ internal fun ProfileDetailPage(
         }
         profile?.extraInfo?.takeIf { it.isNotEmpty() }?.let { extra ->
             item {
-                Card(
-                    colors = CardDefaults.cardColors(containerColor = MaterialTheme.colorScheme.surfaceContainerLow),
-                    border = if (isBlackGold) BorderStroke(
-                        1.dp,
-                        MaterialTheme.colorScheme.outlineVariant,
-                    ) else null,
+                ThemeGlassSurface(
+                    modifier = Modifier.fillMaxWidth(),
+                    shape = RoundedCornerShape(16.dp),
                 ) {
                     Column(Modifier.fillMaxWidth().padding(14.dp), verticalArrangement = Arrangement.spacedBy(8.dp)) {
                         extra.forEach { (label, value) -> InfoLine(label, value) }
@@ -857,12 +833,9 @@ internal fun ProfileDetailPage(
             }
         }
         if (profile?.profileType != "maker") item {
-            Surface(
+            ThemeGlassSurface(
                 modifier = Modifier.fillMaxWidth(),
                 shape = RoundedCornerShape(16.dp),
-                color = if (isBlackGold) MaterialTheme.colorScheme.surfaceContainerLow
-                    else MaterialTheme.colorScheme.surface,
-                border = if (isBlackGold) BorderStroke(1.dp, MaterialTheme.colorScheme.outlineVariant) else null,
             ) {
                 Row(
                     Modifier.fillMaxWidth().padding(10.dp),
@@ -877,13 +850,7 @@ internal fun ProfileDetailPage(
             UnifiedListControlBar(
                 modifier = Modifier
                     .fillMaxWidth()
-                    .then(
-                        if (isBlackGold) Modifier
-                            .clip(RoundedCornerShape(16.dp))
-                            .background(MaterialTheme.colorScheme.surfaceContainerLow)
-                            .border(1.dp, MaterialTheme.colorScheme.outlineVariant, RoundedCornerShape(16.dp))
-                        else Modifier
-                    ),
+                    .appCardSurface(RoundedCornerShape(16.dp)),
                 title = if (profile?.profileType == "maker") "发行商作品" else "全部作品",
                 countText = "第 $page 页",
                 showSort = sortOptions.isNotEmpty(),
@@ -986,20 +953,12 @@ private fun DetailSection(
     refreshAction: Boolean = false,
     content: @Composable ColumnScope.() -> Unit,
 ) {
-    val isBlackGold = rememberIsBlackGoldTheme()
-    Surface(
+    ThemeGlassSurface(
         modifier = Modifier.fillMaxWidth().padding(horizontal = 20.dp, vertical = 12.dp),
         shape = RoundedCornerShape(18.dp),
-        color = if (isBlackGold) MaterialTheme.colorScheme.surfaceContainerLow
-            else androidx.compose.ui.graphics.Color.Transparent,
-        border = if (isBlackGold) BorderStroke(
-            1.dp,
-            MaterialTheme.colorScheme.primary.copy(alpha = 0.20f),
-        ) else null,
-        tonalElevation = 0.dp,
     ) {
         Column(
-            Modifier.fillMaxWidth().padding(if (isBlackGold) 14.dp else 0.dp),
+            Modifier.fillMaxWidth().padding(14.dp),
             verticalArrangement = Arrangement.spacedBy(10.dp),
         ) {
             Row(verticalAlignment = Alignment.CenterVertically) {
