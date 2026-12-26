@@ -1,7 +1,8 @@
 package io.legado.app.ui.book.explore.compose
 
 import android.content.Context
-import android.graphics.Color\nimport android.graphics.drawable.GradientDrawable
+import android.graphics.Color
+import android.graphics.drawable.GradientDrawable
 import android.util.TypedValue
 import android.view.Gravity
 import android.view.View
@@ -41,7 +42,9 @@ class NativeWorkGridCardView(context: Context) : MaterialSurfaceView(context) {
         setBackgroundColor(0x99000000.toInt())
         visibility = View.GONE
     }
-    private val categoryBadge = badgeTextView()\n    private val durationBadge = badgeTextView()\n    private val title = TextView(context).apply {
+    private val categoryBadge = badgeTextView()
+    private val durationBadge = badgeTextView()
+    private val title = TextView(context).apply {
         textSize = 13f
         maxLines = 2
         minLines = 2
@@ -54,7 +57,9 @@ class NativeWorkGridCardView(context: Context) : MaterialSurfaceView(context) {
         minLines = 2
         setTextColor(resolveColor(android.R.attr.textColorSecondary, Color.LTGRAY))
     }
-    private var coverAspect = 1f\n    private var fixedCoverHeightPx: Int? = null\n    private var boundKey: String? = null
+    private var coverAspect = 1f
+    private var fixedCoverHeightPx: Int? = null
+    private var boundKey: String? = null
     private var boundBook: SearchBook? = null
 
     init {
@@ -110,7 +115,11 @@ class NativeWorkGridCardView(context: Context) : MaterialSurfaceView(context) {
             CoverLoader.load(cover, book, fixedRatio = false)
         }
         val label = titleOnCover?.takeIf(String::isNotBlank)
-        overlayTitle.text = label.orEmpty()\n        categoryBadge.text = data.coverBadge.orEmpty()\n        categoryBadge.visibility = if (data.coverBadge.isNullOrBlank()) View.GONE else View.VISIBLE\n        durationBadge.text = data.duration.orEmpty()\n        durationBadge.visibility = if (data.duration.isNullOrBlank()) View.GONE else View.VISIBLE
+        overlayTitle.text = label.orEmpty()
+        categoryBadge.text = data.coverBadge.orEmpty()
+        categoryBadge.visibility = if (data.coverBadge.isNullOrBlank()) View.GONE else View.VISIBLE
+        durationBadge.text = data.duration.orEmpty()
+        durationBadge.visibility = if (data.duration.isNullOrBlank()) View.GONE else View.VISIBLE
         overlayTitle.visibility = if (label == null) View.GONE else View.VISIBLE
         title.text = data.title
         title.visibility = if (showTitleBelow) View.VISIBLE else View.GONE
@@ -124,7 +133,19 @@ class NativeWorkGridCardView(context: Context) : MaterialSurfaceView(context) {
         refreshMaterial()
     }
 
-    private fun badgeTextView() = TextView(context).apply {\n        setTextColor(Color.WHITE)\n        textSize = 10f\n        maxLines = 1\n        setPadding(dp(6), dp(3), dp(6), dp(3))\n        background = GradientDrawable().apply {\n            cornerRadius = dp(5).toFloat()\n            setColor(0xB3000000.toInt())\n        }\n        visibility = View.GONE\n    }\n\n    private fun dp(value: Int): Int =
+    private fun badgeTextView() = TextView(context).apply {
+        setTextColor(Color.WHITE)
+        textSize = 10f
+        maxLines = 1
+        setPadding(dp(6), dp(3), dp(6), dp(3))
+        background = GradientDrawable().apply {
+            cornerRadius = dp(5).toFloat()
+            setColor(0xB3000000.toInt())
+        }
+        visibility = View.GONE
+    }
+
+    private fun dp(value: Int): Int =
         (value * resources.displayMetrics.density).roundToInt()
 
     private fun resolveColor(attribute: Int, fallback: Int): Int {
