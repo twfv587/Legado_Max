@@ -1210,3 +1210,40 @@ Drawable XML 共 275 个。本轮已按 Git Tree 路径顺序读取前 24 个，
 | 语义色对比度验收表 | 未建立 | 待建立 |
 
 本轮仍为只读资源审计，没有修改 App Kotlin/XML/Drawable 业务代码，没有触发 APK 构建。
+
+
+### 25.7 Drawable XML 全量扫描完成（275/275）
+
+本轮完成最后 65 个 Drawable XML 的读取，扫描范围包括 `@color/*`、`@style/*`、`?attr/*`、`@drawable/*`，并检查 Vector Drawable 的硬编码颜色，以及 Shape/Layer-list/Ripple 中的 `android:color`、`android:fillColor`、`android:strokeColor` 等颜色属性。
+
+#### 本批关键结果
+
+- RecyclerView 水平/垂直分隔线使用 `bg_divider_line`。
+- `selector_btn_accent_bg`、`selector_common_bg` 等状态选择器依赖 `accent`、`background`、`btn_bg_press` 等资源；必须保留 pressed/selected/focused 状态。
+- `shape_card_view` 使用 `background_card`；高亮规则编辑器包含独立的 action、danger、outline、card、chip、input、menu、preview、save、section、sheet、surface、tab、tag 等 Drawable，形成一套局部视觉系统。黑金改造应统一其基础 Token，但不能破坏危险操作、颜色预览和标签状态的语义。
+- `shape_text_cursor.xml` 使用硬编码蓝色 `#3B96FC`；这是文本输入光标资源，需确认其使用页面和系统输入控件关系。
+- `video_control_button_ripple.xml` 使用半透明白色触摸反馈；`video_panel_bg.xml`、`video_ratio_bg.xml`、`video_reset_screen_bg.xml` 使用半透明深/白色作为播放器控制层覆盖。
+- `video_progress.xml` 和 `video_seek_progress.xml` 使用 `@color/style_color` 作为已播放进度色，缓冲区域硬编码 `#FF29B6F6`。用户播放器既有进度条颜色行为需单独保留/验收，不能与普通按钮强调色一起批量替换。
+- `ic_video_catalog`、`ic_video_fullscreen`、`ic_video_next_episode`、`ic_video_playlist` 这些资源本身没有发现硬编码色值，仍需追踪其宿主 tint。
+
+#### 全量结论与边界
+
+Drawable XML 的 275/275 静态扫描已完成。本轮发现：
+1. 资源引用颜色与 Vector/Shape 直接硬编码颜色并存；
+2. Material `?attr`、项目自有 `@color`、Android/AppCompat 内置 Drawable、运行时 tint 构成多层颜色链；
+3. 状态选择器、EInk、品牌图标、错误/成功状态、媒体画面覆盖、播放器进度、阅读器/漫画画布必须保留独立语义；
+4. 资源文件读取完成不等于每个 Drawable 的 Kotlin 调用者和运行时 tint 已全部映射。
+
+| 扫描对象 | 覆盖 | 状态 |
+|---|---:|---|
+| XML Menu 直接 `@color` / `@style` | 109/109 | 完成 |
+| 普通 Layout 直接 `@color` / `@style` | 248/248 | 完成 |
+| layout-land 直接 `@color` / `@style` | 3/3 | 完成 |
+| Drawable XML 资源引用、Vector/Shape 硬编码色 | 275/275 | 静态扫描完成 |
+| Kotlin/Java 运行时颜色 API 与 Drawable tint 调用图 | 未全量扫描 | 待检查 |
+| Compose 直接 Color 与 Material ColorScheme 使用 | 未全量扫描 | 待检查 |
+| ThemeStore 运行时颜色与资源引用映射 | 部分识别 | 待检查 |
+| Window Theme / ThemeOverlay 全仓引用图 | 部分完成 | 待检查 |
+| 语义色对比度验收表 | 未建立 | 待建立 |
+
+下一阶段应从资源定义转入源码调用关系审计，重点覆盖 `R.color`、`ContextCompat.getColor`、`resources.getColor`、`setTextColor`、`setTint`、`imageTintList`、`ColorStateList`、`Color.parseColor`、Compose `Color(...)`、Material ColorScheme 以及 ThemeStore/ThemeConfig。需先建立调用点和宿主页面映射，再决定哪些颜色转成黑金 Token。
