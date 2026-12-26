@@ -1414,30 +1414,25 @@
 - 代码和进度文档同一提交；待 Actions 验证，尚未进行真机验收。
 
 
-### 2026-12-26 — Phase 9 / 设置页面批次 1：偏好列表滚动反馈统一
+- 设置页第一批代码复核补充：内容查询筛选胶囊未选中态的两处文字色也已切换为 ThemeStore 当前主文字色，避免筛选模式/分类胶囊在黑金主题下残留静态文字资源。
+
+
+### 2026-12-26 — Phase 10 / 公共弹窗批次 1：书源导入与订阅源导入
 
 **修改文件**
 
-- `app/src/main/java/io/legado/app/ui/config/CoverConfigFragment.kt`
-- `app/src/main/java/io/legado/app/ui/config/WelcomeConfigFragment.kt`
-- `app/src/main/java/io/legado/app/ui/config/PreciseManageFragment.kt`
-- `app/src/main/java/io/legado/app/ui/config/OtherConfigFragment.kt`
-- `app/src/main/java/io/legado/app/ui/config/BackupConfigFragment.kt`
-- `app/src/main/java/io/legado/app/ui/config/theme/legacy/ThemeConfigFragment.kt`
+- `app/src/main/java/io/legado/app/ui/association/ImportBookSourceDialog.kt`
+- `app/src/main/java/io/legado/app/ui/association/ImportRssSourceDialog.kt`
 
 **改动内容**
 
-- 六个传统 Preference 设置页面的列表滚动边缘反馈，在黑金夜间且非墨水屏模式下改用当前主题强调色；其他主题继续原主色，墨水屏仍保持原灰阶/主题行为。
-- 使用统一条件：夜间主题、非墨水屏、当前夜间主题名为「黑金」。
-- 不修改 Preference 条目、配置值、摘要、点击跳转、备份恢复、封面/启动页选择、主题切换和任何设置业务逻辑。
+1. 两个导入弹窗使用共享 `dialog_recycler_view.xml`，原布局声明普通 PopupOverlay；本批仅在黑金夜间且非墨水屏模式下，将 Toolbar 菜单 PopupTheme 切换为既有黑金专用样式。
+2. 弹窗根视图改为读取当前 ThemeStore 背景色；提示文字和取消操作文字读取当前主题次级文字色。
+3. 导入列表滚动边缘反馈在黑金夜间非墨水屏模式下使用当前主题强调色，其他主题与墨水屏保留原主色行为。
+4. 不改导入数据解析、预览、源分组、批量选择、定位、启停、确认导入、等待弹窗和完成回调。
 
-**检查结论**
+**代码检查结论**
 
-- 新版下载管理页及任务卡片已经通过 MaterialTheme.colorScheme / pageCardContainerColor() 使用主题色板；运行、等待、成功、失败状态颜色继续保留各自语义。
-- 阅读记录页和 URL 访问记录页已使用统一 MaterialTheme / 页面颜色 helper，保留状态码、请求方法和错误状态的语义色。
-- 配置管理 Compose Scaffold 复用 AppScaffold / AppPageTopBar，颜色由统一主题层提供。
-- 本批仅修正仍直接使用主题主色作为 EdgeEffect 的六个旧版设置列表，避免黑金主题主色过暗导致滚动边缘反馈不明显。
-- 代码和进度文档同一提交；待 Actions 验证，尚未进行真机验收。
-
-
-- 设置页第一批代码复核补充：内容查询筛选胶囊未选中态的两处文字色也已切换为 ThemeStore 当前主文字色，避免筛选模式/分类胶囊在黑金主题下残留静态文字资源。
+- 共享 XML 布局不做全局修改，避免影响其他使用 `dialog_recycler_view` 的页面；仅在两个导入弹窗运行时设置黑金 PopupTheme。
+- CodeDialog 继续保留代码编辑器专用语法配色，不强制改成普通黑金正文色。
+- 本批代码与进度文档同一提交；CI/APK 尚待验证，未进行真机验收。

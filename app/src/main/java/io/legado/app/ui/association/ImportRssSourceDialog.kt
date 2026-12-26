@@ -23,7 +23,10 @@ import io.legado.app.databinding.DialogCustomGroupBinding
 import io.legado.app.databinding.DialogRecyclerViewBinding
 import io.legado.app.databinding.ItemSourceImportBinding
 import io.legado.app.help.config.AppConfig
+import io.legado.app.help.config.ThemeConfig
 import io.legado.app.lib.dialogs.alert
+import io.legado.app.lib.theme.ThemeStore
+import io.legado.app.lib.theme.accentColor
 import io.legado.app.lib.theme.primaryColor
 import io.legado.app.ui.rss.source.manage.RssSourceActivity
 import io.legado.app.ui.widget.dialog.CodeDialog
@@ -33,6 +36,7 @@ import io.legado.app.utils.dpToPx
 import io.legado.app.utils.fromJsonObject
 import io.legado.app.utils.gone
 import io.legado.app.utils.putPrefBoolean
+import io.legado.app.utils.setEdgeEffectColor
 import io.legado.app.utils.setLayout
 import io.legado.app.utils.showDialogFragment
 import io.legado.app.utils.startActivity
@@ -75,7 +79,17 @@ class ImportRssSourceDialog() : BaseDialogFragment(R.layout.dialog_recycler_view
 
     @SuppressLint("NotifyDataSetChanged")
     override fun onFragmentCreated(view: View, savedInstanceState: Bundle?) {
+        val isBlackGold = AppConfig.isNightTheme &&
+            !AppConfig.isEInkMode &&
+            ThemeConfig.getDurConfig(requireContext()).themeName == "黑金"
+        view.setBackgroundColor(ThemeStore.backgroundColor(requireContext()))
         binding.toolBar.setBackgroundColor(primaryColor)
+        if (isBlackGold) {
+            binding.toolBar.setPopupTheme(R.style.AppTheme_PopupOverlay_BlackGold)
+        }
+        binding.recyclerView.setEdgeEffectColor(if (isBlackGold) accentColor else primaryColor)
+        binding.tvMsg.setTextColor(ThemeStore.textColorSecondary(requireContext()))
+        binding.tvCancel.setTextColor(ThemeStore.textColorSecondary(requireContext()))
         binding.toolBar.setTitle(R.string.import_rss_source)
         binding.rotateLoading.visible()
         initMenu()
