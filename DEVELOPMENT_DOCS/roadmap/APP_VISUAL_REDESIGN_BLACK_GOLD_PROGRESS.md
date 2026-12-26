@@ -871,3 +871,5 @@
 - 批次 6 提交 `df180d5866f1e6a34dcc9dcae53ad8f99c10035e` 的 Compile Check 与 Kotlin Format Check 已通过。
 - Android Lint 与 Release S Universal APK 在批次 7 代码进入分支前仍处于执行中；由于随后需要验证包含批次 7 的最新代码，本轮以批次 7 最新提交的 CI 结果作为最终验收依据，不将尚未结束的旧工作流标记为通过。
 - 批次 7 代码已提交：`9bd316a8361f5da9a0cbd4cbf543564a5a7b544d`。下一次 push workflow 应验证其全部代码与本进度文档。
+
+- 批次 7 提交后的首轮 push workflow 因紧接着的进度文档提交而被 GitHub 自动取消；现以当前分支头重新触发完整验证，避免将取消的工作流误记为通过。
