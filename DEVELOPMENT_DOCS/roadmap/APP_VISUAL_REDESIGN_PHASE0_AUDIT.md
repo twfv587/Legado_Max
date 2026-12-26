@@ -728,3 +728,98 @@ BaseComposeDialogFragment 继承 BaseDialogFragment，并在 ComposeView 中显�
 - 扫描 XML Theme 属性引用及旧颜色资源的实际使用点。
 
 **本轮仅做源码审计与文档记录，没有修改 App Kotlin、XML、资源或业务逻辑，没有触发 APK 构建。**
+
+
+## 20. 第十轮审计：命名候选窗口文件全量检索、Activity/Fragment 菜单入口与 XML 主题基线
+
+### 20.1 Kotlin 窗口候选文件扫描完成第一轮
+
+本轮继续检查上一节未覆盖的候选文件，至此 `app/src/main/java` 下按文件名匹配的 157 个 Dialog/Popup/Menu/BottomSheet 候选 Kotlin 文件均已完成第一轮内容检索（前 88 个在上一轮，后 69 个在本轮）。
+
+扫描标记包括：
+- Compose：`Dialog(`、`AlertDialog(`、`DropdownMenu(`、`Popup(`
+- Android/View：`PopupWindow`、`showAsDropDown`、`PopupMenu`
+- Material/平台：`BottomSheetDialog`、`MaterialAlertDialogBuilder`、`ProgressDialog`
+- 菜单入口：`MenuInflater`、`R.menu.*`、`inflateMenu(`
+
+新增确认的实现样本：
+- 配置编辑页：导航栏编辑、主题选项、主题编辑、顶栏编辑、配置通用编辑框架等包含 Compose Dialog/AlertDialog/DropdownMenu。
+- Debug Log、字典、替换规则、RSS 管理等页面存在 Compose Dialog。
+- 文件选择、字体选择、来源登录、帮助搜索、文本对话框、Cookie 查看等组件存在 XML Menu inflate 或 Toolbar 菜单入口。
+- 视频缓存范围、视频设置、选集、倍速选择等播放器组件使用 Compose Dialog。
+- 通用 `PopupAction` 使用 PopupWindow。
+- `BottomWebViewDialog` 同时涉及 Dialog 与 BottomSheetDialog。
+- 公共 `AppAdaptiveDialog`、`AppConfirmDialog`、`AppRadioChoiceDialog`、`AppSearchableChoiceDialog`、`AppTagGridDialog`、`MultiSelectDialog` 是可复用的 Compose 窗口实现入口。
+
+**边界：** 157 个是文件名候选集合，不等于全部窗口调用点。未按 Dialog/Popup 命名的普通 Activity、Fragment、Compose Screen、ViewHolder 或工具类仍可能直接创建窗口；本轮检索也只是 API 标记初筛，仍需对命中代码核对上下文和复用关系。
+
+### 20.2 121 个 Activity/Fragment 命名文件的菜单入口检索
+
+本轮按 Git Tree 路径顺序逐个读取 `app/src/main/java` 下 121 个 Activity/Fragment 命名 Kotlin 文件，检索：
+`R.menu.*`、`MenuInflater`、`menuInflater`、`PopupMenu`、`inflateMenu`、`onCreateOptionsMenu`、`onPrepareOptionsMenu`。
+
+确认了以下菜单接入模式：
+
+| 接入模式 | 已验证页面/组件 | 说明 |
+|---|---|---|
+| Activity OptionsMenu | 自动任务、自动任务编辑、音频播放、书签、缓存、导入书籍、远程导入、书籍信息编辑、书架管理、漫画阅读、小说阅读、朗读调试、内容搜索、书源调试/编辑/管理、目录、网页浏览、代码编辑、字典规则、二维码扫描、替换规则、RSS 文章/收藏/阅读/来源管理、视频播放等 | 由 Activity 的 `menuInflater.inflate(R.menu.*)` 加载 |
+| Fragment MenuProvider | 备份配置、封面配置、其他配置、旧主题配置等 | 使用 `onCreateMenu(menu, menuInflater)`；不能只扫描 Activity |
+| Toolbar/ActionBar 直接 inflate | 自动任务选择、导入书籍选择、书架管理选择、书源管理选择、字典规则选择、替换规则选择、RSS 来源选择、TXT 目录规则选择等 | 菜单由控件自身 inflate，可能不经过 Activity OptionsMenu |
+| PopupMenu | 缓存下载、阅读器切换书源/刷新、书源仓库、发现页、RSS 页等 | 由锚点 View 触发，需单独核对 PopupMenu 主题与菜单背景 |
+| Compose 菜单/动态菜单 | 发现来源菜单、RSS 来源菜单及配置组件中的 DropdownMenu | 部分菜单不对应 XML Menu 资源 |
+
+公共基类也有重要入口：
+- `BaseActivity.onCreateOptionsMenu` 提供统一 OptionsMenu 生命周期扩展点；
+- `BaseFragment` 提供 SupportMenuInflater；
+- `ExploreFragment` 与 `RssFragment` 明确处理 Fragment Toolbar 菜单的准备/状态刷新，并包含锚点 PopupMenu。
+
+**统计边界：** 121 个 Activity/Fragment 命名文件均已完成菜单标记检索；其中有菜单相关标记的文件包含 OptionsMenu、Fragment MenuProvider、Toolbar inflate、PopupMenu 等多种形式。检索结果不能直接等同于 XML Menu 的唯一使用数，因为一个菜单可被多个入口复用，部分菜单由非 Activity/Fragment 组件 inflate，部分页面使用纯 Compose 动态菜单。
+
+### 20.3 XML Window/Popup 主题基线核对
+
+本轮重新读取以下实际资源文件：
+
+- `app/src/main/res/values/styles.xml`
+- `app/src/main/res/values-night/styles.xml`
+- `app/src/main/res/values/colors.xml`
+- `app/src/main/res/values-night/colors.xml`
+- `app/src/main/AndroidManifest.xml`
+
+确认的主题结构：
+
+1. `Base.AppTheme` 继承 `Theme.AppCompat.DayNight.NoActionBar`，并集中设置 `colorPrimary`、`colorPrimaryDark`、`colorAccent`、`actionOverflowMenuStyle`、`android:itemTextAppearance`、`android:popupMenuStyle` 和状态栏背景。
+2. `Style.PopupMenu` 将 PopupMenu 背景指向 `@drawable/bg_popup_menu`；菜单文字由 `Style.MenuItemText` 指向 `@color/menu_color_default`。黑金改造必须同时处理菜单容器背景和菜单项文字/图标状态。
+3. `AppTheme.PopupOverlay` 在日间资源中继承 AppCompat Light Overlay，在 night 资源中覆盖为 Dark Overlay；night 文件只覆盖部分样式，其他定义依赖 Android 资源限定符回退机制。
+4. `dialog_style` 是传统平台 Dialog Theme，背景透明、无标题；不能假设所有 DialogFragment 都走 Compose 的 AppDialogScaffold。
+5. `AppTheme.Transparent`、`Activity.Permission` 等透明/半透明窗口主题承担特殊窗口用途，不能统一替换为不透明黑金页面主题。
+6. Manifest 中 Application 默认主题为 `AppTheme.Light`，主入口 Activity 使用 `AppTheme.Main`；另有多个 Activity 显式使用 `AppTheme.Transparent`。迁移时需保留每个 Activity 的窗口透明度、预览、状态栏和软键盘行为。
+
+颜色基线：
+- 日间 `values/colors.xml` 的 `primary`、`primaryDark`、`accent` 仍引用 Material Light Blue/Pink 系列；`background`、`background_card`、`background_menu` 使用浅灰系。
+- 夜间 `values-night/colors.xml` 覆盖为 Blue Grey/Deep Orange 与深灰系。
+- `values-night/colors.xml` 仅 65 行，和日间 169 行不是一一复制关系；缺失项依赖默认资源或其他资源定义。
+- 这些旧颜色资源有全局主题、菜单、状态色和组件专用语义，必须先追踪引用再决定迁移，不可全局替换全部蓝/粉/橙色。
+
+### 20.4 本轮统计校准
+
+当前 HEAD `7f6615cf3fb6b32d989e9d33ba7fd4c2724c9a03` 的完整 Tree 统计保持：
+- 全仓跟踪文件：3,106
+- 全仓 Kotlin：1,501
+- `app/src/main/java` Kotlin：1,431
+- Activity 命名文件：93
+- Fragment 命名文件：28
+- `app/src/main/res/layout` XML：248
+- `app/src/main/res/menu` XML：109
+- App 主源码目录命名候选窗口文件：157
+
+此前章节中 Layout XML 的 251 是历史统计；本节以当前完整 Tree 的 248 为准。Activity/Fragment 文件数 93+28 与源码目录检索的 121 个命名文件存在重叠/命名匹配差异，不能简单将两者相加作为实际页面数。
+
+### 20.5 下一步
+
+1. 以 109 个 XML Menu 为清单，逐项解析菜单 ID、分组、标题、图标、showAsAction、可见性和点击行为，再与本轮已确认的 inflate 入口建立映射。
+2. 扫描 157 个命名候选之外的 Kotlin 文件及 Compose Screen，查找未按名称命名的直接窗口创建点。
+3. 逐个追踪 Manifest 中 Activity Theme 引用及 XML layout/style/theme overlay 的实际使用位置，补齐透明窗口与特殊弹窗清单。
+4. 对旧颜色资源执行引用扫描，区分主题主色、语义状态色、阅读器/播放器专用色、墨水屏专用色和用户主题编辑预览色。
+5. 完成页面级状态/业务回归矩阵与截图基线后，冻结 Design Tokens，再进入 Phase 1 主题代码实施。
+
+**本轮仍只做源码审计和文档记录，没有修改 App Kotlin、XML、资源或业务逻辑，没有触发 APK 构建。**
