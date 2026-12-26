@@ -93,7 +93,6 @@ import androidx.compose.ui.text.font.FontWeight
 import androidx.compose.ui.text.style.TextOverflow
 import androidx.compose.ui.unit.dp
 import androidx.compose.ui.viewinterop.AndroidView
-import com.bumptech.glide.Glide
 import io.legado.app.data.entities.Book
 import io.legado.app.data.entities.BookChapter
 import io.legado.app.data.entities.SearchBook
@@ -730,7 +729,7 @@ internal fun ProfileDetailPage(
                         ?: works.firstNotNullOfOrNull { work -> resolveWorkCoverUrl(work.coverUrl, work.bookUrl) }
                     Box(Modifier.width(164.dp).aspectRatio(16f / 9f).clip(RoundedCornerShape(12.dp)).background(MaterialTheme.colorScheme.surfaceContainerHigh), contentAlignment = Alignment.Center) {
                         if (profileCover != null) {
-                            ProfileCoverImage(profileCover, Modifier.fillMaxSize(), RoundedCornerShape(12.dp))
+                            ProfileCoverImage(profileCover, profile?.sourceUrl.orEmpty(), Modifier.fillMaxSize(), RoundedCornerShape(12.dp))
                         } else {
                             Text(name.take(1).ifBlank { "?" }, style = MaterialTheme.typography.headlineMedium, color = MaterialTheme.colorScheme.onPrimaryContainer, fontWeight = FontWeight.Bold)
                         }
@@ -808,7 +807,7 @@ internal fun ProfileDetailPage(
                 showColumns = true,
                 layout = when (worksLayout) {
                     "grid" -> UnifiedWorkLayout.GRID
-                    "text" -> UnifiedWorkLayout.TEXT
+                    "poster" -> UnifiedWorkLayout.POSTER
                     else -> UnifiedWorkLayout.ROW
                 },
                 onSort = { showSortDialog = true },
@@ -816,7 +815,7 @@ internal fun ProfileDetailPage(
                 onLayout = {
                     worksLayout = when (worksLayout) {
                         "grid" -> "list"
-                        "list" -> "text"
+                        "list" -> "poster"
                         else -> "grid"
                     }
                 },
@@ -840,7 +839,7 @@ internal fun ProfileDetailPage(
             loading && works.isEmpty() -> item { UnifiedListState(loading = true, error = null, emptyMessage = "") }
             works.isEmpty() && error != null -> item { UnifiedListState(loading = false, error = error, emptyMessage = "", onRetry = onRefresh) }
             works.isEmpty() -> item { UnifiedListState(loading = false, error = null, emptyMessage = "暂时没有获取到其他作品") }
-            worksLayout == "grid" -> items(
+            worksLayout == "grid" || worksLayout == "poster" -> items(
                 works.chunked(workColumnCount.coerceIn(1, 10)),
                 key = { row -> row.joinToString("|") { it.bookUrl.ifBlank { it.name + it.author } } },
             ) { row ->
@@ -852,6 +851,7 @@ internal fun ProfileDetailPage(
                                 book = work,
                                 data = work.toWorkCardData(),
                                 layout = UnifiedWorkLayout.GRID,
+                                coverAspectOverride = if (worksLayout == "poster") 2f / 3f else null,
                                 modifier = Modifier.fillMaxWidth(0.72f),
                                 onClick = { onOpenWork(work) },
                                 onLongClick = {},
@@ -865,6 +865,7 @@ internal fun ProfileDetailPage(
                                 book = work,
                                 data = work.toWorkCardData(),
                                 layout = UnifiedWorkLayout.GRID,
+                                coverAspectOverride = if (worksLayout == "poster") 2f / 3f else null,
                                 modifier = Modifier.weight(1f),
                                 onClick = { onOpenWork(work) },
                                 onLongClick = {},
@@ -877,7 +878,7 @@ internal fun ProfileDetailPage(
                 UnifiedWorkCard(
                     book = work,
                     data = work.toWorkCardData(),
-                    layout = if (worksLayout == "text") UnifiedWorkLayout.TEXT else UnifiedWorkLayout.ROW,
+                    layout = UnifiedWorkLayout.ROW,
                     modifier = Modifier.fillMaxWidth(),
                     onClick = { onOpenWork(work) },
                     onLongClick = {},
@@ -941,11 +942,16 @@ private fun TagChip(name: String, onClick: () -> Unit) {
 }
 
 @Composable
-private fun ProfileCoverImage(url: String, modifier: Modifier, shape: androidx.compose.ui.graphics.Shape) {
-    val context = LocalContext.current
+private fun ProfileCoverImage(url: String, sourceOrigin: String, modifier: Modifier, shape: androidx.compose.ui.graphics.Shape) {
     AndroidView(
         factory = { ctx -> ImageView(ctx).apply { scaleType = ImageView.ScaleType.FIT_CENTER } },
-        update = { image -> Glide.with(context).load(url).fitCenter().into(image) },
+        update = { image ->
+            val requestKey = "$sourceOrigin|$url"
+            if (image.tag != requestKey) {
+                image.tag = requestKey
+                CoverLoader.load(image, path = url, sourceOrigin = sourceOrigin, fixedRatio = false)
+            }
+        },
         modifier = modifier.clip(shape),
     )
 }
