@@ -8,8 +8,8 @@
 - 默认实施分支：`bookshelf-new-work-cards-dev`
 - 总体方案：[`APP_VISUAL_REDESIGN_BLACK_GOLD.md`](./APP_VISUAL_REDESIGN_BLACK_GOLD.md)
 - Phase 0 审计资料：[`APP_VISUAL_REDESIGN_PHASE0_AUDIT.md`](./APP_VISUAL_REDESIGN_PHASE0_AUDIT.md)
-- 当前阶段：Phase 1 — 主题基础与全局组件改造
-- 当前状态：黑金预设、Compose 表面层级/公共页面颜色、朗读迷你栏及传统 View 强调色接入已提交；完整全局组件和页面迁移仍在进行。
+- 当前阶段：Phase 9–10 — 设置/管理页面与公共弹窗分批适配
+- 当前状态：主题基础层已建立；书架/发现/搜索/详情/媒体等页面仍按批次持续适配。最近已完成设置列表滚动反馈、书源/订阅源管理部分适配，以及多批公共弹窗；最新提交继续补齐书源检测、封面规则和导航排序弹窗。
 
 ### 记录原则
 
