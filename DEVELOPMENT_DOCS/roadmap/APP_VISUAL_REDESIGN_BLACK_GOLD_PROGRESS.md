@@ -1847,6 +1847,7 @@
 - `ca6bd60` — 作品列表控制栏强调色
 - `dfd3464` — 新版发现书源卡片圆角令牌
 - `63f9b97` — 新版发现分类分组描边
+- `bc81098` — 经典 Toolbar 弹出菜单切换黑金 PopupOverlay
 
 **本批修改文件**
 
@@ -1854,6 +1855,8 @@
   - 新版发现目录的最近使用/全部书源卡片改用共享 `composePanelShape()` 圆角令牌，与经典发现书源行保持同一配置口径。
 - `app/src/main/java/io/legado/app/ui/main/explore/compose/ModernExploreContent.kt`
   - 新版分类抽屉中的动态分组与旧版兼容分类分组增加主题描边，强化深色分组容器边界。
+- `app/src/main/java/io/legado/app/ui/widget/TitleBarConfig.kt`
+  - Toolbar 首次挂载及顶栏配置刷新时，黑金夜间模式显式使用 `AppTheme.PopupOverlay.BlackGold`；退出黑金或进入墨水屏模式时恢复 XML 原有 PopupOverlay，修复经典发现等 View Toolbar 页面溢出菜单仍可能沿用浅色弹出层的问题。
 - `app/src/main/java/io/legado/app/ui/main/explore/compose/ExploreSourceRow.kt`
   - 经典发现书源行增加主题描边，与新版书源目录卡片形成一致层级。
 - `app/src/main/java/io/legado/app/ui/main/explore/compose/ExploreKindChip.kt`
