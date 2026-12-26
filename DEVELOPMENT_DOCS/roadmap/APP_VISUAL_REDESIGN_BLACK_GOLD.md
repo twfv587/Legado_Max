@@ -525,3 +525,12 @@ Phase 0 审计报告：[APP_VISUAL_REDESIGN_PHASE0_AUDIT.md](APP_VISUAL_REDESIGN
 - Drawable 尚余 251 个；Kotlin/Java 运行时颜色、Compose 直接颜色和 ThemeStore 映射仍待审计。
 
 详情见 [Phase 0 审计报告第 25 节](APP_VISUAL_REDESIGN_PHASE0_AUDIT.md#25-第七轮审计layout-全量补齐与-drawable-引用图启动)。
+
+
+### 13.3 本轮新增：Drawable 扫描续批
+
+- Drawable XML 累计完成 72/275，剩余 203 个。
+- 已发现 Material 属性引用 `?attr/colorSurface`、`?attr/colorPrimary`、`?attr/colorControlNormal`，以及 Regex 徽标、主题预览、选中 Tab、玻璃/水色卡片和 AppCompat 搜索框资源。
+- 后续主题改造必须同时核对自有颜色资源、Material Theme 属性、控件状态 Drawable 与第三方/框架内置资源。
+
+详情见 [Phase 0 审计报告第 25.5 节](APP_VISUAL_REDESIGN_PHASE0_AUDIT.md#255-drawable-扫描续批累计-72275)。
