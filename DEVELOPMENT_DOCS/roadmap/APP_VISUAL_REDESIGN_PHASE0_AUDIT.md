@@ -554,3 +554,95 @@ BaseComposeDialogFragment 继承 BaseDialogFragment，并在 ComposeView 中显�
 - 冻结黑金 Design Tokens。
 
 **本轮仅更新审计结论；没有修改 App Kotlin、XML、资源或业务逻辑，没有触发 APK 构建。**
+
+
+## 18. 第八轮审计：主题存储、Compose 色板推导与日夜资源基线
+
+### 18.1 当前主题链路的实际分工
+
+本轮读取 `LegadoTheme.kt`、`ThemeStore.kt`、`ThemeConfig.kt`、`values/colors.xml`、`values-night/colors.xml`，确认当前主题不是单一 Material3 ColorScheme：
+
+1. `ThemeConfig` 负责应用日夜模式、加载/应用主题配置、触发主题更新和界面重建。
+2. `ThemeStore` 通过 SharedPreferences 持久化主色、强调色、状态栏色、导航栏色、主/次文字色、背景色、底栏背景等主题字段。
+3. `LegadoTheme` 从 ThemeStore 读取用户当前主题值，再推导 Compose Material3 ColorScheme；Surface、SurfaceVariant、Outline 和 SurfaceContainer 系列由当前背景/文字色计算。
+4. 传统 View/XML 资源仍由 Android AppCompat DayNight、values/values-night 资源限定符以及 ThemeStore 适配共同决定。
+5. 墨水屏不是第三套独立日夜主题；它是在当前日夜主题之上叠加灰阶渲染，且独立 Window 仍需按前述规则单独覆盖。
+
+### 18.2 当前 XML 颜色基线
+
+当前 `values/colors.xml` 与 `values-night/colors.xml` 中存在多组旧主题颜色及业务语义色。已确认的基础资源包括：
+
+| 语义 | values（当前日间） | values-night（当前夜间） |
+|---|---|---|
+| primary | Material Light Blue 600 | Material Blue Grey 600 |
+| primaryDark | Material Light Blue 700 | Material Blue Grey 700 |
+| accent | Material Pink 800 | Material Deep Orange 800 |
+| background | Material Grey 50 | Material Grey 900 |
+| background_card | Material Grey 100 | Material Grey 850 |
+| background_menu | Material Grey 200 | Material Grey 800 |
+| primaryText | #DE000000 | #FFFFFFFF |
+| secondaryText | #8A000000 | #B3FFFFFF |
+| menu_color_default | #383838 | #B7B7B7 |
+| divider | #66666666（values 定义） | bg_divider_line 在夜间覆盖为 #363636 |
+
+另有 regex 状态色、按钮按压态、导航栏背景、透明度叠加、墨水屏/水色卡片、主题编辑器预览色等专用资源。它们不能全部简单替换成金色；应按语义拆分为品牌强调、状态反馈、交互状态、内容专用色和兼容资源。
+
+### 18.3 现有 Compose 色板推导约束
+
+`LegadoTheme.kt` 目前使用 ThemeStore 中的 primary、accent、background、primaryText、secondaryText 构建 ColorScheme，并基于背景亮度判断 light/dark 色板。以下规则需保留：
+
+- 主题色变更通过 `ThemeStateStore.version` 建立 Compose 重组依赖。
+- ColorScheme 以主题版本和色值为 remember 键，避免无意义重建。
+- `onPrimary` / `onSecondary` 根据实际底色亮度选择黑/白前景，不能假定香槟金按钮永远使用白字。
+- SurfaceContainer 系列用于 DropdownMenu、AlertDialog 等容器，需统一迁移，避免弹层仍显示 Material 默认色。
+- LegadoTheme 内的 EInk 灰阶层覆盖其 Compose 内容；不可在黑金主题实现中移除或绕过。
+- 字体继续由 `rememberAppTypography()` 和用户界面字体配置提供，不把黑金品牌字体强制用于正文。
+
+### 18.4 黑金 Token 候选值与落地映射
+
+总纲第 3 节已经定义第一版黑金视觉候选值。本轮结合真实代码结构，确认这些值应作为**主题预设的语义 Token**，而不是直接覆盖现有 XML 颜色或 ThemeStore 的所有用户配置。
+
+| Token | 候选值 | 主要映射目标 |
+|---|---|---|
+| background | #0B0C0E | 页面主背景 |
+| surface | #141517 | 顶栏、一级容器 |
+| surfaceElevated | #1B1C1F | 卡片、弹窗、浮层 |
+| surfaceVariant | #222326 | 输入框、次级容器 |
+| outline | #343438 | 描边、分隔线 |
+| goldPrimary | #D7B477 | 主要选中态、主操作 |
+| goldSoft | #B9975F | 次级强调、图标 |
+| goldMuted | #786344 | 弱强调，不用于低对比正文 |
+| textPrimary | #F2F0EB | 主文本 |
+| textSecondary | #B7B4AE | 次级文本 |
+| textMuted | #85837F | 辅助文本，需检查小字号对比度 |
+
+该候选表只定义黑金深色预设的第一版核心色。日间黑金配色、语义状态色、焦点/按压/禁用色、系统栏颜色、半透明层级仍需单独补齐并验证对比度后才能称为 Design Tokens 冻结。
+
+### 18.5 主题预设与用户配置的安全边界
+
+当前 ThemeStore 已保存用户自定义色值，ThemeConfig 管理用户主题配置文件。因此黑金改造的安全方案是：
+
+- 新增“黑金”主题预设并接入现有主题配置入口；
+- 首次启用时按预设写入对应色值；
+- 用户之后手动修改的颜色仍按现有配置机制保存；
+- 不在升级安装或构建安装时静默覆盖用户现有主题；
+- 保留现有主题导入、导出、切换、跟随系统、日间/夜间与墨水屏行为；
+- 如需提供“恢复黑金默认配色”，应是用户主动触发的明确操作。
+
+### 18.6 本轮结论与待办
+
+已确认：
+1. ThemeStore 是 View/Compose 共用的主题颜色持久化入口，不应旁路新建第二套主题存储。
+2. LegadoTheme 是 Compose ColorScheme 推导入口，SurfaceContainer 等弹层色也由此派生。
+3. ThemeConfig 仍负责日夜模式和主题应用流程，AppCompat DayNight 与 XML values-night 不能遗漏。
+4. 黑金候选值可映射到现有主题机制，但必须作为可选预设，不覆盖既有用户主题。
+5. 墨水屏、主题编辑/导入导出、用户界面字体及阅读正文偏好均是硬性兼容项。
+
+仍待完成：
+- 补齐黑金日间语义色表和成功/警告/错误等状态色；
+- 定义禁用、按压、聚焦、选中、分隔线、遮罩及系统栏 Token；
+- 逐项检查旧颜色资源的 XML/Kotlin 引用，确定迁移、保留或废弃策略；
+- 完成全仓直接窗口 API 调用与 XML 菜单实际显示入口扫描；
+- 建立页面级截图基线和对比度验收标准。
+
+**本轮仅更新审计文档，没有修改 App Kotlin、XML、资源或业务逻辑，没有触发 APK 构建。**
