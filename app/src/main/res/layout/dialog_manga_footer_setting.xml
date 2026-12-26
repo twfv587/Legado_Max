@@ -24,6 +24,7 @@
             android:layout_width="wrap_content"
             android:layout_height="wrap_content"
             android:layout_marginTop="18dp"
+            android:id="@+id/tv_header_chapter"
             android:text="@string/manga_header_chapter"
             android:textColor="@color/primaryText"
             android:textSize="14sp" />
@@ -81,6 +82,7 @@
             android:layout_width="wrap_content"
             android:layout_height="wrap_content"
             android:layout_marginTop="14dp"
+            android:id="@+id/tv_header_page"
             android:text="@string/manga_header_page"
             android:textColor="@color/primaryText"
             android:textSize="14sp" />
@@ -113,6 +115,7 @@
             android:layout_width="wrap_content"
             android:layout_height="wrap_content"
             android:layout_marginTop="14dp"
+            android:id="@+id/tv_header_progress"
             android:text="@string/manga_header_progress"
             android:textColor="@color/primaryText"
             android:textSize="14sp" />
@@ -145,6 +148,7 @@
             android:layout_width="wrap_content"
             android:layout_height="wrap_content"
             android:layout_marginTop="14dp"
+            android:id="@+id/tv_header_footer"
             android:text="@string/manga_header_footer"
             android:textColor="@color/primaryText"
             android:textSize="14sp" />

@@ -1643,3 +1643,23 @@
 
 - 三个文件与本进度文档合并为单次提交。
 - 等待本次提交对应的 Quick Lint / Compile 与 Release S Universal APK 工作流结果；尚未进行真机验收。
+
+
+### 2026-12-26 — Phase 14 / 阅读背景设置与漫画页脚主题适配
+
+**修改文件**
+- `app/src/main/java/io/legado/app/ui/book/read/config/BgTextConfigDialog.kt`
+- `app/src/main/java/io/legado/app/ui/book/manga/config/MangaFooterSettingDialog.kt`
+- `app/src/main/res/layout/dialog_manga_footer_setting.xml`
+
+**改动**
+1. 阅读背景/文字设置面板的窗口背景从固定 `R.color.background` 改为当前主题 `bottomBackground`，与面板内容背景一致。
+2. 为漫画页脚设置的章节、页码、进度、页脚四个分组标题添加稳定 View ID，并在页面初始化时按当前背景亮度计算主文字色，避免标题继续固定使用旧主题资源。
+3. 保留漫画页脚开关、单选项、配置持久化及阅读背景/文字的用户自定义颜色功能。
+
+**边界**
+- 不覆盖用户自定义阅读正文背景、文字色、强调色和下划线颜色。
+- 漫画滤镜、墨水屏阈值面板未发现明确的硬编码主题色问题，本批不改。
+
+**验证状态**
+- 代码与进度文档同次提交；等待本提交对应的 CI 工作流结果，尚未真机验收。

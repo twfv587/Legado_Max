@@ -9,6 +9,9 @@ import io.legado.app.base.BaseDialogFragment
 import io.legado.app.constant.EventBus
 import io.legado.app.databinding.DialogMangaFooterSettingBinding
 import io.legado.app.help.config.AppConfig
+import io.legado.app.lib.theme.bottomBackground
+import io.legado.app.lib.theme.getPrimaryTextColor
+import io.legado.app.utils.ColorUtils
 import io.legado.app.ui.widget.ReaderInfoBarView
 import io.legado.app.utils.GSON
 import io.legado.app.utils.fromJsonObject
@@ -27,6 +30,12 @@ class MangaFooterSettingDialog : BaseDialogFragment(R.layout.dialog_manga_footer
     }
 
     override fun onFragmentCreated(view: View, savedInstanceState: Bundle?) {
+        val background = requireContext().bottomBackground
+        val primaryTextColor = requireContext().getPrimaryTextColor(ColorUtils.isColorLight(background))
+        binding.tvHeaderChapter.setTextColor(primaryTextColor)
+        binding.tvHeaderPage.setTextColor(primaryTextColor)
+        binding.tvHeaderProgress.setTextColor(primaryTextColor)
+        binding.tvHeaderFooter.setTextColor(primaryTextColor)
         binding.cbChapterLabel.run {
             isChecked = config.hideChapterLabel
             setOnCheckedChangeListener { _, isChecked ->
