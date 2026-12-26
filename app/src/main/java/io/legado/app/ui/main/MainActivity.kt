@@ -491,6 +491,13 @@ class MainActivity :
 
     private fun initView() = binding.run {
         viewPagerMain.setEdgeEffectColor(primaryColor)
+        // 一级 Tab 使用轻量的横向滑入 + 淡入过渡；position 由 ViewPager 提供，
+        // 因此底栏点击切换与手势滑动切换共用同一套方向和动画，不改 Fragment 生命周期。
+        viewPagerMain.setPageTransformer(false, ViewPager.PageTransformer { page, position ->
+            val offset = position.coerceIn(-1f, 1f)
+            page.translationX = -offset * page.width * 0.06f
+            page.alpha = 1f - kotlin.math.abs(offset) * 0.18f
+        })
         // offscreenPageLimit 满值设为 4，确保 5 个 Tab 互相切换时 Fragment 都不会被销毁重建。
         // 之前值为 3 时，从 position 4（我的）切到 position 0（书架）距离为 4 超过预加载范围，
         // 导致书架 Fragment 被销毁重建，重新走 upGroup 流程产生分组闪烁。
