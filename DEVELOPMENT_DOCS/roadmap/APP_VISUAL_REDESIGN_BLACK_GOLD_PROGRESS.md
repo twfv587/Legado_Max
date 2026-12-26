@@ -1570,3 +1570,26 @@
 
 - 本次为代码复核与进度记录，不包含业务代码改动。
 - 最近代码提交 `1f7c75c336f51c09f49bad125bdf3a528dd2af5d` 对应的 Quick Lint / Compile 与 Release S Universal APK 仍在运行；尚未真机验收。
+
+
+### 2026-12-26 — Phase 11 / 章节内容搜索结果文字颜色跟随主题
+
+**修改文件**
+
+- `app/src/main/java/io/legado/app/ui/book/searchContent/SearchContentAdapter.kt`
+
+**改动内容**
+
+1. 搜索结果 HTML 高亮渲染使用的正文文字色，原先固定读取 `R.color.primaryText`；改为读取 `ThemeStore.textColorPrimary(context)`。
+2. 搜索关键词的强调色继续使用现有 `context.accentColor`，不改变命中词高亮逻辑。
+3. 移除不再需要的旧资源与颜色读取 import。
+
+**影响范围与兼容性**
+
+- 仅影响章节内容搜索结果的 HTML 正文文字颜色，确保黑金、自定义主题和其他主题下正文文字与当前主题一致。
+- 不修改搜索规则、匹配结果、章节跳转、替换规则、正则模式或命中词强调色。
+
+**验证状态**
+
+- 代码与进度文档合并提交。
+- 等待本次提交对应的 Quick Lint / Compile 与 Release S Universal APK 工作流结果；尚未进行真机验收。
