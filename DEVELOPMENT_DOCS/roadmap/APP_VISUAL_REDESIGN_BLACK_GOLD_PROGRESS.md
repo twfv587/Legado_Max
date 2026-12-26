@@ -93,6 +93,63 @@
 - 现有主题配置模型只包含主色、强调色、背景色、底栏背景等字段；卡片层级、边框、文本层级等Token尚未完整接入。
 - 墨水屏模式仍按既有灰阶逻辑处理，不应被黑金预设覆盖。
 
+### 2026-12-26 — Phase 1 / 批次 2：安全导入预设并建立黑金专用 Compose 表面层级
+
+**目标**
+
+修正批次 1 的升级副作用，并让黑金预设在 Compose Material3 组件中呈现正确的深色层级。只对当前选择「黑金」预设的夜间主题启用专用表面色计算，其他主题继续使用原有算法。
+
+**修改分支**
+
+`bookshelf-new-work-cards-dev`
+
+**修改文件**
+
+1. `app/src/main/java/io/legado/app/help/config/LocalConfig.kt`
+   - 将原 `themeConfigVersion` 恢复为版本 1，保留既有默认主题升级逻辑的触发条件。
+   - 新增独立 `blackGoldThemePresetVersion` 标记。
+   - 新增 `needUpBlackGoldTheme`，不再借用旧主题迁移版本导入黑金预设。
+2. `app/src/main/java/io/legado/app/help/DefaultData.kt`
+   - 新增独立的 `importBlackGoldTheme()`。
+   - 只从默认主题资源筛选「黑金」夜间预设并合并进用户主题列表。
+   - 不调用 `upDefaultThemeConfig()`，避免改动用户当前正在使用的主题。
+3. `app/src/main/java/io/legado/app/ui/theme/LegadoTheme.kt`
+   - 根据当前夜间主题配置名称判断是否为「黑金」。
+   - 为黑金主题建立专用的 `surface`、`surfaceVariant`、`outline` 和 Material3 `surfaceContainer` 层级。
+   - 暗色容器从背景向主题文字色方向提亮，避免旧算法向纯黑方向压暗，导致弹窗/菜单容器与页面背景缺少层次。
+   - 非黑金主题的日间/夜间色板计算保持原有分支。
+   - 黑金主题识别依赖 `ThemeStateStore.version`，主题切换后能重新计算。
+
+**实现决策**
+
+- 黑金预设导入与旧版默认主题迁移使用两个独立版本键，避免无关升级副作用。
+- 预设导入只新增/更新同名主题配置，不自动应用该预设。
+- 黑金专用表面色算法按当前主题名称启用；用户切换到其他主题后回到原有色板算法。
+- 颜色仍由现有 ThemeConfig / ThemeStore 管理，不新增另一套主题持久化机制。
+
+**提交**
+
+- `d1acfe7` — [隔离黑金预设迁移版本](https://github.com/twfv587/Legado_Max/commit/d1acfe7922c2e6ef3ae76d07df22135cb6c917fa)
+- `4f5a3c2` — [安全导入黑金预设](https://github.com/twfv587/Legado_Max/commit/4f5a3c2c000a989356b70be6f55a61460aa5e86a)
+- `b87a546` — [增加黑金表面层级](https://github.com/twfv587/Legado_Max/commit/b87a54686328aabba5b6c7d7cbc2ed7e398d3ac1)
+- `4623543` — [主题切换时刷新黑金色板识别](https://github.com/twfv587/Legado_Max/commit/4623543c55aff04ca704b239a8112f0ee2b0bce6)
+
+**验证结果**
+
+- 已重新读取并确认三个 Kotlin 文件的分支内容包含上述修改。
+- 已确认原 `themeConfigVersion` 恢复为 1，新增黑金预设使用独立版本键。
+- 已确认黑金专用色板仅在 `isBlackGoldTheme` 分支启用，其他主题算法保留。
+- 批次 1 对应的 Release S Universal APK 和 Quick Lint Actions 均已结束，结论为 `cancelled`，不能视为构建通过。
+- 本批提交当前未查到关联的 push workflow run；尚无本批编译结果。
+- 尚未完成 APK 安装、真机视觉检查或升级数据场景测试。
+
+**问题与风险**
+
+- 目前只完成 Compose Material3 色板表面层级；传统 View/XML、底部导航、PopupWindow、传统 Dialog 和各页面自定义颜色尚未统一。
+- 新增预设的旧安装导入依赖应用现有 `DefaultData.upVersion()` 版本升级入口；需在实际升级包中验证该入口执行及用户主题保持情况。
+- 当前未验证主题配置编辑后保留「黑金」名称时，全部组件对比度是否满足实际使用要求。
+- 本批尚未构建，Kotlin 编译和运行时行为仍待 CI/APK 验证。
+
 ### 后续批次记录模板
 
 每批按以下格式追加，保留历史记录：
@@ -116,14 +173,15 @@
 - [x] 建立黑金视觉总纲。
 - [x] 完成 Phase 0 主要主题系统、主导航、菜单、弹窗及部分媒体控件审计。
 - [x] 在现有主题预设资源中新增「黑金」夜间预设。
-- [x] 提升主题预设迁移版本，使已有安装可导入新增预设。
+- [x] 使用独立版本标记导入黑金预设，不触发旧版默认主题迁移。
 - [x] 建立本进度文档，作为后续唯一持续更新的实施日志。
 
 ### 进行中
 
-- [ ] 确认本批 Release S 构建和 Quick Lint 工作流结果。
+- [ ] 重新触发并确认最新代码的 Release S 构建和 Quick Lint 工作流结果。
 - [ ] 验证新安装、旧版本升级、用户自定义主题三种场景下的预设导入与当前主题保持行为。
-- [ ] 将黑金Token接入现有 Compose/View 主题公共层。
+- [x] 将黑金专用表面层级接入 Compose Material3 主题公共层。
+- [ ] 将黑金Token继续接入传统 View/XML 主题公共层。
 - [ ] 统一全局页面背景、卡片、文字、边框和强调色。
 - [ ] 统一顶部栏、底部导航、按钮、输入框、菜单、Dialog和BottomSheet。
 - [ ] 按页面批次迁移书架、发现、搜索、作品详情、人物详情、来源管理、设置等页面。
