@@ -14,7 +14,6 @@ import androidx.compose.runtime.Composable
 import androidx.compose.ui.Alignment
 import androidx.compose.ui.Modifier
 import androidx.compose.ui.draw.clip
-import androidx.compose.ui.graphics.Brush
 import androidx.compose.ui.text.font.FontWeight
 import androidx.compose.ui.unit.dp
 import io.legado.app.ui.theme.rememberIsBlackGoldTheme
@@ -38,14 +37,8 @@ fun BookshelfContentSwitcher(
             .padding(horizontal = 16.dp, vertical = 6.dp)
             .clip(RoundedCornerShape(12.dp))
             .then(
-                if (isBlackGold) Modifier.background(
-                    Brush.linearGradient(
-                        colors = listOf(
-                            MaterialTheme.colorScheme.surfaceContainerHigh.copy(alpha = 0.78f),
-                            MaterialTheme.colorScheme.surfaceContainerLow.copy(alpha = 0.62f),
-                        )
-                    )
-                ) else Modifier.background(switcherSurface)
+                if (isBlackGold) Modifier
+                else Modifier.background(switcherSurface)
             )
             .then(
                 if (isBlackGold) Modifier.border(
