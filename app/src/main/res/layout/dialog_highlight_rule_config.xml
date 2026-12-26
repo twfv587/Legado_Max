@@ -42,7 +42,7 @@
                 android:contentDescription="@string/back"
                 android:padding="8dp"
                 android:src="@drawable/ic_arrow_back"
-                android:tint="@color/primaryText" />
+                android:tint="?android:attr/textColorPrimary" />
 
             <LinearLayout
                 android:layout_width="0dp"
@@ -59,7 +59,7 @@
                     android:layout_height="wrap_content"
                     android:gravity="start"
                     android:text="@string/highlight_rule_dialog_title"
-                    android:textColor="@color/primaryText"
+                    android:textColor="?android:attr/textColorPrimary"
                     android:textSize="20sp"
                     android:textStyle="bold" />
 
@@ -70,7 +70,7 @@
                     android:layout_marginTop="4dp"
                     android:gravity="start"
                     android:text="管理正文高亮规则"
-                    android:textColor="@color/secondaryText"
+                    android:textColor="?android:attr/textColorSecondary"
                     android:textSize="12sp" />
             </LinearLayout>
 
@@ -82,7 +82,7 @@
                 android:contentDescription="@string/action_menu"
                 android:padding="8dp"
                 android:src="@drawable/ic_more_vert"
-                android:tint="@color/primaryText" />
+                android:tint="?android:attr/textColorPrimary" />
         </LinearLayout>
 
         <FrameLayout
@@ -117,7 +117,7 @@
                     android:layout_height="88dp"
                     android:alpha="0.5"
                     android:src="@drawable/ic_bubble_chart"
-                    android:tint="@color/secondaryText" />
+                    android:tint="?android:attr/textColorSecondary" />
 
                 <TextView
                     android:id="@+id/tv_empty_msg"
@@ -125,7 +125,7 @@
                     android:layout_height="wrap_content"
                     android:layout_marginTop="14dp"
                     android:text="@string/highlight_rule_empty"
-                    android:textColor="@color/secondaryText"
+                    android:textColor="?android:attr/textColorSecondary"
                     android:textSize="16sp" />
 
                 <TextView
@@ -135,7 +135,7 @@
                     android:layout_marginTop="8dp"
                     android:gravity="center"
                     android:text="先从预置规则挑几条，再按你的阅读习惯慢慢调。"
-                    android:textColor="@color/secondaryText"
+                    android:textColor="?android:attr/textColorSecondary"
                     android:textSize="13sp" />
 
                 <TextView

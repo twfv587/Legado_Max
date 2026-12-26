@@ -41,7 +41,7 @@
                 android:contentDescription="@string/back"
                 android:padding="8dp"
                 android:src="@drawable/ic_arrow_back"
-                android:tint="@color/primaryText" />
+                android:tint="?android:attr/textColorPrimary" />
 
             <LinearLayout
                 android:layout_width="0dp"
@@ -58,7 +58,7 @@
                     android:layout_height="wrap_content"
                     android:gravity="start"
                     android:text="分组管理"
-                    android:textColor="@color/primaryText"
+                    android:textColor="?android:attr/textColorPrimary"
                     android:textSize="20sp"
                     android:textStyle="bold" />
 
@@ -69,7 +69,7 @@
                     android:layout_marginTop="4dp"
                     android:gravity="start"
                     android:text="管理高亮规则分组，支持新增、重命名和删除。"
-                    android:textColor="@color/secondaryText"
+                    android:textColor="?android:attr/textColorSecondary"
                     android:textSize="12sp" />
             </LinearLayout>
 
@@ -107,7 +107,7 @@
                 android:layout_height="wrap_content"
                 android:layout_weight="1"
                 android:text="查看全部分组"
-                android:textColor="@color/primaryText"
+                android:textColor="?android:attr/textColorPrimary"
                 android:textSize="14sp"
                 android:textStyle="bold" />
 
@@ -115,7 +115,7 @@
                 android:id="@+id/tv_all_count"
                 android:layout_width="wrap_content"
                 android:layout_height="wrap_content"
-                android:textColor="@color/secondaryText"
+                android:textColor="?android:attr/textColorSecondary"
                 android:textSize="12sp" />
         </LinearLayout>
 
@@ -140,7 +140,7 @@
                 android:layout_height="wrap_content"
                 android:layout_gravity="center"
                 android:text="暂无分组"
-                android:textColor="@color/secondaryText"
+                android:textColor="?android:attr/textColorSecondary"
                 android:textSize="16sp"
                 android:visibility="gone" />
         </FrameLayout>

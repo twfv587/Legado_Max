@@ -41,7 +41,7 @@
                 android:contentDescription="@string/back"
                 android:padding="8dp"
                 android:src="@drawable/ic_arrow_back"
-                android:tint="@color/primaryText" />
+                android:tint="?android:attr/textColorPrimary" />
 
             <LinearLayout
                 android:layout_width="0dp"
@@ -58,7 +58,7 @@
                     android:layout_height="wrap_content"
                     android:gravity="start"
                     android:text="@string/highlight_rule_preset"
-                    android:textColor="@color/primaryText"
+                    android:textColor="?android:attr/textColorPrimary"
                     android:textSize="20sp"
                     android:textStyle="bold" />
 
@@ -69,7 +69,7 @@
                     android:layout_marginTop="4dp"
                     android:gravity="start"
                     android:text="点右侧加号，只把这一条预置规则加入当前列表。"
-                    android:textColor="@color/secondaryText"
+                    android:textColor="?android:attr/textColorSecondary"
                     android:textSize="12sp" />
             </LinearLayout>
 

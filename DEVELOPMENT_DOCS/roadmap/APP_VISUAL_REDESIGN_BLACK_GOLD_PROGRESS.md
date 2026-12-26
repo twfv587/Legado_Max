@@ -1730,3 +1730,29 @@
 
 - XML 修改与本进度文档合并为同一次提交。
 - 已核对修改仅作用于说明文字颜色；尚未取得本提交 CI 结果，尚未真机验收。
+
+
+
+### 2026-12-26 — Phase 18 / 高亮规则弹窗 XML 默认文字色跟随系统主题
+
+**修改文件**
+
+- `app/src/main/res/layout/dialog_highlight_rule_config.xml`
+- `app/src/main/res/layout/dialog_highlight_rule_group_manage.xml`
+- `app/src/main/res/layout/dialog_highlight_preset_rule.xml`
+
+**改动内容**
+
+1. 高亮规则管理、分组管理和预设规则三个弹窗布局中，残留的静态 `@color/primaryText` / `@color/secondaryText` 默认文字色，改为 Android 当前主题的 `?android:attr/textColorPrimary` / `?android:attr/textColorSecondary`。
+2. 这些页面原本已有运行时 ThemeStore 主题适配，本批补齐 XML 初始/回退状态，避免布局首次显示、主题属性尚未完成运行时刷新时短暂沿用旧颜色。
+3. 不修改高亮规则编辑器（其已通过 `initTheme()` 和递归标签适配动态处理文字、输入框与容器），也不修改规则自定义文字色、下划线色、背景图、预览样式和用户保存的颜色。
+
+**兼容性与边界**
+
+- 仅调整三个弹窗的文字颜色默认来源；不修改背景 Drawable、金色强调色、按钮行为、分组/预设规则数据或规则管理逻辑。
+- 其他主题与墨水屏模式继续由当前 Android 主题属性及页面现有 ThemeStore 运行时逻辑决定颜色，不强制套用黑金配色。
+
+**验证状态**
+
+- 本批三个 XML 与本进度文档同次提交。
+- 尚未取得本提交对应的 CI / APK 构建结果，未进行真机验收。
