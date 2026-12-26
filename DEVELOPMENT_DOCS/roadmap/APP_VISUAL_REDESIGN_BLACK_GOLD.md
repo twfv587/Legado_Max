@@ -515,3 +515,13 @@ Phase 0 审计报告：[APP_VISUAL_REDESIGN_PHASE0_AUDIT.md](APP_VISUAL_REDESIGN
 - 普通 Layout 尚余 38 个；layout-land 3 个、Drawable XML 275 个，以及 Kotlin/Java 运行时颜色引用尚未完成扫描。
 
 详情见 [Phase 0 审计报告第 24 节](APP_VISUAL_REDESIGN_PHASE0_AUDIT.md#24-第六轮审计xml-menu-全量颜色引用与-layout-主题引用抽查)。
+
+
+### 13.2 本轮新增：Layout 全量引用检查与 Drawable 扫描启动
+
+- 普通 `res/layout` 已完成 248/248 个 XML 的直接 `@color` / `@style` 引用检查；`layout-land` 已完成 3/3。
+- 新增样本进一步确认设置项主次文字、阅读/搜索菜单透明层、漫画菜单、标题栏 PopupOverlay、进度控件、错误页和键盘工具浮层均有独立语义，不应全局替换成单一金色。
+- Drawable XML 共 275 个，本轮完成前 24 个的 `@color`、`@style`、`?attr`、`@drawable` 静态引用检查；发现墨水屏边框、按钮按压、错误状态、编辑边框、卡片边框和分隔线等需要独立保留的语义色。
+- Drawable 尚余 251 个；Kotlin/Java 运行时颜色、Compose 直接颜色和 ThemeStore 映射仍待审计。
+
+详情见 [Phase 0 审计报告第 25 节](APP_VISUAL_REDESIGN_PHASE0_AUDIT.md#25-第七轮审计layout-全量补齐与-drawable-引用图启动)。
