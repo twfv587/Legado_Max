@@ -97,8 +97,8 @@ fun buildBookshelfBookItems(
     return displays.map { display ->
         BookshelfBookItem(
             display = display,
-            key = shelf.bookUrl,
-            isUpdating = !display.isLocal && isUpdating(shelf.bookUrl),
+            key = display.bookUrl,
+            isUpdating = !display.isLocal && isUpdating(display.bookUrl),
             unreadCount = display.getUnreadChapterNum(),
             hasNewChapter = display.lastCheckCount > 0,
             lastUpdateText = if (displayConfig.showLastUpdateTime && !display.isLocal) {
@@ -108,7 +108,7 @@ fun buildBookshelfBookItems(
             },
             readProgress = if (displayConfig.showReadProgress) display.readProgress() else null,
             chips = if (displayConfig.showTags) display.buildChips(smartRules) else emptyList(),
-            intro = if (displayConfig.showIntro) shelf.getDisplayIntroPlainText() else null,
+            intro = if (displayConfig.showIntro) display.getDisplayIntroPlainText() else null,
         )
     }
 }
