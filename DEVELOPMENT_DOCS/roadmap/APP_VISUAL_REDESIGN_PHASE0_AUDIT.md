@@ -1150,3 +1150,19 @@ Drawable XML 共 275 个。本轮已按 Git Tree 路径顺序读取前 24 个，
 ### 25.4 本轮执行边界
 
 本轮只读取 Git Tree 和 XML Blob，补齐 Layout 直接引用扫描并启动 Drawable 扫描。没有修改 App Kotlin/XML/Drawable 业务代码，没有触发 APK 构建。Phase 0 继续进行，Design Tokens 暂不冻结。
+
+
+### 25.5 Drawable 扫描续批：累计 72/275
+
+继续按 Git Tree 路径顺序读取 Drawable XML，第 25–72 个样本已完成同一组引用检查（`@color/*`、`@style/*`、`?attr/*`、`@drawable/*`）。
+
+本批新增发现：
+- `bg_item_focused_on_tv.xml`、`bg_prefs_color.xml` 复用 `btn_bg_press`，分别服务焦点态和偏好控件背景；后续需检查 TV 焦点与触摸按压的状态是否应共用 Token。
+- `bg_match_count_badge.xml` 使用 `regex_match_count_bg`，属于规则/正则工具的状态信息色。
+- `bg_number_picker_dialog_rounded.xml` 使用 `?attr/colorSurface`，`bg_primary_corner.xml` 使用 `?attr/colorPrimary`，说明部分 Drawable 直接依赖 Material 主题属性，而非只依赖项目自有 `@color`。
+- `bg_popup_menu.xml` 使用 `background_menu`；`bg_searchview.xml` 使用 `transparent10`。
+- 主题预览卡片、主题 Tab 容器和选中态分别使用 `background_preview_card`、`background_tab_container`、`background_tab_selected`。
+- 多种卡片边框背景和视频卡片背景复用 `card_bg_water`、`card_border_water`。
+- `bg_textfield_search.xml` 引用 AppCompat 内置搜索框 Drawable；部分图标 Drawable 直接使用 `?attr/colorControlNormal`，需保留控件状态与 Theme 属性继承。
+
+本批未发现直接 `@style/*` 引用。当前累计 72/275，剩余 203 个。以上结果仅代表已读取样本，不外推至未扫描文件。
