@@ -37,6 +37,7 @@ internal fun TagCard(
     onRename: () -> Unit,
     modifier: Modifier = Modifier
 ) {
+    // 黑金主题沿用全局主色描边，其他主题保持原卡片外观。
     val isBlackGoldTheme = rememberIsBlackGoldTheme()
     Card(
         modifier = modifier.fillMaxWidth().then(
