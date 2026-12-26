@@ -34,8 +34,8 @@ class BottomNavigationSpringIndicator @JvmOverloads constructor(
     private var currentX = Float.NaN
     private var startX = 0f
     private var targetX = 0f
-    private var progress = 1f
     private var landingScale = 0f
+    private var indicatorY = Float.NaN
     private var animator: ValueAnimator? = null
 
     fun bind(view: BottomNavigationView) {
@@ -56,14 +56,21 @@ class BottomNavigationSpringIndicator @JvmOverloads constructor(
         if (selectedIndex < 0 || selectedIndex >= menuView.childCount) return
         val item = menuView.getChildAt(selectedIndex)
         val destination = nav.left + menuView.left + item.left + item.width / 2f
-        if (!destination.isFinite()) return
+        val iconId = resources.getIdentifier("navigation_bar_item_icon_view", "id", context.packageName)
+        val iconView = if (iconId != 0) item.findViewById<View>(iconId) else null
+        val destinationY = if (iconView != null) {
+            nav.top + menuView.top + item.top + iconView.bottom + 4f * density
+        } else {
+            nav.top + height * 0.70f
+        }
+        if (!destination.isFinite() || !destinationY.isFinite()) return
+        indicatorY = destinationY
 
         if (currentX.isNaN() || !animate) {
             animator?.cancel()
             currentX = destination
             startX = destination
             targetX = destination
-            progress = 1f
             landingScale = 0f
             invalidate()
             return
@@ -73,13 +80,11 @@ class BottomNavigationSpringIndicator @JvmOverloads constructor(
         animator?.cancel()
         startX = currentX
         targetX = destination
-        progress = 0f
         landingScale = 0f
         animator = ValueAnimator.ofFloat(0f, 1f).apply {
             duration = 430L
             interpolator = OvershootInterpolator(1.15f)
             addUpdateListener {
-                progress = it.animatedValue as Float
                 currentX = startX + (targetX - startX) * progress
                 // 落点圆点在动画尾段轻弹出现，再自然收敛。
                 val linear = it.animatedFraction
@@ -103,7 +108,7 @@ class BottomNavigationSpringIndicator @JvmOverloads constructor(
         super.onDraw(canvas)
         if (currentX.isNaN() || width == 0 || height == 0) return
 
-        val baseline = height * 0.77f
+        val baseline = if (indicatorY.isFinite()) indicatorY else height * 0.70f
         paint.color = indicatorColor
         paint.alpha = 230
         paint.strokeWidth = 2f * density
