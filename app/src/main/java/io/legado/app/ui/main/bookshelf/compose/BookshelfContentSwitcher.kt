@@ -14,10 +14,10 @@ import androidx.compose.runtime.Composable
 import androidx.compose.ui.Alignment
 import androidx.compose.ui.Modifier
 import androidx.compose.ui.draw.clip
+import androidx.compose.ui.graphics.Brush
 import androidx.compose.ui.text.font.FontWeight
 import androidx.compose.ui.unit.dp
 import io.legado.app.ui.theme.rememberIsBlackGoldTheme
-import io.legado.app.utils.DevicePerformanceUtils
 
 /** 书架内容切换：普通作品与已收藏人物使用各自的数据模型。 */
 @Composable
@@ -32,15 +32,20 @@ fun BookshelfContentSwitcher(
     } else {
         MaterialTheme.colorScheme.surfaceVariant
     }
-    val useLiveGlass = isBlackGold && !showProfiles && DevicePerformanceUtils.supportsRealtimeGlass
     Row(
         modifier = modifier
             .fillMaxWidth()
             .padding(horizontal = 16.dp, vertical = 6.dp)
             .clip(RoundedCornerShape(12.dp))
             .then(
-                if (useLiveGlass) Modifier
-                else Modifier.background(switcherSurface)
+                if (isBlackGold) Modifier.background(
+                    Brush.linearGradient(
+                        colors = listOf(
+                            MaterialTheme.colorScheme.surfaceContainerHigh.copy(alpha = 0.78f),
+                            MaterialTheme.colorScheme.surfaceContainerLow.copy(alpha = 0.62f),
+                        )
+                    )
+                ) else Modifier.background(switcherSurface)
             )
             .then(
                 if (isBlackGold) Modifier.border(
@@ -57,7 +62,6 @@ fun BookshelfContentSwitcher(
             modifier = Modifier.weight(1f),
             onClick = { onSelect(false) },
             isBlackGold = isBlackGold,
-            useLiveGlass = useLiveGlass,
         )
         SwitchItem(
             text = "人物",
@@ -65,7 +69,6 @@ fun BookshelfContentSwitcher(
             modifier = Modifier.weight(1f),
             onClick = { onSelect(true) },
             isBlackGold = isBlackGold,
-            useLiveGlass = useLiveGlass,
         )
     }
 }
@@ -77,14 +80,12 @@ private fun SwitchItem(
     modifier: Modifier,
     onClick: () -> Unit,
     isBlackGold: Boolean,
-    useLiveGlass: Boolean,
 ) {
     Box(
         modifier = modifier
             .clip(RoundedCornerShape(9.dp))
             .background(
                 if (selected) MaterialTheme.colorScheme.primary
-                else if (useLiveGlass) MaterialTheme.colorScheme.surfaceContainerLow.copy(alpha = 0.24f)
                 else if (isBlackGold) MaterialTheme.colorScheme.surfaceContainerLow
                 else MaterialTheme.colorScheme.surfaceVariant
             )

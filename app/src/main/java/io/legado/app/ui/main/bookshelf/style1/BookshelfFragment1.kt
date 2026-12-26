@@ -39,7 +39,6 @@ import io.legado.app.data.entities.BookGroup
 import io.legado.app.databinding.FragmentBookshelf1Binding
 import io.legado.app.help.book.BookTagManagement
 import io.legado.app.help.config.AppConfig
-import io.legado.app.help.config.ThemeConfig
 import io.legado.app.lib.theme.accentColor
 import io.legado.app.lib.theme.eInkGrayscale
 import io.legado.app.lib.theme.primaryColor
@@ -53,7 +52,6 @@ import io.legado.app.ui.main.bookshelf.restoreTagSelection
 import io.legado.app.ui.main.bookshelf.style1.books.BooksFragment
 import io.legado.app.ui.widget.RoundedTagBarView
 import io.legado.app.ui.widget.topBarContentColor
-import io.legado.app.utils.DevicePerformanceUtils
 import io.legado.app.utils.isCreated
 import io.legado.app.utils.setEdgeEffectColor
 import io.legado.app.utils.observeEvent
@@ -150,71 +148,9 @@ class BookshelfFragment1() :
                 )
             }
         }
-        binding.contentSwitcherContainer.post {
-            updateSwitcherGlassSource()
-            updateShelfTopPadding()
-        }
-    }
-
-    /**
-     * 书架切换栏使用真正的实时背景采样：采样源是下方 ViewPager，
-     * 玻璃视图与采样源是同一 FrameLayout 中的兄弟节点，不会把自身再次采入。
-     */
-    private fun updateSwitcherGlassSource() {
-        if (!isAdded || view == null) return
-        val glass = binding.contentSwitcherGlass
-        val isBlackGold = AppConfig.isNightTheme &&
-            ThemeConfig.getDurConfig(requireContext()).themeName == "黑金"
-        if (!isBlackGold || showProfiles || !DevicePerformanceUtils.supportsRealtimeGlass) {
-            glass.release()
-            glass.visibility = View.GONE
-            return
-        }
-        glass.visibility = View.VISIBLE
-        val density = resources.displayMetrics.density
-        glass.beginBatchUpdate()
-        glass.setCornerRadius(12f * density)
-        glass.setRefractionHeight(24f * density)
-        glass.setRefractionOffset(48f * density)
-        glass.setBlurRadius(26f)
-        glass.setDispersion(0.08f)
-        glass.setTintAlpha(0.24f)
-        glass.setTintColorRed(0.055f)
-        glass.setTintColorGreen(0.045f)
-        glass.setTintColorBlue(0.030f)
-        glass.setDraggableEnabled(false)
-        glass.setElasticEnabled(false)
-        glass.setTouchEffectEnabled(false)
-        glass.bind(binding.viewPagerBookshelf)
-        glass.endBatchUpdate()
-    }
-
-    /** 把切换栏和可见标签栏的占位高度同步给内层 Compose 列表。 */
-    private fun shelfContentTopPaddingPx(): Int {
-        val density = resources.displayMetrics.density
-        val switcherHeight = binding.contentSwitcherContainer.height
-            .takeIf { it > 0 } ?: (48f * density).toInt()
-        val tagHeight = if (tagBar?.visibility == View.VISIBLE) tagBar?.height ?: 0 else 0
-        return switcherHeight + tagHeight
-    }
-
-    private fun updateShelfTopPadding() {
-        if (!isAdded || view == null) return
-        val container = binding.bookshelfContentContainer
-        container.post {
-            if (!isAdded || view == null) return@post
-            val topPadding = shelfContentTopPaddingPx()
-            fragmentMap.values.forEach { it.updateMainTopPadding(topPadding) }
-        }
     }
 
     private fun initProfileContent() {
-        binding.composeProfiles.setPadding(
-            0,
-            (48f * resources.displayMetrics.density).toInt(),
-            0,
-            0,
-        )
         binding.composeProfiles.setViewCompositionStrategy(
             ViewCompositionStrategy.DisposeOnViewTreeLifecycleDestroyed
         )
@@ -257,15 +193,11 @@ class BookshelfFragment1() :
         } else {
             loadTagBar()
         }
-        updateSwitcherGlassSource()
-        updateShelfTopPadding()
     }
 
     override fun onResume() {
         super.onResume()
         reloadProfiles()
-        updateSwitcherGlassSource()
-        updateShelfTopPadding()
     }
 
     private val selectedGroup: BookGroup?
@@ -482,12 +414,10 @@ class BookshelfFragment1() :
     private fun loadTagBar() {
         if (showProfiles) {
             tagBar?.visibility = View.GONE
-            updateShelfTopPadding()
             return
         }
         if (!AppConfig.showBookshelfTagBar) {
             tagBar?.visibility = View.GONE
-            updateShelfTopPadding()
             tagSelectedIndex = -1
             currentTagList = emptyList()
             tagBarGroupId = null
@@ -509,7 +439,6 @@ class BookshelfFragment1() :
             val (tags, tagCounts) = loadBookshelfTagBarData(context, currentGroupId)
             if (showProfiles) {
                 tagBar?.visibility = View.GONE
-                updateShelfTopPadding()
                 return@launch
             }
             // 在标签列表前插入空字符串作为“全部”标签，显示时转为 allText
@@ -539,7 +468,6 @@ class BookshelfFragment1() :
                     selectedIndex,
                 )
                 tagBar?.setSelectedIndex(selectedIndex, false)
-                tagBar?.post { updateShelfTopPadding() }
             }
             refreshBooksByTag()
         }
@@ -586,11 +514,6 @@ class BookshelfFragment1() :
         }
     }
 
-    override fun onDestroyView() {
-        binding.contentSwitcherGlass.release()
-        super.onDestroyView()
-    }
-
     private inner class TabFragmentPageAdapter(fm: FragmentManager) : FragmentStatePagerAdapter(fm, BEHAVIOR_RESUME_ONLY_CURRENT_FRAGMENT) {
 
         /**
@@ -635,7 +558,6 @@ class BookshelfFragment1() :
                 fragment = super.instantiateItem(container, position) as BooksFragment
             }
             fragmentMap[group.groupId] = fragment
-            fragment.updateMainTopPadding(shelfContentTopPaddingPx())
             return fragment
         }
     }

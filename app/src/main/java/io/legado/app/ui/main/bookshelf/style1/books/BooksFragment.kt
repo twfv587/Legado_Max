@@ -98,7 +98,6 @@ class BooksFragment() : BaseFragment(R.layout.fragment_books) {
     private var displayConfig by mutableStateOf(BookshelfDisplayConfig.fromAppConfig())
     private var shelfItems by mutableStateOf<List<BookshelfBookItem>>(emptyList())
     private var bottomPaddingPx by mutableIntStateOf(0)
-    private var topOverlayPaddingPx by mutableIntStateOf(0)
     private var canScrollBackward by mutableStateOf(false)
     private var scrollToTopTick by mutableIntStateOf(0)
     private var immediateScrollToTopTick by mutableIntStateOf(0)
@@ -139,7 +138,6 @@ class BooksFragment() : BaseFragment(R.layout.fragment_books) {
                     shelfItems = shelfItems,
                     displayConfig = displayConfig,
                     bottomPaddingPx = bottomPaddingPx,
-                    topOverlayPaddingPx = topOverlayPaddingPx,
                     scrollToTopTick = scrollToTopTick,
                     immediateScrollToTopTick = immediateScrollToTopTick,
                     onScrollBackwardChange = { canScrollBackward = it },
@@ -153,10 +151,6 @@ class BooksFragment() : BaseFragment(R.layout.fragment_books) {
 
     fun updateMainBottomPadding(bottomPadding: Int) {
         bottomPaddingPx = bottomPadding
-    }
-
-    fun updateMainTopPadding(topPadding: Int) {
-        topOverlayPaddingPx = topPadding.coerceAtLeast(0)
     }
 
     fun upBookSort(sort: Int) {
