@@ -815,160 +815,115 @@ BaseComposeDialogFragment 继承 BaseDialogFragment，并在 ComposeView 中显�
 此前章节中 Layout XML 的 251 是历史统计；本节以当前完整 Tree 的 248 为准。Activity 命名文件 93 个、Fragment 命名文件 28 个，合计 121 个，与本轮按文件名后缀检索的 121 个文件一致；但这仍是文件计数，不代表 121 个互不重叠的实际页面或独立导航入口。
 
 
-### 21. XML Menu 资源逐项清点（第一轮）
 
-本轮以当前分支 `bookshelf-new-work-cards-dev` 的 `app/src/main/res/menu` 目录为基准，重新读取目录清单，并逐个读取 XML 文件内容。目录清单共 **109 个 XML Menu 文件**，109 个资源均已成功读取；不是根据文件名推断菜单内容。
+### 22. XML Menu 调用映射与窗口 API 第二轮核对
 
-#### 21.1 全量资源清单
+本轮以当前分支完整 Git Tree（`ff3f7761f50733a1d1dcddb2f2e41d6188fdd1f3`）为基准，重新核对 Activity/Fragment 与窗口/菜单命名候选源码。Tree 返回 `truncated=false`。
 
-以下按文件名列出本轮读取的全部资源（文件名保留仓库原样）：
+#### 22.1 Activity/Fragment 的菜单引用实扫
 
-```text
-about.xml
-app_log.xml
-app_update.xml
-audio_play.xml
-auto_task.xml
-auto_task_edit.xml
-auto_task_item.xml
-auto_task_sel.xml
-backup_restore.xml
-book_cache.xml
-book_cache_download.xml
-book_group_manage.xml
-book_info.xml
-book_info_edit.xml
-book_manga.xml
-book_read.xml
-book_read_change_source.xml
-book_read_record.xml
-book_read_refresh.xml
-book_read_source.xml
-book_remote.xml
-book_search.xml
-book_search_scope.xml
-book_source.xml
-book_source_debug.xml
-book_source_item.xml
-book_source_repository_sel.xml
-book_source_sel.xml
-book_toc.xml
-bookmark.xml
-bookshelf_manage.xml
-bookshelf_menage_sel.xml
-bubble_list_multi.xml
-change_cover.xml
-change_source.xml
-change_source_item.xml
-code_edit.xml
-code_edit_activity.xml
-config_other.xml
-content_edit.xml
-content_search.xml
-content_select_action.xml
-cookie_viewer.xml
-cover_config.xml
-crash_log.xml
-dialog_cover_rule_config.xml
-dialog_help_search.xml
-dialog_text.xml
-dict_rule.xml
-dict_rule_debug.xml
-dict_rule_edit.xml
-dict_rule_sel.xml
-file_chooser.xml
-file_long_click.xml
-font_select.xml
-group_manage.xml
-highlight_rule_config.xml
-highlight_rule_edit.xml
-highlight_rule_group_item.xml
-http_debug.xml
-import_book.xml
-import_book_sel.xml
-import_replace.xml
-import_source.xml
-keyboard_assists_config.xml
-main_bnv.xml
-main_bookshelf.xml
-main_explore.xml
-main_my.xml
-main_rss.xml
-open_url_confirm.xml
-qr_code_scan.xml
-replace_edit.xml
-replace_rule.xml
-replace_rule_item.xml
-replace_rule_sel.xml
-rss_articles.xml
-rss_favorites.xml
-rss_main_item.xml
-rss_read.xml
-rss_read_record.xml
-rss_source.xml
-rss_source_debug.xml
-rss_source_item.xml
-rss_source_sel.xml
-save.xml
-search_view.xml
-server_config.xml
-servers.xml
-source_edit.xml
-source_login.xml
-source_picker.xml
-source_sub_item.xml
-source_subscription.xml
-source_webview_login.xml
-speak_engine.xml
-speak_engine_edit.xml
-theme_config.xml
-theme_list.xml
-theme_list_multi.xml
-tts_debug.xml
-txt_toc_rule.xml
-txt_toc_rule_edit.xml
-txt_toc_rule_item.xml
-txt_toc_rule_sel.xml
-url_record.xml
-verification_code.xml
-video_play.xml
-web_view.xml
-```
+对 `app/src/main/java` 下全部 **121 个 Activity/Fragment 命名 Kotlin 文件**逐个读取，并检索 `R.menu.*` 与 `PopupMenu(`。已确认以下直接映射（仅列本轮有明确命中的样本）：
 
-#### 21.2 菜单内容覆盖范围
+| 页面/文件 | XML Menu / Popup | 备注 |
+|---|---|---|
+| `AutoTaskActivity` | `auto_task`、`auto_task_sel` | 自动任务与多选 |
+| `AutoTaskEditActivity` | `auto_task_edit` | 自动任务编辑 |
+| `AudioPlayActivity` | `audio_play` | 音频播放 |
+| `AllBookmarkActivity` | `bookmark` | 书签 |
+| `CacheActivity` | `book_cache`、`book_cache_download`；PopupMenu | 缓存与下载 |
+| `ImportBookActivity` | `import_book`、`import_book_sel` | 本地导入 |
+| `RemoteBookActivity` | `book_remote` | 远程导入 |
+| `BookInfoEditActivity` | `book_info_edit` | 作品信息编辑 |
+| `BookshelfManageActivity` | `bookshelf_manage`、`bookshelf_menage_sel` | 书架管理 |
+| `ReadMangaActivity` | `book_manga` | 漫画阅读 |
+| `ReadBookActivity` | `book_read`、`book_read_change_source`、`book_read_refresh`；PopupMenu | 小说阅读与章节/来源操作 |
+| `BookSourceDebugActivity` | `book_source_debug` | 书源调试 |
+| `BookSourceEditActivity` | `source_edit` | 书源编辑 |
+| `BookSourceActivity` | `book_source`、`book_source_sel` | 书源管理 |
+| `BookSourceRepositoryActivity` | `book_source_repository_sel`；PopupMenu | 书源仓库 |
+| `TocActivity` | `book_toc` | 目录 |
+| `TxtTocRuleActivity` | `txt_toc_rule`、`txt_toc_rule_sel` | TXT目录规则 |
+| `WebViewActivity` | `web_view` | 网页 |
+| `CodeEditActivity` | `code_edit_activity` | 代码编辑 |
+| `BackupConfigFragment` | `backup_restore` | 备份恢复 |
+| `CoverConfigFragment` | `cover_config` | 封面配置 |
+| `OtherConfigFragment` | `config_other` | 其他配置 |
+| `ThemeConfigFragment` | `theme_config` | 旧主题配置入口 |
+| `DictRuleActivity` | `dict_rule`、`dict_rule_sel` | 字典规则 |
+| `DictRuleDebugActivity` | `dict_rule_debug` | 字典调试 |
+| `WebViewLoginFragment` | `source_webview_login` | 网页登录 |
+| `ExploreFragment` | `main_explore`；PopupMenu | 发现主菜单和动态弹出菜单 |
+| `BaseBookshelfFragment` | `main_bookshelf` | 书架主菜单 |
+| `MyFragment` | `main_my` | 我的主菜单 |
+| `RssFragment` | `main_rss`；PopupMenu | RSS主菜单和动态弹出菜单 |
+| `QrCodeActivity` | `qr_code_scan` | 二维码 |
+| `ReplaceRuleActivity` | `replace_rule`、`replace_rule_sel` | 替换规则 |
+| `ReplaceEditActivity` | `replace_edit` | 替换规则编辑 |
+| `RssSortActivity` | `rss_articles` | RSS文章排序/菜单 |
+| `RssFavoritesActivity` | `rss_favorites` | RSS收藏 |
+| `ReadRssActivity` | `rss_read` | RSS阅读 |
+| `RssSourceDebugActivity` | `rss_source_debug` | RSS源调试 |
+| `RssSourceEditActivity` | `source_edit` | RSS源编辑，复用通用编辑菜单 |
+| `RssSourceActivity` | `rss_source`、`rss_source_sel` | RSS源管理 |
+| `RuleSubActivity` | `source_subscription` | 规则订阅 |
+| `VideoPlayerActivity` | `video_play` | 视频播放 |
 
-逐文件提取了 `<item>` 的 `id`、`title`、`icon`、`showAsAction` 等属性，并检查是否存在嵌套 `<menu>`。第一轮样本覆盖了：
+上述结果证明部分 XML Menu 被多个页面/组件复用（例如 `source_edit`、`group_manage`、`dialog_help_search`），不能按文件名与页面名建立一对一假设。Activity/Fragment 文件中没有命中静态 `R.menu.*` 的情况，也不能推断对应页面没有菜单；菜单可能由 Toolbar、Fragment MenuProvider、子组件或运行时构建。
 
-- **主导航与主页面：** `main_bnv`、`main_bookshelf`、`main_explore`、`main_my`、`main_rss`。
-- **书架、作品和阅读：** `bookshelf_manage`、`bookshelf_menage_sel`、`book_info`、`book_manga`、`book_read`、`book_toc`、`bookmark`、`book_cache` 等。
-- **搜索与来源：** `book_search`、`book_source`、`book_source_debug`、`book_source_sel`、`change_source`、`source_edit`、`source_login`、`source_subscription` 等。
-- **RSS：** `rss_articles`、`rss_favorites`、`rss_read`、`rss_source` 及其调试、选择和列表项菜单。
-- **规则与编辑器：** 字典规则、替换规则、高亮规则、TXT目录规则、代码编辑、内容编辑、朗读引擎编辑等菜单。
-- **系统与辅助功能：** 备份恢复、自动任务、文件选择、字体选择、二维码、Cookie、HTTP调试、网页、日志、主题配置、视频和音频播放等。
+#### 22.2 159 个窗口/菜单命名候选文件的第二轮扫描
 
-#### 21.3 已确认的菜单结构与视觉迁移约束
+本轮将筛选规则扩大为：App 主源码目录内，Kotlin 文件 basename 含 `Dialog`、`Popup`、`Menu` 或 `Sheet`（不区分大小写）。因此得到 **159 个文件**；与第 13/20 节历史 157 个候选的筛选口径不完全相同，不能把差值解释为新增窗口实现。
 
-1. XML Menu 不只是顶部 Toolbar 菜单：还包含主导航菜单、列表项长按菜单、批量选择菜单、弹窗内部菜单、编辑器操作菜单和播放器菜单。
-2. `showAsAction` 混合使用 `always`、`ifRoom`、`never`，也存在未显式声明该属性的条目。主题迁移不得统一改写显示策略或菜单层级。
-3. 菜单标题同时使用字符串资源和直接文本；不能只依赖字符串资源表推导完整菜单语义。
-4. 菜单图标既有明确 drawable，也有无图标条目；图标色彩状态与文字状态需要一起审计。
-5. 同一菜单资源中存在可见性/启用状态由代码动态控制的潜在入口；XML 静态属性不能代替对 Kotlin 回调的核对。
-6. 发现多个 XML 文件内容完全相同（例如日志搜索清理菜单、通用列表多选菜单、部分列表项删除菜单）。相同 Blob SHA 只说明文件内容相同，不证明运行时调用关系相同，也不构成合并资源的依据。
-7. `main_bnv.xml` 是底部主导航的关键资源；必须继续保留 NavigationBarConfig 对菜单项、顺序、图标和显示的定制能力，不能把它当作普通 Toolbar 菜单处理。
-8. `book_read.xml`、`book_manga.xml`、`audio_play.xml`、`video_play.xml` 涉及阅读、漫画、音频和视频专用操作。它们的业务动作与媒体状态相关，黑金改造只调整视觉层，不改变菜单项含义和可用条件。
+对这 159 个文件逐个检索：
+- XML 菜单引用：`R.menu.*`；
+- 传统窗口 API：`Dialog(`、`AlertDialog(`、`PopupWindow(`、`PopupMenu(`、`BottomSheetDialog(`、`MaterialAlertDialogBuilder(`、`ProgressDialog(`。
 
-#### 21.4 调用映射的完成边界
+确认的 XML 菜单/组件映射样本：
+- `AppLogDialog`、`AutoTaskLogDialog` 复用 `app_log`；`CrashLogsDialog` 使用 `crash_log`；`UpdateDialog` 使用 `app_update`。
+- 多个关联导入弹窗使用 `import_source`、`import_replace` 等资源；`OpenUrlConfirmDialog` 使用 `open_url_confirm`；`VerificationCodeDialog` 使用 `verification_code`。
+- `GroupManageDialog`、来源分组和替换规则分组组件复用 `group_manage` 或 `book_group_manage`。
+- 阅读器菜单组件 `MangaMenu`、`ReadMenu` 使用 `book_read_source` 并创建 PopupMenu；`TextActionMenu` 使用 `content_select_action` 并创建 PopupWindow。
+- `SpeakEngineDialog`、`HttpTtsEditDialog` 分别使用 `speak_engine`、`speak_engine_edit`；搜索范围使用 `book_search_scope`。
+- 文件选择、字体选择、来源登录、Cookie 查看、文本对话框、内容编辑等组件分别使用 `file_chooser`、`font_select`、`source_login`、`cookie_viewer`、`dialog_text`、`content_edit`。
+- 发现/RSS 动态菜单组件 `ExploreSourceMenuAction`、`RssSourceMenuAction` 分别关联 `explore_item`、`rss_main_item`。
+- 视频选集/倍速组件直接创建 Dialog；通用 `PopupAction` 创建 PopupWindow。
 
-本轮已经完成 **109/109 XML 文件读取与第一轮结构提取**，但还没有完成 109 个资源到 Kotlin 调用点的一对一映射。第 20.2 节已记录 Activity OptionsMenu、Fragment MenuProvider、Toolbar/ActionBar inflate、PopupMenu 和 Compose 动态菜单的接入模式；其中列出的页面是已验证样本，不应误读为每个 XML 文件都已找到唯一调用者。
+确认的传统窗口 API 实现样本：
+- `SliderPopup`、`TextActionMenu`、`PopupAction` 使用 PopupWindow；
+- `TextMenuConfigDialog`、`PageKeyDialog`、`HighlightRuleItemMenuDialog`、`CacheChapterDialog` 等使用 Dialog；
+- `BlockRuleConfigDialog`、`ValidationErrorDetailDialog`、配置组件选项/名称/滑块/URL导入弹窗、Debug Log 详情弹窗等使用 AlertDialog；
+- `AndroidDialogs` 使用 ProgressDialog；
+- `AppAdaptiveDialog`、`AppConfirmDialog`、`MultiSelectDialog` 是公共窗口组件入口。
 
-GitHub Code Search 对本轮尝试的若干 `R.menu.*` 精确查询未返回可用命中，因此不能把“搜索无结果”当作“资源未使用”。下一轮应以分支 Tree 中的 Kotlin 源码为准，继续做资源名引用扫描，并对动态构造、非 Activity/Fragment inflate、布局内 Toolbar 菜单及 PopupMenu 的调用上下文进行人工核对。只有完成源码扫描后，才能将资源标记为“已映射”“多处复用”“动态引用”或“未发现引用（待复核）”。
+**边界：** 这 159 个文件是按文件名筛选的候选集，不等于全仓全部窗口调用点。上述 API 检索是源码标记扫描，不等于每个命中都独立创建 Window（部分可能是封装、声明或重载）；还需结合实现上下文和调用者核对。尤其普通命名的 Screen、View、Adapter、Helper 和业务类不在该候选集合内。
 
-**本节状态：** 109 个 XML Menu 文件已逐个读取并完成第一轮结构盘点；调用者映射、菜单点击回调和动态可见性仍待完成。本轮未修改 App 代码、XML 资源或业务逻辑，未触发 APK 构建。
+#### 22.3 动态菜单状态与业务耦合的实证
 
-### 21.5 下一步
+本轮进一步读取了阅读器、漫画阅读、音频、视频、发现、RSS、书源管理等页面的菜单回调，确认菜单视觉层与业务状态存在直接耦合：
 
-1. 从当前分支完整 Tree 中扫描 Kotlin 源码，按 109 个资源名检索 `R.menu.*`、`MenuInflater`、`inflateMenu`、`PopupMenu` 和动态菜单构造；对无法静态匹配的资源逐项复核。
-2. 对菜单回调检查动态可见性、启用状态、图标替换、排序/分组状态和菜单动作的业务依赖。
-3. 继续扫描非命名候选 Kotlin 文件中的直接 Dialog/Popup API。
-4. 完成 XML Window Theme 与旧颜色资源的全量引用扫描，再更新页面回归矩阵和 Design Token。
+1. **小说阅读 `ReadBookActivity`**：`onPrepareOptionsMenu` 根据在线/本地 TXT/EPUB 等书籍类型控制分组菜单可见性；阅读进度相关菜单也依赖页面状态。PopupMenu 点击回调由 Activity 实现。
+2. **漫画阅读 `ReadMangaActivity`**：根据横向滚动、页面动画、墨水屏、自动翻页等设置动态控制菜单可见性、标题和勾选状态。
+3. **音频 `AudioPlayActivity`**：自定义按钮和登录菜单受当前来源能力控制；唤醒锁、缓存菜单反映 AppConfig 状态；图标颜色有动态 tint。
+4. **视频 `VideoPlayerActivity`**：自定义按钮、收藏、缓存、登录菜单可见性依赖当前播放来源、作品和登录 URL；菜单状态会随播放对象变化。
+5. **发现 `ExploreFragment`**：现代发现模式会隐藏传统分组、排序、更多菜单；部分更多菜单由 PopupMenu 在锚点位置动态创建。
+6. **RSS `RssFragment`**：现代 RSS 模式隐藏传统分组/更多菜单；PopupMenu 的下一页和登录入口依赖来源规则与登录 URL。
+7. **书源/RSS 源管理**：Toolbar 子菜单包含排序、分组和选择操作；选中状态、分组状态由页面逻辑刷新。
+
+因此，黑金迁移不得仅替换菜单背景和文字色后顺手重建菜单。必须保留 item ID、顺序、分组、checked/visible/enabled 状态、图标 tint、点击回调、锚点位置与当前业务状态。
+
+#### 22.4 当前映射结论与剩余工作
+
+- 121 个 Activity/Fragment 命名文件：已逐个读取并扫描菜单引用。
+- 159 个窗口/菜单命名候选文件：已逐个读取并进行 XML Menu/传统窗口 API 第二轮扫描。
+- 109 个 XML Menu 文件：已逐个读取；多个资源已找到明确调用者，且确认存在跨页面/跨组件复用。
+- **尚未完成：** 将全部 109 个菜单逐项标注调用者、菜单 item 点击回调与状态依赖；尚未扫描所有非命名候选 Kotlin 文件中的直接 Dialog/Popup 创建；尚未完成所有 XML Window Theme/颜色资源引用的全量闭环。
+
+本轮未修改 App Kotlin、XML 资源或业务逻辑，未触发 APK 构建。
+
+### 22.5 下一步
+
+1. 扫描 XML Window Theme、Dialog Theme、PopupMenu Style、ThemeOverlay 和 Manifest Activity Theme 引用，建立资源到窗口入口的映射。
+2. 扫描旧颜色资源的 Kotlin/XML 引用，按主题主色、语义状态色、阅读器/播放器专用色、墨水屏和主题预览色分类。
+3. 在前两项基础上继续补充非命名候选窗口创建点和菜单未映射资源的复核。
+4. 补齐页面状态/业务回归矩阵、截图基线与最终 Design Tokens。
 
