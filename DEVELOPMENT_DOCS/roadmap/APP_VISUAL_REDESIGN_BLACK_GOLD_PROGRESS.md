@@ -5707,3 +5707,47 @@
 - 尚未取得 Quick Lint / Kotlin 编译和 Release S Universal APK 构建结果。
 - 真机重点验证：作品卡片密集列表滚动、多个容器同时出现、背景图片滚动/更新、玻璃与磨砂模式切换；观察帧率、滚动卡顿、内存占用、画面闪烁及 Android 16 是否再出现绘制重入崩溃。
 - 共享采样降低了重复根视图绘制次数，但是否达到流畅标准必须以目标设备实际运行结果为准，不能仅凭代码或 CI 判定。
+
+
+### 2026-12-27 — Phase 46：作品卡片与页面容器改为静态轻量玻璃材质
+
+**目标**
+
+彻底移除共享作品卡片和页面容器的实时背景采样链路，优先解决密集卡片/容器场景的持续绘制、位图分配与模糊合成开销；保留原有材质配置能力。
+
+**修改分支**
+
+`bookshelf-new-work-cards-dev`
+
+**修改文件**
+
+- `app/src/main/java/io/legado/app/ui/widget/MaterialSurfaceView.kt`
+- 删除 `app/src/main/java/io/legado/app/ui/widget/MaterialSurfaceSamplingManager.kt`
+- 删除 `app/src/main/java/io/legado/app/ui/widget/LiquidGlassSampleSourceView.kt`
+
+**实现内容**
+
+1. 作品卡片和页面容器的 `MaterialSurfaceView` 不再注册窗口级采样管理器，不再监听每 50ms 的采样周期，也不再隐藏表面后调用 `root.draw()`。
+2. 删除共享全屏快照、局部位图裁剪、采样位图释放和实时 LiquidGlass renderer 绑定链路。
+3. 玻璃材质改为静态渐变：半透明主题/自定义底色、顶部柔和提亮、底部轻微压暗及细描边；磨砂材质使用更高的不透明度和更柔和的渐变，实体材质继续使用实色。
+4. 保留卡片/容器独立配置、日夜配置、多配置方案、背景色、透明度、描边颜色/透明度、圆角与编辑器未保存预览。
+5. 不修改底栏。底栏继续使用原有 `StableLiquidGlassView` / LiquidGlass 实时效果，本批不触碰其代码、配置、布局或生命周期。
+6. 不增加 elevation 阴影，避免密集列表中的额外阴影合成成本。
+
+**性能预期**
+
+- 卡片/容器不再周期性绘制 Activity 根视图。
+- 不再创建共享窗口快照和每个 surface 的局部 bitmap。
+- 不再为每个作品卡片/页面容器执行实时模糊、折射和色散渲染。
+- 日常滚动时材质仅作为普通静态背景绘制；实际性能仍需在目标设备安装后测量。
+
+**验证状态**
+
+- 本次提交包含共享组件替换、无用采样类删除和进度文档同步。
+- 尚未取得 Quick Lint / Kotlin 编译、Android Lint 或 Release S Universal APK 结果。
+- 尚未安装 APK 或真机验收。重点检查密集作品卡片滚动、多个容器同屏、玻璃/磨砂/实体切换、日夜方案切换及配置编辑预览。
+- 底栏回归检查只确认其原实现未改；不把本批卡片/容器优化误记为底栏性能变化。
+
+**后续**
+
+以 Quick Lint 和 Release S Universal APK 构建结果确认代码可用，再在目标设备对比改动前后的滚动流畅度与内存占用；若静态材质仍卡顿，再单独检查卡片内容/图片加载与 Compose/View 层级，不重新引入实时玻璃采样。
