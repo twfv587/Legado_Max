@@ -2867,6 +2867,9 @@ Night: %5$s / %6$s / %7$s / %8$s</string>
     <string name="book_source_repository_desc">Browse, download and upload book sources from GitHub repositories</string>
     <string name="surface_container_manage">Page container material</string>
     <string name="surface_container_manage_summary">Configure the shared page container appearance independently from work cards.</string>
+    <string name="surface_card_manage">Work card material settings</string>
+    <string name="surface_card_manage_summary">Configure the shared work card appearance independently from page containers.</string>
+    <string name="surface_card_preview">Work card preview</string>
     <string name="surface_material_mode">Material mode</string>
     <string name="surface_background_color">Surface background color</string>
     <string name="surface_border_color">Surface border color</string>
