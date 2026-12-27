@@ -6119,3 +6119,23 @@
 **验证状态**
 
 - 代码已提交；Quick Lint / Kotlin 编译、Release S Universal APK 构建及真机布局验收待 Actions 结果确认。
+
+
+### 2026-12-27 — Phase 63：暂停时在播放器中央显示播放按钮
+
+**界面行为**
+
+- 播放过程中中央播放按钮保持隐藏，不显示常驻暂停图标。
+- 视频进入暂停状态时，在画面正中央显示独立的播放图标按钮。
+- 点击中央按钮调用播放器原有播放/暂停入口恢复播放；进入播放状态后自动隐藏。
+- 中央按钮使用现有播放矢量图标与控制按钮 ripple 背景，不新增图标资源。
+- 双击画面中央暂停/播放时同步中央按钮状态；两侧双击快退/快进行为不变。
+
+**修改文件**
+
+- `app/src/main/java/io/legado/app/ui/video/player/VideoPlayer.kt`
+- `app/src/main/res/layout/video_layout_controller_full.xml`
+
+**验证状态**
+
+- 已提交代码与进度文档；待 Quick Lint / Kotlin 编译、Release S Universal APK 构建及真机暂停/恢复验收。
