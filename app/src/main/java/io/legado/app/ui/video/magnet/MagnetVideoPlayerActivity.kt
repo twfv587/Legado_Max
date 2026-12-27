@@ -9,6 +9,7 @@ import android.net.Uri
 import android.os.Bundle
 import android.os.Handler
 import android.os.Looper
+import android.os.SystemClock
 import android.view.Gravity
 import android.view.MotionEvent
 import android.view.View
@@ -19,6 +20,7 @@ import android.widget.SeekBar
 import android.widget.TextView
 import androidx.appcompat.app.AlertDialog
 import androidx.appcompat.app.AppCompatActivity
+import io.legado.app.constant.AppLog
 import org.videolan.libvlc.LibVLC
 import org.videolan.libvlc.Media
 import org.videolan.libvlc.MediaPlayer
@@ -76,6 +78,8 @@ class MagnetVideoPlayerActivity : AppCompatActivity(), MediaPlayer.EventListener
     private var gestureStartBrightness = 0.5f
     private var gestureMode = 0
     private var longPressBoost = false
+    private var controlsLocked = false
+    private var lastTapAt = 0L
 
     private val progressRunnable = object : Runnable {
         override fun run() {
@@ -94,7 +98,19 @@ class MagnetVideoPlayerActivity : AppCompatActivity(), MediaPlayer.EventListener
         }
     }
 
-    private val hideControlsRunnable = Runnable { setControlsVisible(false) }
+    private val hideControlsRunnable = Runnable { if (!controlsLocked) setControlsVisible(false) }
+    private val singleTapRunnable = Runnable {
+        lastTapAt = 0L
+        if (controlsLocked) {
+            controlsLocked = false
+            showControlsTemporarily()
+            showMessage("已解除锁定")
+        } else if (controlsVisible) {
+            setControlsVisible(false)
+        } else {
+            showControlsTemporarily()
+        }
+    }
     private val longPressRunnable = Runnable {
         longPressBoost = true
         mediaPlayer?.rate = 2.0f
@@ -145,6 +161,7 @@ class MagnetVideoPlayerActivity : AppCompatActivity(), MediaPlayer.EventListener
         top.addView(actionText("字幕") { showSubtitleTracks() })
         top.addView(actionText("倍速") { showSpeedMenu() })
         top.addView(actionText("画面") { cycleFitMode() })
+        top.addView(actionText("锁定") { toggleLock() })
         controls.addView(top, FrameLayout.LayoutParams(-1, -2, Gravity.TOP))
 
         val bottom = LinearLayout(this).apply {
@@ -360,6 +377,17 @@ class MagnetVideoPlayerActivity : AppCompatActivity(), MediaPlayer.EventListener
         showMessage(listOf("适应画面", "铺满屏幕", "拉伸画面")[fitMode])
     }
 
+    private fun toggleLock() {
+        controlsLocked = !controlsLocked
+        if (controlsLocked) {
+            setControlsVisible(false)
+            showMessage("操作已锁定，点击屏幕解锁")
+        } else {
+            showControlsTemporarily()
+            showMessage("已解除锁定")
+        }
+    }
+
     private fun toggleOrientation() {
         requestedOrientation = if (resources.configuration.orientation == android.content.res.Configuration.ORIENTATION_LANDSCAPE) {
             ActivityInfo.SCREEN_ORIENTATION_PORTRAIT
@@ -371,6 +399,7 @@ class MagnetVideoPlayerActivity : AppCompatActivity(), MediaPlayer.EventListener
     private fun handleGesture(event: MotionEvent): Boolean {
         when (event.actionMasked) {
             MotionEvent.ACTION_DOWN -> {
+                if (SystemClock.uptimeMillis() - lastTapAt < 280L) handler.removeCallbacks(singleTapRunnable)
                 gestureStartX = event.x
                 gestureStartY = event.y
                 gestureStartTime = mediaPlayer?.time ?: 0L
@@ -380,7 +409,7 @@ class MagnetVideoPlayerActivity : AppCompatActivity(), MediaPlayer.EventListener
                 gestureMode = 0
                 longPressBoost = false
                 handler.removeCallbacks(longPressRunnable)
-                handler.postDelayed(longPressRunnable, 550L)
+                if (!controlsLocked) handler.postDelayed(longPressRunnable, 550L)
                 return true
             }
             MotionEvent.ACTION_MOVE -> {
@@ -422,7 +451,19 @@ class MagnetVideoPlayerActivity : AppCompatActivity(), MediaPlayer.EventListener
                     val duration = mediaPlayer?.length ?: 0L
                     if (duration > 0L) mediaPlayer?.time = (gestureStartTime + (event.x - gestureStartX) / max(1f, videoLayout.width) * duration).toLong().coerceIn(0L, duration)
                 } else if (gestureMode == 0 && !longPressBoost) {
-                    if (controlsVisible) setControlsVisible(false) else showControlsTemporarily()
+                    val now = SystemClock.uptimeMillis()
+                    if (now - lastTapAt <= 280L) {
+                        handler.removeCallbacks(singleTapRunnable)
+                        lastTapAt = 0L
+                        when {
+                            event.x < videoLayout.width * 0.35f -> seekBy(-10_000L)
+                            event.x > videoLayout.width * 0.65f -> seekBy(10_000L)
+                            else -> togglePlayback()
+                        }
+                    } else {
+                        lastTapAt = now
+                        handler.postDelayed(singleTapRunnable, 280L)
+                    }
                 }
                 if (longPressBoost) {
                     longPressBoost = false
@@ -437,8 +478,8 @@ class MagnetVideoPlayerActivity : AppCompatActivity(), MediaPlayer.EventListener
     }
 
     private fun setControlsVisible(visible: Boolean) {
-        controlsVisible = visible
-        controls.visibility = if (visible) View.VISIBLE else View.GONE
+        controlsVisible = visible && !controlsLocked
+        controls.visibility = if (controlsVisible) View.VISIBLE else View.GONE
     }
 
     private fun showControlsTemporarily() {
