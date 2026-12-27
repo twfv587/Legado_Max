@@ -5681,5 +5681,6 @@
 
 - 清理应用图标切换功能删除后遗留的备份/恢复引用：从 `BackupConfig` 移除已不存在的 `PreferKey.launcherIcon`，从 `Restore` 移除 `LauncherIconHelp` 导入及恢复时切换图标的调用；不恢复图标切换功能。
 - 修复「我的」设置分组卡片的 Compose 导入：移除无效的顶层 `matchParentSize` 导入，继续在 `BoxScope` 内容作用域内使用该扩展。
+- 根据 Release S 构建的 Lint 结果，清理繁体中文（香港、台湾）资源文件中已删除的图标切换和启动界面设置共 11 项过期翻译；默认语言和其他仍在使用的翻译不变。
 - 本次仅处理编译阻塞，不改变主题、卡片/容器视觉和交互，也不修改底栏。
 - 待重新执行 Quick Lint / Compile 与 Release S Universal 构建，并进行真机验收。
