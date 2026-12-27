@@ -366,7 +366,7 @@ BT 任务仅处理用户主动添加且有权访问的资源。下载行为应�
 - `app/src/main/java/io/legado/app/torrent/MagnetTorrentEngine.kt`：BT 引擎与文件/piece 相关操作。
 - `app/src/main/java/io/legado/app/torrent/TorrentStreamServer.kt`：本地 HTTP Range 流服务。
 - `app/src/main/java/io/legado/app/ui/video/magnet/MagnetPlaybackActivity.kt`：磁力输入、元数据/文件列表和播放交接入口。
-- `app/src/main/java/io/legado/app/ui/video/magnet/MagnetVideoPlayerActivity.kt`：新增独立 LibVLC 播放页面，不复用普通播放器的 `VideoPlay` 全局状态；当前代码包含播放/暂停、进度拖动、倍速、音轨/字幕选择、外部字幕、音视频延迟、画面比例、音量/亮度/定位手势、双击快进快退、长按临时 2 倍速、屏幕旋转和操作锁定。上述为代码实现状态，尚未完成真机验收。
+- 独立 LibVLC 磁力播放器已撤回，当前分支不包含 `MagnetVideoPlayerActivity.kt`；磁力播放统一交给原有 `VideoPlayerActivity` 和 GSY/ExoPlayer。
 
 - `app/src/main/java/io/legado/app/ui/video/magnet/TorrentFileAdapter.kt`：文件列表适配器。
 - `app/src/main/java/io/legado/app/service/MagnetTaskStore.kt`：现有磁力任务持久化辅助。
@@ -376,11 +376,11 @@ BT 任务仅处理用户主动添加且有权访问的资源。下载行为应�
 
 当前已知问题：
 - 真机反馈：点击磁力文件播放后，网络流量明显增加，但播放器页面加载一会儿后返回 App 首页；用户未观察到整个 App 进程崩溃，也没有可用日志。
-- 已增加独立 LibVLC 磁力播放器，磁力播放入口已改为启动该 Activity；普通视频播放器未被替换。播放器退出会释放 VLC 对象并停止本地 Range HTTP 服务，但不调用 BT 引擎 shutdown、不停止后台下载服务，后台任务继续保留。
+- 当前磁力播放入口已恢复为启动原有 `VideoPlayerActivity`，通过 `videoUrl`/`videoTitle` 传递本地流地址和文件名；播放器的 `singleUrl` 分支允许没有书源的本地 BT URL 播放。此调用链已由当前分支代码确认，但尚未完成真机验证。
 - 首轮 Release 构建曾因播放器手势代码中的 Kotlin 类型/集合 API错误失败；已修复。提交 `1a9ec7f` 的 Release S Universal 构建成功，Kotlin 编译与格式检查通过；但该提交的完整 Android Lint 检查失败（全项目报告 53 errors、404 warnings、4 hints，涉及多个既有非磁力文件，也包含磁力代码的 API 兼容性告警）。该 APK 不是最终测试包。随后已针对磁力模块修正 API 23 兼容性检查点，并补上播放器退出时停止本地 Range 服务的清理；这些修正需要新的 CI 构建确认。
 - 已将磁力播放交接与播放器阶段诊断从 debug 日志改为常规 AppLog，目标是纳入用户导出日志；仍需确认真机导出结果确实包含这些记录。
-- LibVLC 播放、Range 读取、BT 缓冲、拖动到未下载区间、后台/返回栈等行为均未完成真机验收；不得把代码已接入等同于流式播放已验证。
-- 需要结合下一次真机测试定位原先“播放器页面返回首页”问题，不得将尚未证实的 `initSource()` 假设当作根因。
+- 原播放器接收磁力直链的入口和 `singleUrl` 分支已由代码确认；本地 Range 的 GET/HEAD/单段 Range 处理及 BT piece 等待逻辑存在，但 Range 实际响应、ExoPlayer 请求行为和播放稳定性仍未完成真机验收。
+- 当前重点排查原先“播放器页面返回首页”问题：`initSource()` 在 `singleUrl=true` 时允许 source 为空，因此不能仅凭返回首页就断定是缺少书源。Range 服务此前缺少请求/分块等待/文件读取阶段日志，已在 2026-12-28 增加诊断记录，需通过下一次真机日志确认失败发生在哪一层。
 - 近期布局主题兼容问题已针对磁力页面控件修正；后续不得为磁力页面引入要求全局 Theme.MaterialComponents 的控件。
 - 当前磁力任务控制 UI 主要是全局暂停/恢复、删除当前任务和清理磁力缓存；尚不能视为完整下载管理列表。
 - 尚未确认完整下载、可靠断点续传、下载中播放、多任务队列和观看记录均已实现。
@@ -408,3 +408,11 @@ BT 任务仅处理用户主动添加且有权访问的资源。下载行为应�
 - 已移除 `MagnetVideoPlayerActivity.kt`、LibVLC Gradle 依赖、版本目录条目、Manifest Activity 注册及 ProGuard keep 规则。
 - 保留原有 BT 引擎、Range 流服务、磁力任务服务和普通播放器实现；不回退整个开发分支，也不改动普通视频播放器。
 - 本次变更需要重新执行 Release S Universal 构建；成功后再核对 APK 体积并安排真机回归测试。此前独立 LibVLC 版本不要继续安装测试。
+
+
+### 2026-12-28：回退后播放器与 BT 流交接核查
+- 核对确认磁力文件选择页启动的是原有 `VideoPlayerActivity`，通过 `videoUrl` 和 `videoTitle` 传递本地 HTTP 流地址及文件名。
+- 核对确认 `VideoPlayerActivity.startNewSession()` 会将该地址设为 `VideoPlay.singleUrl`；`VideoPlay.initSource()` 对 `singleUrl=true` 允许 source 为空，之后进入现有 GSY/ExoPlayer 直链分支。因此“没有书源导致播放器主动 finish”不是当前代码能支持的根因判断。
+- 发现 `TorrentStreamServer` 原先没有记录 HTTP Range 请求、piece 等待耗时、等待超时和文件读取异常；已补充请求状态、Range 范围、MIME、BT 分块等待和落盘读取诊断日志，未更换播放器或增加原生依赖。
+- 仍需核实 ExoPlayer 实际发出的 Range/HEAD 请求、BT 分块是否及时落盘，以及 HTTP 读取等待是否触发播放器数据源超时；这些需要构建后真机日志才能最终确认。
+- 当前 Quick Lint 失败原因已查明为提交标题不符合 Conventional Commits（commitlint），不是 Kotlin 编译错误；Release S Universal 构建当时仍在运行。
