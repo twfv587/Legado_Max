@@ -12,7 +12,8 @@ import io.legado.app.help.config.SurfaceMaterialConfig
 import io.legado.app.utils.defaultSharedPreferences
 
 /**
- * Native Android View surface for cards and page containers.
+ * Native Android View surface for cards and page containers. It observes only the
+ * preference keys belonging to its active target and refreshes while attached.
  *
  * This view deliberately renders a static material surface. It never binds a
  * page/decor view as a blur source, so it cannot recursively sample itself.
