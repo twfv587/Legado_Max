@@ -235,7 +235,6 @@ fun SurfaceMaterialManageScreen(
             hint = stringResource(R.string.custom_nav_bar),
             onConfirm = { name ->
                 val created = profile.copy(name = name, updatedAt = System.currentTimeMillis())
-                persist(configs.toList() + created)
                 naming = null
                 editing = created
             },
@@ -250,7 +249,11 @@ fun SurfaceMaterialManageScreen(
             onChange = { editing = it },
             onPickColor = onPickColor,
             onSave = {
-                val next = configs.map { if (it.id == profile.id) profile.copy(updatedAt = System.currentTimeMillis()) else it }
+                val saved = profile.copy(updatedAt = System.currentTimeMillis())
+                val existing = configs.indexOfFirst { it.id == saved.id }
+                val next = configs.toMutableList().apply {
+                    if (existing >= 0) this[existing] = saved else add(saved)
+                }
                 persist(next)
                 editing = null
             },
