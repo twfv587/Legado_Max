@@ -193,9 +193,11 @@ object MagnetTorrentEngine {
         require(selectedFileIndices[infoHash] == fileIndex) { "请求的不是当前选中的视频文件" }
         val info = handle.torrentFile() ?: return
         val storage = info.files()
+        require(fileIndex in 0 until storage.numFiles()) { "文件索引无效" }
         val fileSize = storage.fileSize(fileIndex)
         if (fileSize <= 0L || start < 0L || start >= fileSize || length <= 0L) return
 
+        // 先减后加，避免 start + length 在 Long 边界处溢出。
         val safeLength = minOf(length, fileSize - start)
         val safeEnd = start + safeLength - 1L
         val pieceLength = info.pieceLength().toLong()
@@ -209,7 +211,10 @@ object MagnetTorrentEngine {
         handle.clearPieceDeadlines()
         for (piece in firstPiece..lastPiece) {
             if (piece in 0 until info.numPieces() && !handle.havePiece(piece)) {
-                handle.setPieceDeadline(piece, (piece - firstPiece) * 250)
+                val deadlineMs = ((piece - firstPiece).toLong() * 250L)
+                    .coerceAtMost(Int.MAX_VALUE.toLong())
+                    .toInt()
+                handle.setPieceDeadline(piece, deadlineMs)
             }
         }
     }
@@ -226,10 +231,13 @@ object MagnetTorrentEngine {
         val handle = requireHandle(infoHash)
         val info = handle.torrentFile() ?: return false
         val storage = info.files()
+        if (fileIndex !in 0 until storage.numFiles()) return false
         val fileSize = storage.fileSize(fileIndex)
         if (fileSize <= 0L || start < 0L || start >= fileSize || length <= 0L) return false
 
-        val safeEnd = (start + length - 1L).coerceAtMost(fileSize - 1L)
+        // 不直接计算 start + length - 1：播放器或恶意请求可能传入接近 Long.MAX_VALUE 的长度。
+        val safeLength = minOf(length, fileSize - start)
+        val safeEnd = start + safeLength - 1L
         val pieceLength = info.pieceLength().toLong()
         if (pieceLength <= 0L) return false
 
@@ -237,6 +245,7 @@ object MagnetTorrentEngine {
         val torrentEnd = storage.fileOffset(fileIndex) + safeEnd
         val firstPiece = (torrentStart / pieceLength).toInt()
         val lastPiece = (torrentEnd / pieceLength).toInt()
+        if (firstPiece < 0 || lastPiece >= info.numPieces() || firstPiece > lastPiece) return false
         return (firstPiece..lastPiece).all { handle.havePiece(it) }
     }
 
