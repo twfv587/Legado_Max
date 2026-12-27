@@ -2448,3 +2448,29 @@
 - MaterialSurfaceView 增加对自身目标配置键的 SharedPreferences 监听，卡片/容器配置变化时只刷新对应目标的原生表面；监听在 View detach 时解除，避免长期持有页面引用。
 - 管理页只写入容器配置；底栏配置和实现保持独立。
 - 以上代码仍待完整 CI 编译、Release S APK 与真机验收。
+
+
+### 2026-12-27 — Phase 29 编译问题定位与首轮修复
+
+**Release S 首轮构建结果**
+
+- 对应提交：`00478fb8a8f818cd699611f1fba8e772c397d246`。
+- GitHub Actions Release S 构建 Run：`52030175874`，结果为 failure；失败发生在 `:app:compileAppSReleaseKotlin`，尚未进入 APK 上传阶段。
+- 日志定位到四类源码问题：
+  1. `MaterialSurfaceView` 声明为 final，网格/行卡片无法继承；
+  2. 网格卡片缺少 `ProgressBar` import，且封面高度参数为 Float、原 dp helper 仅接受 Int；
+  3. `ThemeGlassSurface` 的 AndroidView、LocalContentColor、rememberCompositionContext 导入包路径错误；
+  4. `MaterialSurfaceView.applyMaterial()` 中局部 Int 变量 `alpha` 遮蔽 View.alpha 属性，导致赋值错误。
+
+**首轮修复提交**
+
+- `0b76c7bc153d8dde139942c2d335a850595898b3`：补齐网格卡片 ProgressBar 导入及 Float dp 转换。
+- `9b0ddbc2660fbd78462f492387fcfefa32c87f8f`：修正 ThemeGlassSurface 的 Compose interop 导入路径。
+- `e8ed8ee8916d73a12304ba6620531ddfbc3b7d2e`：将 MaterialSurfaceView 改为可继承，并重命名遮蔽 View.alpha 的局部变量。
+- 行卡片继承错误由 MaterialSurfaceView 可继承这一修复一并解决，无需改动行卡片调用页面。
+
+**当前验证状态**
+
+- 上述修复已推送到 `bookshelf-new-work-cards-dev`；仍需以修复后最新 HEAD 对应的 Quick Lint / Compile 和 Release S 构建结果为准。
+- 本次不触碰底部导航栏，不逐页改写卡片/容器调用点；只修复共享原生组件及其基础材质 View。
+- 修复后构建通过之前，通用作品卡片与通用页面容器仍保持“待验收”，不可标记为验收完成。
