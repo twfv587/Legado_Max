@@ -4,6 +4,9 @@ import android.os.Bundle
 import androidx.compose.runtime.Composable
 import androidx.compose.runtime.getValue
 import androidx.compose.runtime.mutableStateOf
+import androidx.compose.runtime.setValue
+import androidx.compose.runtime.getValue
+import androidx.compose.runtime.mutableStateOf
 import androidx.compose.runtime.referentialEqualityPolicy
 import androidx.compose.runtime.setValue
 import androidx.lifecycle.lifecycleScope
@@ -12,6 +15,8 @@ import io.legado.app.constant.BookSourceType
 import io.legado.app.constant.BookType
 import io.legado.app.data.appDb
 import io.legado.app.data.entities.SearchBook
+import io.legado.app.domain.model.BookShelfState
+import io.legado.app.help.book.BookshelfMatcher
 import io.legado.app.exception.NoStackTraceException
 import io.legado.app.model.VideoPlay
 import io.legado.app.model.jsSource.JsProfilePage
@@ -20,6 +25,7 @@ import io.legado.app.model.jsSource.JsProfileSortOption
 import io.legado.app.model.jsSource.JsSourceBook
 import io.legado.app.model.jsSource.Profile
 import io.legado.app.ui.book.search.GlobalSearchActivity
+import io.legado.app.ui.widget.components.BookBottomSheet
 import io.legado.app.utils.GSON
 import io.legado.app.utils.startActivity
 import kotlinx.coroutines.Dispatchers
@@ -41,6 +47,8 @@ class ProfileDetailActivity : BaseComposeActivity() {
     private var selectedWorkSort by mutableStateOf<String?>(null)
     private var selectedWorkFilters by mutableStateOf<Map<String, String>>(emptyMap())
     private var isFavorited by mutableStateOf(false)
+    private var selectedWork by mutableStateOf<SearchBook?>(null)
+    private var showWorkActions by mutableStateOf(false)
 
     private var sourceUrl: String = ""
 
@@ -262,6 +270,10 @@ class ProfileDetailActivity : BaseComposeActivity() {
             onRefresh = { refreshProfile(current) },
             onOpenWork = ::openWork,
             onSearch = { GlobalSearchActivity.start(this, current.name) },
+            onWorkLongClick = { book ->
+                selectedWork = book
+                showWorkActions = true
+            },
             profile = current,
             hasMore = hasMore,
             page = page,
@@ -279,6 +291,34 @@ class ProfileDetailActivity : BaseComposeActivity() {
                 isFavorited = ProfileFavoritesStore.toggle(this@ProfileDetailActivity, current)
             },
         )
+        BookBottomSheet(
+            show = showWorkActions,
+            book = selectedWork,
+            shelfState = selectedWork?.let { BookshelfMatcher.getState(it.name, it.author, it.bookUrl) }
+                ?: BookShelfState.NOT_IN_SHELF,
+            onDismiss = { showWorkActions = false },
+            onAddToShelf = { book ->
+                lifecycleScope.launch(Dispatchers.IO) {
+                    runCatching { appDb.bookDao.insert(book.toBook()) }
+                }
+            },
+            onShowInfo = { book ->
+                showWorkActions = false
+                openWorkDetail(book)
+            },
+            enableVideoPreview = true,
+        )
+    }
+
+    private fun openWorkDetail(book: SearchBook) {
+        val playlistId = VideoPlay.registerVideoPlaylist(works, book.bookUrl, book.origin)
+        startActivity<NewBookDetailActivity> {
+            putExtra("name", book.name)
+            putExtra("author", book.author)
+            putExtra("bookUrl", book.bookUrl)
+            putExtra("origin", book.origin)
+            playlistId?.let { putExtra("videoPlaylistId", it) }
+        }
     }
 
     private fun openWork(book: SearchBook) {
