@@ -2865,6 +2865,14 @@ Night: %5$s / %6$s / %7$s / %8$s</string>
     <string name="mcp_module_developer">Developer</string>
     <string name="book_source_repository">Source repositories</string>
     <string name="book_source_repository_desc">Browse, download and upload book sources from GitHub repositories</string>
+    <string name="surface_container_manage">Page container material</string>
+    <string name="surface_container_manage_summary">Configure the shared page container appearance independently from work cards.</string>
+    <string name="surface_material_mode">Material mode</string>
+    <string name="surface_background_color">Surface background color</string>
+    <string name="surface_border_color">Surface border color</string>
+    <string name="surface_follow_theme">Follow theme</string>
+    <string name="surface_preview">Preview</string>
+    <string name="surface_container_preview">Page container preview</string>
     <string name="surface_material_solid">Solid</string>
     <string name="surface_material_glass">Glass</string>
     <string name="surface_material_frosted">Frosted</string>
