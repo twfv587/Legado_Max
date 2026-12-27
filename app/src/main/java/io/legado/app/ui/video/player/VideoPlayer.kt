@@ -730,9 +730,8 @@ class VideoPlayer : StandardGSYVideoPlayer {
         btnPrev?.visibility = GONE
         findViewById<View>(R.id.float_window)?.apply {
             visibility = VISIBLE
-            contentDescription = "横屏全屏"
             setOnClickListener {
-                (CommonUtil.scanForActivity(context) as? VideoPlayerActivity)?.enterLandscapeFullscreen()
+                (CommonUtil.scanForActivity(context) as? VideoPlayerActivity)?.showVideoPlaylistDialog()
             }
         }
 
