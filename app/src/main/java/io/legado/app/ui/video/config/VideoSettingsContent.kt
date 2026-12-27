@@ -49,6 +49,7 @@ fun VideoSettingsContent(
     var startFull by remember { mutableStateOf(VideoPlay.startFull) }
     var fullBottomProgressBar by remember { mutableStateOf(VideoPlay.fullBottomProgressBar) }
     var mutePlay by remember { mutableStateOf(VideoPlay.mutePlay) }
+    var backgroundAudioEnabled by remember { mutableStateOf(VideoPlay.backgroundAudioEnabled) }
     var autoRetryEnabled by remember { mutableStateOf(VideoPlay.autoRetryEnabled) }
     var aggressiveBufferEnabled by remember { mutableStateOf(VideoPlay.aggressiveBufferEnabled) }
     var tempCacheCleanMode by remember { mutableIntStateOf(VideoPlay.tempCacheCleanMode) }
@@ -117,6 +118,16 @@ fun VideoSettingsContent(
                         ) {
                             fullBottomProgressBar = it
                             VideoPlay.fullBottomProgressBar = it
+                        }
+                    )
+                    add(
+                        switchSetting(
+                            title = "后台播放",
+                            summary = "切换到其他应用或锁屏后，继续播放视频声音",
+                            checked = backgroundAudioEnabled
+                        ) {
+                            backgroundAudioEnabled = it
+                            VideoPlay.backgroundAudioEnabled = it
                         }
                     )
                     add(
