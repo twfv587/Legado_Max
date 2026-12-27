@@ -10,7 +10,6 @@ import android.content.Context
 import android.content.Intent
 import android.os.Build
 import androidx.core.app.NotificationCompat
-import androidx.lifecycle.lifecycleScope
 import io.legado.app.R
 import io.legado.app.constant.AppConst
 import io.legado.app.constant.AppLog
@@ -18,6 +17,9 @@ import io.legado.app.constant.NotificationId
 import io.legado.app.torrent.MagnetTorrentEngine
 import io.legado.app.ui.video.magnet.MagnetPlaybackActivity
 import kotlinx.coroutines.CancellationException
+import kotlinx.coroutines.CoroutineScope
+import kotlinx.coroutines.SupervisorJob
+import kotlinx.coroutines.cancel
 import kotlinx.coroutines.Job
 import kotlinx.coroutines.delay
 import kotlinx.coroutines.isActive
@@ -39,6 +41,7 @@ class MagnetTransferJobService : JobService() {
     private var engineStarted = false
 
     private val addedMagnets = ConcurrentHashMap.newKeySet<String>()
+    private val serviceScope = CoroutineScope(SupervisorJob() + Dispatchers.IO)
     private var transferJob: Job? = null
 
     override fun onStartJob(params: JobParameters): Boolean {
@@ -52,7 +55,7 @@ class MagnetTransferJobService : JobService() {
         )
 
         transferJob?.cancel()
-        transferJob = lifecycleScope.launch(Dispatchers.IO) {
+        transferJob = serviceScope.launch {
             try {
                 if (!engineStarted) {
                     MagnetTorrentEngine.start()
@@ -91,6 +94,7 @@ class MagnetTransferJobService : JobService() {
 
     override fun onDestroy() {
         transferJob?.cancel()
+        serviceScope.cancel()
         MagnetTorrentEngine.pauseAll()
         super.onDestroy()
     }
