@@ -33,7 +33,6 @@ import androidx.compose.ui.platform.LocalContext
 import androidx.compose.ui.res.stringResource
 import androidx.compose.ui.unit.dp
 import io.legado.app.R
-import io.legado.app.help.config.AppConfig
 import io.legado.app.help.config.SurfaceMaterialConfig
 import io.legado.app.ui.config.widget.ConfigActionButton
 import io.legado.app.ui.config.widget.ConfigAddBottomBar
@@ -54,8 +53,6 @@ import io.legado.app.utils.getClipText
 import java.text.SimpleDateFormat
 import java.util.Date
 import java.util.Locale
-
-private enum class SurfaceEditorMode { CREATE, EDIT }
 
 /**
  * 卡片/容器共用的方案管理页。管理布局、日夜分页、多选和配置卡片直接复用底栏管理组件；
@@ -186,6 +183,10 @@ fun SurfaceMaterialManageScreen(
                         onApply = ::apply,
                         onEdit = { editing = it.copy() },
                         onDelete = { pendingDelete = listOf(it) },
+                        onToTop = { item ->
+                            val ids = setOf(item.id)
+                            persist(listOf(item.copy(updatedAt = System.currentTimeMillis())) + configs.filterNot { it.id in ids })
+                        },
                         onExport = { export(listOf(it)) },
                         onLongClick = { state.enterMultiSelect(it.id) },
                         onToggleSelect = { state.toggleSelection(it.id) },
@@ -250,7 +251,6 @@ fun SurfaceMaterialManageScreen(
                 persist(remaining)
                 if (active) {
                     val fallback = remaining.firstOrNull { it.isNight == state.tab.isNight }
-                    fallback?.let(SurfaceMaterialConfig::applyConfig.let { })
                     if (fallback != null) apply(fallback)
                 }
                 pendingDelete = emptyList()
@@ -269,6 +269,7 @@ private fun SurfaceProfileList(
     onApply: (SurfaceMaterialConfig.Profile) -> Unit,
     onEdit: (SurfaceMaterialConfig.Profile) -> Unit,
     onDelete: (SurfaceMaterialConfig.Profile) -> Unit,
+    onToTop: (SurfaceMaterialConfig.Profile) -> Unit,
     onExport: (SurfaceMaterialConfig.Profile) -> Unit,
     onLongClick: (SurfaceMaterialConfig.Profile) -> Unit,
     onToggleSelect: (SurfaceMaterialConfig.Profile) -> Unit,
@@ -311,7 +312,7 @@ private fun SurfaceProfileList(
                 }
                 ConfigItemMoreButton(
                     items = buildList {
-                        if (!item.isBuiltin) add(ConfigMenuItem("置顶") { })
+                        if (!item.isBuiltin) add(ConfigMenuItem(stringResource(R.string.to_top)) { onToTop(item) })
                         add(ConfigMenuItem(stringResource(R.string.apply)) { onApply(item) })
                         if (!item.isBuiltin) add(ConfigMenuItem(stringResource(R.string.edit)) { onEdit(item) })
                         add(ConfigMenuItem(stringResource(R.string.export_str)) { onExport(item) })
