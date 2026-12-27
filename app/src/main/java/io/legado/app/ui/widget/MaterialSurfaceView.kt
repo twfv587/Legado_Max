@@ -18,7 +18,7 @@ import kotlin.math.roundToInt
 /**
  * Shared lightweight material surface for work cards and page containers.
  *
- * Glass/frosted surfaces use a static layered treatment only. No window snapshots,
+ * Glass/frosted surfaces use six static visual layers. No window snapshots,
  * bitmap crops, periodic invalidation, real-time blur, or refraction renderer.
  */
 open class MaterialSurfaceView @JvmOverloads constructor(
