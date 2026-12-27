@@ -102,6 +102,7 @@ class VideoPlayService : BaseService() {
     private val playerView by lazy { floatingView.findViewById<VideoPlayer>(R.id.floatingPlayerView) }
     private var isNew = true
     @Volatile private var backgroundOnly = false
+    @Volatile private var playerStateTransferred = false
     private var upNotificationJob: Coroutine<*>? = null
     private var animator: SpringAnimation? = null
     private var cover: Bitmap =
