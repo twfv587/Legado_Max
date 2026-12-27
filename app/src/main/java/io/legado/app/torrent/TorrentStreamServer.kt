@@ -101,7 +101,7 @@ object TorrentStreamServer {
         }
     }
 
-    private data class ByteRange(
+    internal data class ByteRange(
         val start: Long,
         val end: Long,
         val partial: Boolean,
@@ -109,7 +109,7 @@ object TorrentStreamServer {
         val length: Long get() = end - start + 1L
     }
 
-    private fun parseRange(header: String?, size: Long): ByteRange? {
+    internal fun parseRange(header: String?, size: Long): ByteRange? {
         if (size <= 0L) return null
         if (header.isNullOrBlank()) return ByteRange(0L, size - 1L, partial = false)
         if (!header.startsWith("bytes=", ignoreCase = true)) return null
@@ -121,7 +121,7 @@ object TorrentStreamServer {
         if (parts.size != 2) return null
 
         val start: Long
-        val end: Long
+        var end: Long
         if (parts[0].isBlank()) {
             val suffixLength = parts[1].toLongOrNull() ?: return null
             if (suffixLength <= 0L) return null
