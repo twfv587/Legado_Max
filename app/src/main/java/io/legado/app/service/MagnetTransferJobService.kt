@@ -66,11 +66,13 @@ class MagnetTransferJobService : JobService() {
 
                 while (isActive) {
                     MagnetTaskStore.getAll(this@MagnetTransferJobService).forEach { magnetUri ->
-                        if (addedMagnets.add(magnetUri)) {
+                        // 只有真正成功交给 libtorrent 后才记录，失败时允许 JobScheduler 重试。
+                        if (!addedMagnets.contains(magnetUri)) {
                             MagnetTorrentEngine.addMagnet(
                                 magnetUri,
                                 File(filesDir, "magnet_torrents"),
                             )
+                            addedMagnets.add(magnetUri)
                         }
                     }
                     delay(2_000L)
