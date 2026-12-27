@@ -394,3 +394,9 @@ BT 任务仅处理用户主动添加且有权访问的资源。下载行为应�
 5. 磁力模块的改动不得破坏普通视频播放、后台音频、现有缓存及阅读数据。
 6. 默认只在 `bookshelf-new-work-cards-dev` 分支开发，不直接修改 main、不擅自合并。
 7. 本文记录的是目标需求和阶段顺序；如技术核查发现现有依赖无法满足要求，应先记录差距与替代方案，再调整实现，不得静默删减用户需求。
+
+
+### 2026-12-28：修复磁力播放器编译错误
+- Release S Universal 构建在 `MagnetVideoPlayerActivity.kt` 的 `onDestroy()` 处失败，原因是调用 `TorrentStreamServer.stop()` 时缺少 `io.legado.app.torrent.TorrentStreamServer` 的 import。
+- 已在 `MagnetVideoPlayerActivity.kt` 补充正确 import；未改动 BT 引擎、普通播放器或后台下载生命周期。
+- 修复提交后必须重新通过 Release S Universal 构建及 Quick Lint/Compile 检查，才进入真机测试；磁力流式播放仍未完成设备验收。
