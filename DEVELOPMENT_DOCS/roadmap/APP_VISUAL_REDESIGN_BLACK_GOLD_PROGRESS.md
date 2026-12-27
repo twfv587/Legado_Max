@@ -6205,3 +6205,31 @@
 
 - 已完成源码与进度文档提交；待 Quick Lint / Kotlin 编译、Release S Universal APK 构建及真机后台/锁屏/返回播放页验收。
 - 真机需重点检查后台通知、返回前台画面恢复、播放进度连续性、关闭开关后的原行为，以及悬浮窗原功能不受影响。
+
+### 2026-12-27 — Phase 67：悬浮播放复用正式播放页播放器
+
+**本轮目标**
+
+将系统悬浮窗口内原先独立、功能精简的 `FloatingPlayer` 替换为正式播放页使用的 `VideoPlayer`，统一播放器界面与手势交互。
+
+**实现内容**
+
+1. 悬浮窗口布局改为直接承载 `VideoPlayer`，复用正式播放页的播放器布局、控制栏、进度条、暂停/播放状态、倍速入口、双击与长按等手势实现。
+2. 悬浮服务的播放器类型改为 `VideoPlayer`；继续通过 `VideoPlay.savePlayState / clonePlayState` 转移播放器状态，不重新请求视频地址。
+3. 悬浮窗口保留独立的顶部拖动把手和全屏入口。拖动只由把手接收触摸，视频画面区域交由播放器手势识别，避免窗口拖动与进度/音量/亮度手势相互抢事件。
+4. 悬浮窗口环境没有 Activity 时，播放器横向手势方向判断改为读取当前资源配置方向；亮度手势通过悬浮窗口 LayoutParams 的 screenBrightness 应用，不再强制把 Service Context 转成 Activity。
+5. 后台纯音频模式继续复用同一服务，不创建悬浮窗口；后台播放开关、媒体通知、播放队列与播完模式逻辑保持原有链路。
+6. 退出悬浮窗进入正式播放页仍通过原有状态克隆机制交接；本轮不修改底栏。
+
+**修改文件**
+
+- `app/src/main/java/io/legado/app/ui/video/player/VideoPlayer.kt`
+- `app/src/main/java/io/legado/app/service/VideoPlayService.kt`
+- `app/src/main/res/layout/floating_video_player.xml`
+
+**验证状态**
+
+- 已提交播放器类型替换、悬浮窗口布局替换和独立拖动把手。
+- 尚未取得 Quick Lint / Kotlin 编译、Release S Universal APK 构建结果；也尚未进行真机验收。
+- 必须重点验证：悬浮窗内进度拖动、音量/亮度、双击暂停/播放、长按倍速、顶部拖动、全屏返回、关闭窗口、后台播放与返回前台恢复。
+- 若构建或真机验证发现播放器在 Service Context 下仍有 Activity 依赖，应针对具体调用点修复，不回退到另一套简化播放器 UI。
