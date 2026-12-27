@@ -1,35 +1,71 @@
 package io.legado.app.ui.theme
 
-import androidx.compose.material3.MaterialTheme
-import androidx.compose.material3.Surface
+import android.view.ViewGroup
+import android.widget.FrameLayout
 import androidx.compose.runtime.Composable
+import androidx.compose.runtime.CompositionLocalProvider
 import androidx.compose.ui.Modifier
-import androidx.compose.ui.graphics.Color
 import androidx.compose.ui.graphics.Shape
-import androidx.compose.ui.platform.LocalContext
+import androidx.compose.ui.platform.AndroidView
+import androidx.compose.ui.platform.ComposeView
+import androidx.compose.ui.platform.LocalContentColor
+import androidx.compose.ui.platform.ViewCompositionStrategy
+import androidx.compose.ui.platform.rememberCompositionContext
 import androidx.compose.ui.unit.dp
 import io.legado.app.help.config.SurfaceMaterialConfig
+import io.legado.app.ui.widget.MaterialSurfaceView
 
 /**
- * 全主题通用的玻璃容器。
+ * 全主题通用的页面容器。
  *
- * 通过共享卡片材质提供半透明表面、主题强调色描边和层次感。
- * 不执行实时背景采样或模糊，避免跨 Android View/Compose 绘制层级带来的递归绘制风险。
+ * 容器表面由原生 MaterialSurfaceView 绘制；内部业务内容仍由 Compose 绘制，
+ * 通过 ComposeView 作为内容宿主。保留原有调用签名，现有调用方无需逐页改写。
+ *
+ * 玻璃/磨砂当前为安全的静态材质表现，不进行实时背景采样或模糊。
  */
+@Suppress("UNUSED_PARAMETER")
 @Composable
 fun ThemeGlassSurface(
     modifier: Modifier = Modifier,
     shape: Shape,
     content: @Composable () -> Unit,
 ) {
-    val colors = MaterialTheme.colorScheme
-    val effect = SurfaceMaterialConfig.containerEffect(LocalContext.current)
-    Surface(
-        modifier = modifier.appCardSurface(shape, effect = effect),
-        shape = shape,
-        color = Color.Transparent,
-        contentColor = colors.onSurface,
-        tonalElevation = 0.dp,
-        content = content,
+    val parentComposition = rememberCompositionContext()
+    val contentColor = LocalContentColor.current
+
+    AndroidView(
+        modifier = modifier,
+        factory = { context ->
+            MaterialSurfaceView(context).apply {
+                setMaterialTarget(SurfaceMaterialConfig.TARGET_CONTAINER)
+                setCornerRadiusDp(14f)
+
+                val composeContent = ComposeView(context).apply {
+                    setParentCompositionContext(parentComposition)
+                    setViewCompositionStrategy(
+                        ViewCompositionStrategy.DisposeOnDetachedFromWindowOrReleasedFromPool,
+                    )
+                    setContent {
+                        CompositionLocalProvider(LocalContentColor provides contentColor) {
+                            content()
+                        }
+                    }
+                    layoutParams = FrameLayout.LayoutParams(
+                        ViewGroup.LayoutParams.MATCH_PARENT,
+                        ViewGroup.LayoutParams.WRAP_CONTENT,
+                    )
+                }
+                addView(composeContent)
+            }
+        },
+        update = { surface ->
+            surface.setMaterialTarget(SurfaceMaterialConfig.TARGET_CONTAINER)
+            surface.refreshMaterial()
+            (surface.getChildAt(0) as? ComposeView)?.setContent {
+                CompositionLocalProvider(LocalContentColor provides contentColor) {
+                    content()
+                }
+            }
+        },
     )
 }
