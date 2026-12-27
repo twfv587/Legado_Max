@@ -6139,3 +6139,21 @@
 **验证状态**
 
 - 已提交代码与进度文档；待 Quick Lint / Kotlin 编译、Release S Universal APK 构建及真机暂停/恢复验收。
+
+
+### 2026-12-27 — Phase 64：移除视频配置中的自动播放开关
+
+**本轮调整**
+
+- 从视频配置的「视频播放设置」区域移除「自动播放」开关，不再向用户展示该配置项。
+- 保留底层 `VideoPlay.autoPlay` 配置及播放器原有自动播放行为，不清除已有用户偏好、不改变默认值。
+- 「直接全屏」设置仍按当前保存的自动播放偏好决定是否显示，避免因隐藏开关而改变既有设置语义。
+- 其他播放模式、静音、失败重试、手势及缓存设置均不变。
+
+**修改文件**
+
+- `app/src/main/java/io/legado/app/ui/video/config/VideoSettingsContent.kt`
+
+**验证状态**
+
+- 已提交源码与进度文档；Quick Lint / Kotlin 编译、Release S Universal APK 构建及真机验收待对应 Actions 结果确认。
