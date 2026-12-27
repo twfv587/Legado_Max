@@ -356,6 +356,8 @@ dependencies {
     
     //media
     implementation(libs.media.media)
+    // LibVLC is reserved for the isolated magnet player; regular GSY/Media3 playback is unchanged.
+    implementation(libs.libvlc)
     // For media playback using ExoPlayer
     implementation(libs.media3.exoplayer)
     //implementation(libs.media3.exoplayer.hls)
