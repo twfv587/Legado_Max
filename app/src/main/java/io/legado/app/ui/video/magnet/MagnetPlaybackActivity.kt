@@ -1,5 +1,6 @@
 package io.legado.app.ui.video.magnet
 
+import android.app.AlertDialog
 import android.content.Intent
 import android.os.Bundle
 import androidx.core.view.isVisible
@@ -32,6 +33,7 @@ class MagnetPlaybackActivity : BaseActivity<ActivityMagnetPlaybackBinding>(
 
     private lateinit var fileAdapter: TorrentFileAdapter
     private var activeInfoHash: String? = null
+    private var activeMagnetUri: String? = null
     private var metadataTimeoutJob: Job? = null
 
     override fun onActivityCreated(savedInstanceState: Bundle?) {
@@ -79,6 +81,7 @@ class MagnetPlaybackActivity : BaseActivity<ActivityMagnetPlaybackBinding>(
             return
         }
 
+        activeMagnetUri = magnetUri
         activeInfoHash = null
         metadataTimeoutJob?.cancel()
         fileAdapter.submitList(emptyList())
