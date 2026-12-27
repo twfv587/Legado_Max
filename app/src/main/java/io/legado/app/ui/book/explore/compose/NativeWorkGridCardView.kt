@@ -76,7 +76,10 @@ class NativeWorkGridCardView(context: Context) : MaterialSurfaceView(context) {
     }
     private var coverAspect = 1f
     private var fixedCoverHeightPx: Int? = null
+    private var boundBook: SearchBook? = null
+    private var boundCoverUrl: String? = null
     private var boundKey: String? = null
+    private var coverRequestStarted = false
 
     init {
         setMaterialTarget(io.legado.app.help.config.SurfaceMaterialConfig.TARGET_CARD)
@@ -141,11 +144,14 @@ class NativeWorkGridCardView(context: Context) : MaterialSurfaceView(context) {
         fixedCoverHeightPx = coverSlotHeightDp?.let { dp(it) }
         updateCoverHeight()
 
-        val key = listOf(book.origin, book.bookUrl, book.coverUrl, book.name, book.author).joinToString("|")
+        val key = listOf(book.origin, book.bookUrl, data.coverUrl, book.name, book.author).joinToString("|")
+        boundBook = book
+        boundCoverUrl = data.coverUrl
         if (boundKey != key) {
             boundKey = key
-            CoverLoader.load(cover, book, fixedRatio = false)
+            coverRequestStarted = false
         }
+        loadCoverIfNeeded()
         val label = titleOnCover?.takeIf(String::isNotBlank)
         overlayTitle.text = label.orEmpty()
         categoryBadge.text = data.coverBadge.orEmpty()
@@ -175,6 +181,33 @@ class NativeWorkGridCardView(context: Context) : MaterialSurfaceView(context) {
             onLongClick != null
         }
         refreshMaterial()
+    }
+
+    override fun onAttachedToWindow() {
+        super.onAttachedToWindow()
+        loadCoverIfNeeded()
+    }
+
+    override fun onDetachedFromWindow() {
+        // CoverLoader cancels in-flight requests on detach; allow a fresh request on reattach.
+        coverRequestStarted = false
+        super.onDetachedFromWindow()
+    }
+
+    private fun loadCoverIfNeeded() {
+        val book = boundBook ?: return
+        if (coverRequestStarted) return
+        coverRequestStarted = true
+        CoverLoader.load(
+            imageView = cover,
+            path = boundCoverUrl,
+            name = book.name,
+            author = book.author,
+            sourceOrigin = book.origin,
+            galleryIdentity = listOf(book.bookUrl, book.origin, book.name, book.author)
+                .joinToString("|"),
+            fixedRatio = false,
+        )
     }
 
     override fun onSizeChanged(w: Int, h: Int, oldw: Int, oldh: Int) {
