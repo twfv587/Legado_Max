@@ -69,6 +69,8 @@ import androidx.lifecycle.lifecycleScope
 import androidx.lifecycle.repeatOnLifecycle
 import androidx.lifecycle.viewModelScope
 import io.legado.app.base.BaseComposeActivity
+import io.legado.app.constant.BookSourceType
+import io.legado.app.constant.BookType
 import io.legado.app.constant.PreferKey
 import io.legado.app.data.appDb
 import io.legado.app.data.entities.BookSource
@@ -213,13 +215,30 @@ class ModernSourceSearchActivity : BaseComposeActivity(), SearchScopeDialog.Call
     }
 
     private fun openBook(book: SearchBook) {
-        val playlistId = VideoPlay.registerVideoPlaylist(books, book.bookUrl, book.origin)
-        startActivity<NewBookDetailActivity> {
-            putExtra("name", book.name)
-            putExtra("author", book.author)
-            putExtra("bookUrl", book.bookUrl)
-            putExtra("origin", book.origin)
-            playlistId?.let { putExtra("videoPlaylistId", it) }
+        val resolvedOrigin = book.origin
+        val source = appDb.bookSourceDao.getBookSource(resolvedOrigin)
+        val isVideoSource = source?.bookSourceType == BookSourceType.video
+        if ((book.type and BookType.video) != 0 || isVideoSource) {
+            val playlistBooks = books
+                .filter { it.origin == resolvedOrigin }
+                .map { item ->
+                    item.copy(
+                        type = if (isVideoSource) item.type or BookType.video else item.type
+                    )
+                }
+            val playbackBook = book.copy(
+                type = if (isVideoSource) book.type or BookType.video else book.type
+            )
+            VideoPlay.openSearchBook(this, playbackBook, playlistBooks)
+        } else {
+            val playlistId = VideoPlay.registerVideoPlaylist(books, book.bookUrl, book.origin)
+            startActivity<NewBookDetailActivity> {
+                putExtra("name", book.name)
+                putExtra("author", book.author)
+                putExtra("bookUrl", book.bookUrl)
+                putExtra("origin", book.origin)
+                playlistId?.let { putExtra("videoPlaylistId", it) }
+            }
         }
     }
 
