@@ -12,10 +12,13 @@ import io.legado.app.R
 import io.legado.app.base.BaseActivity
 import io.legado.app.constant.AppLog
 import io.legado.app.databinding.ActivityMagnetPlaybackBinding
+import io.legado.app.service.MagnetDownloadService
+import io.legado.app.torrent.MagnetFileSelection
+import io.legado.app.torrent.MagnetLink
+import io.legado.app.torrent.ParsedMagnet
 import io.legado.app.torrent.MagnetTorrentEngine
 import io.legado.app.torrent.TorrentStreamServer
 import io.legado.app.ui.video.VideoPlayerActivity
-import io.legado.app.service.MagnetDownloadService
 import kotlinx.coroutines.CancellationException
 import kotlinx.coroutines.Dispatchers
 import kotlinx.coroutines.Job
@@ -33,9 +36,15 @@ class MagnetPlaybackActivity : BaseActivity<ActivityMagnetPlaybackBinding>(
     }
 
     private lateinit var fileAdapter: TorrentFileAdapter
-    private var activeInfoHash: String? = null
+    private var activeTaskKey: String? = null
     private var activeMagnetUri: String? = null
+    private var activeParsed: ParsedMagnet? = null
     private var metadataTimeoutJob: Job? = null
+    private var isPreparingPlayback: Boolean = false
+
+    /** 请求代次：切换链接/删除/清理后，旧异步结果不得覆盖当前页面或复活任务。 */
+    private var requestGeneration: Long = 0L
+    private var isOperationInProgress: Boolean = false
 
     override fun onActivityCreated(savedInstanceState: Bundle?) {
         binding.titleBar.title = getString(R.string.magnet_playback)
@@ -44,6 +53,34 @@ class MagnetPlaybackActivity : BaseActivity<ActivityMagnetPlaybackBinding>(
         binding.rvFiles.adapter = fileAdapter
 
         binding.btnFetch.setOnClickListener { fetchMagnet() }
+        binding.btnPauseAll.setOnClickListener {
+            if (isOperationInProgress) return@setOnClickListener
+            lifecycleScope.launch {
+                withContext(Dispatchers.IO) {
+                    MagnetDownloadService.pauseAll(this@MagnetPlaybackActivity)
+                }
+                binding.tvStatus.text = getString(R.string.magnet_tasks_paused)
+            }
+        }
+        binding.btnResumeAll.setOnClickListener {
+            if (isOperationInProgress) return@setOnClickListener
+            lifecycleScope.launch {
+                val scheduled = withContext(Dispatchers.IO) {
+                    MagnetDownloadService.resumeAll(this@MagnetPlaybackActivity)
+                }
+                binding.tvStatus.text = if (scheduled) {
+                    getString(R.string.magnet_tasks_resumed)
+                } else {
+                    getString(R.string.magnet_schedule_failed)
+                }
+                // 恢复后若当前任务元数据已缓存，立即展示，不等新事件。
+                activeTaskKey?.let { taskKey ->
+                    MagnetTorrentEngine.cachedMetadata(taskKey)?.let(::showMetadata)
+                }
+            }
+        }
+        binding.btnDeleteTask.setOnClickListener { confirmDeleteCurrentTask() }
+        binding.btnClearCache.setOnClickListener { confirmClearAllCache() }
 
         lifecycleScope.launch {
             repeatOnLifecycle(Lifecycle.State.STARTED) {
@@ -51,7 +88,61 @@ class MagnetPlaybackActivity : BaseActivity<ActivityMagnetPlaybackBinding>(
             }
         }
 
-        consumeIntent(intent)
+        val restoredMagnet = savedInstanceState?.getString(STATE_ACTIVE_MAGNET)
+        if (!restoredMagnet.isNullOrBlank()) {
+            binding.etMagnet.setText(restoredMagnet)
+            // 旋转/重建只恢复展示，不擅自恢复用户已暂停的任务。
+            binding.etMagnet.post { fetchMagnet(restoredMagnet, resumeTask = false) }
+        } else {
+            consumeIntent(intent)
+        }
+    }
+
+    override fun onSaveInstanceState(outState: Bundle) {
+        super.onSaveInstanceState(outState)
+        outState.putString(STATE_ACTIVE_MAGNET, activeMagnetUri)
+    }
+
+    override fun onResume() {
+        super.onResume()
+        // 播放器返回后才允许再次点击播放，防 startActivity 前连点重复启动流服务。
+        isPreparingPlayback = false
+        // 页面不在 STARTED 时事件会丢失，回来后用缓存元数据/快照补查。
+        val taskKey = activeTaskKey ?: return
+        MagnetTorrentEngine.cachedMetadata(taskKey)?.let {
+            showMetadata(it)
+            return
+        }
+        val snapshot = MagnetTorrentEngine.taskSnapshot(taskKey) ?: return
+        when (snapshot.phase) {
+            MagnetTorrentEngine.Phase.FAILED -> {
+                metadataTimeoutJob?.cancel()
+                binding.progressBar.isVisible = false
+                binding.btnFetch.isEnabled = true
+                binding.tvStatus.text = getString(
+                    R.string.magnet_error,
+                    snapshot.failedMessage ?: "磁力任务失败",
+                )
+            }
+            MagnetTorrentEngine.Phase.COMPLETED -> {
+                binding.tvStatus.text = getString(R.string.magnet_task_completed)
+            }
+            MagnetTorrentEngine.Phase.PAUSED -> {
+                binding.progressBar.isVisible = false
+                binding.btnFetch.isEnabled = true
+                binding.tvStatus.text = getString(R.string.magnet_tasks_paused)
+            }
+            else -> Unit
+        }
+    }
+
+    private fun setOperationInProgress(inProgress: Boolean) {
+        isOperationInProgress = inProgress
+        binding.btnFetch.isEnabled = !inProgress
+        binding.btnPauseAll.isEnabled = !inProgress
+        binding.btnResumeAll.isEnabled = !inProgress
+        binding.btnDeleteTask.isEnabled = !inProgress
+        binding.btnClearCache.isEnabled = !inProgress
     }
 
     override fun onNewIntent(intent: Intent) {
@@ -70,20 +161,30 @@ class MagnetPlaybackActivity : BaseActivity<ActivityMagnetPlaybackBinding>(
         val magnetStart = text.indexOf("magnet:", ignoreCase = true)
         if (magnetStart < 0) return
 
-        val magnetUri = text.substring(magnetStart).trim().takeWhile { !it.isWhitespace() }
+        val magnetUri = text.substring(magnetStart).trim()
+            .takeWhile { !it.isWhitespace() }
+            .trimEnd('。', '，', '；', '）', ')', '】', ']', '”', '"', '\'')
         binding.etMagnet.setText(magnetUri)
         binding.etMagnet.post { fetchMagnet(magnetUri) }
     }
 
-    private fun fetchMagnet(value: String? = null) {
+    private fun fetchMagnet(value: String? = null, resumeTask: Boolean = true) {
+        if (isOperationInProgress) return
         val magnetUri = (value ?: binding.etMagnet.text?.toString().orEmpty()).trim()
-        if (!magnetUri.startsWith("magnet:?", ignoreCase = true)) {
+        val parsed = MagnetLink.parse(magnetUri)
+        if (parsed == null) {
             binding.tvStatus.text = getString(R.string.magnet_invalid_link)
             return
         }
+        if (!MagnetTorrentEngine.isSupportedDevice()) {
+            binding.tvStatus.text = getString(R.string.magnet_unsupported_device)
+            return
+        }
 
-        activeMagnetUri = magnetUri
-        activeInfoHash = null
+        val generation = ++requestGeneration
+        activeMagnetUri = parsed.toMagnetUri()
+        activeTaskKey = parsed.taskKey
+        activeParsed = parsed
         metadataTimeoutJob?.cancel()
         fileAdapter.submitList(emptyList())
         binding.btnFetch.isEnabled = false
@@ -92,11 +193,45 @@ class MagnetPlaybackActivity : BaseActivity<ActivityMagnetPlaybackBinding>(
 
         lifecycleScope.launch {
             try {
-                MagnetDownloadService.start(this@MagnetPlaybackActivity, magnetUri)
+                val result = withContext(Dispatchers.IO) {
+                    MagnetDownloadService.start(
+                        this@MagnetPlaybackActivity,
+                        magnetUri,
+                        resumeTask = resumeTask,
+                    )
+                }
+                // 异步期间用户可能已切换链接/删除/清理，旧结果不能覆盖当前页面。
+                if (generation != requestGeneration) return@launch
+                // 采纳 canonical key：纯 v2 输入命中已有 hybrid 时 record key 是 v1。
+                activeTaskKey = result.record.taskKey
+                activeParsed = result.record.parsed
+                activeMagnetUri = result.record.magnetUri
+
+                val cached = MagnetTorrentEngine.cachedMetadata(result.record.taskKey)
+                if (cached != null) {
+                    showMetadata(cached)
+                    return@launch
+                }
+                if (result.record.paused) {
+                    binding.progressBar.isVisible = false
+                    binding.btnFetch.isEnabled = true
+                    binding.tvStatus.text = getString(R.string.magnet_tasks_paused)
+                    return@launch
+                }
+                if (!result.scheduled) {
+                    binding.progressBar.isVisible = false
+                    binding.btnFetch.isEnabled = true
+                    binding.tvStatus.text = getString(R.string.magnet_schedule_failed)
+                    return@launch
+                }
                 binding.tvStatus.text = getString(R.string.magnet_waiting_metadata)
+                val waitingTaskKey = result.record.taskKey
                 metadataTimeoutJob = lifecycleScope.launch {
                     delay(120_000L)
-                    if (activeInfoHash == null) {
+                    if (generation == requestGeneration &&
+                        activeTaskKey == waitingTaskKey &&
+                        MagnetTorrentEngine.cachedMetadata(waitingTaskKey) == null
+                    ) {
                         binding.progressBar.isVisible = false
                         binding.btnFetch.isEnabled = true
                         binding.tvStatus.text = getString(R.string.magnet_metadata_timeout)
@@ -104,6 +239,7 @@ class MagnetPlaybackActivity : BaseActivity<ActivityMagnetPlaybackBinding>(
                 }
             } catch (error: Throwable) {
                 if (error is CancellationException) throw error
+                if (generation != requestGeneration) return@launch
                 binding.progressBar.isVisible = false
                 binding.btnFetch.isEnabled = true
                 binding.tvStatus.text = getString(
@@ -114,34 +250,56 @@ class MagnetPlaybackActivity : BaseActivity<ActivityMagnetPlaybackBinding>(
         }
     }
 
-    private fun handleEvent(event: MagnetTorrentEngine.Event) {
-        when (event) {
-            is MagnetTorrentEngine.Event.MetadataReady -> {
-                activeInfoHash = event.infoHash
-                metadataTimeoutJob?.cancel()
-                binding.progressBar.isVisible = false
-                binding.btnFetch.isEnabled = true
-                fileAdapter.submitList(event.files)
-                val videoCount = event.files.count { it.isVideo }
-                binding.tvStatus.text = if (videoCount > 0) {
-                    getString(R.string.magnet_metadata_ready, event.name, videoCount)
-                } else {
-                    getString(R.string.magnet_no_video_files)
-                }
-            }
+    private fun isActiveEvent(event: MagnetTorrentEngine.Event): Boolean {
+        if (event.taskKey == activeTaskKey) return true
+        val active = activeParsed ?: return false
+        val eventParsed = MagnetLink.parse(event.magnetUri) ?: return false
+        return active.overlaps(eventParsed)
+    }
 
+    private fun handleEvent(event: MagnetTorrentEngine.Event) {
+        // 只处理当前任务事件；其他任务的元数据/失败/完成不能覆盖本页。
+        if (!isActiveEvent(event)) return
+        activeTaskKey = event.taskKey
+        when (event) {
+            is MagnetTorrentEngine.Event.MetadataReady -> showMetadata(event)
             is MagnetTorrentEngine.Event.Failed -> {
-                metadataTimeoutJob?.cancel()
-                binding.progressBar.isVisible = false
-                binding.btnFetch.isEnabled = true
+                if (!event.recoverable) {
+                    metadataTimeoutJob?.cancel()
+                    binding.progressBar.isVisible = false
+                    binding.btnFetch.isEnabled = true
+                }
                 binding.tvStatus.text = getString(R.string.magnet_error, event.message)
+            }
+            is MagnetTorrentEngine.Event.Completed -> {
+                binding.tvStatus.text = getString(R.string.magnet_task_completed)
             }
         }
     }
 
+    private fun showMetadata(event: MagnetTorrentEngine.Event.MetadataReady) {
+        if (!isActiveEvent(event)) return
+        activeTaskKey = event.taskKey
+        activeParsed = MagnetLink.parse(event.magnetUri) ?: activeParsed
+        activeMagnetUri = event.magnetUri
+        metadataTimeoutJob?.cancel()
+        binding.progressBar.isVisible = false
+        binding.btnFetch.isEnabled = true
+        fileAdapter.submitList(event.files)
+        val videoCount = event.files.count { it.isVideo }
+        binding.tvStatus.text = if (videoCount > 0) {
+            getString(R.string.magnet_metadata_ready, event.name, videoCount)
+        } else {
+            getString(R.string.magnet_no_video_files)
+        }
+    }
+
     private fun confirmDeleteCurrentTask() {
-        val magnetUri = activeMagnetUri
-        if (magnetUri.isNullOrBlank()) {
+        if (isOperationInProgress || isPreparingPlayback) return
+        val inputParsed = MagnetLink.parse(binding.etMagnet.text?.toString())
+        val taskKey = activeTaskKey ?: inputParsed?.taskKey
+        val magnetUri = activeMagnetUri ?: inputParsed?.toMagnetUri()
+        if (taskKey.isNullOrBlank() && magnetUri.isNullOrBlank()) {
             binding.tvStatus.text = getString(R.string.magnet_no_active_task)
             return
         }
@@ -150,32 +308,27 @@ class MagnetPlaybackActivity : BaseActivity<ActivityMagnetPlaybackBinding>(
             .setMessage(R.string.magnet_confirm_delete_message)
             .setNegativeButton(android.R.string.cancel, null)
             .setPositiveButton(android.R.string.ok) { _, _ ->
-                MagnetDownloadService.deleteTask(this, magnetUri)
-                if (activeInfoHash != null) TorrentStreamServer.stop()
-                activeMagnetUri = null
-                activeInfoHash = null
-                fileAdapter.submitList(emptyList())
-                binding.tvStatus.text = getString(R.string.magnet_task_deleted)
-            }
-            .show()
-    }
-
-    private fun confirmClearAllCache() {
-        AlertDialog.Builder(this)
-            .setTitle(R.string.magnet_confirm_clear_title)
-            .setMessage(R.string.magnet_confirm_clear_message)
-            .setNegativeButton(android.R.string.cancel, null)
-            .setPositiveButton(android.R.string.ok) { _, _ ->
+                requestGeneration += 1L
+                setOperationInProgress(true)
                 binding.progressBar.isVisible = true
                 lifecycleScope.launch {
                     try {
-                        withContext(Dispatchers.IO) {
-                            MagnetDownloadService.clearAllAndCache(this@MagnetPlaybackActivity)
+                        val scheduled = withContext(Dispatchers.IO) {
+                            MagnetDownloadService.deleteTask(
+                                this@MagnetPlaybackActivity,
+                                taskKey ?: magnetUri.orEmpty(),
+                            )
                         }
                         activeMagnetUri = null
-                        activeInfoHash = null
+                        activeTaskKey = null
+                        activeParsed = null
+                        metadataTimeoutJob?.cancel()
                         fileAdapter.submitList(emptyList())
-                        binding.tvStatus.text = getString(R.string.magnet_cache_cleared)
+                        binding.tvStatus.text = if (scheduled) {
+                            getString(R.string.magnet_task_deleted)
+                        } else {
+                            getString(R.string.magnet_schedule_failed)
+                        }
                     } catch (error: Throwable) {
                         if (error is CancellationException) throw error
                         binding.tvStatus.text = getString(
@@ -184,38 +337,115 @@ class MagnetPlaybackActivity : BaseActivity<ActivityMagnetPlaybackBinding>(
                         )
                     } finally {
                         binding.progressBar.isVisible = false
+                        setOperationInProgress(false)
                     }
                 }
             }
             .show()
     }
+
+    private fun confirmClearAllCache() {
+        if (isOperationInProgress || isPreparingPlayback) return
+        AlertDialog.Builder(this)
+            .setTitle(R.string.magnet_confirm_clear_title)
+            .setMessage(R.string.magnet_confirm_clear_message)
+            .setNegativeButton(android.R.string.cancel, null)
+            .setPositiveButton(android.R.string.ok) { _, _ ->
+                requestGeneration += 1L
+                setOperationInProgress(true)
+                binding.progressBar.isVisible = true
+                lifecycleScope.launch {
+                    try {
+                        val result = withContext(Dispatchers.IO) {
+                            MagnetDownloadService.clearAllAndCache(this@MagnetPlaybackActivity)
+                        }
+                        activeMagnetUri = null
+                        activeTaskKey = null
+                        activeParsed = null
+                        metadataTimeoutJob?.cancel()
+                        fileAdapter.submitList(emptyList())
+                        binding.tvStatus.text = if (result.cacheDeleted) {
+                            getString(R.string.magnet_cache_cleared)
+                        } else {
+                            getString(R.string.magnet_cache_clear_failed)
+                        }
+                    } catch (error: Throwable) {
+                        if (error is CancellationException) throw error
+                        binding.tvStatus.text = getString(
+                            R.string.magnet_error,
+                            error.localizedMessage ?: error.javaClass.simpleName,
+                        )
+                    } finally {
+                        binding.progressBar.isVisible = false
+                        setOperationInProgress(false)
+                    }
+                }
+            }
+            .show()
+    }
+
     private fun playFile(file: MagnetTorrentEngine.TorrentFile) {
-        if (!file.isVideo) return
-        val infoHash = activeInfoHash ?: return
-        AppLog.putDebug("[磁力播放诊断] 用户选择文件：name=${file.name}, index=${file.index}, size=${file.sizeBytes}, hashReady=true")
+        if (!file.isVideo || isPreparingPlayback || isOperationInProgress) return
+        val taskKey = activeTaskKey ?: return
+        val generation = requestGeneration
+        isPreparingPlayback = true
+        AppLog.putDebug(
+            "[磁力播放诊断] 用户选择文件：name=${file.name}, index=${file.index}, size=${file.sizeBytes}"
+        )
         binding.progressBar.isVisible = true
         binding.tvStatus.text = getString(R.string.magnet_preparing_stream)
 
         lifecycleScope.launch {
+            var startedPlayback = false
             try {
+                val scheduled = withContext(Dispatchers.IO) {
+                    // 先持久化选择，进程在播放/下载期间被杀后也能恢复该文件优先级。
+                    MagnetDownloadService.persistSelection(
+                        this@MagnetPlaybackActivity,
+                        taskKey,
+                        MagnetFileSelection(
+                            fileIndex = file.index,
+                            path = file.path,
+                            sizeBytes = file.sizeBytes,
+                            updatedAtMs = System.currentTimeMillis(),
+                        ),
+                    )
+                    MagnetDownloadService.resumeTask(this@MagnetPlaybackActivity, taskKey)
+                }
+                if (generation != requestGeneration || activeTaskKey != taskKey) {
+                    return@launch
+                }
+                if (!scheduled && MagnetTorrentEngine.cachedMetadata(taskKey) == null) {
+                    binding.tvStatus.text = getString(R.string.magnet_schedule_failed)
+                    return@launch
+                }
                 withContext(Dispatchers.IO) {
-                    MagnetTorrentEngine.selectFile(infoHash, file.index)
+                    MagnetTorrentEngine.selectFile(taskKey, file.index)
+                }
+                if (generation != requestGeneration || activeTaskKey != taskKey) {
+                    return@launch
                 }
                 AppLog.putDebug("[磁力播放诊断] 文件优先级设置完成：index=${file.index}")
-                val streamUrl = withContext(Dispatchers.IO) {
+                val session = withContext(Dispatchers.IO) {
                     TorrentStreamServer.start(
-                        infoHash = infoHash,
+                        infoHash = taskKey,
                         fileIndex = file.index,
                         fileSize = file.sizeBytes,
                         fileName = file.name,
                     )
                 }
-                AppLog.putDebug("[磁力播放诊断] 本地流服务已启动：urlReady=${streamUrl.startsWith("http://127.0.0.1:")}")
+                AppLog.putDebug("[磁力播放诊断] 本地流服务已启动")
+                if (generation != requestGeneration || activeTaskKey != taskKey) {
+                    TorrentStreamServer.stopIfMatches(session.identity)
+                    return@launch
+                }
                 binding.progressBar.isVisible = false
+                startedPlayback = true
                 startActivity(
                     Intent(this@MagnetPlaybackActivity, VideoPlayerActivity::class.java).apply {
-                        putExtra("videoUrl", streamUrl)
+                        putExtra("videoUrl", session.url)
                         putExtra("videoTitle", file.name)
+                        putExtra(VideoPlayerActivity.EXTRA_MAGNET_STREAM_GENERATION, session.generation)
                     }
                 )
                 AppLog.putDebug("[磁力播放诊断] 已请求启动 VideoPlayerActivity")
@@ -227,7 +457,15 @@ class MagnetPlaybackActivity : BaseActivity<ActivityMagnetPlaybackBinding>(
                     R.string.magnet_error,
                     error.localizedMessage ?: error.javaClass.simpleName,
                 )
+            } finally {
+                // 成功启动播放器后防重标志在 onResume 复位，避免连点二次启动。
+                if (!startedPlayback) isPreparingPlayback = false
+                binding.progressBar.isVisible = false
             }
         }
+    }
+
+    private companion object {
+        const val STATE_ACTIVE_MAGNET = "state_active_magnet"
     }
 }

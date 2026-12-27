@@ -55,6 +55,18 @@ class TorrentStreamServerRangeTest {
     }
 
     @Test
+    fun `range with spaces is parsed`() {
+        assertEquals(
+            TorrentStreamServer.ByteRange(10L, 20L, partial = true),
+            TorrentStreamServer.parseRange("bytes= 10-20", 100L),
+        )
+        assertEquals(
+            TorrentStreamServer.ByteRange(90L, 99L, partial = true),
+            TorrentStreamServer.parseRange("bytes=- 10", 100L),
+        )
+    }
+
+    @Test
     fun `invalid and unsupported ranges are rejected`() {
         assertNull(TorrentStreamServer.parseRange("bytes=-0", 100L))
         assertNull(TorrentStreamServer.parseRange("bytes=100-", 100L))

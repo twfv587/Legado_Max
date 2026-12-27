@@ -24,6 +24,10 @@
 - [Github分支GEd520](https://github.com/GEd520/legados)
 - [Github分支Suml-1](https://github.com/Suml-1/Legado_Max)
 
+**2026/12/28**
+
+- fix(磁力播放): 修复暂停/恢复/删除/清缓存按钮无响应、重启后选中文件不恢复、元数据串任务、重复链接等待超时、暂停后播放卡死、删除后重新添加竞态，以及播放器退出后本地流服务未停止等问题；磁力流不再重复写入播放缓存，播放进度可跨会话恢复
+
 **2026/12/25**
 
 - fix(书源): 为 JS 的 java.get/head/post 新增 JSON 字符串请求头重载；保留原有 Map 调用，并补充 Rhino 参数解析回归测试

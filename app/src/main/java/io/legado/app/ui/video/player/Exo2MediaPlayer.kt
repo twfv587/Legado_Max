@@ -30,6 +30,7 @@ import androidx.media3.exoplayer.trackselection.DefaultTrackSelector
 import io.legado.app.help.exoplayer.ExoPlayerHelper
 import io.legado.app.help.exoplayer.mediaMimeTypeOfUrl
 import io.legado.app.model.VideoPlay
+import io.legado.app.torrent.MagnetStreamIdentityParser
 import java.net.URI
 import tv.danmaku.ijk.media.exo2.IjkExo2MediaPlayer
 import tv.danmaku.ijk.media.exo2.demo.EventLogger
@@ -164,8 +165,8 @@ class Exo2MediaPlayer(context: Context) : IjkExo2MediaPlayer(context) {
             mHeaders ?: emptyMap(),
             mCacheDir,
             ExoPlayerHelper.mimeTypeOfExtension(overrideExtension),
-            // 播放统一写入书级媒体缓存；临时缓存与书架缓存共用同一章节身份。
-            writable = true,
+            // 普通播放写入书级媒体缓存；BT 本地流已有落盘文件，禁止二次缓存。
+            writable = !MagnetStreamIdentityParser.isLocalMagnetStream(dataSource),
             cacheIdentity = VideoPlay.currentVideoCacheIdentity,
         )
     }

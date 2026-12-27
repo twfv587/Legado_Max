@@ -18,8 +18,16 @@ import kotlin.math.min
  */
 object TorrentStreamServer {
 
+    data class Session(
+        val url: String,
+        val identity: MagnetStreamIdentity,
+        val generation: Long,
+    )
+
     @Volatile
     private var activeServer: StreamServer? = null
+
+    private val leases = StreamLeaseManager()
 
     @Synchronized
     fun start(
@@ -27,24 +35,64 @@ object TorrentStreamServer {
         fileIndex: Int,
         fileSize: Long,
         fileName: String,
-    ): String {
+    ): Session {
         require(fileSize > 0L) { "视频文件大小无效" }
         activeServer?.stop()
         val server = StreamServer(infoHash, fileIndex, fileSize, fileName)
         server.start(NanoHTTPD.SOCKET_READ_TIMEOUT, false)
         activeServer = server
-        return server.streamUrl
+        val generation = leases.beginGeneration()
+        return Session(
+            url = server.streamUrl,
+            identity = MagnetStreamIdentity(infoHash, fileIndex),
+            generation = generation,
+        )
+    }
+
+    @Synchronized
+    fun activeIdentity(): MagnetStreamIdentity? =
+        activeServer?.let { MagnetStreamIdentity(it.infoHash, it.fileIndex) }
+
+    @Synchronized
+    fun currentGeneration(): Long = leases.currentGeneration()
+
+    /** 播放器持有者登记租约；最后一个持有者释放时服务自动停止。 */
+    @Synchronized
+    fun acquire(ownerId: String, generation: Long? = null): Boolean =
+        activeServer != null && leases.acquire(ownerId, generation)
+
+    @Synchronized
+    fun transferLease(
+        fromOwnerId: String?,
+        toOwnerId: String,
+        generation: Long? = null,
+    ): Boolean = activeServer != null && leases.transfer(fromOwnerId, toOwnerId, generation)
+
+    @Synchronized
+    fun releaseLease(ownerId: String) {
+        if (leases.release(ownerId)) {
+            activeServer?.stop()
+            activeServer = null
+            leases.invalidate()
+        }
+    }
+
+    @Synchronized
+    fun stopIfMatches(identity: MagnetStreamIdentity?) {
+        if (identity == null || activeIdentity() != identity) return
+        stop()
     }
 
     @Synchronized
     fun stop() {
         activeServer?.stop()
         activeServer = null
+        leases.invalidate()
     }
 
     private class StreamServer(
-        private val infoHash: String,
-        private val fileIndex: Int,
+        val infoHash: String,
+        val fileIndex: Int,
         private val fileSize: Long,
         private val fileName: String,
     ) : NanoHTTPD("127.0.0.1", 0) {
@@ -131,13 +179,14 @@ object TorrentStreamServer {
 
         val start: Long
         var end: Long
-        if (parts[0].isBlank()) {
-            val suffixLength = parts[1].toLongOrNull() ?: return null
+        val startText = parts[0].trim()
+        if (startText.isEmpty()) {
+            val suffixLength = parts[1].trim().toLongOrNull() ?: return null
             if (suffixLength <= 0L) return null
             start = (size - suffixLength).coerceAtLeast(0L)
             end = size - 1L
         } else {
-            start = parts[0].toLongOrNull() ?: return null
+            start = startText.toLongOrNull() ?: return null
             val endText = parts[1].trim()
             end = if (endText.isEmpty()) {
                 size - 1L
@@ -201,7 +250,7 @@ object TorrentStreamServer {
             val waitStartedAt = System.nanoTime()
             val ready = try {
                 MagnetTorrentEngine.awaitRangeDownloaded(
-                    infoHash = infoHash,
+                    taskKey = infoHash,
                     fileIndex = fileIndex,
                     start = position,
                     length = chunkLength.toLong(),
@@ -211,7 +260,7 @@ object TorrentStreamServer {
                     "[磁力流服务] 等待BT分块异常：fileIndex=$fileIndex, offset=$position, length=$chunkLength",
                     error,
                 )
-                throw IOException("BT 下载任务已失效", error)
+                throw IOException(error.localizedMessage ?: "BT 下载任务已失效", error)
             }
             val waitedMs = (System.nanoTime() - waitStartedAt) / 1_000_000L
             if (!ready) {
@@ -235,24 +284,36 @@ object TorrentStreamServer {
             val access = randomAccessFile ?: RandomAccessFile(file, "r").also {
                 randomAccessFile = it
             }
-            access.seek(position)
-            val count = try {
-                access.read(buffer, offset, chunkLength)
-            } catch (error: Throwable) {
-                AppLog.putDebug(
-                    "[磁力流服务] 读取BT文件异常：fileIndex=$fileIndex, offset=$position, length=$chunkLength",
-                    error,
-                )
-                throw error
+            // havePiece 只说明校验完成，文件可能尚未刷盘或长度尚未扩展；短暂重试再失败。
+            val flushDeadline = System.nanoTime() + 5_000_000_000L
+            while (true) {
+                access.seek(position)
+                val count = try {
+                    access.read(buffer, offset, chunkLength)
+                } catch (error: Throwable) {
+                    AppLog.putDebug(
+                        "[磁力流服务] 读取BT文件异常：fileIndex=$fileIndex, offset=$position, length=$chunkLength",
+                        error,
+                    )
+                    throw error
+                }
+                if (count > 0) {
+                    position += count
+                    return count
+                }
+                if (System.nanoTime() >= flushDeadline) {
+                    AppLog.putDebug(
+                        "[磁力流服务] BT文件数据未落盘：fileIndex=$fileIndex, offset=$position, expected=$chunkLength, fileLength=${file.length()}"
+                    )
+                    throw EOFException("BT 视频文件尚未写入请求的数据")
+                }
+                try {
+                    Thread.sleep(100L)
+                } catch (_: InterruptedException) {
+                    Thread.currentThread().interrupt()
+                    throw IOException("读取 BT 视频文件被中断")
+                }
             }
-            if (count <= 0) {
-                AppLog.putDebug(
-                    "[磁力流服务] BT文件数据未落盘：fileIndex=$fileIndex, offset=$position, expected=$chunkLength, fileLength=${file.length()}"
-                )
-                throw EOFException("BT 视频文件尚未写入请求的数据")
-            }
-            position += count
-            return count
         }
 
         override fun close() {

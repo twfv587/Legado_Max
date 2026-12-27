@@ -39,6 +39,7 @@ import io.legado.app.R
 import io.legado.app.constant.AppLog
 import io.legado.app.lib.theme.accentColor
 import io.legado.app.model.VideoPlay
+import io.legado.app.torrent.MagnetStreamIdentityParser
 import io.legado.app.ui.video.config.SettingsDialog
 import io.legado.app.ui.video.VideoPlayerActivity
 import io.legado.app.utils.showDialogFragment
@@ -1565,9 +1566,11 @@ class VideoPlayer : StandardGSYVideoPlayer {
 
     override fun onError(what: Int, extra: Int) {
         val activeUrl = VideoPlay.videoUrl
-        if (VideoPlay.singleUrl && activeUrl?.startsWith("http://127.0.0.1:") == true) {
+        if (VideoPlay.singleUrl && MagnetStreamIdentityParser.parse(activeUrl) != null) {
             AppLog.putDebug(
-                "[磁力播放诊断] GSY播放器错误：what=$what, extra=$extra, positionMs=${currentPositionWhenPlaying}, url=$activeUrl"
+                "[磁力播放诊断] GSY播放器错误：what=$what, extra=$extra, " +
+                    "positionMs=${currentPositionWhenPlaying}, " +
+                    "stream=${MagnetStreamIdentityParser.redactedForLog(activeUrl)}"
             )
         }
         super.onError(what, extra)

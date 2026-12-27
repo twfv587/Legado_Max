@@ -2905,4 +2905,10 @@ Night: %5$s / %6$s / %7$s / %8$s</string>
     <string name="magnet_tasks_resumed">已请求恢复磁力任务。</string>
     <string name="magnet_task_deleted">当前磁力任务已删除，已下载数据保留。</string>
     <string name="magnet_cache_cleared">磁力缓存已清理。</string>
+    <string name="magnet_unsupported_device">当前设备不支持磁力播放（需要 Android 7.0 及以上 ARM 设备）。</string>
+    <string name="magnet_schedule_failed">任务已保存，但系统拒绝安排后台下载；请保持 App 在前台后重试。</string>
+    <string name="magnet_task_completed">当前磁力文件已下载完成。</string>
+    <string name="magnet_cache_clear_failed">磁力任务已停止，但缓存目录删除失败，请稍后重试清理。</string>
+    <string name="magnet_external_player_unsupported">磁力本地流不支持交给外部播放器。</string>
+    <string name="magnet_copy_url_unsupported">磁力本地流地址仅供本机播放，不支持复制。</string>
 </resources>

@@ -57,6 +57,7 @@ import io.legado.app.model.analyzeRule.AnalyzeUrl
 import io.legado.app.model.rss.Rss
 import io.legado.app.model.webBook.WebBook
 import io.legado.app.service.TempVideoCacheCleanupWorker
+import io.legado.app.torrent.MagnetStreamIdentityParser
 import io.legado.app.utils.FileUtils
 import io.legado.app.utils.MD5Utils
 import io.legado.app.utils.NetworkUtils
@@ -813,7 +814,9 @@ object VideoPlay : CoroutineScope by MainScope() {
             }
             Coroutine.async(loadScope, IO) {
                 if (!isCurrentPlaybackRequest(requestId)) return@async
-                val cachedPosition = CacheManager.getLong(VIDEO_POS_NAME + mUrl)
+                val cachedPosition = CacheManager.getLong(
+                    VIDEO_POS_NAME + MagnetStreamIdentityParser.playbackPositionKey(mUrl)
+                )
                 val analyzeUrl = sourceForSingleUrl?.let { source ->
                     AnalyzeUrl(
                         mUrl,
@@ -1501,7 +1504,11 @@ object VideoPlay : CoroutineScope by MainScope() {
         durChapterPos = durPos
         if (book == null && rssStar == null && rssRecord == null) {
             videoUrl?.let { videoUrl ->
-                CacheManager.put(VIDEO_POS_NAME + videoUrl, durPos, VIDEO_POS_SAVE_TIME)
+                CacheManager.put(
+                    VIDEO_POS_NAME + MagnetStreamIdentityParser.playbackPositionKey(videoUrl),
+                    durPos,
+                    VIDEO_POS_SAVE_TIME,
+                )
             }
             return
         }
