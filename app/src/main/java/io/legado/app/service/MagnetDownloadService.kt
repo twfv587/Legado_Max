@@ -3,6 +3,7 @@ package io.legado.app.service
 import android.app.PendingIntent
 import android.content.Context
 import android.content.Intent
+import android.os.Build
 import androidx.core.app.NotificationCompat
 import androidx.core.content.ContextCompat
 import androidx.lifecycle.lifecycleScope
@@ -91,19 +92,11 @@ class MagnetDownloadService : BaseService() {
     }
 
     private fun rememberMagnet(magnetUri: String) {
-        val preferences = getSharedPreferences(PREFERENCES, Context.MODE_PRIVATE)
-        val magnets = preferences.getStringSet(KEY_MAGNETS, emptySet()).orEmpty().toMutableSet()
-        if (magnets.add(magnetUri)) {
-            preferences.edit().putStringSet(KEY_MAGNETS, magnets).apply()
-        }
+        MagnetTaskStore.add(this, magnetUri)
     }
 
     private fun restoreMagnets() {
-        val magnets = getSharedPreferences(PREFERENCES, Context.MODE_PRIVATE)
-            .getStringSet(KEY_MAGNETS, emptySet())
-            .orEmpty()
-            .toList()
-        magnets.forEach(::enqueueMagnet)
+        MagnetTaskStore.getAll(this).forEach(::enqueueMagnet)
     }
 
     /**
@@ -125,14 +118,17 @@ class MagnetDownloadService : BaseService() {
     companion object {
         private const val ACTION_ADD = "io.legado.app.action.ADD_MAGNET"
         private const val EXTRA_MAGNET_URI = "magnet_uri"
-        private const val PREFERENCES = "magnet_download_service"
-        private const val KEY_MAGNETS = "magnet_uris"
 
         fun start(context: Context, magnetUri: String) {
-            val intent = Intent(context, MagnetDownloadService::class.java)
-                .setAction(ACTION_ADD)
-                .putExtra(EXTRA_MAGNET_URI, magnetUri)
-            ContextCompat.startForegroundService(context, intent)
+            MagnetTaskStore.add(context, magnetUri)
+            if (Build.VERSION.SDK_INT >= Build.VERSION_CODES.UPSIDE_DOWN_CAKE) {
+                MagnetTransferJobService.schedule(context)
+            } else {
+                val intent = Intent(context, MagnetDownloadService::class.java)
+                    .setAction(ACTION_ADD)
+                    .putExtra(EXTRA_MAGNET_URI, magnetUri)
+                ContextCompat.startForegroundService(context, intent)
+            }
         }
     }
 }
