@@ -42,6 +42,7 @@ class MagnetVideoPlayerActivity : AppCompatActivity(), MediaPlayer.EventListener
         const val EXTRA_INFO_HASH = "magnet_video_info_hash"
         const val EXTRA_FILE_INDEX = "magnet_video_file_index"
         const val EXTRA_FILE_SIZE = "magnet_video_file_size"
+        private const val REQUEST_SUBTITLE = 7301
 
         fun intent(context: Context, url: String, title: String, infoHash: String, fileIndex: Int, fileSize: Long) =
             Intent(context, MagnetVideoPlayerActivity::class.java).apply {
@@ -225,7 +226,8 @@ class MagnetVideoPlayerActivity : AppCompatActivity(), MediaPlayer.EventListener
         handler.post(progressRunnable)
     }
 
-    override fun onEvent(event: MediaPlayer.Event) {
+    override fun onEvent(event: MediaPlayer.Event?) {
+        if (event == null) return
         runOnUiThread {
             when (event.type) {
                 MediaPlayer.Event.Playing -> {
@@ -485,7 +487,4 @@ class MagnetVideoPlayerActivity : AppCompatActivity(), MediaPlayer.EventListener
         super.onDestroy()
     }
 
-    companion object {
-        private const val REQUEST_SUBTITLE = 7301
-    }
 }
