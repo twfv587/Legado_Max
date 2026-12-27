@@ -199,13 +199,14 @@ class ExploreFragment() :
      * 视频作品必须像首页一样直接交给正式播放器入口；普通作品继续进入详情页。
      */
     private fun openModernWork(book: io.legado.app.data.entities.SearchBook) {
-        val resolvedOrigin = book.origin.takeIf { it.isNotBlank() } ?: modernExploreSourceUrl
+        val fallbackOrigin = modernExploreSourceUrl?.takeIf { it.isNotBlank() } ?: book.origin
+        val resolvedOrigin = book.origin.takeIf { it.isNotBlank() } ?: fallbackOrigin
         val source = appDb.bookSourceDao.getBookSource(resolvedOrigin)
-            ?: appDb.bookSourceDao.getBookSource(modernExploreSourceUrl)
+            ?: appDb.bookSourceDao.getBookSource(fallbackOrigin)
         val isVideoSource = source?.bookSourceType == BookSourceType.video
         if ((book.type and BookType.video) != 0 || isVideoSource) {
             val playlistBooks = modernController.books.map { item ->
-                val itemOrigin = item.origin.takeIf { it.isNotBlank() } ?: modernExploreSourceUrl
+                val itemOrigin = item.origin.takeIf { it.isNotBlank() } ?: fallbackOrigin
                 item.copy(
                     origin = itemOrigin,
                     type = if (isVideoSource) item.type or BookType.video else item.type
