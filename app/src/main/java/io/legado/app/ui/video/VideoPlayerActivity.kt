@@ -1329,7 +1329,7 @@ class VideoPlayerActivity :
                             player.applyFullscreenVideoBounds()
                             return@post
                         }
-                        if (VideoPlay.startFull && VideoPlay.autoPlay && !isFullScreen) {
+                        if (VideoPlay.startFull && !isFullScreen) {
                             toggleFullScreen()
                             return@post
                         }
