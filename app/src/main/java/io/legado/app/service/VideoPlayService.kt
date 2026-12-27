@@ -44,6 +44,7 @@ import io.legado.app.help.MediaHelp
 import io.legado.app.help.coroutine.Coroutine
 import io.legado.app.help.glide.ImageLoader
 import io.legado.app.ui.video.player.FloatingPlayer
+import io.legado.app.ui.video.player.VideoPlayer
 import io.legado.app.model.VideoPlay
 import io.legado.app.receiver.MediaButtonReceiver
 import io.legado.app.ui.video.VideoPlayerActivity
@@ -68,6 +69,19 @@ class VideoPlayService : BaseService() {
         var pause = true
             private set
         private const val APP_ACTION_STOP = "Stop"
+        @Volatile private var activeService: VideoPlayService? = null
+
+        /** 将后台服务持有的播放器状态交还给重新进入前台的播放页。 */
+        fun restoreToActivity(target: VideoPlayer): Boolean {
+            val service = activeService?.takeIf { it.backgroundOnly } ?: return false
+            VideoPlay.savePlayState(service.playerView)
+            VideoPlay.clonePlayState(target)
+            target.setSurfaceToPlay()
+            target.startAfterPrepared()
+            service.backgroundOnly = false
+            service.stopSelf()
+            return true
+        }
     }
     private lateinit var windowManager: WindowManager
     private lateinit var params: WindowManager.LayoutParams
@@ -79,6 +93,7 @@ class VideoPlayService : BaseService() {
     }
     private val playerView by lazy { floatingView.findViewById<FloatingPlayer>(R.id.floatingPlayerView) }
     private var isNew = true
+    @Volatile private var backgroundOnly = false
     private var upNotificationJob: Coroutine<*>? = null
     private var animator: SpringAnimation? = null
     private var cover: Bitmap =
@@ -87,8 +102,8 @@ class VideoPlayService : BaseService() {
     private var broadcastReceiver: BroadcastReceiver? = null
     private val activityLifecycleCallbacks = object : Application.ActivityLifecycleCallbacks {
         override fun onActivityCreated(activity: Activity, savedInstanceState: Bundle?) {
-            if (activity is VideoPlayerActivity) {
-                // 确保 Activity 创建完成后才停止服务,留够时间复制播放器
+            if (activity is VideoPlayerActivity && !backgroundOnly) {
+                // 悬浮窗模式返回播放页时，确保 Activity 创建完成后才停止服务。
                 stop()
             }
         }
@@ -164,6 +179,7 @@ class VideoPlayService : BaseService() {
 
     override fun onCreate() {
         super.onCreate()
+        activeService = this
         initMediaSession()
         initBroadcastReceiver()
         application.registerActivityLifecycleCallbacks(activityLifecycleCallbacks)
@@ -182,14 +198,15 @@ class VideoPlayService : BaseService() {
     }
 
     override fun onStartCommand(intent: Intent?, flags: Int, startId: Int): Int {
-        if (Build.VERSION.SDK_INT >= Build.VERSION_CODES.M) {
+        if (intent == null) return START_NOT_STICKY
+        backgroundOnly = intent.getBooleanExtra("backgroundOnly", false)
+        if (!backgroundOnly && Build.VERSION.SDK_INT >= Build.VERSION_CODES.M) {
             if (!Settings.canDrawOverlays(this)) {
                 checkFloatPermission()
                 stopSelf()
                 return START_NOT_STICKY
             }
         }
-        if (intent == null) return START_NOT_STICKY
         intent.action?.let { action ->
             when (action) {
                 IntentAction.pause -> pause()
@@ -233,7 +250,7 @@ class VideoPlayService : BaseService() {
             playerView.startAfterPrepared()
         }
         setupPlayerView()
-        if (floatingView.parent == null) {
+        if (!backgroundOnly && floatingView.parent == null) {
             createFloatingWindow()
         }
         return super.onStartCommand(intent, flags, startId)
@@ -517,10 +534,11 @@ class VideoPlayService : BaseService() {
                 upPlayProgress()
                 upVideoPlayNotification()
                 // 根据实际视频比例再次调整悬浮窗高度,来适配竖屏视频。如果是全屏切换过来的时候不会触发
-                val videoWidth = playerView.currentVideoWidth
-                val videoHeight = playerView.currentVideoHeight
-                val screenWidth = resources.displayMetrics.widthPixels
-                if (videoWidth > 0 && videoHeight > 0) {
+                if (!backgroundOnly && ::windowManager.isInitialized) {
+                    val videoWidth = playerView.currentVideoWidth
+                    val videoHeight = playerView.currentVideoHeight
+                    val screenWidth = resources.displayMetrics.widthPixels
+                    if (videoWidth > 0 && videoHeight > 0) {
                     val parentWidth = if (videoHeight > videoWidth * 1.2) {
                         VideoPlay.isPortraitVideo = true
                         screenWidth / 2 // 竖屏时为屏幕的1/2
@@ -532,6 +550,7 @@ class VideoPlayService : BaseService() {
                     val height = (parentWidth * aspectRatio).toInt()
                     params.height = height
                     windowManager.updateViewLayout(floatingView, params)
+                    }
                 }
             }
             override fun onAutoComplete(url: String?, vararg objects: Any?) {
@@ -579,6 +598,7 @@ class VideoPlayService : BaseService() {
 
     override fun onDestroy() {
         super.onDestroy()
+        if (activeService === this) activeService = null
         VideoPlay.saveRead()
         try {
             if (::windowManager.isInitialized && floatingView.parent != null) {
