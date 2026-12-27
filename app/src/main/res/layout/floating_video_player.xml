@@ -1,10 +1,37 @@
+<?xml version="1.0" encoding="utf-8"?>
 <FrameLayout xmlns:android="http://schemas.android.com/apk/res/android"
-    android:layout_width="wrap_content"
-    android:layout_height="wrap_content">
+    android:layout_width="match_parent"
+    android:layout_height="match_parent"
+    android:background="@drawable/floating_rounded_background"
+    android:clipChildren="true"
+    android:clipToOutline="true">
 
-    <io.legado.app.ui.video.player.FloatingPlayer
+    <io.legado.app.ui.video.player.VideoPlayer
         android:id="@+id/floatingPlayerView"
         android:layout_width="match_parent"
-        android:layout_height="match_parent"
-        android:layout_gravity="center" />
+        android:layout_height="match_parent" />
+
+    <!-- 独立窗口拖动区域，不覆盖播放器画面手势。 -->
+    <View
+        android:id="@+id/floating_drag_handle"
+        android:layout_width="52dp"
+        android:layout_height="8dp"
+        android:layout_gravity="top|center_horizontal"
+        android:layout_marginTop="5dp"
+        android:background="#CCFFFFFF"
+        android:elevation="30dp" />
+
+    <ImageView
+        android:id="@+id/floating_fullscreen_button"
+        android:layout_width="36dp"
+        android:layout_height="36dp"
+        android:layout_gravity="top|end"
+        android:layout_marginTop="8dp"
+        android:layout_marginEnd="8dp"
+        android:background="@drawable/video_control_button_ripple"
+        android:contentDescription="@string/video_rotate_screen"
+        android:elevation="30dp"
+        android:padding="9dp"
+        android:scaleType="centerInside"
+        android:src="@drawable/ic_fullscreen" />
 </FrameLayout>
