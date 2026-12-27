@@ -27,7 +27,6 @@ import androidx.compose.ui.unit.dp
 import androidx.compose.ui.viewinterop.AndroidView
 import io.legado.app.R
 import io.legado.app.help.config.SurfaceMaterialConfig
-import io.legado.app.ui.config.widget.AppRadioChoiceDialog
 import io.legado.app.ui.config.widget.ConfigDialogRow
 import io.legado.app.ui.config.widget.ConfigManageScaffold
 import io.legado.app.ui.config.widget.ConfigSliderDialog
