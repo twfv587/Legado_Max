@@ -247,7 +247,7 @@ fun SurfaceMaterialManageScreen(
             onConfirm = {
                 val ids = pendingDelete.map { it.id }.toSet()
                 val active = activeId in ids
-                val remaining = configs.filterNot { it.id in ids || it.isBuiltin }
+                val remaining = configs.filterNot { it.id in ids }
                 persist(remaining)
                 if (active) {
                     val fallback = remaining.firstOrNull { it.isNight == state.tab.isNight }
