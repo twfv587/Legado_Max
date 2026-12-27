@@ -3,24 +3,21 @@ package io.legado.app.ui.widget
 import android.content.Context
 import android.content.SharedPreferences
 import android.graphics.Color
-import android.graphics.drawable.ColorDrawable
 import android.graphics.drawable.GradientDrawable
-import android.os.Build
 import android.view.View
-import android.view.ViewGroup
 import android.view.ViewOutlineProvider
 import android.widget.FrameLayout
 import io.legado.app.help.config.SurfaceMaterialConfig
-import io.legado.app.utils.DevicePerformanceUtils
 import io.legado.app.utils.defaultSharedPreferences
 import kotlin.math.roundToInt
 
 /**
  * Shared native Android surface for work cards and page containers.
  *
- * Glass/frosted modes use the same LiquidGlass engine and parameter curve as the bottom
- * navigation. A per-surface sampling proxy excludes the owning surface and live glass
- * overlays from the sampled root, preventing recursive visual feedback.
+ * Glass and frosted modes intentionally use a static native Drawable. Real-time
+ * background sampling/blur is disabled here to avoid recursive drawing and
+ * device-specific rendering failures. The three material modes retain separate
+ * tint, opacity and border styling without creating a LiquidGlass renderer.
  */
 open class MaterialSurfaceView @JvmOverloads constructor(
     context: Context,
@@ -31,8 +28,6 @@ open class MaterialSurfaceView @JvmOverloads constructor(
     private var target: String = SurfaceMaterialConfig.TARGET_CARD
     private var previewProfile: SurfaceMaterialConfig.Profile? = null
     private var cornerRadiusPx: Float = 14f * resources.displayMetrics.density
-    private val liquidGlassView = StableLiquidGlassView(context)
-    private var sampleSourceView: LiquidGlassSampleSourceView? = null
 
     private val preferenceListener = SharedPreferences.OnSharedPreferenceChangeListener { _, key ->
         if (key in materialPreferenceKeys()) {
@@ -44,42 +39,18 @@ open class MaterialSurfaceView @JvmOverloads constructor(
         clipChildren = true
         clipToPadding = true
         setWillNotDraw(false)
-        liquidGlassView.visibility = View.INVISIBLE
-        addView(
-            liquidGlassView,
-            0,
-            LayoutParams(LayoutParams.MATCH_PARENT, LayoutParams.MATCH_PARENT),
-        )
         applyMaterial()
     }
 
     override fun onAttachedToWindow() {
         super.onAttachedToWindow()
         context.defaultSharedPreferences.registerOnSharedPreferenceChangeListener(preferenceListener)
-        ensureSampleSource()
         refreshMaterial()
     }
 
     override fun onDetachedFromWindow() {
         context.defaultSharedPreferences.unregisterOnSharedPreferenceChangeListener(preferenceListener)
-        liquidGlassView.release()
-        sampleSourceView?.let(::removeView)
-        sampleSourceView = null
         super.onDetachedFromWindow()
-    }
-
-    private fun ensureSampleSource() {
-        if (!DevicePerformanceUtils.supportsRealtimeGlass || sampleSourceView != null) return
-        val contentRoot = rootView.findViewById<View>(android.R.id.content) as? ViewGroup ?: return
-        if (contentRoot === this) return
-
-        val proxy = LiquidGlassSampleSourceView(context, contentRoot, this)
-        sampleSourceView = proxy
-        addView(
-            proxy,
-            LayoutParams(LayoutParams.MATCH_PARENT, LayoutParams.MATCH_PARENT),
-        )
-        liquidGlassView.bind(proxy)
     }
 
     private fun materialPreferenceKeys(): Set<String> = when (target) {
@@ -144,7 +115,8 @@ open class MaterialSurfaceView @JvmOverloads constructor(
         val opacity = (preview?.opacity ?: active!!.opacity).coerceIn(0, 100)
         val customBackground = preview?.backgroundColor ?: active?.backgroundColor
         val customBorder = preview?.borderColor ?: active?.borderColor
-        val configuredBorderAlpha = (preview?.borderAlpha ?: active!!.borderAlpha).coerceIn(0, 100) / 100f
+        val configuredBorderAlpha =
+            (preview?.borderAlpha ?: active!!.borderAlpha).coerceIn(0, 100) / 100f
 
         val themeSurface = resolveThemeColor(android.R.attr.colorBackground, Color.DKGRAY)
         val themeAccent = resolveThemeColor(android.R.attr.colorAccent, Color.WHITE)
@@ -155,88 +127,42 @@ open class MaterialSurfaceView @JvmOverloads constructor(
         }
 
         val borderBase = customBorder ?: blend(themeSurface, themeAccent, 0.32f)
-        val borderAlpha = when (effect) {
+        val borderStrength = when (effect) {
             SurfaceMaterialConfig.EFFECT_SOLID -> 0.42f
             SurfaceMaterialConfig.EFFECT_FROSTED -> 0.68f
             else -> 0.82f
         }
         val border = (borderBase and 0x00FFFFFF) or
-            ((Color.alpha(borderBase) * borderAlpha * configuredBorderAlpha)
+            ((Color.alpha(borderBase) * borderStrength * configuredBorderAlpha)
                 .toInt().coerceIn(0, 255) shl 24)
-        val borderDrawable = GradientDrawable().apply {
+
+        // Static native rendering only: no BlurView, root sampling, AGSL or
+        // per-frame canvas capture. Glass/frosted retain their visual tint and alpha.
+        val fillAlphaFactor = when (effect) {
+            SurfaceMaterialConfig.EFFECT_SOLID -> 1f
+            SurfaceMaterialConfig.EFFECT_FROSTED -> 0.88f
+            else -> 0.76f
+        }
+        val fillAlpha = (opacity * fillAlphaFactor * 255 / 100).toInt().coerceIn(0, 255)
+        val fill = (base and 0x00FFFFFF) or (fillAlpha shl 24)
+        background = GradientDrawable().apply {
             shape = GradientDrawable.RECTANGLE
             cornerRadius = cornerRadiusPx
-            setColor(Color.TRANSPARENT)
+            setColor(fill)
             setStroke(resources.displayMetrics.density.roundToInt().coerceAtLeast(1), border)
         }
+        foreground = null
 
-        val canRenderRealtime = effect != SurfaceMaterialConfig.EFFECT_SOLID &&
-            Build.VERSION.SDK_INT >= Build.VERSION_CODES.TIRAMISU &&
-            DevicePerformanceUtils.supportsRealtimeGlass &&
-            sampleSourceView != null
-
-        if (canRenderRealtime) {
-            background = ColorDrawable(Color.TRANSPARENT)
-            foreground = borderDrawable
-            liquidGlassView.visibility = View.VISIBLE
-            configureLiquidGlass(effect, opacity, base)
-            sampleSourceView?.let(liquidGlassView::bind)
-        } else {
-            liquidGlassView.release()
-            liquidGlassView.visibility = View.INVISIBLE
-            foreground = null
-            val fillAlpha = (opacity * 255 / 100).coerceIn(0, 255)
-            val fill = (base and 0x00FFFFFF) or (fillAlpha shl 24)
-            background = GradientDrawable().apply {
-                shape = GradientDrawable.RECTANGLE
-                cornerRadius = cornerRadiusPx
-                setColor(fill)
-                setStroke(resources.displayMetrics.density.roundToInt().coerceAtLeast(1), border)
-            }
-        }
-
-        if (Build.VERSION.SDK_INT >= 21) {
+        if (android.os.Build.VERSION.SDK_INT >= 21) {
             clipToOutline = true
-            outlineProvider = ViewOutlineProviderCompat.roundRect(cornerRadiusPx)
+            outlineProvider = object : ViewOutlineProvider() {
+                override fun getOutline(view: View, outline: android.graphics.Outline) {
+                    outline.setRoundRect(0, 0, view.width, view.height, cornerRadiusPx)
+                }
+            }
         }
         alpha = 1f
         invalidate()
-    }
-
-    /**
-     * Keep the same parameter curve used by MainActivity.setupBottomLiquidGlass().
-     * The surface tint comes from its own theme/custom background, while refraction,
-     * dispersion and blur follow the bottom navigation's glass/frosted settings.
-     */
-    private fun configureLiquidGlass(effect: String, opacity: Int, baseColor: Int) {
-        val level = opacity.coerceIn(0, 100) / 100f
-        val frosted = effect == SurfaceMaterialConfig.EFFECT_FROSTED
-        val density = resources.displayMetrics.density
-        val tintAlpha = if (frosted) 0.012f + level * 0.268f else 0.004f + level * 0.156f
-        val tintRed = Color.red(baseColor) / 255f
-        val tintGreen = Color.green(baseColor) / 255f
-        val tintBlue = Color.blue(baseColor) / 255f
-
-        liquidGlassView.beginBatchUpdate()
-        liquidGlassView.setCornerRadius(cornerRadiusPx)
-        // StableLiquidGlassView clamps refraction height to >= 12dp, matching the
-        // effective value of the bottom bar's 10dp frosted setting.
-        liquidGlassView.setRefractionHeight(
-            (if (frosted) 12f else 14f + level * 10f) * density,
-        )
-        liquidGlassView.setRefractionOffset(
-            (if (frosted) 30f else 42f + level * 18f) * density,
-        )
-        liquidGlassView.setBlurRadius(if (frosted) 22f + level * 20f else 8f + level * 14f)
-        liquidGlassView.setDispersion(if (frosted) 0.06f else 0.24f + level * 0.24f)
-        liquidGlassView.setTintAlpha(tintAlpha)
-        liquidGlassView.setTintColorRed(tintRed)
-        liquidGlassView.setTintColorGreen(tintGreen)
-        liquidGlassView.setTintColorBlue(tintBlue)
-        liquidGlassView.setDraggableEnabled(false)
-        liquidGlassView.setElasticEnabled(false)
-        liquidGlassView.setTouchEffectEnabled(false)
-        liquidGlassView.endBatchUpdate()
     }
 
     private fun resolveThemeColor(attribute: Int, fallback: Int): Int {
@@ -260,13 +186,5 @@ open class MaterialSurfaceView @JvmOverloads constructor(
             (Color.green(from) * (1f - amount) + Color.green(to) * amount).toInt(),
             (Color.blue(from) * (1f - amount) + Color.blue(to) * amount).toInt(),
         )
-    }
-
-    private object ViewOutlineProviderCompat {
-        fun roundRect(radius: Float): ViewOutlineProvider = object : ViewOutlineProvider() {
-            override fun getOutline(view: View, outline: android.graphics.Outline) {
-                outline.setRoundRect(0, 0, view.width, view.height, radius)
-            }
-        }
     }
 }
