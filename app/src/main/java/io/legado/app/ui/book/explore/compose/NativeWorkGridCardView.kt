@@ -9,7 +9,6 @@ import android.view.View
 import android.widget.FrameLayout
 import android.widget.ImageView
 import android.widget.LinearLayout
-import android.widget.ProgressBar
 import android.widget.TextView
 import io.legado.app.data.entities.SearchBook
 import io.legado.app.help.glide.CoverLoader
@@ -180,6 +179,10 @@ class NativeWorkGridCardView(context: Context) : MaterialSurfaceView(context) {
     override fun onSizeChanged(w: Int, h: Int, oldw: Int, oldh: Int) {
         super.onSizeChanged(w, h, oldw, oldh)
         updateCoverHeight()
+    }
+
+    override fun onLayout(changed: Boolean, left: Int, top: Int, right: Int, bottom: Int) {
+        super.onLayout(changed, left, top, right, bottom)
         updateProgressWidth()
     }
 
