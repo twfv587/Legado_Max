@@ -55,6 +55,7 @@ import io.legado.app.help.book.CacheManifestHelper
 import io.legado.app.help.book.removeType
 import io.legado.app.help.config.AppConfig
 import io.legado.app.ui.video.player.VideoPlayer
+import io.legado.app.service.VideoPlayService
 import io.legado.app.ui.video.player.VideoQualityOption
 import io.legado.app.help.webView.PooledWebView
 import io.legado.app.help.webView.Scope
@@ -1591,7 +1592,19 @@ class VideoPlayerActivity :
         super.onPause()
         val keepPortraitAudio = isFullScreen &&
             resources.configuration.orientation == Configuration.ORIENTATION_PORTRAIT
-        VideoPlay.onPause(keepPlaying = keepPortraitAudio)
+        if (VideoPlay.backgroundAudioEnabled && !isFinishing && !isChangingConfigurations) {
+            // 先保存当前 GSY 播放器状态，再交由前台媒体服务持有，避免后台时被 Activity 生命周期暂停。
+            VideoPlay.savePlayState(playerView)
+            val serviceIntent = Intent(this, VideoPlayService::class.java).apply {
+                putExtra("isNew", false)
+                putExtra("backgroundOnly", true)
+            }
+            ContextCompat.startForegroundService(this, serviceIntent)
+            playerView.needDestroy = false
+            VideoPlay.onPause(keepPlaying = true)
+        } else {
+            VideoPlay.onPause(keepPlaying = keepPortraitAudio)
+        }
     }
 
     /**
@@ -1602,6 +1615,10 @@ class VideoPlayerActivity :
         if (isStartingNew) {
             // 新会话启动时跳过恢复旧视频，新内容加载完成后由 startPlayLogic 自动播放
             isStartingNew = false
+            VideoPlay.markReadStart()
+            return
+        }
+        if (VideoPlayService.restoreToActivity(playerView)) {
             VideoPlay.markReadStart()
             return
         }
