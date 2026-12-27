@@ -8,6 +8,8 @@ import androidx.compose.runtime.referentialEqualityPolicy
 import androidx.compose.runtime.setValue
 import androidx.lifecycle.lifecycleScope
 import io.legado.app.base.BaseComposeActivity
+import io.legado.app.constant.BookSourceType
+import io.legado.app.constant.BookType
 import io.legado.app.data.appDb
 import io.legado.app.data.entities.SearchBook
 import io.legado.app.exception.NoStackTraceException
@@ -280,14 +282,34 @@ class ProfileDetailActivity : BaseComposeActivity() {
     }
 
     private fun openWork(book: SearchBook) {
-        val playlistId = VideoPlay.registerVideoPlaylist(works, book.bookUrl, book.origin)
-        startActivity<NewBookDetailActivity> {
-            putExtra("name", book.name)
-            putExtra("author", book.author)
-            putExtra("bookUrl", book.bookUrl)
-            putExtra("origin", book.origin)
-            putExtra("coverUrl", book.coverUrl)
-            playlistId?.let { putExtra("videoPlaylistId", it) }
+        // 人物作品列表也必须遵循首页规则：视频作品直接进入播放器，普通作品进入详情页。
+        val resolvedOrigin = book.origin.takeIf { it.isNotBlank() } ?: sourceUrl
+        val source = appDb.bookSourceDao.getBookSource(resolvedOrigin)
+            ?: appDb.bookSourceDao.getBookSource(sourceUrl)
+        val isVideoSource = source?.bookSourceType == BookSourceType.video
+        if ((book.type and BookType.video) != 0 || isVideoSource) {
+            val playlistBooks = works.map { item ->
+                val itemOrigin = item.origin.takeIf { it.isNotBlank() } ?: sourceUrl
+                item.copy(
+                    origin = itemOrigin,
+                    type = if (isVideoSource) item.type or BookType.video else item.type
+                )
+            }
+            val playbackBook = book.copy(
+                origin = resolvedOrigin,
+                type = if (isVideoSource) book.type or BookType.video else book.type
+            )
+            VideoPlay.openSearchBook(this, playbackBook, playlistBooks)
+        } else {
+            val playlistId = VideoPlay.registerVideoPlaylist(works, book.bookUrl, book.origin)
+            startActivity<NewBookDetailActivity> {
+                putExtra("name", book.name)
+                putExtra("author", book.author)
+                putExtra("bookUrl", book.bookUrl)
+                putExtra("origin", book.origin)
+                putExtra("coverUrl", book.coverUrl)
+                playlistId?.let { putExtra("videoPlaylistId", it) }
+            }
         }
     }
 
