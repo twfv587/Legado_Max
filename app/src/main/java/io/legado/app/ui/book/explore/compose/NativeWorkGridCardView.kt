@@ -21,7 +21,7 @@ import kotlin.math.roundToInt
 
 /**
  * 真正由 Android View 组成的网格作品卡片。
- * 封面加载复用 CoverLoader；不包含 ComposeView，也不持有页面/DecorView 模糊采样源。
+ * 封面加载复用 CoverLoader；不包含 ComposeView，玻璃采样由 MaterialSurfaceView 统一隔离管理。
  */
 class NativeWorkGridCardView(context: Context) : MaterialSurfaceView(context) {
 

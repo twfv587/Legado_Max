@@ -26,7 +26,7 @@ import io.legado.app.ui.widget.MaterialSurfaceView
  * 容器表面由原生 MaterialSurfaceView 绘制；内部业务内容仍由 Compose 绘制，
  * 通过 ComposeView 作为内容宿主。保留原有调用签名，现有调用方无需逐页改写。
  *
- * 玻璃/磨砂当前为安全的静态材质表现，不进行实时背景采样或模糊。
+ * 玻璃/磨砂由 MaterialSurfaceView 统一驱动 LiquidGlass；采样通过独立代理视图排除当前容器，避免将容器自身及其内容采入背景。
  */
 @Composable
 fun ThemeGlassSurface(

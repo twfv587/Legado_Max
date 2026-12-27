@@ -2513,3 +2513,49 @@
 
 **验证状态**
 - 本次修正已提交源码；仍需以本提交对应的 Quick Lint / Compile、Release S Universal APK 和真机封面显示结果验证。此前提交对应的构建不能替代本次修正验证。
+
+
+### 2026-12-27 — Phase 30：通用作品卡片与页面容器接入 LiquidGlass 实时渲染
+
+**目标**
+
+让通用作品卡片与通用页面容器不再使用静态透明背景模拟玻璃，而是接入与底栏相同的 LiquidGlass 引擎和参数曲线。底栏保持冻结。
+
+**分支与基线**
+
+- 分支：`bookshelf-new-work-cards-dev`
+- 修改前 HEAD：`0df0b3fed6a70238f1803fd725004bb65d0b563a`
+
+**修改内容**
+
+1. 新增 `LiquidGlassSampleSourceView`：作为每个材质表面的独立采样代理。LiquidGlass 采样时临时排除当前 `MaterialSurfaceView`，并隐藏其他实时玻璃层，避免将自身上一帧反馈进采样纹理；采样坐标按代理 View 与 Activity 内容根视图的窗口位置对齐。
+2. `MaterialSurfaceView`：实体模式继续使用静态 Drawable；玻璃/磨砂模式在设备支持实时玻璃且采样代理可用时，创建并配置 `StableLiquidGlassView`，并保留各自独立的背景色、不透明度、边框色和圆角。
+3. `ThemeGlassSurface`：继续保持原有 Compose 调用签名和内容承载方式，材质渲染由共享 `MaterialSurfaceView` 统一完成，无需逐页修改调用方。
+4. 网格作品卡片说明更新：封面与业务内容不变，材质和采样统一由共享基类管理。
+5. 玻璃/磨砂参数曲线对齐 `MainActivity.setupBottomLiquidGlass()`：折射高度、折射偏移、模糊半径、色散和染色透明度采用同一套公式；保留底栏自身实现不变。
+
+**修改文件**
+
+- `app/src/main/java/io/legado/app/ui/widget/LiquidGlassSampleSourceView.kt`（新增）
+- `app/src/main/java/io/legado/app/ui/widget/MaterialSurfaceView.kt`
+- `app/src/main/java/io/legado/app/ui/theme/ThemeGlassSurface.kt`
+- `app/src/main/java/io/legado/app/ui/book/explore/compose/NativeWorkGridCardView.kt`
+- 本进度文档
+
+**边界**
+
+- 未修改 `MainActivity`、底栏布局、底栏绘制、底栏配置或底栏生命周期。
+- 普通列表、紧凑列表、书架和发现页继续通过共享作品卡片继承材质，不修改各页面调用方。
+- Android 13 以下或设备性能门槛不满足时继续使用静态材质兜底，避免调用 LiquidGlass 不支持的 AGSL 路径。
+- 采样代理只隐藏当前表面及实时玻璃层；其他表面内容仍可作为背景内容参与采样。
+
+**验证状态**
+
+- 已读取 LiquidGlass 1.0.3 实现源码，确认其每帧通过 `target.draw(canvas)` 记录采样源；本批代理通过同步隐藏当前表面来隔离采样。
+- 代码已准备为单个提交；尚未获得 Kotlin 编译、Android Lint、Release S APK 或真机滚动性能验证结果。
+- 需要重点验证 Android 16（vivo V2232A）上列表滚动、多个卡片同时可见、Compose 页面容器、页面切换/回收与主题切换场景。
+- 若真机发现采样掉帧或绘制反馈，优先优化采样代理与采样频率，不修改底栏。
+
+**下一步**
+
+等待 Quick Lint 与 Release S Universal APK 构建；通过后先在真机检查卡片玻璃、容器玻璃、磨砂和实体模式，再根据滚动性能决定是否需要可见项采样节流。
