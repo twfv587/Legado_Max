@@ -349,11 +349,14 @@ object ExoPlayerHelper {
             .setCacheControl(CacheControl.Builder().maxAge(1, TimeUnit.DAYS).build())
     }
 
-    private fun okhttpDataFactory(headers: Map<String, String>): OkHttpDataSource.Factory {
-        val client = okHttpClient.newBuilder()
+    private fun okhttpDataFactory(
+        headers: Map<String, String>,
+        readTimeoutMs: Long? = null,
+    ): OkHttpDataSource.Factory {
+        val clientBuilder = okHttpClient.newBuilder()
             .callTimeout(0, TimeUnit.SECONDS)
-            .build()
-        return OkHttpDataSource.Factory(client)
+        readTimeoutMs?.let { clientBuilder.readTimeout(it, TimeUnit.MILLISECONDS) }
+        return OkHttpDataSource.Factory(clientBuilder.build())
             .setCacheControl(CacheControl.Builder().maxAge(1, TimeUnit.DAYS).build())
             .setDefaultRequestProperties(headers)
     }
@@ -787,11 +790,23 @@ object ExoPlayerHelper {
         cacheIdentity: String? = null,
     ): DataSource.Factory {
         val targetCacheDir = cacheDir ?: legacyCacheDir
+        // BT 本地流会在 HTTP read() 内等待对应 piece 落盘，最长等待 120 秒。
+        // 普通媒体客户端默认 readTimeout 为 60 秒，会先于 BT 等待超时断开连接；
+        // 仅对本地磁力流地址延长读取超时，不改变普通网络视频的超时策略。
+        val isLocalMagnetStream = runCatching {
+            Uri.parse(url).let { uri ->
+                uri.scheme.equals("http", ignoreCase = true) &&
+                    (uri.host == "127.0.0.1" || uri.host.equals("localhost", ignoreCase = true)) &&
+                    uri.path.orEmpty().startsWith("/stream/")
+            }
+        }.getOrDefault(false)
+        val upstreamReadTimeoutMs = 150_000L.takeIf { isLocalMagnetStream }
+
         // 不写缓存、缓存目录还不存在（也没缓存可读）且是网络地址时直接走网络，
         // 避免"只是播放"在书籍缓存目录里凭空建出空目录；
         // 本地文件/内容 URI 不短路，仍走下面的缓存数据源（读侧 FileDataSource、未命中由上游的数据源按 scheme 读）
         if (!writable && !targetCacheDir.exists() && isHttpUrl(url)) {
-            return okhttpDataFactory(headers)
+            return okhttpDataFactory(headers, upstreamReadTimeoutMs)
         }
         return mediaCacheDataSourceFactory(
             headers,
@@ -800,6 +815,7 @@ object ExoPlayerHelper {
             ignoreCacheError = true,
             freshPlaylists = true,
             cacheIdentity = cacheIdentity,
+            upstreamReadTimeoutMs = upstreamReadTimeoutMs,
         )
     }
 
@@ -821,6 +837,7 @@ object ExoPlayerHelper {
         ignoreCacheError: Boolean = false,
         freshPlaylists: Boolean = false,
         cacheIdentity: String? = null,
+        upstreamReadTimeoutMs: Long? = null,
     ): CacheDataSource.Factory {
         val dataCache = simpleCache(cacheDir, cacheMaxBytes(cacheDir))
         // HLS/DASH 清单可能包含短时有效的切片签名或鉴权结果。
@@ -847,7 +864,9 @@ object ExoPlayerHelper {
         return CacheDataSource.Factory()
             .setCache(dataCache)
             .setCacheKeyFactory(cacheKeyFactory)
-            .setUpstreamDataSourceFactory(DefaultDataSource.Factory(appCtx, okhttpDataFactory(headers)))
+            .setUpstreamDataSourceFactory(
+                DefaultDataSource.Factory(appCtx, okhttpDataFactory(headers, upstreamReadTimeoutMs)),
+            )
             .setCacheReadDataSourceFactory(FileDataSource.Factory())
             .apply {
                 if (ignoreCacheError) {
