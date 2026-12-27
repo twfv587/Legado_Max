@@ -6,6 +6,7 @@ import android.view.Menu
 import android.view.MenuItem
 import android.view.SubMenu
 import android.view.View
+import androidx.activity.OnBackPressedCallback
 import androidx.appcompat.app.AppCompatActivity
 import androidx.appcompat.widget.PopupMenu
 import io.legado.app.ui.widget.SearchView
@@ -295,6 +296,23 @@ class ExploreFragment() :
 
     override fun onFragmentCreated(view: View, savedInstanceState: Bundle?) {
         modernShowBlockProgress = getPrefBoolean(PreferKey.blockRuleShowProgress, false)
+        // 新版发现的目录首页与单源作品列表共用当前 Fragment。
+        // 系统返回键在作品列表状态下应先回到目录首页，不应直接交给 MainActivity 切换到书架。
+        requireActivity().onBackPressedDispatcher.addCallback(
+            viewLifecycleOwner,
+            object : OnBackPressedCallback(true) {
+                override fun handleOnBackPressed() {
+                    if (modernExplore && !showDiscoveryHome) {
+                        showDiscoveryHome = true
+                    } else {
+                        // 目录首页、经典发现页等状态继续沿用宿主原有返回行为。
+                        isEnabled = false
+                        requireActivity().onBackPressedDispatcher.onBackPressed()
+                        isEnabled = true
+                    }
+                }
+            },
+        )
         setSupportToolbar(binding.titleBar.toolbar)
         // 首次进入时主动取一次底栏高度，之后由 MainActivity 通过接口推送变化
         bottomPaddingPx = (activity as? MainActivity)?.mainContentBottomPadding() ?: 0
