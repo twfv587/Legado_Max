@@ -179,16 +179,3 @@ open class WelcomeActivity : BaseActivity<ActivityWelcomeBinding>() {
 
 }
 
-class Launcher1 : WelcomeActivity()
-class Launcher2 : WelcomeActivity()
-class Launcher3 : WelcomeActivity()
-class Launcher4 : WelcomeActivity()
-class Launcher5 : WelcomeActivity()
-class Launcher6 : WelcomeActivity()
-class Launcher7 : WelcomeActivity()
-class Launcher8 : WelcomeActivity()
-class Launcher9 : WelcomeActivity()
-class Launcher10 : WelcomeActivity()
-class Launcher11 : WelcomeActivity()
-class Launcher12 : WelcomeActivity()
-class Launcher13 : WelcomeActivity()

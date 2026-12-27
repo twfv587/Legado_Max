@@ -253,9 +253,7 @@
     <string name="no_download">暂无任务</string>
     <string name="download_count">已下载 %1$d/%2$d</string>
     <string name="import_select_book">导入选择书籍</string>
-    <string name="threads_num_title">更新和搜索线程数（太多会卡顿）</string>
-    <string name="change_icon">切换图标</string>
-    <string name="remove_from_bookshelf">删除书籍</string>
+    <string name="threads_num_title">更新和搜索线程数（太多会卡顿）</string>\n<string name="remove_from_bookshelf">删除书籍</string>
     <string name="start_read">开始阅读</string>
     <string name="data_loading">加载数据中…</string>
     <string name="next_page_lazy_loading">下一页懒加载中…</string>
@@ -620,9 +618,7 @@
     <string name="all_source">全部书源</string>
     <string name="cannot_empty">输入不能为空</string>
     <string name="clear_find_cache">清空发现缓存</string>
-    <string name="edit_find">编辑发现</string>
-    <string name="change_icon_summary">切换软件显示在桌面的图标</string>
-    <string name="help">帮助</string>
+    <string name="edit_find">编辑发现</string>\n<string name="help">帮助</string>
     <string name="help_search">帮助文档搜索</string>
     <string name="search_help_hint">输入关键词搜索...</string>
     <string name="all_docs">所有文档</string>
@@ -857,9 +853,7 @@
     <string name="debug_log">调试日志</string>
     <string name="export_log">导出日志</string>
     <string name="log">日志</string>
-    <string name="chinese_converter">中文简繁体转换</string>
-    <string name="change_icon_error">图标为矢量图标，Android 8.0 以前不支持</string>
-    <string name="aloud_config">朗读设置</string>
+    <string name="chinese_converter">中文简繁体转换</string>\n<string name="aloud_config">朗读设置</string>
     <string name="main_activity">主界面</string>
     <string name="enhanced_features">增强功能</string>
     <string name="selectText">长按选择文本</string>

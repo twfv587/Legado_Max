@@ -5516,7 +5516,7 @@
 
 - 从「主题设置 → 通用设置」移除「切换图标」选项，精简主题设置入口。
 - 删除 ThemeConfigFragment 中针对该选项的 SDK 可用性隐藏逻辑、图标切换偏好监听分支及对应专属导入。
-- 保留应用 Manifest 中现有启动器 Activity/别名、默认图标声明和历史偏好兼容代码；本次不改动应用实际启动入口、默认图标或其他主题功能，避免扩大改动范围。
+- Phase 34 仅先移除了设置入口与设置页监听分支；启动器别名和图标切换专属实现随后在 Phase 35 完整清理。
 
 **修改文件**
 
@@ -5528,3 +5528,23 @@
 
 - 已完成源码级修改；待 Quick Lint / Kotlin 编译及 Release S Universal 构建验证。
 - 真机验收：主题设置中不再显示「切换图标」，其余主题设置入口和日夜主题切换正常，桌面现有应用图标不受影响。
+
+
+### 2026-12-27 — Phase 35：彻底移除启动器图标切换功能
+
+**本批清理**
+
+- 从 AndroidManifest 移除 13 个备用启动器 Activity 声明；保留 `WelcomeActivity` 作为唯一 MAIN/LAUNCHER 入口，应用默认图标仍由 application 的 `android:icon` 指定。
+- 从 `WelcomeActivity.kt` 删除仅供备用图标别名使用的 `Launcher1` 至 `Launcher13` 子类，不删除真正的欢迎/启动页面。
+- 删除 `App` 启动时的图标偏好校验调用及 `LauncherIconHelp` 导入；删除 `LauncherIconHelp.kt`。
+- 删除 `PreferKey.launcherIcon`、`IconListPreference.kt`、专属布局 `item_icon_preference.xml` / `view_icon.xml`、对应 `IconListPreference` styleable、图标选择数组和切换图标文案。
+- 删除不再被 Manifest 引用的 `mipmap-anydpi-v26/launcher1` 至 `launcher13` 及 launcher8/launcher9 各密度 PNG 资源。
+- 保留应用当前默认图标资源、`WelcomeActivity`、书架图标样式配置及其他无关图标资源。
+
+**修改边界**
+
+不修改欢迎页流程、主界面入口、应用默认图标声明、书架图标样式、底栏自定义图标或其他主题设置。
+
+**验证状态**
+
+源码删除完成后需通过资源链接、Kotlin 编译与 Release S Universal 构建检查；安装后确认桌面仍显示默认图标、应用可正常启动，主题设置不再包含图标切换项。

@@ -256,9 +256,7 @@
     <string name="no_download">No download</string>
     <string name="download_count">Downloaded %1$d/%2$d</string>
     <string name="import_select_book">Import selected book(s)</string>
-    <string name="threads_num_title">Number of concurrent tasks</string>
-    <string name="change_icon">Change icon</string>
-    <string name="remove_from_bookshelf">Remove</string>
+    <string name="threads_num_title">Number of concurrent tasks</string>\n<string name="remove_from_bookshelf">Remove</string>
     <string name="start_read">Start reading</string>
     <string name="data_loading">Loading…</string>
     <string name="next_page_lazy_loading">Loading next page…</string>
@@ -621,9 +619,7 @@
     <string name="all_source">All Sources</string>
     <string name="cannot_empty">The input content cannot be empty</string>
     <string name="clear_find_cache">Clear Discovery cache</string>
-    <string name="edit_find">Edit Discovery</string>
-    <string name="change_icon_summary">Switch the software icon displayed on the desktop</string>
-    <string name="help">Help</string>
+    <string name="edit_find">Edit Discovery</string>\n<string name="help">Help</string>
     <string name="help_search">Help Document Search</string>
     <string name="search_help_hint">Search by keyword...</string>
     <string name="all_docs">All Documents</string>
@@ -858,9 +854,7 @@
     <string name="debug_log">Debug log</string>
     <string name="export_log">Export log</string>
     <string name="log">Log</string>
-    <string name="chinese_converter">Simplified conversion</string>
-    <string name="change_icon_error">The icon is a vector icon, which was not supported before Android 8.0</string>
-    <string name="aloud_config">Speech settings</string>
+    <string name="chinese_converter">Simplified conversion</string>\n<string name="aloud_config">Speech settings</string>
     <string name="main_activity">Start page</string>
     <string name="enhanced_features">Enhanced Features</string>
     <string name="selectText">Long Tap to select text</string>

@@ -61,26 +61,7 @@
         <item>@string/manga_mode_scroll</item>
         <item>@string/manga_mode_normal</item>
         <item>@string/manga_mode_japanese</item>
-    </string-array>
-
-    <string-array name="icon_names">
-        <item>iconMain</item>
-        <item>icon1</item>
-        <item>icon2</item>
-        <item>icon3</item>
-        <item>icon4</item>
-        <item>icon5</item>
-        <item>icon6</item>
-        <item>icon7</item>
-        <item>icon8</item>
-        <item>icon9</item>
-        <item>折页</item>
-        <item>书架</item>
-        <item>墨滴</item>
-        <item>印鉴</item>
-    </string-array>
-
-    <string-array name="chinese_mode">
+    </string-array><string-array name="chinese_mode">
         <item>关闭</item>
         <item>繁体转简体</item>
         <item>简体转繁体</item>
