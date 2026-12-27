@@ -37,6 +37,7 @@ import com.bumptech.glide.request.RequestOptions
 import com.shuyu.gsyvideoplayer.listener.GSYSampleCallBack
 import io.legado.app.R
 import io.legado.app.base.VMBaseActivity
+import io.legado.app.constant.AppLog
 import io.legado.app.constant.BookType
 import io.legado.app.constant.EventBus
 import io.legado.app.constant.SourceType
@@ -229,6 +230,7 @@ class VideoPlayerActivity :
 
     @OptIn(UnstableApi::class)
     override fun onActivityCreated(savedInstanceState: Bundle?) {
+        AppLog.putDebug("[磁力播放诊断] VideoPlayerActivity onCreate：hasVideoUrl=${!intent.getStringExtra("videoUrl").isNullOrBlank()}, hasVideoTitle=${!intent.getStringExtra("videoTitle").isNullOrBlank()}, isNew=${intent.getBooleanExtra("isNew", true)}")
         // 改用 standard 启动模式后，新实例创建时自动 finish 旧实例，
         // 避免返回栈中出现多个 VideoPlayerActivity
         currentInstance?.get()?.let { old ->
@@ -312,10 +314,14 @@ class VideoPlayerActivity :
         val bookUrl = intent.getStringExtra("bookUrl")
         val record = intent.getStringExtra("record")
         VideoPlay.inBookshelf = intent.getBooleanExtra("inBookshelf", true)
-        if (!VideoPlay.initSource(sourceKey, sourceType, bookUrl, record)) {
+        val sourceReady = VideoPlay.initSource(sourceKey, sourceType, bookUrl, record)
+        AppLog.putDebug("[磁力播放诊断] 播放会话初始化：singleUrl=${VideoPlay.singleUrl}, hasUrl=${!VideoPlay.videoUrl.isNullOrBlank()}, sourceReady=$sourceReady")
+        if (!sourceReady) {
+            AppLog.putDebug("[磁力播放诊断] initSource 返回 false，播放器将 finish")
             finish()
             return
         }
+        AppLog.putDebug("[磁力播放诊断] initSource 通过，调用 VideoPlay.startPlay")
         VideoPlay.startPlay(activePlayer, forcePlay = forcePlay)
         VideoPlay.saveRead()
         // Activity 已经处于 resumed 状态时不会再触发一次 onResume，不能留下待清除标记。
@@ -1527,6 +1533,7 @@ class VideoPlayerActivity :
     }
 
     override fun finish() {
+        AppLog.putDebug("[磁力播放诊断] VideoPlayerActivity.finish：replaced=$isFinishingDueToReplacement, hasBook=${VideoPlay.book != null}, isFinishing=$isFinishing")
         if (isFinishingDueToReplacement) {
             // 被新实例替换时直接 finish，不弹窗、不回调
             super.finish()
@@ -1629,6 +1636,7 @@ class VideoPlayerActivity :
     }
 
     override fun onDestroy() {
+        AppLog.putDebug("[磁力播放诊断] VideoPlayerActivity.onDestroy：finishing=$isFinishing, changingConfig=$isChangingConfigurations, transferredToService=$isPlayerTransferredToService")
         playerView.getCurrentPlayer().onPlaylistSwipe = null
         playerView.onPlaylistSwipe = null
         destroyWeb()
