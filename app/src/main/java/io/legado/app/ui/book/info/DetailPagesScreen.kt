@@ -208,7 +208,6 @@ internal fun DetailPagesScreen(
         ImagePreviewDialog(url = url, sourceOrigin = book.origin, onDismiss = { previewCoverUrl = null })
     }
 
-    SelectionContainer {
     LazyColumn(
         state = listState,
         modifier = modifier.fillMaxSize().windowInsetsPadding(WindowInsets.statusBars),
@@ -436,7 +435,6 @@ internal fun DetailPagesScreen(
             }
         }
     }
-    }
 }
 
 @Composable
@@ -510,6 +508,7 @@ private fun ImagePreviewDialog(url: String, sourceOrigin: String, onDismiss: () 
 
 @Composable
 private fun DetailTitleBlock(book: Book, typeLabel: String, author: String, onAuthor: () -> Unit) {
+    SelectionContainer {
     Column(verticalArrangement = Arrangement.spacedBy(8.dp)) {
         Text(
             book.name,
@@ -537,6 +536,7 @@ private fun DetailTitleBlock(book: Book, typeLabel: String, author: String, onAu
         book.wordCount?.takeIf(String::isNotBlank)?.let {
             Text(it, style = MaterialTheme.typography.labelSmall, color = MaterialTheme.colorScheme.onSurfaceVariant)
         }
+    }
     }
 }
 
@@ -933,6 +933,7 @@ private fun DetailSection(
         modifier = Modifier.fillMaxWidth().padding(horizontal = 20.dp, vertical = 12.dp),
         shape = RoundedCornerShape(18.dp),
     ) {
+        SelectionContainer {
         Column(
             Modifier.fillMaxWidth().padding(14.dp),
             verticalArrangement = Arrangement.spacedBy(10.dp),
@@ -951,6 +952,7 @@ private fun DetailSection(
                 }
             }
             Column(Modifier.fillMaxWidth(), verticalArrangement = Arrangement.spacedBy(8.dp), content = content)
+        }
         }
     }
 }
