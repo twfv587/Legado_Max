@@ -1,12 +1,14 @@
 package io.legado.app.ui.config.surface
 
 import android.view.Gravity
+import android.widget.FrameLayout
 import android.widget.TextView
 import androidx.compose.foundation.layout.Arrangement
 import androidx.compose.foundation.layout.Column
 import androidx.compose.foundation.layout.Row
 import androidx.compose.foundation.layout.fillMaxSize
 import androidx.compose.foundation.layout.fillMaxWidth
+import androidx.compose.foundation.layout.height
 import androidx.compose.foundation.layout.padding
 import androidx.compose.foundation.rememberScrollState
 import androidx.compose.foundation.verticalScroll
@@ -38,7 +40,6 @@ private const val COLOR_BORDER = 2
 fun SurfaceMaterialManageScreen(
     onBackClick: () -> Unit,
     onPickColor: (target: Int, currentColor: Int, onSelected: (Int) -> Unit) -> Unit,
-    onToast: (Int) -> Unit,
 ) {
     val context = androidx.compose.ui.platform.LocalContext.current
     var effect by remember {
@@ -55,6 +56,7 @@ fun SurfaceMaterialManageScreen(
     }
     val themeColor = MaterialTheme.colorScheme.surface.toArgb()
     val borderThemeColor = MaterialTheme.colorScheme.outline.toArgb()
+    val previewTextColor = MaterialTheme.colorScheme.onSurface.toArgb()
 
     ConfigManageScaffold(
         title = stringResource(R.string.surface_container_manage),
@@ -105,7 +107,7 @@ fun SurfaceMaterialManageScreen(
                 Button(onClick = {
                     backgroundColor = null
                     SurfaceMaterialConfig.setBackgroundColor(context, SurfaceMaterialConfig.TARGET_CONTAINER, null)
-                }) { Text(stringResource(R.string.follow_theme)) }
+                }) { Text(stringResource(R.string.surface_follow_theme)) }
             }
             Text(
                 text = backgroundColor?.let { "#%08X".format(it) } ?: stringResource(R.string.follow_theme),
@@ -140,9 +142,9 @@ fun SurfaceMaterialManageScreen(
                 style = MaterialTheme.typography.bodySmall,
             )
 
-            Text(stringResource(R.string.preview), style = MaterialTheme.typography.titleMedium)
+            Text(stringResource(R.string.surface_preview), style = MaterialTheme.typography.titleMedium)
             AndroidView(
-                modifier = Modifier.fillMaxWidth(),
+                modifier = Modifier.fillMaxWidth().height(112.dp),
                 factory = { viewContext ->
                     MaterialSurfaceView(viewContext).apply {
                         setMaterialTarget(SurfaceMaterialConfig.TARGET_CONTAINER)
@@ -150,7 +152,11 @@ fun SurfaceMaterialManageScreen(
                         addView(TextView(viewContext).apply {
                             text = viewContext.getString(R.string.surface_container_preview)
                             gravity = Gravity.CENTER
-                            setTextColor(themeColor)
+                            setTextColor(previewTextColor)
+                            layoutParams = FrameLayout.LayoutParams(
+                                android.view.ViewGroup.LayoutParams.MATCH_PARENT,
+                                android.view.ViewGroup.LayoutParams.WRAP_CONTENT,
+                            )
                             textSize = 16f
                             setPadding(16, 32, 16, 32)
                         })
@@ -158,7 +164,7 @@ fun SurfaceMaterialManageScreen(
                 },
                 update = { view ->
                     view.refreshMaterial()
-                    (view.getChildAt(0) as? TextView)?.setTextColor(MaterialTheme.colorScheme.onSurface.toArgb())
+                    (view.getChildAt(0) as? TextView)?.setTextColor(previewTextColor)
                 },
             )
         }
