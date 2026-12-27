@@ -6380,3 +6380,34 @@
 - 已确认人物详情页作品卡片的真实点击回调此前绕过了 `WorkListActivity.openBook()`，这是上一轮修复未覆盖的另一条导航路径。
 - 代码已提交；本轮 Quick Lint、Kotlin 编译和 Release S Universal 构建待 Actions 确认。
 - 真机需验证人物作品列表视频直达播放器、普通作品仍进详情页，以及播放器队列切换。
+
+### 2026-12-27 — Phase 73：统一所有发现及详情作品列表的视频点击行为
+
+**范围逐项核对**
+
+- 通用作品列表 / 经典发现作品列表：由 `WorkListActivity` 承载，卡片点击进入 `openBook()`，此前已接入视频类型识别和 `VideoPlay.openSearchBook()`。
+- 新版发现作品列表：由 `ExploreFragment.modernExploreActions` 提供点击回调；此前 `onOpenBook` 仍无条件启动 `NewBookDetailActivity`，这是新版发现仍跳详情页的直接原因。
+- 人物详情作品列表：由 `ProfileDetailActivity.openWork()` 承载，已接入视频直播放。
+- 详情页关联作品列表：由 `NewBookDetailActivity.openRelatedWork()` 承载，已接入视频直播放。
+
+**本轮修复**
+
+1. 新版发现的 `onOpenBook` 与 `onShowBookInfo` 统一转入 `openModernWork()`。
+2. `openModernWork()` 同时检查作品 `BookType.video` 和当前发现书源 `BookSourceType.video`，避免仅依赖作品条目类型。
+3. 视频作品调用首页相同的 `VideoPlay.openSearchBook()`，并规范化播放队列的来源标识和视频类型。
+4. 普通作品继续进入新版作品详情页。
+5. 经典发现和通用列表沿用 `WorkListActivity` 入口；人物详情和详情页关联列表沿用各自已修复的直播放入口。
+
+**修改文件**
+
+- `app/src/main/java/io/legado/app/ui/main/explore/ExploreFragment.kt`
+
+**验收范围**
+
+- 通用作品列表
+- 新版发现作品列表
+- 经典发现作品列表
+- 人物详情作品列表
+- 详情页关联作品列表
+
+以上列表中的视频作品均应直接进入播放页；普通非视频作品仍进入详情页。代码已提交，构建与真机验收待确认。
