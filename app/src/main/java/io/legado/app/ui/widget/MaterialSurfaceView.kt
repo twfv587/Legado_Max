@@ -29,6 +29,7 @@ open class MaterialSurfaceView @JvmOverloads constructor(
 ) : FrameLayout(context, attrs, defStyleAttr) {
 
     private var target: String = SurfaceMaterialConfig.TARGET_CARD
+    private var previewProfile: SurfaceMaterialConfig.Profile? = null
     private var cornerRadiusPx: Float = 14f * resources.displayMetrics.density
     private val liquidGlassView = StableLiquidGlassView(context)
     private var sampleSourceView: LiquidGlassSampleSourceView? = null
@@ -124,12 +125,26 @@ open class MaterialSurfaceView @JvmOverloads constructor(
         applyMaterial()
     }
 
+    /**
+     * Applies a local-only profile preview. It never writes preferences or changes the
+     * active profile, so an editor can render an unsaved draft safely.
+     */
+    fun setPreviewConfig(profile: SurfaceMaterialConfig.Profile?) {
+        require(profile == null || profile.target == target) {
+            "Preview profile target does not match surface target"
+        }
+        previewProfile = profile
+        applyMaterial()
+    }
+
     private fun applyMaterial() {
-        val effect = SurfaceMaterialConfig.effect(context, target)
-        val opacity = SurfaceMaterialConfig.opacity(context, target)
-        val customBackground = SurfaceMaterialConfig.backgroundColor(context, target)
-        val customBorder = SurfaceMaterialConfig.borderColor(context, target)
-        val configuredBorderAlpha = SurfaceMaterialConfig.borderAlpha(context, target) / 100f
+        val preview = previewProfile
+        val active = if (preview == null) SurfaceMaterialConfig.activeConfig(context, target) else null
+        val effect = preview?.effect ?: active!!.effect
+        val opacity = (preview?.opacity ?: active!!.opacity).coerceIn(0, 100)
+        val customBackground = preview?.backgroundColor ?: active?.backgroundColor
+        val customBorder = preview?.borderColor ?: active?.borderColor
+        val configuredBorderAlpha = (preview?.borderAlpha ?: active!!.borderAlpha).coerceIn(0, 100) / 100f
 
         val themeSurface = resolveThemeColor(android.R.attr.colorBackground, Color.DKGRAY)
         val themeAccent = resolveThemeColor(android.R.attr.colorAccent, Color.WHITE)
