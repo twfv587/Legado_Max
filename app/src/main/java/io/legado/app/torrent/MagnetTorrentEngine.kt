@@ -361,6 +361,7 @@ object MagnetTorrentEngine {
             sessionManager = null
             alertListener = null
             handles.clear()
+            magnetHandles.clear()
             selectedFileIndices.clear()
             current
         }
