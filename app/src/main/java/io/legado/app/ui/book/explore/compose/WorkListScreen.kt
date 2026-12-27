@@ -126,7 +126,7 @@ fun WorkListContent(
     val extraBottomPadding = with(LocalDensity.current) { bottomPaddingPx.toDp() }
     val bottomInset = maxOf(navigationBarBottomInset, extraBottomPadding)
 
-    Column(modifier.fillMaxSize().background(MaterialTheme.colorScheme.background)) {
+    Column(modifier.fillMaxSize()) {
         if (showToolbar && !controller.isProfileDirectory) {
             UnifiedListControlBar(
                 title = "作品",
