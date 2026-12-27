@@ -2422,3 +2422,20 @@
 - 本批已提交源码，但尚未取得 Quick Lint / Compile、Release S APK 或真机验证结果。
 - ThemeGlassSurface 的原生外壳已接入；容器材质管理界面与设置入口仍待实现。
 - 圆角暂由原生表面使用统一默认半径；后续需结合现有调用形状做视觉核对。
+
+
+### 2026-12-27 — Phase 29 实施进展：页面容器材质管理入口与编辑界面
+
+**本批修改**
+
+- 新增 SurfaceMaterialManageActivity / SurfaceMaterialManageScreen，作为独立的页面容器材质管理入口。
+- 在「我的 → 主题设置 → 界面管理」增加「页面容器材质」管理入口，不替换原有材质快捷设置项。
+- 管理界面支持实体、玻璃、磨砂模式切换；容器背景色、边框颜色选择及恢复跟随主题；不透明度 0–100 调节；提供原生 MaterialSurfaceView 预览。
+- 所有编辑仅写入 SurfaceMaterialConfig.TARGET_CONTAINER 对应配置键，不修改作品卡片配置与底栏配置。
+- 本批未修改任何底部导航栏文件、布局、绘制、配置或交互。
+
+**验证边界**
+
+- 管理 Activity、Screen、Manifest 注册、主题设置入口与文案已提交源码。
+- 尚未取得最新完整提交对应的 Quick Lint / Compile 和 Release S Universal APK 结果；当前不能标记为构建通过。
+- 尚未真机验收颜色选择、透明度拖动、配置持久化及容器预览刷新。
