@@ -88,11 +88,11 @@ fun VideoSettingsContent(
                     add(
                         clickSetting(
                             title = "播放模式",
-                            summary = if (playMode == 1) "循环播放" else "顺序播放"
+                            summary = when (playMode) { 1 -> "循环播放"; 2 -> "播完停止"; else -> "顺序播放" }
                         ) {
                             AlertDialog.Builder(context)
                                 .setTitle("播放模式")
-                                .setSingleChoiceItems(arrayOf("顺序播放", "循环播放"), playMode) { dialog, which ->
+                                .setSingleChoiceItems(arrayOf("顺序播放", "循环播放", "播完停止"), playMode) { dialog, which ->
                                     playMode = which
                                     VideoPlay.playMode = which
                                     dialog.dismiss()
@@ -101,17 +101,15 @@ fun VideoSettingsContent(
                                 .show()
                         }
                     )
-                    if (VideoPlay.autoPlay) {
-                        add(
-                            switchSetting(
-                                title = stringResource(R.string.start_full),
-                                checked = startFull
-                            ) {
-                                startFull = it
-                                VideoPlay.startFull = it
-                            }
-                        )
-                    }
+                    add(
+                        switchSetting(
+                            title = stringResource(R.string.start_full),
+                            checked = startFull
+                        ) {
+                            startFull = it
+                            VideoPlay.startFull = it
+                        }
+                    )
                     add(
                         switchSetting(
                             title = stringResource(R.string.full_bottom_progress),
