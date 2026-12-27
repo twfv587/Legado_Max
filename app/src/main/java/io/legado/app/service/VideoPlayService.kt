@@ -516,7 +516,7 @@ class VideoPlayService : BaseService() {
                     }
                 }
             }
-            return false
+            return true
         }
     }
 
@@ -531,6 +531,9 @@ class VideoPlayService : BaseService() {
                 updateViewPosition()
             }
         }
+        playerView.setIsTouchWiget(true)
+        playerView.setIsTouchWigetFull(true)
+        playerView.isNeedOrientationUtils = false
         if (playerView.isInPlayingState) {
             upMediaMetadata()
             upPlayProgress()
