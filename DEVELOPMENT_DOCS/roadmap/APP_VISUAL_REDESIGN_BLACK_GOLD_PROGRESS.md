@@ -6353,3 +6353,30 @@
 - 已检查首页卡片入口、作品列表卡片回调链和播放器准备入口。
 - 已提交修复代码；Quick Lint、Kotlin 编译和 Release S Universal APK 构建待本次 Actions 结果确认。
 - 真机重点验证：视频书源列表点击直接进入播放页；播放器列表内其他作品可切换；普通文本作品仍进入详情页。
+
+### 2026-12-27 — Phase 72：人物作品列表等详情内作品入口统一视频直播放
+
+**进一步定位**
+
+- 上一轮只修复了首页模块打开的 `WorkListActivity`。
+- 人物详情页的作品卡片实际走 `ProfileDetailActivity.openWork()`，原代码无条件启动 `NewBookDetailActivity`，因此即使作品是视频也必然先进入详情页。
+- 作品详情页内部的关联作品入口 `NewBookDetailActivity.openRelatedWork()` 也存在相同的无条件跳详情路径。
+
+**本轮修复**
+
+1. 人物详情页作品点击：按作品视频类型或来源书源类型识别视频。
+2. 视频作品调用与首页相同的 `VideoPlay.openSearchBook()`，直接进入播放器；普通作品继续进入详情页。
+3. 人物作品播放队列统一补齐来源标识；视频书源条目补齐视频类型，保留列表顺序。
+4. 作品详情页内部关联作品入口同步使用相同规则，避免从其他作品列表再次落入详情页。
+5. 不改变人物详情页筛选、排序、分页和普通作品导航。
+
+**修改文件**
+
+- `app/src/main/java/io/legado/app/ui/book/info/ProfileDetailActivity.kt`
+- `app/src/main/java/io/legado/app/ui/book/info/NewBookDetailActivity.kt`
+
+**验证状态**
+
+- 已确认人物详情页作品卡片的真实点击回调此前绕过了 `WorkListActivity.openBook()`，这是上一轮修复未覆盖的另一条导航路径。
+- 代码已提交；本轮 Quick Lint、Kotlin 编译和 Release S Universal 构建待 Actions 确认。
+- 真机需验证人物作品列表视频直达播放器、普通作品仍进详情页，以及播放器队列切换。
