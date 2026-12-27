@@ -497,15 +497,6 @@ fun ModernExploreContent(
                             Text("当前书源没有可用的发现分类", color = MaterialTheme.colorScheme.onSurfaceVariant, fontSize = 13.sp)
                         }
                     }
-                    Row(
-                        Modifier.fillMaxWidth()
-                            .navigationBarsPadding()
-                            .padding(horizontal = 14.dp, vertical = 10.dp),
-                        horizontalArrangement = androidx.compose.foundation.layout.Arrangement.End,
-                    ) {
-                        TextButton(onClick = { categoryQuery = "" }) { Text("清空输入", color = MaterialTheme.colorScheme.primary) }
-                        TextButton(onClick = { showCategoryDialog = false }) { Text("关闭", color = MaterialTheme.colorScheme.primary) }
-                    }
                 }
             }
         }
