@@ -378,7 +378,7 @@ class MagnetVideoPlayerActivity : AppCompatActivity(), MediaPlayer.EventListener
     private fun showSpeedMenu() {
         val rates = arrayOf("0.5×", "0.75×", "1.0×", "1.25×", "1.5×", "1.75×", "2.0×", "3.0×")
         val values = floatArrayOf(0.5f, 0.75f, 1f, 1.25f, 1.5f, 1.75f, 2f, 3f)
-        val selected = values.indexOf(selectedRate).coerceAtLeast(2)
+        val selected = values.indexOfFirst { it == selectedRate }.coerceAtLeast(2)
         AlertDialog.Builder(this)
             .setTitle("播放速度")
             .setSingleChoiceItems(rates, selected) { dialog, which ->
@@ -453,7 +453,7 @@ class MagnetVideoPlayerActivity : AppCompatActivity(), MediaPlayer.EventListener
                     1 -> {
                         val duration = mediaPlayer?.length ?: 0L
                         if (duration > 0L) {
-                            val target = (gestureStartTime + dx / max(1f, videoLayout.width) * duration).toLong().coerceIn(0L, duration)
+                            val target = (gestureStartTime + dx / max(1f, videoLayout.width.toFloat()) * duration).toLong().coerceIn(0L, duration)
                             statusView.text = "定位：${formatTime(target)}"
                             statusView.visibility = View.VISIBLE
                         }
@@ -461,7 +461,7 @@ class MagnetVideoPlayerActivity : AppCompatActivity(), MediaPlayer.EventListener
                     2 -> {
                         val audio = getSystemService(AUDIO_SERVICE) as AudioManager
                         val maxVolume = audio.getStreamMaxVolume(AudioManager.STREAM_MUSIC)
-                        val value = (gestureStartVolume - dy / max(1f, videoLayout.height) * maxVolume).toInt().coerceIn(0, maxVolume)
+                        val value = (gestureStartVolume - dy / max(1f, videoLayout.height.toFloat()) * maxVolume).toInt().coerceIn(0, maxVolume)
                         audio.setStreamVolume(AudioManager.STREAM_MUSIC, value, 0)
                         statusView.text = "音量 ${value * 100 / max(1, maxVolume)}%"
                         statusView.visibility = View.VISIBLE
