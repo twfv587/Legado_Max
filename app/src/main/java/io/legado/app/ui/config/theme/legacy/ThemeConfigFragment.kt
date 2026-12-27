@@ -3,7 +3,6 @@ package io.legado.app.ui.config.theme.legacy
 import android.annotation.SuppressLint
 import android.content.SharedPreferences
 import android.net.Uri
-import android.os.Build
 import android.os.Bundle
 import android.view.Menu
 import android.view.MenuInflater
@@ -18,7 +17,6 @@ import io.legado.app.constant.AppConst
 import io.legado.app.constant.PreferKey
 import io.legado.app.databinding.DialogEditTextBinding
 import io.legado.app.databinding.DialogImageBlurringBinding
-import io.legado.app.help.LauncherIconHelp
 import io.legado.app.help.config.AppConfig
 import io.legado.app.help.config.SurfaceMaterialConfig
 import io.legado.app.help.config.ThemeConfig
@@ -101,9 +99,6 @@ class ThemeConfigFragment :
      */
     override fun onCreatePreferences(savedInstanceState: Bundle?, rootKey: String?) {
         addPreferencesFromResource(R.xml.pref_config_theme)
-        if (Build.VERSION.SDK_INT < 26) {
-            preferenceScreen.removePreferenceRecursively(PreferKey.launcherIcon)
-        }
         upPreferenceSummary(PreferKey.bgImage, getPrefString(PreferKey.bgImage))
         upPreferenceSummary(PreferKey.bgImageN, getPrefString(PreferKey.bgImageN))
         upPreferenceSummary(PreferKey.barElevation, AppConfig.elevation.toString())
@@ -211,7 +206,7 @@ class ThemeConfigFragment :
 
     /**
      * SharedPreferences 变化回调。
-     * 根据变化的 key 执行对应操作：切换启动器图标、重建 Activity、更新主题或刷新摘要。
+     * 根据变化的 key 执行对应操作：重建 Activity、更新主题或刷新摘要。
      */
     override fun onSharedPreferenceChanged(sharedPreferences: SharedPreferences?, key: String?) {
         sharedPreferences ?: return
@@ -220,7 +215,6 @@ class ThemeConfigFragment :
             SurfaceMaterialConfig.PREF_CONTAINER_EFFECT,
             -> recreateActivities()
 
-            PreferKey.launcherIcon -> LauncherIconHelp.changeIcon(getPrefString(key))
             PreferKey.transparentStatusBar -> recreateActivities()
             PreferKey.immNavigationBar -> recreateActivities()
             PreferKey.bookshelfIconStyle -> recreateActivities()
