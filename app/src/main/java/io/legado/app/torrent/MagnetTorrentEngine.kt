@@ -238,12 +238,19 @@ object MagnetTorrentEngine {
         return (firstPiece..lastPiece).all { handle.havePiece(it) }
     }
 
-    fun prioritizePlaybackPosition(infoHash: String, fileIndex: Int, positionMs: Long) {
+    fun prioritizePlaybackPosition(
+        infoHash: String,
+        fileIndex: Int,
+        positionMs: Long,
+        durationMs: Long,
+    ) {
+        if (durationMs <= 0L) return
         val handle = requireHandle(infoHash)
-        val info = handle.torrentFile() ?: return
-        val storage = info.files()
-        val bytePosition = (positionMs.coerceAtLeast(0L) * 1024L * 1024L / 8L)
-            .coerceAtMost((storage.fileSize(fileIndex) - 1L).coerceAtLeast(0L))
+        val storage = handle.torrentFile()?.files() ?: return
+        val fileSize = storage.fileSize(fileIndex)
+        if (fileSize <= 0L) return
+        val ratio = positionMs.coerceIn(0L, durationMs).toDouble() / durationMs.toDouble()
+        val bytePosition = (fileSize.toDouble() * ratio).toLong().coerceIn(0L, fileSize - 1L)
         prioritizeRange(infoHash, fileIndex, bytePosition, 2L * 1024L * 1024L)
     }
 
