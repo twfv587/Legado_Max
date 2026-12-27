@@ -8,6 +8,7 @@ import androidx.compose.ui.unit.dp
 import io.legado.app.data.entities.SearchBook
 import io.legado.app.ui.widgets.work.WorkCardData
 import io.legado.app.ui.widgets.work.WorkRowExtras
+import io.legado.app.ui.widgets.work.WorkGridExtras
 
 /** Shared grid card backed entirely by native Android Views. */
 @Composable
@@ -19,6 +20,7 @@ fun NewWorkGridCard(
     coverSlotHeight: Dp? = null,
     showTitleBelow: Boolean = true,
     overlayTitle: String? = null,
+    extras: WorkGridExtras = WorkGridExtras(),
     onClick: () -> Unit,
     onLongClick: (() -> Unit)? = null,
 ) {
@@ -33,6 +35,7 @@ fun NewWorkGridCard(
                 coverSlotHeightDp = coverSlotHeight?.value,
                 showTitleBelow = showTitleBelow,
                 titleOnCover = overlayTitle,
+                extras = extras,
                 onClick = onClick,
                 onLongClick = onLongClick,
             )

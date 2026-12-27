@@ -9,11 +9,13 @@ import android.view.View
 import android.widget.FrameLayout
 import android.widget.ImageView
 import android.widget.LinearLayout
+import android.widget.ProgressBar
 import android.widget.TextView
 import io.legado.app.data.entities.SearchBook
 import io.legado.app.help.glide.CoverLoader
 import io.legado.app.ui.widget.MaterialSurfaceView
 import io.legado.app.ui.widgets.work.WorkCardData
+import io.legado.app.ui.widgets.work.WorkGridExtras
 import io.legado.app.ui.widgets.work.defaultWorkCoverAspect
 import kotlin.math.roundToInt
 
@@ -44,6 +46,21 @@ class NativeWorkGridCardView(context: Context) : MaterialSurfaceView(context) {
     }
     private val categoryBadge = badgeTextView()
     private val durationBadge = badgeTextView()
+    private val unreadBadge = badgeTextView().apply {
+        background = GradientDrawable().apply {
+            shape = GradientDrawable.OVAL
+            setColor(0xFF888888.toInt())
+        }
+    }
+    private val loading = ProgressBar(context).apply { visibility = View.GONE }
+    private val progressTrack = View(context).apply {
+        setBackgroundColor(0x557F7F7F)
+        visibility = View.GONE
+    }
+    private val progressFill = View(context).apply {
+        setBackgroundColor(0xFF58C48A.toInt())
+    }
+    private var progressFraction: Float? = null
     private val title = TextView(context).apply {
         textSize = 13f
         maxLines = 2
@@ -81,6 +98,18 @@ class NativeWorkGridCardView(context: Context) : MaterialSurfaceView(context) {
         coverFrame.addView(durationBadge, FrameLayout.LayoutParams(
             LayoutParams.WRAP_CONTENT, LayoutParams.WRAP_CONTENT, Gravity.BOTTOM or Gravity.END
         ).apply { rightMargin = dp(6); bottomMargin = dp(6) })
+        coverFrame.addView(unreadBadge, FrameLayout.LayoutParams(
+            LayoutParams.WRAP_CONTENT, LayoutParams.WRAP_CONTENT, Gravity.TOP or Gravity.END
+        ).apply { rightMargin = dp(6); topMargin = dp(6) })
+        coverFrame.addView(loading, FrameLayout.LayoutParams(
+            dp(22), dp(22), Gravity.TOP or Gravity.END
+        ).apply { rightMargin = dp(6); topMargin = dp(6) })
+        coverFrame.addView(progressTrack, FrameLayout.LayoutParams(
+            LayoutParams.MATCH_PARENT, dp(3), Gravity.BOTTOM
+        ))
+        coverFrame.addView(progressFill, FrameLayout.LayoutParams(
+            0, dp(3), Gravity.BOTTOM or Gravity.START
+        ))
         content.addView(title, LinearLayout.LayoutParams(
             LayoutParams.MATCH_PARENT, LayoutParams.WRAP_CONTENT
         ))
@@ -101,6 +130,7 @@ class NativeWorkGridCardView(context: Context) : MaterialSurfaceView(context) {
         coverSlotHeightDp: Float?,
         showTitleBelow: Boolean,
         titleOnCover: String?,
+        extras: WorkGridExtras,
         onClick: () -> Unit,
         onLongClick: (() -> Unit)?,
     ) {
@@ -127,6 +157,18 @@ class NativeWorkGridCardView(context: Context) : MaterialSurfaceView(context) {
         title.visibility = if (showTitleBelow) View.VISIBLE else View.GONE
         subtitle.text = data.subtitle.orEmpty()
         subtitle.visibility = if (showTitleBelow) View.VISIBLE else View.GONE
+        loading.visibility = if (extras.isUpdating) View.VISIBLE else View.GONE
+        unreadBadge.visibility = if (!extras.isUpdating && extras.showUnread && extras.unreadCount > 0) {
+            View.VISIBLE
+        } else View.GONE
+        unreadBadge.text = extras.unreadCount.toString()
+        (unreadBadge.background as? GradientDrawable)?.setColor(
+            if (extras.hasNewChapter) 0xFF58C48A.toInt() else 0xFF888888.toInt()
+        )
+        progressFraction = extras.readProgress?.coerceIn(0f, 1f)
+        progressTrack.visibility = if (progressFraction == null) View.GONE else View.VISIBLE
+        progressFill.visibility = if (progressFraction == null) View.GONE else View.VISIBLE
+        updateProgressWidth()
         setOnClickListener { onClick() }
         setOnLongClickListener {
             onLongClick?.invoke()
@@ -138,6 +180,16 @@ class NativeWorkGridCardView(context: Context) : MaterialSurfaceView(context) {
     override fun onSizeChanged(w: Int, h: Int, oldw: Int, oldh: Int) {
         super.onSizeChanged(w, h, oldw, oldh)
         updateCoverHeight()
+        updateProgressWidth()
+    }
+
+    private fun updateProgressWidth() {
+        val params = progressFill.layoutParams as? FrameLayout.LayoutParams ?: return
+        val desired = (progressTrack.width * (progressFraction ?: 0f)).roundToInt()
+        if (params.width != desired) {
+            params.width = desired
+            progressFill.layoutParams = params
+        }
     }
 
     private fun updateCoverHeight() {

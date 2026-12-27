@@ -1,18 +1,14 @@
 package io.legado.app.ui.main.bookshelf.compose
 
 import androidx.compose.foundation.ExperimentalFoundationApi
-import androidx.compose.foundation.background
-import androidx.compose.foundation.layout.Box
 import androidx.compose.foundation.layout.fillMaxWidth
-import androidx.compose.foundation.layout.height
 import androidx.compose.foundation.layout.padding
-import androidx.compose.material3.MaterialTheme
 import androidx.compose.runtime.Composable
-import androidx.compose.ui.Alignment
 import androidx.compose.ui.Modifier
 import androidx.compose.ui.unit.dp
 import io.legado.app.ui.book.explore.compose.NewWorkGridCard
 import io.legado.app.ui.theme.AppDimens
+import io.legado.app.ui.widgets.work.WorkGridExtras
 
 private val BOOKSHELF_GRID_COVER_SLOT_HEIGHT = 144.dp
 
@@ -33,43 +29,22 @@ fun BookshelfGridItem(
     val cardModifier = modifier
         .fillMaxWidth()
         .padding(AppDimens.shelfGridItemPadding)
-    Box(modifier = cardModifier) {
-        NewWorkGridCard(
-            book = book,
-            data = workData,
-            modifier = Modifier.fillMaxWidth(),
-            coverAspectOverride = workData.coverAspect,
-            coverSlotHeight = BOOKSHELF_GRID_COVER_SLOT_HEIGHT,
-            showTitleBelow = displayConfig.showBookName == 0,
-            overlayTitle = workData.title.takeIf { displayConfig.showBookName == 2 },
-            onClick = { onClick(bookItem) },
-            onLongClick = { onLongClick(bookItem) },
-        )
-        Box(
-            modifier = Modifier.align(Alignment.TopCenter)
-                .fillMaxWidth()
-                .height(BOOKSHELF_GRID_COVER_SLOT_HEIGHT + 12.dp)
-        ) {
-            bookItem.readProgress?.let { progress ->
-                Box(
-                    modifier = Modifier.align(Alignment.BottomStart)
-                        .fillMaxWidth()
-                        .height(AppDimens.shelfProgressThickness)
-                        .background(MaterialTheme.colorScheme.primary.copy(alpha = AppDimens.SHELF_PROGRESS_TRACK_ALPHA))
-                ) {
-                    Box(
-                        modifier = Modifier.fillMaxWidth(progress.coerceIn(0f, 1f))
-                            .height(AppDimens.shelfProgressThickness)
-                            .background(MaterialTheme.colorScheme.primary)
-                    )
-                }
-            }
-            BookshelfItemStatus(
-                modifier = Modifier.align(Alignment.TopEnd).padding(AppDimens.shelfBadgeMargin),
-                bookItem = bookItem,
-                showUnread = displayConfig.showUnread,
-                loadingSize = AppDimens.shelfGridLoadingSize,
-            )
-        }
-    }
+    NewWorkGridCard(
+        book = book,
+        data = workData,
+        modifier = cardModifier,
+        coverAspectOverride = workData.coverAspect,
+        coverSlotHeight = BOOKSHELF_GRID_COVER_SLOT_HEIGHT,
+        showTitleBelow = displayConfig.showBookName == 0,
+        overlayTitle = workData.title.takeIf { displayConfig.showBookName == 2 },
+        extras = WorkGridExtras(
+            showUnread = displayConfig.showUnread,
+            unreadCount = bookItem.unreadCount,
+            hasNewChapter = bookItem.hasNewChapter,
+            isUpdating = bookItem.isUpdating,
+            readProgress = bookItem.readProgress,
+        ),
+        onClick = { onClick(bookItem) },
+        onLongClick = { onLongClick(bookItem) },
+    )
 }

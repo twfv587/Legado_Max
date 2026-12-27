@@ -36,6 +36,15 @@ data class WorkCardData(
     val progress: Float? = null,
 )
 
+/** Optional native grid-card status; shelf-specific overlays are rendered inside the shared card. */
+data class WorkGridExtras(
+    val showUnread: Boolean = true,
+    val unreadCount: Int = 0,
+    val hasNewChapter: Boolean = false,
+    val isUpdating: Boolean = false,
+    val readProgress: Float? = null,
+)
+
 /** Optional native row-card details; presentation is rendered by Android Views. */
 data class WorkRowExtras(
     val showUnread: Boolean = true,
