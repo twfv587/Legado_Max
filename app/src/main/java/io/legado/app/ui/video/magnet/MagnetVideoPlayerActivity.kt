@@ -250,7 +250,6 @@ class MagnetVideoPlayerActivity : AppCompatActivity(), MediaPlayer.EventListener
             statusView.text = "正在缓冲…"
         } catch (error: Throwable) {
             AppLog.put("[磁力播放器] LibVLC 初始化失败", error)
-            AppLog.put("[磁力播放器] LibVLC 初始化失败", error)
             statusView.text = "播放器启动失败：${error.localizedMessage ?: error.javaClass.simpleName}"
         }
         handler.post(progressRunnable)
@@ -467,7 +466,7 @@ class MagnetVideoPlayerActivity : AppCompatActivity(), MediaPlayer.EventListener
                         statusView.visibility = View.VISIBLE
                     }
                     3 -> {
-                        val value = (gestureStartBrightness - dy / max(1f, videoLayout.height)).coerceIn(0.05f, 1f)
+                        val value = (gestureStartBrightness - dy / max(1f, videoLayout.height.toFloat())).coerceIn(0.05f, 1f)
                         window.attributes = window.attributes.apply { screenBrightness = value }
                         statusView.text = "亮度 ${(value * 100).toInt()}%"
                         statusView.visibility = View.VISIBLE
@@ -479,7 +478,7 @@ class MagnetVideoPlayerActivity : AppCompatActivity(), MediaPlayer.EventListener
                 handler.removeCallbacks(longPressRunnable)
                 if (gestureMode == 1) {
                     val duration = mediaPlayer?.length ?: 0L
-                    if (duration > 0L) mediaPlayer?.time = (gestureStartTime + (event.x - gestureStartX) / max(1f, videoLayout.width) * duration).toLong().coerceIn(0L, duration)
+                    if (duration > 0L) mediaPlayer?.time = (gestureStartTime + (event.x - gestureStartX) / max(1f, videoLayout.width.toFloat()) * duration).toLong().coerceIn(0L, duration)
                 } else if (gestureMode == 0 && !longPressBoost) {
                     val now = SystemClock.uptimeMillis()
                     if (now - lastTapAt <= 280L) {
