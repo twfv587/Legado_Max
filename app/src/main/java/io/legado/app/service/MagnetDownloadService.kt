@@ -70,7 +70,7 @@ class MagnetDownloadService : BaseService() {
 
     private fun enqueueMagnet(magnetUri: String) {
         if (!addedMagnets.add(magnetUri)) {
-            if (engineStarted) MagnetTorrentEngine.resumeAll()
+            if (engineStarted && !MagnetTaskStore.isPaused(this)) MagnetTorrentEngine.resumeAll()
             return
         }
         lifecycleScope.launch {
@@ -137,7 +137,7 @@ class MagnetDownloadService : BaseService() {
             } else if (tasks.isNotEmpty()) {
                 ContextCompat.startForegroundService(context, Intent(context, MagnetDownloadService::class.java))
             }
-            MagnetTorrentEngine.resumeAll()
+            if (!MagnetTaskStore.isPaused(context)) MagnetTorrentEngine.resumeAll()
         }
 
         fun deleteTask(context: Context, magnetUri: String) {
