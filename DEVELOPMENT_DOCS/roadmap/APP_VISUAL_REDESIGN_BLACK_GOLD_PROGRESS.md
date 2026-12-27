@@ -5808,3 +5808,30 @@
 - 尚未取得 Quick Lint / Kotlin 编译、Android Lint 与 Release S Universal APK 构建结果。
 - 真机重点验收：黑金夜间主题与日间主题下玻璃/磨砂层次；透明度从低到高的变化；自定义背景色和描边；卡片/容器独立日夜方案；密集列表滚动与多个容器同屏。
 - 底栏源码保持不变；真机回归只检查其现有效果未受影响。
+
+### 2026-12-27 — Phase 49：长按作品操作弹窗改为封面预览
+
+**本轮目标**
+
+取消长按作品卡片后，操作弹窗顶部自动启动视频播放器的行为，统一改为显示作品封面。
+
+**修改文件**
+
+- `app/src/main/java/io/legado/app/ui/widget/components/BookBottomSheet.kt`
+
+**实现内容**
+
+1. 删除弹窗内创建 `VideoPlayer`、准备作品播放数据、初始化 `VideoPlay` 会话和自动开始播放的逻辑。
+2. 删除弹窗关闭时针对该预览播放器执行停止、保存播放进度和释放播放器的生命周期逻辑。
+3. 弹窗顶部统一使用原有 `CoverImageView` 显示作品封面，继续保留原封面加载策略、原始宽高比和圆角裁切。
+4. 不再根据作品类型或 `enableVideoPreview` 决定是否启动播放器；视频作品和普通作品均显示封面。
+5. 保留弹窗的作品信息、简介、加入书架、查看详情、RSS 操作和长按入口。没有修改普通点击播放链路、正式播放器页面或共享作品卡片手势。
+
+**提交**
+
+- `cd1babf1590f0019dffe6d39cc221a5ef8abc56a` — `fix(ui): show work cover in long-press sheet`
+
+**验证状态**
+
+- 已检查修改后的弹窗实现，确认不再引用 `VideoPlayer`、`VideoPlay`，也不再创建播放器或触发播放会话。
+- 本轮代码提交已完成；Quick Lint / Kotlin 编译、Release S Universal APK 构建及真机验收尚未确认，不将代码提交视为验证通过。
