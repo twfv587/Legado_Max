@@ -2397,4 +2397,15 @@
     <string name="surface_card_effect_summary">設定作品卡片的預設表面材質</string>
     <string name="surface_container_effect">頁面容器材質</string>
     <string name="surface_container_effect_summary">設定頁面容器的預設表面材質</string>
+    <string name="surface_container_manage">頁面容器材質管理</string>
+    <string name="surface_container_manage_summary">獨立設定通用頁面容器的外觀，不影響作品卡片。</string>
+    <string name="surface_card_manage">作品卡片材質管理</string>
+    <string name="surface_card_manage_summary">獨立設定通用作品卡片的外觀，不影響頁面容器。</string>
+    <string name="surface_card_preview">作品卡片預覽</string>
+    <string name="surface_material_mode">材質模式</string>
+    <string name="surface_background_color">表面背景色</string>
+    <string name="surface_border_color">表面邊框顏色</string>
+    <string name="surface_follow_theme">跟隨主題</string>
+    <string name="surface_preview">效果預覽</string>
+    <string name="surface_container_preview">頁面容器預覽</string>
 </resources>

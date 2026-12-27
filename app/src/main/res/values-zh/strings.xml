@@ -2859,4 +2859,15 @@
     <string name="surface_card_manage">作品卡片材质管理</string>
     <string name="surface_card_manage_summary">独立设置通用作品卡片的外观，不影响页面容器。</string>
     <string name="surface_card_preview">作品卡片预览</string>
+    <string name="surface_container_manage">页面容器材质管理</string>
+    <string name="surface_container_manage_summary">独立设置通用页面容器的外观，不影响作品卡片。</string>
+    <string name="surface_card_manage">作品卡片材质管理</string>
+    <string name="surface_card_manage_summary">独立设置通用作品卡片的外观，不影响页面容器。</string>
+    <string name="surface_card_preview">作品卡片预览</string>
+    <string name="surface_material_mode">材质模式</string>
+    <string name="surface_background_color">表面背景色</string>
+    <string name="surface_border_color">表面边框颜色</string>
+    <string name="surface_follow_theme">跟随主题</string>
+    <string name="surface_preview">效果预览</string>
+    <string name="surface_container_preview">页面容器预览</string>
 </resources>
