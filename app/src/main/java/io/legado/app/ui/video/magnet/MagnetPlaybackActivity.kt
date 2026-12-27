@@ -11,6 +11,7 @@ import io.legado.app.R
 import io.legado.app.base.BaseActivity
 import io.legado.app.databinding.ActivityMagnetPlaybackBinding
 import io.legado.app.torrent.MagnetTorrentEngine
+import io.legado.app.torrent.TorrentStreamServer
 import io.legado.app.ui.video.VideoPlayerActivity
 import io.legado.app.service.MagnetDownloadService
 import kotlinx.coroutines.CancellationException

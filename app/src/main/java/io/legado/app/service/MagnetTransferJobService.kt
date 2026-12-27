@@ -133,8 +133,8 @@ class MagnetTransferJobService : JobService() {
                 .setRequiredNetworkType(JobInfo.NETWORK_TYPE_ANY)
                 .setUserInitiated(true)
                 .setEstimatedNetworkBytes(
-                    JobInfo.NETWORK_BYTES_UNKNOWN,
-                    JobInfo.NETWORK_BYTES_UNKNOWN,
+                    JobInfo.NETWORK_BYTES_UNKNOWN.toLong(),
+                    JobInfo.NETWORK_BYTES_UNKNOWN.toLong(),
                 )
                 .build()
             check(scheduler.schedule(jobInfo) == JobScheduler.RESULT_SUCCESS) {
