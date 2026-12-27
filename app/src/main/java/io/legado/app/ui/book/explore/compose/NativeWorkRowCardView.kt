@@ -80,7 +80,10 @@ class NativeWorkRowCardView(context: Context) : MaterialSurfaceView(context) {
     private val progressPercent = textView(10f, Color.LTGRAY, 1)
     private val chips = textView(10f, Color.LTGRAY, 2)
     private val intro = textView(11f, Color.LTGRAY, 3)
+    private var boundBook: SearchBook? = null
+    private var boundCoverUrl: String? = null
     private var boundKey: String? = null
+    private var coverRequestStarted = false
     private var coverAspect = 0.72f
 
     init {
@@ -126,11 +129,14 @@ class NativeWorkRowCardView(context: Context) : MaterialSurfaceView(context) {
         (coverFrame.layoutParams as LinearLayout.LayoutParams).height = coverHeight
         coverFrame.requestLayout()
 
-        val key = listOf(book.origin, book.bookUrl, book.coverUrl, book.name, book.author).joinToString("|")
+        val key = listOf(book.origin, book.bookUrl, data.coverUrl, book.name, book.author).joinToString("|")
+        boundBook = book
+        boundCoverUrl = data.coverUrl
         if (boundKey != key) {
             boundKey = key
-            CoverLoader.load(cover, book, fixedRatio = false)
+            coverRequestStarted = false
         }
+        loadCoverIfNeeded()
         mediaBadge.text = when (data.mediaKind) {
             io.legado.app.ui.widgets.work.WorkMediaKind.Video -> "视频"
             io.legado.app.ui.widgets.work.WorkMediaKind.Audio -> "音频"
@@ -175,6 +181,33 @@ class NativeWorkRowCardView(context: Context) : MaterialSurfaceView(context) {
             onLongClick != null
         }
         refreshMaterial()
+    }
+
+    override fun onAttachedToWindow() {
+        super.onAttachedToWindow()
+        loadCoverIfNeeded()
+    }
+
+    override fun onDetachedFromWindow() {
+        // CoverLoader cancels in-flight requests on detach; allow a fresh request on reattach.
+        coverRequestStarted = false
+        super.onDetachedFromWindow()
+    }
+
+    private fun loadCoverIfNeeded() {
+        val book = boundBook ?: return
+        if (coverRequestStarted) return
+        coverRequestStarted = true
+        CoverLoader.load(
+            imageView = cover,
+            path = boundCoverUrl,
+            name = book.name,
+            author = book.author,
+            sourceOrigin = book.origin,
+            galleryIdentity = listOf(book.bookUrl, book.origin, book.name, book.author)
+                .joinToString("|"),
+            fixedRatio = false,
+        )
     }
 
     private fun textView(size: Float, color: Int, lines: Int) = TextView(context).apply {
