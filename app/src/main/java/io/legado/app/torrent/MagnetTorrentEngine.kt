@@ -196,7 +196,8 @@ object MagnetTorrentEngine {
         val fileSize = storage.fileSize(fileIndex)
         if (fileSize <= 0L || start < 0L || start >= fileSize || length <= 0L) return
 
-        val safeEnd = (start + length - 1L).coerceAtMost(fileSize - 1L)
+        val safeLength = minOf(length, fileSize - start)
+        val safeEnd = start + safeLength - 1L
         val pieceLength = info.pieceLength().toLong()
         if (pieceLength <= 0L) return
 

@@ -67,7 +67,10 @@ class MagnetDownloadService : BaseService() {
     }
 
     private fun enqueueMagnet(magnetUri: String) {
-        if (!addedMagnets.add(magnetUri)) return
+        if (!addedMagnets.add(magnetUri)) {
+            if (engineStarted) MagnetTorrentEngine.resumeAll()
+            return
+        }
         lifecycleScope.launch {
             try {
                 if (!engineStarted) {
