@@ -66,7 +66,7 @@ import java.io.FileOutputStream
  * 主题配置 Fragment（旧版 PreferenceFragment 实现）。
  *
  * 通过 XML PreferenceScreen 展示主题色、背景图、虚化、导航栏透明等底层偏好配置项，
- * 同时作为枢纽跳转至应用主题管理、顶栏/底栏/气泡管理、封面配置、欢迎页配置等子页面。
+ * 同时作为枢纽跳转至应用主题管理、顶栏/底栏/气泡管理、封面配置等子页面。
  * 入口：我的 → 主题设置（MyFragment → ConfigActivity → ThemeConfigFragment）。
  * 保留为兼容入口，新增/编辑主题列表的入口已迁移至 ThemeManageActivity（Compose 版）。
  */
@@ -314,9 +314,6 @@ class ThemeConfigFragment :
 
             "bubbleManage" -> startActivity<BubbleManageActivity>()
 
-            "welcomeStyle" -> startActivity<ConfigActivity> {
-                putExtra("configTag", ConfigTag.WELCOME_CONFIG)
-            }
         }
         return super.onPreferenceTreeClick(preference)
     }

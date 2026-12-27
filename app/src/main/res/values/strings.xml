@@ -1316,12 +1316,6 @@
     <string name="copy_all">Copy all</string>
     <string name="auto_complete">Automatic completion</string>
     <string name="sort_by_size">Sort by size</string>
-    <string name="welcome_style">Launch interface style</string>
-    <string name="welcome_style_summary">Startup screen image and whether to display text, etc.</string>
-    <string name="show_welcome_text">Display text</string>
-    <string name="welcome_text">Reading|Enjoy the Moment</string>
-    <string name="custom_welcome">Customize the welcome page</string>
-    <string name="custom_welcome_summary">Whether to use a customized welcome page</string>
     <string name="show_icon">Show icon</string>
     <string name="show_default_book_icon">Show default book icon</string>
     <string name="cache_export">Cache / Export</string>
@@ -1747,8 +1741,6 @@
 
     <!-- App Settings -->
     <string name="time_hour">Hour</string>
-    <string name="welcome_show_time">Welcome Page Display Time</string>
-    <string name="welcome_show_time_summary">Set to 0 to hide welcome page</string>
     <string name="domain">Domain</string>
 
     <!-- History & Read Record -->
