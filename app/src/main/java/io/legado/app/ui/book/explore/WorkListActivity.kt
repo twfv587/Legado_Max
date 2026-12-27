@@ -11,6 +11,8 @@ import kotlinx.coroutines.launch
 import io.legado.app.R
 import io.legado.app.base.BaseComposeActivity
 import io.legado.app.constant.PreferKey
+import io.legado.app.constant.BookType
+import io.legado.app.constant.SourceType
 import io.legado.app.data.entities.SearchBook
 import io.legado.app.data.appDb
 import io.legado.app.ui.book.explore.compose.ExploreShowActions
@@ -20,6 +22,7 @@ import io.legado.app.ui.book.explore.compose.WorkListScreen
 import io.legado.app.ui.book.group.GroupSelectDialog
 import io.legado.app.ui.book.info.NewBookDetailActivity
 import io.legado.app.ui.book.info.ProfileDetailActivity
+import io.legado.app.ui.video.VideoPlayerActivity
 import io.legado.app.ui.browser.WebViewActivity
 import io.legado.app.model.jsSource.Profile
 import io.legado.app.utils.GSON
@@ -135,7 +138,7 @@ class WorkListActivity : BaseComposeActivity(), GroupSelectDialog.CallBack {
         },
         onShowBlockRuleClick = { showBlockRuleConfig() },
         onShowBookInfo = { book -> showBookInfo(book) },
-        onOpenBook = { book -> showBookInfo(book) },
+        onOpenBook = { book -> openBook(book) },
         onOpenProfile = { profile -> openProfile(profile) },
         onSearchClick = {
             appDb.bookSourceDao.getBookSource(sourceUrl)?.let { io.legado.app.ui.book.search.ModernSourceSearchActivity.start(this, it) }
@@ -162,6 +165,22 @@ class WorkListActivity : BaseComposeActivity(), GroupSelectDialog.CallBack {
     private fun openProfile(profile: Profile) {
         startActivity<ProfileDetailActivity> {
             putExtra(ProfileDetailActivity.EXTRA_PROFILE, GSON.toJson(profile))
+        }
+    }
+
+    private fun openBook(book: SearchBook) {
+        if ((book.type and BookType.video) != 0) {
+            val playlistId = VideoPlay.registerVideoPlaylist(controller.books, book.bookUrl, book.origin)
+            startActivity<VideoPlayerActivity> {
+                putExtra("sourceKey", book.origin)
+                putExtra("sourceType", SourceType.book)
+                putExtra("bookUrl", book.bookUrl)
+                putExtra("inBookshelf", false)
+                playlistId?.let { putExtra("videoPlaylistId", it) }
+            }
+        } else {
+            // 非视频作品仍沿用原详情页流程，避免破坏通用书源列表。
+            showBookInfo(book)
         }
     }
 
