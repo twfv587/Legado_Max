@@ -739,14 +739,6 @@ internal fun ProfileDetailPage(
                             maxLines = 1,
                         )
                     }
-                    if (profile?.profileType == "maker" && onToggleFavorite != null) {
-                        IconButton(onClick = onToggleFavorite) {
-                            Icon(
-                                if (isFavorited) Icons.Default.Bookmark else Icons.Default.BookmarkBorder,
-                                contentDescription = if (isFavorited) "取消收藏发行商" else "收藏发行商",
-                            )
-                        }
-                    }
                     IconButton(onClick = onRefresh) { Icon(Icons.Default.Refresh, contentDescription = "刷新") }
                 }
             }
@@ -774,20 +766,7 @@ internal fun ProfileDetailPage(
                             style = MaterialTheme.typography.labelMedium,
                             color = MaterialTheme.colorScheme.primary,
                         )
-                        if (profile != null && onToggleFavorite != null) {
-                            OutlinedButton(
-                                onClick = onToggleFavorite,
-                                contentPadding = PaddingValues(horizontal = 12.dp, vertical = 6.dp),
-                            ) {
-                                Icon(
-                                    if (isFavorited) Icons.Default.Bookmark else Icons.Default.BookmarkBorder,
-                                    contentDescription = null,
-                                    modifier = Modifier.size(18.dp),
-                                )
-                                Spacer(Modifier.width(6.dp))
-                                Text(if (isFavorited) "已在人物书架" else "加入人物书架")
-                            }
-                        } else {
+                        if (profile == null) {
                             // 旧书源没有稳定人物实体，只保留原有本地收藏行为，不伪造人物书架条目。
                             val context = LocalContext.current
                             val prefs = remember(context) { context.getSharedPreferences("detail_author_favorites", android.content.Context.MODE_PRIVATE) }
@@ -836,7 +815,7 @@ internal fun ProfileDetailPage(
                 }
             }
         }
-        if (profile?.profileType != "maker") item {
+        if (profile != null) item {
             ThemeGlassSurface(
                 modifier = Modifier.fillMaxWidth(),
                 shape = RoundedCornerShape(16.dp),
@@ -845,8 +824,28 @@ internal fun ProfileDetailPage(
                     Modifier.fillMaxWidth().padding(10.dp),
                     horizontalArrangement = Arrangement.spacedBy(10.dp),
                 ) {
-                    Button(onClick = onSearch, modifier = Modifier.weight(1f)) { Text("搜索相关作品") }
-                    OutlinedButton(onClick = onRefresh, modifier = Modifier.weight(1f)) { Text("刷新资料") }
+                    if (profile.profileType != "maker") {
+                        Button(onClick = onSearch, modifier = Modifier.weight(1f)) { Text("搜索相关作品") }
+                    }
+                    OutlinedButton(
+                        onClick = { onToggleFavorite?.invoke() },
+                        modifier = Modifier.weight(1f),
+                        enabled = onToggleFavorite != null,
+                    ) {
+                        Icon(
+                            if (isFavorited) Icons.Default.Bookmark else Icons.Default.BookmarkBorder,
+                            contentDescription = null,
+                            modifier = Modifier.size(18.dp),
+                        )
+                        Spacer(Modifier.width(6.dp))
+                        Text(
+                            when {
+                                isFavorited -> if (profile.profileType == "maker") "已收藏发行商" else "已收藏人物"
+                                profile.profileType == "maker" -> "收藏发行商"
+                                else -> "收藏人物"
+                            },
+                        )
+                    }
                 }
             }
         }
