@@ -22,6 +22,7 @@
 - [搜索页盘点](development-record/PAGE_AUDIT_SEARCH.md)
 - [视频播放器盘点](development-record/PAGE_AUDIT_VIDEO_PLAYER.md)
 - [磁力中心与 BT 下载管理功能规划](development-record/MAGNET_CENTER_AND_BT_DOWNLOAD_PLAN.md)：统一记录磁力资源、下载管理、观看记录、下载中边下边播、数据安全规则、架构约束与分阶段验收标准。
+  - 当前进度：独立 LibVLC 方案已撤回，恢复原播放器直链交接；正在核查本地 HTTP Range 与 BT 分块等待，并补充诊断日志。
 - [搜索与新版书源能力待办](roadmap/SEARCH_AND_SOURCE_CAPABILITIES_BACKLOG.md)
 - [作品封面双角标字段接口归档](archive/作品封面双角标字段接口.md)：`coverBadge` 分类角标与 `duration` 视频时长字段的来源、返回结构、展示约定和验证状态。
 - [分支与 main 差异盘点（2026-12-24）](development-record/BRANCH_AUDIT_2026-12-24.md)
