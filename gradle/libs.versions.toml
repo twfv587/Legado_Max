@@ -32,6 +32,8 @@ liveeventbus = "1.8.14"
 markwon = "4.6.2"
 material = "1.13.0"
 media = "1.7.1"
+# LibVLC stable Android playback engine (LGPL-2.1)
+libvlc = "3.7.8"
 danmaku = "0.9.25"
 nanoHttpd = "2.3.1"
 # Android BT 引擎；2.1.0-38 保留 Android 8.1 及以下兼容构建
@@ -145,6 +147,7 @@ lyricViewx = { module = "com.github.Moriafly:LyricViewX", version.ref = "lyricVi
 
 
 media-media = { module = "androidx.media:media", version.ref = "media" }
+libvlc = { module = "org.videolan.android:libvlc-all", version.ref = "libvlc" }
 media3-datasource-okhttp = { module = "androidx.media3:media3-datasource-okhttp", version.ref = "media3" }
 media3-exoplayer = { module = "androidx.media3:media3-exoplayer", version.ref = "media3" }
 media3-exoplayer-hls = { module = "androidx.media3:media3-exoplayer-hls", version.ref = "media3" }
