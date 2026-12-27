@@ -25,6 +25,7 @@ import androidx.lifecycle.viewModelScope
 import io.legado.app.R
 import io.legado.app.base.VMBaseFragment
 import io.legado.app.constant.AppLog
+import io.legado.app.constant.BookSourceType
 import io.legado.app.constant.BookType
 import io.legado.app.constant.PreferKey
 import io.legado.app.data.AppDatabase
@@ -193,6 +194,42 @@ class ExploreFragment() :
     private fun modernColumnKey(categoryUrl: String?): String =
         "workListColumns_${modernExploreSourceUrl}_${categoryUrl?.takeIf { it.isNotBlank() } ?: "default"}"
 
+    /**
+     * 新版发现作品列表统一点击入口。
+     * 视频作品必须像首页一样直接交给正式播放器入口；普通作品继续进入详情页。
+     */
+    private fun openModernWork(book: io.legado.app.data.entities.SearchBook) {
+        val resolvedOrigin = book.origin.takeIf { it.isNotBlank() } ?: modernExploreSourceUrl
+        val source = appDb.bookSourceDao.getBookSource(resolvedOrigin)
+            ?: appDb.bookSourceDao.getBookSource(modernExploreSourceUrl)
+        val isVideoSource = source?.bookSourceType == BookSourceType.video
+        if ((book.type and BookType.video) != 0 || isVideoSource) {
+            val playlistBooks = modernController.books.map { item ->
+                val itemOrigin = item.origin.takeIf { it.isNotBlank() } ?: modernExploreSourceUrl
+                item.copy(
+                    origin = itemOrigin,
+                    type = if (isVideoSource) item.type or BookType.video else item.type
+                )
+            }
+            val playbackBook = book.copy(
+                origin = resolvedOrigin,
+                type = if (isVideoSource) book.type or BookType.video else book.type
+            )
+            VideoPlay.openSearchBook(requireActivity(), playbackBook, playlistBooks)
+        } else {
+            val playlistId = VideoPlay.registerVideoPlaylist(
+                modernController.books, book.bookUrl, book.origin
+            )
+            startActivity<NewBookDetailActivity> {
+                putExtra("name", book.name)
+                putExtra("author", book.author)
+                putExtra("bookUrl", book.bookUrl)
+                putExtra("origin", book.origin)
+                playlistId?.let { putExtra("videoPlaylistId", it) }
+            }
+        }
+    }
+
     private val modernExploreActions by lazy {
         ExploreShowActions(
             onBackClick = {},
@@ -217,31 +254,8 @@ class ExploreFragment() :
                 showDialogFragment(GroupSelectDialog(0, REQUEST_CODE_ADD_ALL_TO_SHELF))
             },
             onShowBlockRuleClick = { showModernBlockRuleConfig() },
-            onShowBookInfo = { book ->
-                val playlistId = VideoPlay.registerVideoPlaylist(
-                    modernController.books, book.bookUrl, book.origin
-                )
-                startActivity<NewBookDetailActivity> {
-                    putExtra("name", book.name)
-                    putExtra("author", book.author)
-                    putExtra("bookUrl", book.bookUrl)
-                    putExtra("origin", book.origin)
-                    playlistId?.let { putExtra("videoPlaylistId", it) }
-                }
-            },
-            onOpenBook = { book ->
-                // 视频与小说/漫画统一先进入新版作品详情，避免点击视频卡片直接跳过详情页。
-                val playlistId = VideoPlay.registerVideoPlaylist(
-                    modernController.books, book.bookUrl, book.origin
-                )
-                startActivity<NewBookDetailActivity> {
-                    putExtra("name", book.name)
-                    putExtra("author", book.author)
-                    putExtra("bookUrl", book.bookUrl)
-                    putExtra("origin", book.origin)
-                    playlistId?.let { putExtra("videoPlaylistId", it) }
-                }
-            },
+            onShowBookInfo = { book -> openModernWork(book) },
+            onOpenBook = { book -> openModernWork(book) },
             onOpenProfile = { profile ->
                 startActivity<ProfileDetailActivity> {
                     putExtra(ProfileDetailActivity.EXTRA_PROFILE, GSON.toJson(profile))
