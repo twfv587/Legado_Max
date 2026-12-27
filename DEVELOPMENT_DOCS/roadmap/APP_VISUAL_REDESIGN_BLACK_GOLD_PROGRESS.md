@@ -2498,3 +2498,18 @@
 
 - 本批管理界面源码与设置入口已提交；尚未取得 Quick Lint / Compile、Release S Universal APK 或真机验收结果。
 - 后续先检查 Kotlin/资源编译，再以单一 Release S Universal APK 验证两种管理入口、颜色选择、透明度保存、跟随主题和预览刷新。
+
+
+### 2026-12-27 — Phase 29 封面加载回归检查与修正
+
+**问题定位**
+- 原生网格/行作品卡片调用 `CoverLoader.load(cover, book)`，使用 `SearchBook.coverUrl` 原始地址，绕过 `WorkCardData.coverUrl` 中已经按作品页地址解析的相对 URL；部分书源返回相对封面路径时会请求错误地址。
+- `CoverLoader` 在封面 ImageView 脱离窗口时会取消 Glide 请求，但原生卡片保留旧的 `boundKey`，重新挂载时不会重新发起加载，导致滚动回收后封面可能一直停留在占位状态。
+
+**修正**
+- 网格卡片和行卡片统一使用 `data.coverUrl` 作为实际加载地址，并保留来源标识、作品图库身份、默认封面及书名绘制逻辑。
+- 卡片 View 记录当前作品与封面地址；窗口重新挂载时检查并补发封面请求，脱离窗口后允许重新加载。
+- 仅修改共享原生作品卡片，不修改书架/发现页等调用方，不触碰底栏或材质管理页面。
+
+**验证状态**
+- 本次修正已提交源码；仍需以本提交对应的 Quick Lint / Compile、Release S Universal APK 和真机封面显示结果验证。此前提交对应的构建不能替代本次修正验证。
