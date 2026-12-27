@@ -122,7 +122,6 @@ internal fun DiscoveryHomePage(
     Column(
         modifier = modifier
             .fillMaxSize()
-            .background(discoveryBackground())
             .pointerInput(focusManager) {
                 awaitPointerEventScope {
                     while (true) {
@@ -137,7 +136,6 @@ internal fun DiscoveryHomePage(
         Row(
             modifier = Modifier
                 .fillMaxWidth()
-                .background(discoveryBackground())
                 .statusBarsPadding()
                 .height(58.dp)
                 .padding(horizontal = 20.dp),
