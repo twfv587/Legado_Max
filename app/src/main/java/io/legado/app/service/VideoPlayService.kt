@@ -555,7 +555,17 @@ class VideoPlayService : BaseService() {
             }
             override fun onAutoComplete(url: String?, vararg objects: Any?) {
                 if (backgroundOnly) {
-                    VideoPlay.onVideoCompleted?.invoke(playerView)
+                    when (VideoPlay.playMode) {
+                        1 -> {
+                            VideoPlay.saveRead(0)
+                            VideoPlay.startPlay(playerView, startPosition = 0L, forcePlay = true)
+                        }
+                        2 -> {
+                            VideoPlay.saveRead()
+                            stop()
+                        }
+                        else -> if (!VideoPlay.upDurIndex(1, playerView)) stop()
+                    }
                 } else if (!VideoPlay.upDurIndex(1, playerView)) {
                     stop()
                 }
