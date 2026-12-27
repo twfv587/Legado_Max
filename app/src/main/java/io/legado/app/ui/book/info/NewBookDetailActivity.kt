@@ -26,6 +26,7 @@ import androidx.viewbinding.ViewBinding
 import androidx.compose.ui.platform.ComposeView
 import androidx.compose.ui.platform.ViewCompositionStrategy
 import io.legado.app.base.VMBaseActivity
+import io.legado.app.constant.BookSourceType
 import io.legado.app.constant.BookType
 import io.legado.app.constant.Theme
 import io.legado.app.data.appDb
@@ -426,15 +427,34 @@ class NewBookDetailActivity : VMBaseActivity<ComposeOnlyBinding, BookInfoViewMod
     }
 
     private fun openRelatedWork(work: SearchBook) {
-        val playlistId = VideoPlay.registerVideoPlaylist(authorWorks, work.bookUrl, work.origin)
-        startActivity<NewBookDetailActivity> {
-            putExtra("name", work.name)
-            putExtra("author", work.author)
-            putExtra("bookUrl", work.bookUrl)
-            putExtra("origin", work.origin)
-            putExtra("coverUrl", work.coverUrl)
-            putExtra("videoPlaylistId", playlistId)
-            putExtra("fromAuthorOtherWorks", true)
+        val resolvedOrigin = work.origin.takeIf { it.isNotBlank() } ?: book.origin
+        val source = appDb.bookSourceDao.getBookSource(resolvedOrigin)
+            ?: appDb.bookSourceDao.getBookSource(book.origin)
+        val isVideoSource = source?.bookSourceType == BookSourceType.video
+        if ((work.type and BookType.video) != 0 || isVideoSource) {
+            val playlistBooks = authorWorks.map { item ->
+                val itemOrigin = item.origin.takeIf { it.isNotBlank() } ?: book.origin
+                item.copy(
+                    origin = itemOrigin,
+                    type = if (isVideoSource) item.type or BookType.video else item.type
+                )
+            }
+            val playbackBook = work.copy(
+                origin = resolvedOrigin,
+                type = if (isVideoSource) work.type or BookType.video else work.type
+            )
+            VideoPlay.openSearchBook(this, playbackBook, playlistBooks)
+        } else {
+            val playlistId = VideoPlay.registerVideoPlaylist(authorWorks, work.bookUrl, work.origin)
+            startActivity<NewBookDetailActivity> {
+                putExtra("name", work.name)
+                putExtra("author", work.author)
+                putExtra("bookUrl", work.bookUrl)
+                putExtra("origin", work.origin)
+                putExtra("coverUrl", work.coverUrl)
+                putExtra("videoPlaylistId", playlistId)
+                putExtra("fromAuthorOtherWorks", true)
+            }
         }
     }
 }
