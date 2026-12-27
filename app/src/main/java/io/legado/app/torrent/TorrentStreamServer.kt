@@ -129,7 +129,12 @@ object TorrentStreamServer {
             end = size - 1L
         } else {
             start = parts[0].toLongOrNull() ?: return null
-            end = parts[1].toLongOrNull() ?: (size - 1L)
+            val endText = parts[1].trim()
+            end = if (endText.isEmpty()) {
+                size - 1L
+            } else {
+                endText.toLongOrNull() ?: return null
+            }
             if (start < 0L || start >= size || end < start) return null
             // RFC 允许客户端请求的末尾超出实体长度，服务端应截断到最后一个字节。
             if (end >= size) {

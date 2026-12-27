@@ -61,6 +61,9 @@ class TorrentStreamServerRangeTest {
         assertNull(TorrentStreamServer.parseRange("bytes=20-10", 100L))
         assertNull(TorrentStreamServer.parseRange("items=0-10", 100L))
         assertNull(TorrentStreamServer.parseRange("bytes=0-10,20-30", 100L))
+        assertNull(TorrentStreamServer.parseRange("bytes=10-invalid", 100L))
+        assertNull(TorrentStreamServer.parseRange("bytes=10-20-30", 100L))
+        assertNull(TorrentStreamServer.parseRange("bytes=9223372036854775808-", 100L))
         assertNull(TorrentStreamServer.parseRange("bytes=0-10", 0L))
     }
 }

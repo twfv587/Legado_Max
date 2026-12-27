@@ -294,12 +294,13 @@ object MagnetTorrentEngine {
 
     /** 暂停当前会话中的全部磁力任务。 */
     fun pauseAll() {
-        handles.values.forEach { handle -> runCatching { if (handle.isValid()) handle.pause() } }
+        // 也要暂停尚未收到 MetadataReceived 的任务；这些任务此时还没有进入 handles。
+        sessionManager?.pause()
     }
 
-    /** 恢复当前会话中的全部磁力任务。 */
+    /** 恢复当前会话中的全部磁力任务，包括仍在获取元数据的任务。 */
     fun resumeAll() {
-        handles.values.forEach { handle -> runCatching { if (handle.isValid()) handle.resume() } }
+        sessionManager?.resume()
     }
 
     fun resume(infoHash: String) {
