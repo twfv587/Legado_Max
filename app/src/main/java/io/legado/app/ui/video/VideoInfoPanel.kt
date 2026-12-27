@@ -47,7 +47,7 @@ internal fun VideoInfoPanel(
     onQuality: () -> Unit,
     onSpeed: () -> Unit,
     onPortrait: () -> Unit,
-    onFloat: () -> Unit,
+    onLandscapeFullscreen: () -> Unit,
     onTimer: () -> Unit,
     onVolume: (Int) -> Unit,
     onEpisode: (Int) -> Unit,
@@ -92,7 +92,7 @@ internal fun VideoInfoPanel(
             InfoAction("画质", qualityLabel, onQuality)
             InfoAction("倍速", speedLabel, onSpeed)
             InfoAction("竖屏", "全屏播放", onPortrait)
-            InfoAction("小窗", "悬浮播放", onFloat)
+            InfoAction("全屏", "横屏播放", onLandscapeFullscreen)
             InfoAction("定时", timerLabel, onTimer)
         }
 
