@@ -654,6 +654,10 @@
             android:name=".service.DownloadService"
             android:foregroundServiceType="dataSync" />
         <service
+            android:name=".service.MagnetDownloadService"
+            android:exported="false"
+            android:foregroundServiceType="dataSync" />
+        <service
             android:name=".service.AutoTaskService"
             android:foregroundServiceType="dataSync|shortService"
             tools:targetApi="vanilla_ice_cream" />

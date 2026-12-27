@@ -2889,4 +2889,7 @@ Night: %5$s / %6$s / %7$s / %8$s</string>
     <string name="magnet_non_video">非视频文件</string>
     <string name="magnet_error">操作失败：%1$s</string>
 
+
+    <string name="magnet_download_running">磁力任务运行中</string>
+    <string name="magnet_download_notification">离开页面后仍会继续接收已选择的视频数据</string>
 </resources>

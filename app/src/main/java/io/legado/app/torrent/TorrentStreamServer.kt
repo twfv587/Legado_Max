@@ -80,12 +80,18 @@ object TorrentStreamServer {
             }
 
             val status = if (range.partial) Response.Status.PARTIAL_CONTENT else Response.Status.OK
-            val response = newFixedLengthResponse(
-                status,
-                mimeType(fileName),
-                TorrentRangeInputStream(infoHash, fileIndex, range.start, range.length),
-                range.length,
-            )
+            val response = if (session.method == Method.HEAD) {
+                newFixedLengthResponse(status, mimeType(fileName), "").apply {
+                    addHeader("Content-Length", range.length.toString())
+                }
+            } else {
+                newFixedLengthResponse(
+                    status,
+                    mimeType(fileName),
+                    TorrentRangeInputStream(infoHash, fileIndex, range.start, range.length),
+                    range.length,
+                )
+            }
             response.addHeader("Accept-Ranges", "bytes")
             response.addHeader("Cache-Control", "no-store")
             if (range.partial) {
@@ -108,7 +114,9 @@ object TorrentStreamServer {
         if (header.isNullOrBlank()) return ByteRange(0L, size - 1L, partial = false)
         if (!header.startsWith("bytes=", ignoreCase = true)) return null
 
-        val value = header.substringAfter('=').substringBefore(',').trim()
+        val value = header.substringAfter('=').trim()
+        // 当前服务只实现单段 Range；多段请求明确返回 416，避免误把第一段当作完整响应。
+        if (value.contains(',')) return null
         val parts = value.split('-', limit = 2)
         if (parts.size != 2) return null
 
@@ -123,7 +131,10 @@ object TorrentStreamServer {
             start = parts[0].toLongOrNull() ?: return null
             end = parts[1].toLongOrNull() ?: (size - 1L)
             if (start < 0L || start >= size || end < start) return null
-            if (end >= size) return null
+            // RFC 允许客户端请求的末尾超出实体长度，服务端应截断到最后一个字节。
+            if (end >= size) {
+                end = size - 1L
+            }
         }
         return ByteRange(start, end, partial = true)
     }
@@ -162,7 +173,7 @@ object TorrentStreamServer {
         }
 
         override fun read(buffer: ByteArray, offset: Int, length: Int): Int {
-            if (offset < 0 || length < 0 || offset + length > buffer.size) {
+            if (offset < 0 || length < 0 || offset > buffer.size - length) {
                 throw IndexOutOfBoundsException()
             }
             if (length == 0) return 0

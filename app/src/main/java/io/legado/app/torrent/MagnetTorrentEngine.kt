@@ -51,7 +51,7 @@ object MagnetTorrentEngine {
 
     private val lock = Any()
     private val ioScope = CoroutineScope(SupervisorJob() + Dispatchers.IO)
-    private val _events = MutableSharedFlow<Event>(extraBufferCapacity = 32)
+    private val _events = MutableSharedFlow<Event>(replay = 16, extraBufferCapacity = 32)
     val events = _events.asSharedFlow()
 
     @Volatile
@@ -289,6 +289,16 @@ object MagnetTorrentEngine {
 
     fun pause(infoHash: String) {
         requireHandle(infoHash).pause()
+    }
+
+    /** 暂停当前会话中的全部磁力任务。 */
+    fun pauseAll() {
+        handles.values.forEach { handle -> runCatching { if (handle.isValid()) handle.pause() } }
+    }
+
+    /** 恢复当前会话中的全部磁力任务。 */
+    fun resumeAll() {
+        handles.values.forEach { handle -> runCatching { if (handle.isValid()) handle.resume() } }
     }
 
     fun resume(infoHash: String) {

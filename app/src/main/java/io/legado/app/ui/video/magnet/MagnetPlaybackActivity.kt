@@ -11,15 +11,14 @@ import io.legado.app.R
 import io.legado.app.base.BaseActivity
 import io.legado.app.databinding.ActivityMagnetPlaybackBinding
 import io.legado.app.torrent.MagnetTorrentEngine
-import io.legado.app.torrent.TorrentStreamServer
 import io.legado.app.ui.video.VideoPlayerActivity
+import io.legado.app.service.MagnetDownloadService
 import kotlinx.coroutines.CancellationException
 import kotlinx.coroutines.Dispatchers
 import kotlinx.coroutines.Job
 import kotlinx.coroutines.delay
 import kotlinx.coroutines.launch
 import kotlinx.coroutines.withContext
-import java.io.File
 
 class MagnetPlaybackActivity : BaseActivity<ActivityMagnetPlaybackBinding>(
     fullScreen = false,
@@ -88,13 +87,7 @@ class MagnetPlaybackActivity : BaseActivity<ActivityMagnetPlaybackBinding>(
 
         lifecycleScope.launch {
             try {
-                MagnetTorrentEngine.start()
-                withContext(Dispatchers.IO) {
-                    MagnetTorrentEngine.addMagnet(
-                        magnetUri,
-                        File(filesDir, "magnet_torrents"),
-                    )
-                }
+                MagnetDownloadService.start(this@MagnetPlaybackActivity, magnetUri)
                 binding.tvStatus.text = getString(R.string.magnet_waiting_metadata)
                 metadataTimeoutJob = lifecycleScope.launch {
                     delay(120_000L)
