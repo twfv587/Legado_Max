@@ -32,10 +32,10 @@ object SurfaceMaterialConfig {
 
     const val PREF_PROFILES_CARD = "surfaceCardProfilesV2"
     const val PREF_PROFILES_CONTAINER = "surfaceContainerProfilesV2"
-    private const val PREF_ACTIVE_CARD_DAY = "surfaceCardActiveDayV2"
-    private const val PREF_ACTIVE_CARD_NIGHT = "surfaceCardActiveNightV2"
-    private const val PREF_ACTIVE_CONTAINER_DAY = "surfaceContainerActiveDayV2"
-    private const val PREF_ACTIVE_CONTAINER_NIGHT = "surfaceContainerActiveNightV2"
+    const val PREF_ACTIVE_CARD_DAY = "surfaceCardActiveDayV2"
+    const val PREF_ACTIVE_CARD_NIGHT = "surfaceCardActiveNightV2"
+    const val PREF_ACTIVE_CONTAINER_DAY = "surfaceContainerActiveDayV2"
+    const val PREF_ACTIVE_CONTAINER_NIGHT = "surfaceContainerActiveNightV2"
     private const val PREF_MIGRATED_CARD = "surfaceCardProfilesMigratedV2"
     private const val PREF_MIGRATED_CONTAINER = "surfaceContainerProfilesMigratedV2"
 
