@@ -400,3 +400,11 @@ BT 任务仅处理用户主动添加且有权访问的资源。下载行为应�
 - Release S Universal 构建在 `MagnetVideoPlayerActivity.kt` 的 `onDestroy()` 处失败，原因是调用 `TorrentStreamServer.stop()` 时缺少 `io.legado.app.torrent.TorrentStreamServer` 的 import。
 - 已在 `MagnetVideoPlayerActivity.kt` 补充正确 import；未改动 BT 引擎、普通播放器或后台下载生命周期。
 - 修复提交后必须重新通过 Release S Universal 构建及 Quick Lint/Compile 检查，才进入真机测试；磁力流式播放仍未完成设备验收。
+
+
+### 2026-12-28：撤回独立 LibVLC 磁力播放器
+- 根据真机反馈，独立 LibVLC 播放器无法正常打开，且完整 LibVLC 原生依赖明显增加 Universal APK 体积，因此撤回该播放器实现。
+- 已恢复制作独立播放器之前的磁力播放交接方式：磁力文件仍通过原有 `TorrentStreamServer` 提供本地流地址，再交给原有 `VideoPlayerActivity`。
+- 已移除 `MagnetVideoPlayerActivity.kt`、LibVLC Gradle 依赖、版本目录条目、Manifest Activity 注册及 ProGuard keep 规则。
+- 保留原有 BT 引擎、Range 流服务、磁力任务服务和普通播放器实现；不回退整个开发分支，也不改动普通视频播放器。
+- 本次变更需要重新执行 Release S Universal 构建；成功后再核对 APK 体积并安排真机回归测试。此前独立 LibVLC 版本不要继续安装测试。
