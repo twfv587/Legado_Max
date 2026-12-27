@@ -5675,3 +5675,11 @@
 
 - 已完成源码级修改并同步本进度文档。
 - Quick Lint / Kotlin 编译、Release S Universal APK 构建和真机日夜主题验收仍需以本次提交对应的 Actions 与安装结果为准。
+
+
+## Phase 44：恢复 Release S 构建检查
+
+- 清理应用图标切换功能删除后遗留的备份/恢复引用：从 `BackupConfig` 移除已不存在的 `PreferKey.launcherIcon`，从 `Restore` 移除 `LauncherIconHelp` 导入及恢复时切换图标的调用；不恢复图标切换功能。
+- 修复「我的」设置分组卡片的 Compose 导入：移除无效的顶层 `matchParentSize` 导入，继续在 `BoxScope` 内容作用域内使用该扩展。
+- 本次仅处理编译阻塞，不改变主题、卡片/容器视觉和交互，也不修改底栏。
+- 待重新执行 Quick Lint / Compile 与 Release S Universal 构建，并进行真机验收。
