@@ -1,6 +1,7 @@
 package io.legado.app.torrent
 
 import fi.iki.elonen.NanoHTTPD
+import io.legado.app.constant.AppLog
 import java.io.EOFException
 import java.io.IOException
 import java.io.InputStream
@@ -58,6 +59,10 @@ object TorrentStreamServer {
             }
 
         override fun serve(session: IHTTPSession): Response {
+            val rangeHeader = session.headers["range"]
+            AppLog.putDebug(
+                "[磁力流服务] HTTP请求：method=${session.method}, range=${rangeHeader ?: "none"}, fileIndex=$fileIndex"
+            )
             if (session.method != Method.GET && session.method != Method.HEAD) {
                 return newFixedLengthResponse(Response.Status.METHOD_NOT_ALLOWED, "text/plain", "Method not allowed")
             }
@@ -73,13 +78,17 @@ object TorrentStreamServer {
                 return newFixedLengthResponse(Response.Status.NOT_FOUND, "text/plain", "Not found")
             }
 
-            val range = parseRange(session.headers["range"], fileSize)
+            val range = parseRange(rangeHeader, fileSize)
             if (range == null) {
+                AppLog.putDebug("[磁力流服务] 拒绝无效Range：header=$rangeHeader, fileSize=$fileSize")
                 return newFixedLengthResponse(Response.Status.RANGE_NOT_SATISFIABLE, "text/plain", "Invalid range")
                     .apply { addHeader("Content-Range", "bytes */$fileSize") }
             }
 
             val status = if (range.partial) Response.Status.PARTIAL_CONTENT else Response.Status.OK
+            AppLog.putDebug(
+                "[磁力流服务] HTTP响应：status=$status, start=${range.start}, end=${range.end}, length=${range.length}, mime=${mimeType(fileName)}"
+            )
             val response = if (session.method == Method.HEAD) {
                 newFixedLengthResponse(status, mimeType(fileName), "").apply {
                     addHeader("Content-Length", range.length.toString())
@@ -189,6 +198,7 @@ object TorrentStreamServer {
                 64L * 1024L,
             ).toInt()
 
+            val waitStartedAt = System.nanoTime()
             val ready = try {
                 MagnetTorrentEngine.awaitRangeDownloaded(
                     infoHash = infoHash,
@@ -197,17 +207,50 @@ object TorrentStreamServer {
                     length = chunkLength.toLong(),
                 )
             } catch (error: Throwable) {
+                AppLog.putDebug(
+                    "[磁力流服务] 等待BT分块异常：fileIndex=$fileIndex, offset=$position, length=$chunkLength",
+                    error,
+                )
                 throw IOException("BT 下载任务已失效", error)
             }
-            if (!ready) throw IOException("等待 BT 视频分块超时")
+            val waitedMs = (System.nanoTime() - waitStartedAt) / 1_000_000L
+            if (!ready) {
+                AppLog.putDebug(
+                    "[磁力流服务] 等待BT分块超时：fileIndex=$fileIndex, offset=$position, length=$chunkLength, waitedMs=$waitedMs"
+                )
+                throw IOException("等待 BT 视频分块超时")
+            }
+            if (waitedMs >= 1_000L) {
+                AppLog.putDebug(
+                    "[磁力流服务] BT分块就绪：fileIndex=$fileIndex, offset=$position, length=$chunkLength, waitedMs=$waitedMs"
+                )
+            }
 
-            val file = MagnetTorrentEngine.streamFile(infoHash, fileIndex)
+            val file = try {
+                MagnetTorrentEngine.streamFile(infoHash, fileIndex)
+            } catch (error: Throwable) {
+                AppLog.putDebug("[磁力流服务] 获取BT落盘文件失败：fileIndex=$fileIndex", error)
+                throw IOException("无法打开 BT 视频文件", error)
+            }
             val access = randomAccessFile ?: RandomAccessFile(file, "r").also {
                 randomAccessFile = it
             }
             access.seek(position)
-            val count = access.read(buffer, offset, chunkLength)
-            if (count <= 0) throw EOFException("BT 视频文件尚未写入请求的数据")
+            val count = try {
+                access.read(buffer, offset, chunkLength)
+            } catch (error: Throwable) {
+                AppLog.putDebug(
+                    "[磁力流服务] 读取BT文件异常：fileIndex=$fileIndex, offset=$position, length=$chunkLength",
+                    error,
+                )
+                throw error
+            }
+            if (count <= 0) {
+                AppLog.putDebug(
+                    "[磁力流服务] BT文件数据未落盘：fileIndex=$fileIndex, offset=$position, expected=$chunkLength, fileLength=${file.length()}"
+                )
+                throw EOFException("BT 视频文件尚未写入请求的数据")
+            }
             position += count
             return count
         }
