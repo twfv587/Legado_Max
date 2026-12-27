@@ -1,6 +1,7 @@
 package io.legado.app.ui.widget
 
 import android.content.Context
+import android.content.SharedPreferences
 import android.graphics.Color
 import android.graphics.drawable.GradientDrawable
 import android.util.AttributeSet
@@ -8,6 +9,7 @@ import android.view.View
 import android.view.ViewOutlineProvider
 import android.widget.FrameLayout
 import io.legado.app.help.config.SurfaceMaterialConfig
+import io.legado.app.utils.defaultSharedPreferences
 
 /**
  * Native Android View surface for cards and page containers.
@@ -26,11 +28,43 @@ class MaterialSurfaceView @JvmOverloads constructor(
     private var target: String = SurfaceMaterialConfig.TARGET_CARD
     private var cornerRadiusPx: Float = 14f * resources.displayMetrics.density
 
+    private val preferenceListener = SharedPreferences.OnSharedPreferenceChangeListener { _, key ->
+        if (key in materialPreferenceKeys()) {
+            post { refreshMaterial() }
+        }
+    }
+
     init {
         clipChildren = true
         clipToPadding = true
         setWillNotDraw(false)
         applyMaterial()
+    }
+
+    override fun onAttachedToWindow() {
+        super.onAttachedToWindow()
+        context.defaultSharedPreferences.registerOnSharedPreferenceChangeListener(preferenceListener)
+        refreshMaterial()
+    }
+
+    override fun onDetachedFromWindow() {
+        context.defaultSharedPreferences.unregisterOnSharedPreferenceChangeListener(preferenceListener)
+        super.onDetachedFromWindow()
+    }
+
+    private fun materialPreferenceKeys(): Set<String> = when (target) {
+        SurfaceMaterialConfig.TARGET_CARD -> setOf(
+            SurfaceMaterialConfig.PREF_CARD_EFFECT,
+            SurfaceMaterialConfig.PREF_CARD_BACKGROUND,
+            SurfaceMaterialConfig.PREF_CARD_OPACITY,
+            SurfaceMaterialConfig.PREF_CARD_BORDER,
+        )
+        else -> setOf(
+            SurfaceMaterialConfig.PREF_CONTAINER_EFFECT,
+            SurfaceMaterialConfig.PREF_CONTAINER_BACKGROUND,
+            SurfaceMaterialConfig.PREF_CONTAINER_OPACITY,
+            SurfaceMaterialConfig.PREF_CONTAINER_BORDER,
+        )
     }
 
     /** Selects the independent card or page-container configuration. */
