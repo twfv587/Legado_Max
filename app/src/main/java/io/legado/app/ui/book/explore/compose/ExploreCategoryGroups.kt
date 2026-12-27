@@ -69,10 +69,10 @@ internal fun ExploreCategoryGroups(
             horizontalArrangement = Arrangement.spacedBy(8.dp),
         ) {
             selectableKinds.forEachIndexed { index, kind ->
-                FilterChip(
+                UnifiedExploreCategoryChip(
+                    text = kind.title,
                     selected = selectedIndex == index,
                     onClick = { onCategorySelected(index) },
-                    label = { Text(kind.title, maxLines = 1, overflow = TextOverflow.Ellipsis) },
                 )
             }
         }
