@@ -198,6 +198,19 @@ class ExploreFragment() :
      * 新版发现作品列表统一点击入口。
      * 视频作品必须像首页一样直接交给正式播放器入口；普通作品继续进入详情页。
      */
+    private fun openModernBookDetail(book: io.legado.app.data.entities.SearchBook) {
+        val playlistId = VideoPlay.registerVideoPlaylist(
+            modernController.books, book.bookUrl, book.origin
+        )
+        startActivity<NewBookDetailActivity> {
+            putExtra("name", book.name)
+            putExtra("author", book.author)
+            putExtra("bookUrl", book.bookUrl)
+            putExtra("origin", book.origin)
+            playlistId?.let { putExtra("videoPlaylistId", it) }
+        }
+    }
+
     private fun openModernWork(book: io.legado.app.data.entities.SearchBook) {
         val fallbackOrigin = modernExploreSourceUrl?.takeIf { it.isNotBlank() } ?: book.origin
         val resolvedOrigin = book.origin.takeIf { it.isNotBlank() } ?: fallbackOrigin
@@ -218,16 +231,7 @@ class ExploreFragment() :
             )
             VideoPlay.openSearchBook(requireActivity(), playbackBook, playlistBooks)
         } else {
-            val playlistId = VideoPlay.registerVideoPlaylist(
-                modernController.books, book.bookUrl, book.origin
-            )
-            startActivity<NewBookDetailActivity> {
-                putExtra("name", book.name)
-                putExtra("author", book.author)
-                putExtra("bookUrl", book.bookUrl)
-                putExtra("origin", book.origin)
-                playlistId?.let { putExtra("videoPlaylistId", it) }
-            }
+            openModernBookDetail(book)
         }
     }
 
@@ -255,7 +259,7 @@ class ExploreFragment() :
                 showDialogFragment(GroupSelectDialog(0, REQUEST_CODE_ADD_ALL_TO_SHELF))
             },
             onShowBlockRuleClick = { showModernBlockRuleConfig() },
-            onShowBookInfo = { book -> openModernWork(book) },
+            onShowBookInfo = { book -> openModernBookDetail(book) },
             onOpenBook = { book -> openModernWork(book) },
             onOpenProfile = { profile ->
                 startActivity<ProfileDetailActivity> {
