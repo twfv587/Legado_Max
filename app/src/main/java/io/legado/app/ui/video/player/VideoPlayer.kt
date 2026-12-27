@@ -142,6 +142,8 @@ class VideoPlayer : StandardGSYVideoPlayer {
     // 音量/亮度手势：所有数值都以 ACTION_DOWN 时的基准计算，避免重复累加。
     private val mAudioManager: AudioManager by lazy { context.getSystemService(Context.AUDIO_SERVICE) as AudioManager }
     private var gestureStartBrightness = 0.5f
+    private var floatingBrightness = 0.5f
+    var onFloatingBrightnessChanged: ((Float) -> Unit)? = null
     private var lastGestureTipPercent = -1
     private var lastAppliedGestureVolume = -1
     /** 播放画面中央区域上下滑动切换目录/列表视频。 */
@@ -252,6 +254,7 @@ class VideoPlayer : StandardGSYVideoPlayer {
         val activity = CommonUtil.scanForActivity(context) ?: return 0.5f
         val windowBrightness = activity.window.attributes.screenBrightness
         if (windowBrightness >= 0f) return windowBrightness.coerceIn(0.01f, 1f)
+        if (onFloatingBrightnessChanged != null) return floatingBrightness
         val systemBrightness = runCatching {
             Settings.System.getInt(
                 context.contentResolver,
@@ -308,11 +311,10 @@ class VideoPlayer : StandardGSYVideoPlayer {
             cancelProgressTimer()
             return
         }
-        val curWidth = if (CommonUtil.getCurrentScreenLand(getActivityContext() as Activity)) {
-            mScreenHeight
-        } else {
-            mScreenWidth
-        }
+        val hostActivity = CommonUtil.scanForActivity(context) as? Activity
+        val isLandscape = hostActivity?.let { CommonUtil.getCurrentScreenLand(it) }
+            ?: (resources.configuration.orientation == Configuration.ORIENTATION_LANDSCAPE)
+        val curWidth = if (isLandscape) mScreenHeight else mScreenWidth
 
         // 灵敏度只影响横向手势门槛；纵向音量/亮度仍使用原始阈值。
         val horizontalThreshold =
@@ -435,6 +437,9 @@ class VideoPlayer : StandardGSYVideoPlayer {
                 attributes.screenBrightness = brightness
                 activity.window.attributes = attributes
             }
+        } else {
+            floatingBrightness = brightness
+            onFloatingBrightnessChanged?.invoke(brightness)
         }
         return (brightness * 100).toInt()
     }
@@ -1638,6 +1643,11 @@ class VideoPlayer : StandardGSYVideoPlayer {
         addTextureView()
         gsyVideoManager.setListener(this)
         checkoutState()
+    }
+
+    /** 悬浮窗口只通过顶部独立拖动把手切换控制层，画面区域完整交给播放器手势识别。 */
+    fun toggleFloatingControls() {
+        onClickUiToggle(null)
     }
 
     var needDestroy: Boolean = true
