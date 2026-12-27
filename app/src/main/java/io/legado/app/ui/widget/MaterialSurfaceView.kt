@@ -16,10 +16,10 @@ import kotlin.math.roundToInt
 /**
  * Shared native Android surface for work cards and page containers.
  *
- * Glass/frosted modes use a per-surface local snapshot. The sampler captures only
- * the surface's window rectangle, excludes that surface itself, and feeds a bitmap
- * proxy to LiquidGlass. The LiquidGlass library therefore never redraws the Activity
- * hierarchy for every card on every frame.
+ * Glass/frosted modes receive a local crop from one shared, downsampled window snapshot.
+ * MaterialSurfaceSamplingManager captures the root hierarchy once per sampling interval,
+ * with all material surfaces excluded, then distributes local bitmap crops to LiquidGlass.
+ * No individual card/container triggers a full Activity hierarchy draw.
  */
 open class MaterialSurfaceView @JvmOverloads constructor(
     context: Context,
