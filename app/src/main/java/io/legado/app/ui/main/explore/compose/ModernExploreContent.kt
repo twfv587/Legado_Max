@@ -68,6 +68,7 @@ import io.legado.app.ui.book.explore.compose.EXPLORE_LAYOUT_GRID
 import io.legado.app.ui.book.explore.compose.ExploreShowActions
 import io.legado.app.ui.book.explore.compose.ExploreShowController
 import io.legado.app.ui.book.explore.compose.WorkListContent
+import io.legado.app.ui.book.explore.compose.UnifiedExploreCategoryChip
 import io.legado.app.ui.theme.AppDimens
 import io.legado.app.ui.theme.pageTopBarBackground
 import io.legado.app.ui.theme.pageTopBarColors
@@ -88,37 +89,6 @@ private data class ModernTagItem(
 /** 只有真实 URL 分类可以作为发现列表入口；select/button/text/toggle 留在设置表单。 */
 private fun ModernTagItem.isLoadableTag(): Boolean = url != null && kind.type == ExploreKind.Type.url
 
-@Composable
-private fun ModernCategoryChip(
-    text: String,
-    selected: Boolean,
-    onClick: () -> Unit,
-) {
-    val shape = RoundedCornerShape(9.dp)
-    Surface(
-        onClick = onClick,
-        shape = shape,
-        color = if (selected) MaterialTheme.colorScheme.primaryContainer
-        else MaterialTheme.colorScheme.surfaceContainerLow,
-        border = BorderStroke(
-            1.dp,
-            if (selected) MaterialTheme.colorScheme.primary.copy(alpha = 0.56f)
-            else MaterialTheme.colorScheme.outlineVariant,
-        ),
-        tonalElevation = 0.dp,
-        shadowElevation = 0.dp,
-    ) {
-        Text(
-            text = text,
-            modifier = Modifier.padding(horizontal = 12.dp, vertical = 8.dp),
-            color = if (selected) MaterialTheme.colorScheme.onPrimaryContainer
-            else MaterialTheme.colorScheme.onSurfaceVariant,
-            fontSize = 13.sp,
-            maxLines = 1,
-            overflow = TextOverflow.Ellipsis,
-        )
-    }
-}
 
 /** 分类项解析结果。 */
 private class ModernTagModel(val items: List<ModernTagItem>)
@@ -454,7 +424,7 @@ fun ModernExploreContent(
                                             verticalArrangement = androidx.compose.foundation.layout.Arrangement.spacedBy(8.dp),
                                         ) {
                                             items.forEach { item ->
-                                                ModernCategoryChip(
+                                                UnifiedExploreCategoryChip(
                                                     text = item.text,
                                                     selected = item.url == selectedTagUrl,
                                                     onClick = {
@@ -509,7 +479,7 @@ fun ModernExploreContent(
                                         verticalArrangement = androidx.compose.foundation.layout.Arrangement.spacedBy(8.dp),
                                     ) {
                                         visibleLegacyCategories.forEach { (index, kind) ->
-                                            ModernCategoryChip(
+                                            UnifiedExploreCategoryChip(
                                                 text = kind.title,
                                                 selected = controller.currentCategoryIndex == index,
                                                 onClick = {
