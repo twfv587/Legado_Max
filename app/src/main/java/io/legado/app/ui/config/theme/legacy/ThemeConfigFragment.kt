@@ -308,6 +308,10 @@ class ThemeConfigFragment :
 
             "shareNoteTemplateManage" -> startActivity<ShareNoteTemplateManageActivity>()
 
+            "surfaceCardManage" -> startActivity<SurfaceMaterialManageActivity> {
+                putExtra(SurfaceMaterialManageActivity.EXTRA_TARGET, SurfaceMaterialConfig.TARGET_CARD)
+            }
+
             "surfaceContainerManage" -> startActivity<SurfaceMaterialManageActivity>()
 
             "navigationBarManage" -> startActivity<NavigationBarManageActivity>()
