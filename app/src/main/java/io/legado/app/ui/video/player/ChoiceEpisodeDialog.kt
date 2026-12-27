@@ -107,7 +107,7 @@ class ChoiceEpisodeDialog(private val mContext: Context) :
         dialogWindow.setAttributes(lp)
     }
 
-    /** 带封面的视频作品列表：横竖屏统一采用贴近底边的横向卡片。 */
+    /** 列表选集复用新版共享网格作品卡片，封面加载、材质和文字样式统一由通用卡片管理。 */
     fun initVideoList(
         data: List<SearchBook>,
         onItemClickListener: OnListItemClickListener,
@@ -116,46 +116,26 @@ class ChoiceEpisodeDialog(private val mContext: Context) :
         horizontal: Boolean = false,
     ) {
         this.onItemClickListener = onItemClickListener
-        val inflater = LayoutInflater.from(mContext)
         val display = mContext.resources.displayMetrics
         val density = display.density
         fun dp(value: Int) = (value * density + 0.5f).toInt()
-        val isBlackGold = AppConfig.isNightTheme &&
-            !AppConfig.isEInkMode &&
-            ThemeConfig.getDurConfig(mContext).themeName == "黑金"
-        val accentColor = if (isBlackGold) {
-            ThemeStore.accentColor(mContext)
-        } else {
-            Color.rgb(76, 230, 110)
+
+        val root = LinearLayout(mContext).apply {
+            orientation = LinearLayout.VERTICAL
+            setPadding(dp(12), dp(8), dp(12), dp(8))
+            setBackgroundColor(Color.TRANSPARENT)
         }
-        val panelColor = if (isBlackGold) 0xF017181A.toInt() else 0xE6121212.toInt()
-        val cardColor = if (isBlackGold) 0xFF1B1C1F.toInt() else 0xFF151A22.toInt()
-        val secondaryStrokeColor = if (isBlackGold) 0xFF343438.toInt() else 0x665A6472
-        val contentColor = if (isBlackGold) 0xFFF2F0EB.toInt() else Color.WHITE
-        val videoAdapter = SwitchVideoAdapter(
-            mContext,
-            data,
-            titleProvider = { item ->
-                (if (data.indexOf(item) == initialSelection) "▶ " else "") + item.name
-            },
-            coverProvider = { item -> item.coverUrl },
-            selectedIndex = initialSelection,
-        )
+        val header = TextView(mContext).apply {
+            text = "$title（${data.size}）"
+            setTextColor(ThemeStore.primaryTextColor(mContext))
+            textSize = 14f
+            setPadding(dp(4), dp(2), dp(4), dp(8))
+        }
+        root.addView(header, LinearLayout.LayoutParams(
+            ViewGroup.LayoutParams.WRAP_CONTENT, ViewGroup.LayoutParams.WRAP_CONTENT
+        ))
+
         if (horizontal) {
-            val root = LinearLayout(mContext).apply {
-                orientation = LinearLayout.VERTICAL
-                setPadding(dp(12), dp(8), dp(12), dp(8))
-                setBackgroundColor(panelColor)
-            }
-            val header = TextView(mContext).apply {
-                text = "$title（${data.size}）"
-                setTextColor(if (isBlackGold) 0xFFF2F0EB.toInt() else 0xCCFFFFFF.toInt())
-                textSize = 14f
-                setPadding(dp(4), dp(2), dp(4), dp(8))
-            }
-            root.addView(header, LinearLayout.LayoutParams(
-                ViewGroup.LayoutParams.WRAP_CONTENT, ViewGroup.LayoutParams.WRAP_CONTENT
-            ))
             val scroll = HorizontalScrollView(mContext).apply {
                 isHorizontalScrollBarEnabled = false
                 overScrollMode = View.OVER_SCROLL_NEVER
@@ -163,82 +143,78 @@ class ChoiceEpisodeDialog(private val mContext: Context) :
             val cards = LinearLayout(mContext).apply { orientation = LinearLayout.HORIZONTAL }
             data.forEachIndexed { position, item ->
                 val selected = position == initialSelection
-                val card = LinearLayout(mContext).apply {
-                    orientation = LinearLayout.VERTICAL
-                    background = GradientDrawable().apply {
-                        setColor(cardColor)
-                        cornerRadius = dp(12).toFloat()
-                        setStroke(dp(if (selected) 3 else 1), if (selected) accentColor else secondaryStrokeColor)
-                    }
-                    setPadding(dp(3), dp(3), dp(3), dp(3))
-                    isClickable = true
-                    isFocusable = true
-                }
-                val cover = ImageView(mContext).apply {
-                    scaleType = ImageView.ScaleType.CENTER_CROP
-                    contentDescription = item.name
-                }
-                item.coverUrl?.takeIf { it.isNotBlank() }?.let { url ->
-                    Glide.with(mContext).load(url).centerCrop().into(cover)
-                }
-                card.addView(cover, LinearLayout.LayoutParams(
-                    ViewGroup.LayoutParams.MATCH_PARENT, 0, 1f
-                ))
-                val label = TextView(mContext).apply {
-                    text = item.name
-                    setTextColor(contentColor)
-                    textSize = 13f
-                    maxLines = 1
-                    ellipsize = android.text.TextUtils.TruncateAt.END
-                    gravity = Gravity.CENTER_VERTICAL
-                    setTypeface(null, if (selected) Typeface.BOLD else Typeface.NORMAL)
-                    setPadding(dp(8), 0, dp(6), 0)
-                    if (selected) setCompoundDrawablesWithIntrinsicBounds(0, 0, R.drawable.ic_play_24dp, 0)
-                }
-                card.addView(label, LinearLayout.LayoutParams(
-                    ViewGroup.LayoutParams.MATCH_PARENT, dp(34)
-                ))
-                cards.addView(card, LinearLayout.LayoutParams(dp(184), dp(132)).apply {
+                val card = io.legado.app.ui.book.explore.compose.NativeWorkGridCardView(mContext)
+                card.bind(
+                    book = item,
+                    data = item.toWorkCardData(),
+                    aspectOverride = 16f / 9f,
+                    coverSlotHeightDp = null,
+                    showTitleBelow = true,
+                    titleOnCover = if (selected) "正在播放" else null,
+                    extras = io.legado.app.ui.widgets.work.WorkGridExtras(),
+                    onClick = {
+                        dismiss()
+                        this@ChoiceEpisodeDialog.onItemClickListener?.onItemClick(position)
+                    },
+                    onLongClick = null,
+                )
+                cards.addView(card, LinearLayout.LayoutParams(dp(184), ViewGroup.LayoutParams.WRAP_CONTENT).apply {
                     marginEnd = dp(10)
                 })
-                card.setOnClickListener {
-                    dismiss()
-                    this@ChoiceEpisodeDialog.onItemClickListener?.onItemClick(position)
-                }
             }
             scroll.addView(cards, ViewGroup.LayoutParams(
-                ViewGroup.LayoutParams.WRAP_CONTENT, ViewGroup.LayoutParams.MATCH_PARENT
+                ViewGroup.LayoutParams.WRAP_CONTENT, ViewGroup.LayoutParams.WRAP_CONTENT
             ))
             root.addView(scroll, LinearLayout.LayoutParams(
                 ViewGroup.LayoutParams.MATCH_PARENT, 0, 1f
             ))
-            setContentView(root)
-            window?.setBackgroundDrawableResource(android.R.color.transparent)
-            window?.setDimAmount(0.35f)
-            window?.setLayout(ViewGroup.LayoutParams.MATCH_PARENT, dp(176))
-            // 底部控制栏由 Activity 在弹窗显示期间收起，卡片列表直接贴近屏幕底边。
-            window?.setGravity(Gravity.BOTTOM)
-            window?.attributes = window?.attributes?.apply { y = 0 }
         } else {
-            val view: View = inflater.inflate(R.layout.switch_episode_video_dialog, null)
-            view.findViewById<TextView>(R.id.listCount).text = "$title（${data.size}）"
-            listView = view.findViewById(R.id.switch_dialog_list)
-            // 底部弹窗高度小于全屏，列表使用剩余空间，避免标题挤出窗口。
-            listView!!.layoutParams = LinearLayout.LayoutParams(
-                ViewGroup.LayoutParams.MATCH_PARENT, 0, 1f
-            )
-            setContentView(view)
-            listView!!.adapter = videoAdapter
-            if (initialSelection in data.indices) {
-                listView!!.setSelectionFromTop(initialSelection, 0)
+            val recycler = androidx.recyclerview.widget.RecyclerView(mContext).apply {
+                layoutManager = androidx.recyclerview.widget.LinearLayoutManager(mContext)
+                overScrollMode = View.OVER_SCROLL_NEVER
+                adapter = object : androidx.recyclerview.widget.RecyclerView.Adapter<PlaylistCardHolder>() {
+                    override fun getItemCount() = data.size
+                    override fun onCreateViewHolder(parent: ViewGroup, viewType: Int): PlaylistCardHolder {
+                        val card = io.legado.app.ui.book.explore.compose.NativeWorkRowCardView(mContext)
+                        return PlaylistCardHolder(card)
+                    }
+                    override fun onBindViewHolder(holder: PlaylistCardHolder, position: Int) {
+                        val item = data[position]
+                        holder.card.bind(
+                            book = item,
+                            data = item.toWorkCardData(),
+                            extras = io.legado.app.ui.widgets.work.WorkRowExtras(),
+                            onClick = {
+                                dismiss()
+                                this@ChoiceEpisodeDialog.onItemClickListener?.onItemClick(position)
+                            },
+                            onLongClick = null,
+                        )
+                        holder.itemView.isSelected = position == initialSelection
+                    }
+                }
             }
-            listView!!.onItemClickListener = this@ChoiceEpisodeDialog.OnItemClickListener()
-            window?.setBackgroundDrawableResource(android.R.color.transparent)
-            window?.setDimAmount(0.35f)
-            window?.setLayout(ViewGroup.LayoutParams.MATCH_PARENT, (display.heightPixels * 0.58f).toInt())
-            window?.setGravity(Gravity.BOTTOM)
+            root.addView(recycler, LinearLayout.LayoutParams(
+                ViewGroup.LayoutParams.MATCH_PARENT, 0, 1f
+            ))
+            if (initialSelection in data.indices) {
+                recycler.scrollToPosition(initialSelection)
+            }
         }
+
+        setContentView(root)
+        window?.setBackgroundDrawableResource(android.R.color.transparent)
+        window?.setDimAmount(0.35f)
+        window?.setLayout(
+            if (horizontal) ViewGroup.LayoutParams.MATCH_PARENT else (display.widthPixels * 0.92f).toInt(),
+            if (horizontal) dp(196) else (display.heightPixels * 0.72f).toInt(),
+        )
+        window?.setGravity(if (horizontal) Gravity.BOTTOM else Gravity.CENTER)
     }
+
+    private class PlaylistCardHolder(
+        val card: io.legado.app.ui.book.explore.compose.NativeWorkRowCardView,
+    ) : androidx.recyclerview.widget.RecyclerView.ViewHolder(card)
 
     private inner class OnItemClickListener : AdapterView.OnItemClickListener {
         override fun onItemClick(
