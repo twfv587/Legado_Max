@@ -189,6 +189,8 @@ class VideoPlayerActivity :
 
     // 标记当前实例正被新实例替换，跳过 finish 弹窗和 onDestroy 中的 saveRead
     private var isFinishingDueToReplacement = false
+    /** 当前播放器媒体已交给 VideoPlayService，Activity 销毁时不得释放共享媒体。 */
+    private var isPlayerTransferredToService = false
     private val bookSourceEditResult =
         registerForActivityResult(StartActivityContract(BookSourceEditActivity::class.java)) {
             if (it.resultCode == RESULT_OK) {
@@ -1493,13 +1495,15 @@ class VideoPlayerActivity :
 
     internal fun startFloatingWindow() {
         VideoPlay.savePlayState(playerView)
+        // 标记播放器已交给服务，Activity 销毁时不能再次释放同一媒体实例。
+        isPlayerTransferredToService = true
         // 启动悬浮窗服务
         val intent = Intent(this, VideoPlayService::class.java).apply {
             putExtra("isNew", false)
         }
         ContextCompat.startForegroundService(this, intent)
         playerView.needDestroy = false
-        finish() // 如果在播放器复刻前活动被销毁，会导致状态继承异常（这里服务创建很快，没发现异常）
+        finish()
     }
 
     override fun observeLiveBus() {
@@ -1643,9 +1647,11 @@ class VideoPlayerActivity :
         }
         // 以下操作的是本实例自己的资源，被替换时也必须执行，否则媒体播放器资源泄漏
         val cacheBookSnapshot = VideoPlay.book?.copy()
-        playerView.getCurrentPlayer().release()
+        if (!isPlayerTransferredToService) {
+            playerView.getCurrentPlayer().release()
+        }
         // 播放器释放后再刷新清单，确保本次播放写入的媒体缓存已可被缓存管理识别。
-        if (!isFinishingDueToReplacement) {
+        if (!isFinishingDueToReplacement && !isPlayerTransferredToService) {
             cacheBookSnapshot?.let { CacheManifestHelper.refreshAsync(it) }
         }
         window.clearFlags(WindowManager.LayoutParams.FLAG_KEEP_SCREEN_ON)
