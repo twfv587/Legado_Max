@@ -12,7 +12,7 @@ import android.widget.ProgressBar
 import android.widget.TextView
 import io.legado.app.data.entities.SearchBook
 import io.legado.app.help.glide.CoverLoader
-import io.legado.app.ui.help.config.SurfaceMaterialConfig
+import io.legado.app.help.config.SurfaceMaterialConfig
 import io.legado.app.ui.widget.MaterialSurfaceView
 import io.legado.app.ui.widgets.work.WorkCardData
 import io.legado.app.ui.widgets.work.WorkRowExtras
@@ -72,17 +72,10 @@ class NativeWorkRowCardView(context: Context) : MaterialSurfaceView(context) {
         gravity = Gravity.CENTER_VERTICAL
         visibility = View.GONE
     }
-    private val progressTrack = FrameLayout(context).apply {
-        background = GradientDrawable().apply {
-            cornerRadius = dp(2).toFloat()
-            setColor(0x557F7F7F)
-        }
-    }
-    private val progressFill = View(context).apply {
-        background = GradientDrawable().apply {
-            cornerRadius = dp(2).toFloat()
-            setColor(0xFF58C48A.toInt())
-        }
+    private val progressTrack = ProgressBar(context, null, android.R.attr.progressBarStyleHorizontal).apply {
+        max = 100
+        progressTintList = android.content.res.ColorStateList.valueOf(0xFF58C48A.toInt())
+        progressBackgroundTintList = android.content.res.ColorStateList.valueOf(0x557F7F7F)
     }
     private val progressPercent = textView(10f, Color.LTGRAY, 1)
     private val chips = textView(10f, Color.LTGRAY, 2)
@@ -93,7 +86,7 @@ class NativeWorkRowCardView(context: Context) : MaterialSurfaceView(context) {
     init {
         setMaterialTarget(SurfaceMaterialConfig.TARGET_CARD)
         setCornerRadiusDp(16f)
-        row.addView(coverFrame, LinearLayout.LayoutParams(dp(116), dp(116) / coverAspect.toIntSafe()))
+        row.addView(coverFrame, LinearLayout.LayoutParams(dp(116), dp(160)))
         coverFrame.addView(cover, FrameLayout.LayoutParams(LayoutParams.MATCH_PARENT, LayoutParams.MATCH_PARENT))
         coverFrame.addView(loading, FrameLayout.LayoutParams(dp(28), dp(28), Gravity.CENTER))
         coverFrame.addView(unread, FrameLayout.LayoutParams(LayoutParams.WRAP_CONTENT, LayoutParams.WRAP_CONTENT, Gravity.TOP or Gravity.END))
@@ -149,8 +142,9 @@ class NativeWorkRowCardView(context: Context) : MaterialSurfaceView(context) {
         title.text = data.title
         subtitle.text = data.subtitle.orEmpty()
         subtitle.visibility = if (data.subtitle.isNullOrBlank()) View.GONE else View.VISIBLE
-        summary.text = data.summary.orEmpty()
-        summary.visibility = if (data.summary.isNullOrBlank()) View.GONE else View.VISIBLE
+        val summaryText = data.summary ?: book.latestChapterTitle?.takeIf(String::isNotBlank)?.let { "更新：$it" }
+        summary.text = summaryText.orEmpty()
+        summary.visibility = if (summaryText.isNullOrBlank()) View.GONE else View.VISIBLE
         update.text = extras.lastUpdate.orEmpty()
         update.visibility = if (extras.lastUpdate.isNullOrBlank()) View.GONE else View.VISIBLE
         chapter.text = extras.readingChapter.orEmpty()
@@ -167,11 +161,7 @@ class NativeWorkRowCardView(context: Context) : MaterialSurfaceView(context) {
         progressRow.visibility = if (progress == null) View.GONE else View.VISIBLE
         if (progress != null) {
             progressPercent.text = "${(progress * 100).toInt()}%"
-            progressTrack.removeAllViews()
-            progressTrack.addView(progressFill, FrameLayout.LayoutParams(
-                (resources.displayMetrics.widthPixels * progress).roundToInt().coerceAtLeast(0),
-                LayoutParams.MATCH_PARENT,
-            ))
+            progressTrack.progress = (progress * 100).roundToInt()
         }
         chips.text = extras.chips.joinToString("  ·  ")
         chips.visibility = if (extras.chips.isEmpty()) View.GONE else View.VISIBLE
@@ -199,6 +189,4 @@ class NativeWorkRowCardView(context: Context) : MaterialSurfaceView(context) {
     ).apply { topMargin = dp(value) }
 
     private fun dp(value: Int): Int = (value * resources.displayMetrics.density).roundToInt()
-
-    private fun Float.toIntSafe(): Int = (this).roundToInt().coerceAtLeast(1)
 }
