@@ -38,8 +38,8 @@ internal fun MySettingsSectionCard(
             .fillMaxWidth()
             .padding(horizontal = AppDimens.panelHorizontalPadding)
     ) {
-        // 背景层使用共享原生容器；matchParentSize 不参与 Box 测量，
-        // 因此分组高度仍完全由实际入口内容决定。
+        // 背景层使用共享原生容器；BoxScope.matchParentSize 不参与 Box 测量，
+        // 因此分组高度仍完全由实际入口内容决定，分组高度由入口内容自然撑开。
         AndroidView(
             modifier = Modifier.matchParentSize(),
             factory = { context ->
