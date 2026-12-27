@@ -207,7 +207,7 @@ class ChoiceEpisodeDialog(private val mContext: Context) :
         window?.setDimAmount(0.35f)
         window?.setLayout(
             if (horizontal) ViewGroup.LayoutParams.MATCH_PARENT else (display.widthPixels * 0.92f).toInt(),
-            if (horizontal) dp(196) else (display.heightPixels * 0.72f).toInt(),
+            if (horizontal) dp(220) else (display.heightPixels * 0.72f).toInt(),
         )
         window?.setGravity(if (horizontal) Gravity.BOTTOM else Gravity.CENTER)
     }
