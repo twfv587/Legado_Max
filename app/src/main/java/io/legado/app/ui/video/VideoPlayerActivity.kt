@@ -1179,6 +1179,7 @@ class VideoPlayerActivity :
         applyPlayerContainerMode(true)
     }
 
+    // 右侧快捷按钮专用入口，避免误用普通全屏切换造成退出全屏。
     /** 从播放器快捷按钮直接进入横屏全屏；已处于竖屏全屏时则切换为横屏。 */
     fun enterLandscapeFullscreen() {
         if (fullscreenTransitionInProgress) return
