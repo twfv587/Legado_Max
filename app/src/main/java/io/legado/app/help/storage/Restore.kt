@@ -49,7 +49,6 @@ import io.legado.app.model.CacheBook
 import io.legado.app.exception.NoStackTraceException
 import io.legado.app.help.CacheManager
 import io.legado.app.help.DirectLinkUpload
-import io.legado.app.help.LauncherIconHelp
 import io.legado.app.help.book.isLocal
 import io.legado.app.help.book.upType
 import io.legado.app.help.book.BookHelp
@@ -311,9 +310,6 @@ object Restore {
 
         withContext(Main) {
             delay(100)
-            if (!BuildConfig.DEBUG) {
-                LauncherIconHelp.changeIcon(appCtx.getPrefString(PreferKey.launcherIcon))
-            }
             ThemeConfig.applyDayNight(appCtx)
         }
     }
