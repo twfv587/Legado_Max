@@ -815,7 +815,7 @@ internal fun ProfileDetailPage(
                 }
             }
         }
-        if (profile != null) item {
+        item {
             ThemeGlassSurface(
                 modifier = Modifier.fillMaxWidth(),
                 shape = RoundedCornerShape(16.dp),
@@ -824,27 +824,31 @@ internal fun ProfileDetailPage(
                     Modifier.fillMaxWidth().padding(10.dp),
                     horizontalArrangement = Arrangement.spacedBy(10.dp),
                 ) {
-                    if (profile.profileType != "maker") {
+                    if (profile == null || profile.profileType != "maker") {
                         Button(onClick = onSearch, modifier = Modifier.weight(1f)) { Text("搜索相关作品") }
                     }
-                    OutlinedButton(
-                        onClick = { onToggleFavorite?.invoke() },
-                        modifier = Modifier.weight(1f),
-                        enabled = onToggleFavorite != null,
-                    ) {
-                        Icon(
-                            if (isFavorited) Icons.Default.Bookmark else Icons.Default.BookmarkBorder,
-                            contentDescription = null,
-                            modifier = Modifier.size(18.dp),
-                        )
-                        Spacer(Modifier.width(6.dp))
-                        Text(
-                            when {
-                                isFavorited -> if (profile.profileType == "maker") "已收藏发行商" else "已收藏人物"
-                                profile.profileType == "maker" -> "收藏发行商"
-                                else -> "收藏人物"
-                            },
-                        )
+                    if (profile != null) {
+                        OutlinedButton(
+                            onClick = { onToggleFavorite?.invoke() },
+                            modifier = Modifier.weight(1f),
+                            enabled = onToggleFavorite != null,
+                        ) {
+                            Icon(
+                                if (isFavorited) Icons.Default.Bookmark else Icons.Default.BookmarkBorder,
+                                contentDescription = null,
+                                modifier = Modifier.size(18.dp),
+                            )
+                            Spacer(Modifier.width(6.dp))
+                            Text(
+                                when {
+                                    isFavorited -> if (profile.profileType == "maker") "已收藏发行商" else "已收藏人物"
+                                    profile.profileType == "maker" -> "收藏发行商"
+                                    else -> "收藏人物"
+                                },
+                            )
+                        }
+                    } else {
+                        OutlinedButton(onClick = onRefresh, modifier = Modifier.weight(1f)) { Text("刷新资料") }
                     }
                 }
             }
