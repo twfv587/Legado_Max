@@ -28,6 +28,7 @@ import androidx.compose.foundation.rememberScrollState
 import androidx.compose.foundation.shape.RoundedCornerShape
 import androidx.compose.material.icons.Icons
 import androidx.compose.material.icons.filled.FilterList
+import androidx.compose.material.icons.filled.ArrowUpward
 import androidx.compose.material.icons.filled.Close
 import androidx.compose.material.icons.filled.GridView
 import androidx.compose.material.icons.filled.Refresh
@@ -690,13 +691,20 @@ private fun NewWorkRowsContent(
     bottomInset: Dp,
 ) {
     val state = rememberLazyListState()
+    val scope = rememberCoroutineScope()
+    val showScrollToTop by remember {
+        derivedStateOf {
+            state.firstVisibleItemIndex > 0 || state.firstVisibleItemScrollOffset > 160
+        }
+    }
     val empty = books.isEmpty() && !controller.footer.isLoading && !controller.footer.isError
-    LazyColumn(
-        state = state,
-        modifier = Modifier.fillMaxSize(),
-        contentPadding = PaddingValues(start = 13.dp, end = 13.dp, top = 5.dp, bottom = bottomInset),
-        verticalArrangement = Arrangement.spacedBy(9.dp),
-    ) {
+    Box(Modifier.fillMaxSize()) {
+        LazyColumn(
+            state = state,
+            modifier = Modifier.fillMaxSize(),
+            contentPadding = PaddingValues(start = 13.dp, end = 13.dp, top = 5.dp, bottom = bottomInset),
+            verticalArrangement = Arrangement.spacedBy(9.dp),
+        ) {
         if (controller.topFooter.visible) {
             item(key = "new_work_top_footer") {
                 LoadMoreFooter(controller.topFooter.isLoading, controller.topFooter.hasMore, controller.topFooter.message, controller.topFooter.isError)
@@ -718,6 +726,17 @@ private fun NewWorkRowsContent(
                     controller.footer.isLoading, controller.footer.hasMore, controller.footer.message, controller.footer.isError,
                     onClick = { controller.requestLoadNext(forceLoad = true) },
                 )
+            }
+        }
+        if (showScrollToTop) {
+            SmallFloatingActionButton(
+                onClick = { scope.launch { state.animateScrollToItem(0) } },
+                modifier = Modifier.align(Alignment.BottomEnd)
+                    .padding(end = 16.dp, bottom = bottomInset + 12.dp),
+                containerColor = MaterialTheme.colorScheme.secondaryContainer,
+                contentColor = MaterialTheme.colorScheme.onSecondaryContainer,
+            ) {
+                Icon(Icons.Default.ArrowUpward, contentDescription = "返回列表顶部")
             }
         }
     }
@@ -743,15 +762,22 @@ private fun NewWorkGridContent(
     posterMode: Boolean,
 ) {
     val state = rememberLazyGridState()
+    val scope = rememberCoroutineScope()
+    val showScrollToTop by remember {
+        derivedStateOf {
+            state.firstVisibleItemIndex > 0 || state.firstVisibleItemScrollOffset > 160
+        }
+    }
     val empty = books.isEmpty() && !controller.footer.isLoading && !controller.footer.isError
-    LazyVerticalGrid(
-        columns = GridCells.Fixed((if (posterMode) controller.columnWaterfall else controller.columnGrid).coerceIn(1, 10)),
-        state = state,
-        modifier = Modifier.fillMaxSize(),
-        contentPadding = PaddingValues(start = 10.dp, top = 6.dp, end = 10.dp, bottom = bottomInset),
-        horizontalArrangement = Arrangement.spacedBy(10.dp),
-        verticalArrangement = Arrangement.spacedBy(13.dp),
-    ) {
+    Box(Modifier.fillMaxSize()) {
+        LazyVerticalGrid(
+            columns = GridCells.Fixed((if (posterMode) controller.columnWaterfall else controller.columnGrid).coerceIn(1, 10)),
+            state = state,
+            modifier = Modifier.fillMaxSize(),
+            contentPadding = PaddingValues(start = 10.dp, top = 6.dp, end = 10.dp, bottom = bottomInset),
+            horizontalArrangement = Arrangement.spacedBy(10.dp),
+            verticalArrangement = Arrangement.spacedBy(13.dp),
+        ) {
         if (controller.topFooter.visible) {
             item(key = "new_work_grid_top_footer", span = { GridItemSpan(maxLineSpan) }) {
                 LoadMoreFooter(controller.topFooter.isLoading, controller.topFooter.hasMore, controller.topFooter.message, controller.topFooter.isError)
@@ -772,6 +798,17 @@ private fun NewWorkGridContent(
                     controller.footer.isLoading, controller.footer.hasMore, controller.footer.message, controller.footer.isError,
                     onClick = { controller.requestLoadNext(forceLoad = true) },
                 )
+            }
+        }
+        if (showScrollToTop) {
+            SmallFloatingActionButton(
+                onClick = { scope.launch { state.animateScrollToItem(0) } },
+                modifier = Modifier.align(Alignment.BottomEnd)
+                    .padding(end = 16.dp, bottom = bottomInset + 12.dp),
+                containerColor = MaterialTheme.colorScheme.secondaryContainer,
+                contentColor = MaterialTheme.colorScheme.onSecondaryContainer,
+            ) {
+                Icon(Icons.Default.ArrowUpward, contentDescription = "返回列表顶部")
             }
         }
     }
