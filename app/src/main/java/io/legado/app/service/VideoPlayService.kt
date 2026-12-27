@@ -503,8 +503,6 @@ class VideoPlayService : BaseService() {
                         params.y = (initialY + (event.rawY - initialTouchY)).toInt()
                         updateViewPosition()
                         cancelAnimator()
-                    } else {
-                        isClick = true
                     }
                 }
 
