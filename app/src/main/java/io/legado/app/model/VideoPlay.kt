@@ -410,11 +410,11 @@ object VideoPlay : CoroutineScope by MainScope() {
             videoPrefs.edit { putBoolean("autoPlay", value) }
         }
 
-    /** 播放结束模式：0=顺序播放，1=循环播放。默认顺序播放。 */
+    /** 播放结束模式：0=顺序播放，1=循环播放，2=播完停止。默认顺序播放。 */
     var playMode: Int
         get() = videoPrefs.getInt("playMode", 0)
         set(value) {
-            videoPrefs.edit { putInt("playMode", value.coerceIn(0, 1)) }
+            videoPrefs.edit { putInt("playMode", value.coerceIn(0, 2)) }
         }
 
     /** 当前播放会话结束时由 Activity 决定切换目录/列表或循环当前视频。 */
