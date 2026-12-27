@@ -234,7 +234,6 @@
     <string name="download_count">已下載 %1$d/%2$d</string>
     <string name="import_select_book">導入選擇書輯</string>
     <string name="threads_num_title">更新/搜尋線程數，太多會卡頓</string>
-    <string name="change_icon">切換圖標</string>
     <string name="remove_from_bookshelf">刪除書輯</string>
     <string name="start_read">開始閲讀</string>
     <string name="data_loading">數據載入中…</string>
@@ -592,7 +591,6 @@
     <string name="cannot_empty">輸入不能為空</string>
     <string name="clear_find_cache">清空發現緩存</string>
     <string name="edit_find">編輯發現</string>
-    <string name="change_icon_summary">切換軟件顯示在桌面的圖標</string>
     <string name="help">幫助</string>
     <string name="my">我的</string>
     <string name="reading">閲讀</string>
@@ -763,7 +761,6 @@
     <string name="export_log">導出日誌</string>
     <string name="log">日誌</string>
     <string name="chinese_converter">中文簡繁體轉換</string>
-    <string name="change_icon_error">圖標為矢量圖標，Android8.0 以前不支持</string>
     <string name="aloud_config">朗讀設置</string>
     <string name="main_activity">主界面</string>
     <string name="selectText">長按選擇文本</string>
@@ -1125,12 +1122,6 @@
     <string name="copy_all">拷贝所有</string>
     <string name="auto_complete">自动补全</string>
     <string name="sort_by_size">大小排序</string>
-    <string name="welcome_style">启动界面样式</string>
-    <string name="welcome_style_summary">启动界面图片和是否显示文字等</string>
-    <string name="show_welcome_text">显示文字</string>
-    <string name="welcome_text">阅读|享受美好时光</string>
-    <string name="custom_welcome">自定义欢迎页</string>
-    <string name="custom_welcome_summary">是否使用自定义欢迎页</string>
     <string name="show_icon">显示图标</string>
     <string name="show_default_book_icon">显示默认书籍图标</string>
     <string name="cache_export">缓存/导出</string>
@@ -1571,8 +1562,6 @@
     <string name="web_service_token_title">Web 服務 Token</string>
     <string name="local_network_permission_rationale">Android 17 起限制了本機網絡存取，授予「附近的裝置」權限後其他裝置才能連接 Web 服務</string>
     <string name="local_network_permission_denied">未授予本機網絡權限，Web 服務已停止</string>
-    <string name="welcome_show_time">歡迎頁顯示時間</string>
-    <string name="welcome_show_time_summary">設為 0 則不顯示歡迎頁</string>
     <string name="content_query">內容查詢</string>
     <string name="switch_rule">切換</string>
     <string name="source_content_query">源內容查詢</string>
