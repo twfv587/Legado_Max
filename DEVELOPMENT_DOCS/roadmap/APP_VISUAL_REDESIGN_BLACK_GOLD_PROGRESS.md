@@ -291,6 +291,33 @@
 - **问题与风险：**
 - **下一步：**
 
+### 2026-12-27 — Phase 52：修复人物详情页作品标题深色主题颜色
+
+**目标**
+
+修复人物详情页“全部作品”在深色主题下错误显示为黑色的问题，并让共享列表控制栏标题统一遵循当前主题文字色。
+
+**修改分支**
+
+`bookshelf-new-work-cards-dev`
+
+**修改文件**
+
+- `app/src/main/java/io/legado/app/ui/book/explore/compose/UnifiedWorkListComponents.kt`
+
+**改动内容**
+
+- `UnifiedListControlBar` 的标题 `Text` 显式设置 `MaterialTheme.colorScheme.onSurface`。
+- 不再依赖父级 `LocalContentColor` 推断标题颜色，避免深色主题容器中继承到黑色文字。
+- 人物详情页“全部作品”通过共享组件自动修复；其他使用该控制栏的列表同步受益。
+- 未修改人物详情页布局、作品数据、筛选排序、卡片、底栏或其他页面调用逻辑。
+
+**验证状态**
+
+- 已检查人物详情页调用链，确认“全部作品”由 `UnifiedListControlBar` 绘制。
+- 已检查共享组件，确认原标题未显式指定颜色；现已改为主题 `onSurface`。
+- 尚未取得本次修改的 CI 编译结果、Release S APK 或真机验收结果。
+
 ## 4. 当前任务清单
 
 ### 已完成
