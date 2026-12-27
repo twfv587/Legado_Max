@@ -21,8 +21,8 @@ import org.libtorrent4j.alerts.AlertType
 import org.libtorrent4j.alerts.MetadataReceivedAlert
 import org.libtorrent4j.swig.torrent_flags_t
 import java.io.File
-import java.util.Locale
 import java.net.URLDecoder
+import java.util.Locale
 import java.util.concurrent.ConcurrentHashMap
 
 /**
