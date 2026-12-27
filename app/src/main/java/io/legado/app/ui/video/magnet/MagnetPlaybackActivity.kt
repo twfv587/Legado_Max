@@ -66,7 +66,7 @@ class MagnetPlaybackActivity : BaseActivity<ActivityMagnetPlaybackBinding>(
         val magnetStart = text.indexOf("magnet:", ignoreCase = true)
         if (magnetStart < 0) return
 
-        val magnetUri = text.substring(magnetStart).trim()
+        val magnetUri = text.substring(magnetStart).trim().takeWhile { !it.isWhitespace() }
         binding.etMagnet.setText(magnetUri)
         binding.etMagnet.post { fetchMagnet(magnetUri) }
     }

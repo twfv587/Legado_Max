@@ -111,6 +111,7 @@ class MagnetDownloadService : BaseService() {
     /**
      * 从最近任务划掉 App 不代表用户要求停止磁力下载。
      */
+    @Suppress("MissingSuperCall")
     override fun onTaskRemoved(rootIntent: Intent?) {
         // 刻意不调用 BaseService.onTaskRemoved()，其默认行为会 stopSelf()。
     }
