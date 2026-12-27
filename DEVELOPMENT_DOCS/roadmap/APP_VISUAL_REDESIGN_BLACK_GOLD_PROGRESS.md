@@ -5463,3 +5463,48 @@
 - 已提交代码；尚需 Quick Lint / Kotlin 编译、Release S Universal APK 构建。
 - 代码层确认共享卡片/容器不再创建实时玻璃渲染器或采样代理；这不能替代 vivo V2232A / Android 16 真机升级安装验证。
 - 本批是针对实时背景采样风险的隔离测试，不据此断言之前闪退已完全定位或解决。
+
+
+### 2026-12-27 — Phase 33：卡片与容器局部背景采样管线重构
+
+**本批目标**
+
+恢复作品卡片与页面容器的真实 LiquidGlass 玻璃/磨砂效果，同时避免每个玻璃表面都让 LiquidGlass 直接重绘整棵 Activity View 树。底栏保持冻结。
+
+**已核实的底层行为**
+
+- 项目依赖 com.qmdeve.liquidglass:core:1.0.3。
+- 检查该版本 LiquidGlassimpl 源码确认：每个 LiquidGlass 实例都会在 ViewTreeObserver 的 pre-draw 回调中执行采样；其 record() 使用独立 RenderNode.beginRecording，然后调用目标 ViewGroup 的 draw(canvas)。
+- 因此，旧代理即使在画布范围上裁剪为单张卡片，仍会对 Activity 根视图执行整树 draw；多个可见卡片会在同一帧重复遍历整棵 View 树。这是旧方案的主要架构缺陷和高风险点，但没有本次闪退完整堆栈，不能据此宣称已经证明唯一崩溃根因。
+
+**本批实现**
+
+1. 新增每个窗口根视图共享的 MaterialSurfaceSamplingManager，统一管理附着且可见的卡片/容器表面。
+2. 每个采样目标只创建与自身尺寸对应的局部快照，按 0.5 倍分辨率保存，降低位图内存和绘制成本。
+3. 采样时仅临时隐藏当前 MaterialSurfaceView，并隐藏已登记的卡片/容器 LiquidGlass 渲染层；其他表面的正常内容仍可作为背景。当前表面及其内部内容不会进入自己的快照。
+4. 每个 LiquidGlass 的采样目标改为 bitmap-backed LiquidGlassSampleSourceView。LiquidGlass 自身每帧只记录小尺寸位图代理，不再直接遍历 Activity 根视图。
+5. 共享采样管理器只在有可见表面时工作，并将根视图快照更新频率限制为最多每 50ms 一次；离屏表面不进行快照更新。
+6. 保留现有卡片/容器配置方案、日夜切换、预览、边框和圆角设置；不修改底栏、底栏采样实现或逐页调用方。
+7. Android 13 以下及实体模式继续使用静态 Drawable 回退。
+
+**修改文件**
+
+- app/src/main/java/io/legado/app/ui/widget/MaterialSurfaceView.kt
+- app/src/main/java/io/legado/app/ui/widget/LiquidGlassSampleSourceView.kt
+- app/src/main/java/io/legado/app/ui/widget/MaterialSurfaceSamplingManager.kt（新增）
+- 本进度文档
+
+**验证状态**
+
+- 已完成 LiquidGlass 1.0.3 源码核查和局部采样管线代码修改。
+- 尚未取得 Quick Lint / Kotlin 编译、Android Lint、Release S Universal APK 构建结果。
+- 尚未进行 vivo V2232A / Android 16 真机升级安装、滚动、多卡片并发、嵌套容器和页面切换验收。
+- 本批属于新的受控验证版本；不能把代码提交或 CI 通过等同于真机已确认稳定。
+
+**重点验收**
+
+- 多张作品卡片同时可见时，每张卡片只显示自身背后的内容，不出现自身图像回灌。
+- 页面容器与容器内卡片嵌套时，各自采样区域互不递归。
+- 快速滚动、卡片回收/重新挂载、主题切换和玻璃/磨砂/实体切换不闪退。
+- 检查 20fps 快照更新下的滚动流畅度、内存占用和玻璃效果延迟。
+- 底栏原有玻璃效果和管理配置保持不变。

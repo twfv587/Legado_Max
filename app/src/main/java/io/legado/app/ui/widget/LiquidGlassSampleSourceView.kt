@@ -1,86 +1,98 @@
 package io.legado.app.ui.widget
 
 import android.content.Context
+import android.graphics.Bitmap
 import android.graphics.Canvas
+import android.graphics.Color
+import android.graphics.Paint
+import android.graphics.Rect
 import android.view.View
 import android.view.ViewGroup
 import android.widget.FrameLayout
+import kotlin.math.ceil
 
 /**
- * Isolated LiquidGlass sampling proxy.
+ * Bitmap-backed local sampling target for LiquidGlass.
  *
- * LiquidGlass records the supplied ViewGroup by calling draw() on it. A card cannot
- * sample the Activity content root directly because that root contains the card itself.
- * This proxy is hosted inside the surface, but draws the root content with the owning
- * surface and all other live LiquidGlass layers temporarily excluded.
- *
- * The proxy and the glass host share the same bounds. The source root is translated into
- * proxy-local coordinates, so the library records only the region behind this surface.
+ * LiquidGlass 1.0.3 records its target ViewGroup on every pre-draw. This view only
+ * paints a previously captured bitmap, so those per-instance recordings never walk
+ * or redraw the Activity hierarchy.
  */
 internal class LiquidGlassSampleSourceView(
     context: Context,
-    private val sourceRoot: ViewGroup,
-    private val excludedSurface: View,
 ) : FrameLayout(context) {
 
-    private var sampling = false
+    private var snapshot: Bitmap? = null
+    private var snapshotCanvas: Canvas? = null
+    private val paint = Paint(Paint.ANTI_ALIAS_FLAG or Paint.FILTER_BITMAP_FLAG)
+    private val destination = Rect()
 
     init {
         setWillNotDraw(false)
         isClickable = false
         isFocusable = false
-        importantForAccessibility = View.IMPORTANT_FOR_ACCESSIBILITY_NO
         visibility = View.INVISIBLE
     }
 
-    override fun draw(canvas: Canvas) {
-        if (sampling || !isAttachedToWindow || width <= 0 || height <= 0) return
+    /**
+     * Captures the root hierarchy into this surface's local rectangle.
+     * The caller must temporarily exclude excludedSurface and all live surface
+     * renderers before invoking this method.
+     */
+    fun captureSnapshot(root: ViewGroup, excludedSurface: View) {
+        val sourceWidth = excludedSurface.width
+        val sourceHeight = excludedSurface.height
+        if (sourceWidth <= 0 || sourceHeight <= 0) return
 
-        val sourceLocation = IntArray(2)
-        val proxyLocation = IntArray(2)
-        sourceRoot.getLocationInWindow(sourceLocation)
-        getLocationInWindow(proxyLocation)
+        val bitmapWidth = ceil(sourceWidth * SNAPSHOT_SCALE).toInt().coerceAtLeast(1)
+        val bitmapHeight = ceil(sourceHeight * SNAPSHOT_SCALE).toInt().coerceAtLeast(1)
+        ensureBitmap(bitmapWidth, bitmapHeight)
 
-        val previousSurfaceVisibility = excludedSurface.visibility
-        val hiddenGlassViews = ArrayList<Pair<StableLiquidGlassView, Int>>()
+        val bitmap = snapshot ?: return
+        val canvas = snapshotCanvas ?: return
+        bitmap.eraseColor(Color.TRANSPARENT)
+
+        val rootLocation = IntArray(2)
+        val surfaceLocation = IntArray(2)
+        root.getLocationInWindow(rootLocation)
+        excludedSurface.getLocationInWindow(surfaceLocation)
+
         val saveCount = canvas.save()
-        sampling = true
         try {
-            // Exclude this surface completely; otherwise its previous frame would feed
-            // back into its own refraction texture.
-            excludedSurface.visibility = View.INVISIBLE
-            hideGlassLayers(sourceRoot, hiddenGlassViews)
-
-            // Map the Activity content root into this surface's local recording area.
+            canvas.scale(SNAPSHOT_SCALE, SNAPSHOT_SCALE)
             canvas.translate(
-                (sourceLocation[0] - proxyLocation[0]).toFloat(),
-                (sourceLocation[1] - proxyLocation[1]).toFloat(),
+                (rootLocation[0] - surfaceLocation[0]).toFloat(),
+                (rootLocation[1] - surfaceLocation[1]).toFloat(),
             )
-            sourceRoot.draw(canvas)
+            root.draw(canvas)
         } finally {
             canvas.restoreToCount(saveCount)
-            hiddenGlassViews.asReversed().forEach { (view, visibility) ->
-                view.visibility = visibility
-            }
-            excludedSurface.visibility = previousSurfaceVisibility
-            sampling = false
         }
+        invalidate()
     }
 
-    private fun hideGlassLayers(
-        parent: ViewGroup,
-        hidden: MutableList<Pair<StableLiquidGlassView, Int>>,
-    ) {
-        for (index in 0 until parent.childCount) {
-            val child = parent.getChildAt(index)
-            if (child is StableLiquidGlassView) {
-                if (child.visibility != View.INVISIBLE) {
-                    hidden += child to child.visibility
-                    child.visibility = View.INVISIBLE
-                }
-            } else if (child is ViewGroup) {
-                hideGlassLayers(child, hidden)
-            }
-        }
+    fun releaseSnapshot() {
+        snapshot?.recycle()
+        snapshot = null
+        snapshotCanvas = null
+    }
+
+    override fun onDraw(canvas: Canvas) {
+        super.onDraw(canvas)
+        val bitmap = snapshot ?: return
+        destination.set(0, 0, width, height)
+        canvas.drawBitmap(bitmap, null, destination, paint)
+    }
+
+    private fun ensureBitmap(width: Int, height: Int) {
+        if (snapshot?.width == width && snapshot?.height == height) return
+        releaseSnapshot()
+        val next = Bitmap.createBitmap(width, height, Bitmap.Config.ARGB_8888)
+        snapshot = next
+        snapshotCanvas = Canvas(next)
+    }
+
+    private companion object {
+        const val SNAPSHOT_SCALE = 0.5f
     }
 }
