@@ -2,7 +2,10 @@ package io.legado.app.ui.widget
 
 import android.content.Context
 import android.content.SharedPreferences
+import android.graphics.Canvas
 import android.graphics.Color
+import android.graphics.Paint
+import android.graphics.RectF
 import android.graphics.drawable.GradientDrawable
 import android.os.Build
 import android.view.View
@@ -15,10 +18,8 @@ import kotlin.math.roundToInt
 /**
  * Shared lightweight material surface for work cards and page containers.
  *
- * Glass and frosted modes are deliberately static: no window snapshots, bitmap crops,
- * periodic invalidation, real-time blur, or refraction renderer. The visual treatment
- * is built from a translucent gradient, a subtle border, and a rounded outline.
- * Card/container profiles and their day/night settings remain fully independent.
+ * Glass/frosted surfaces use a static layered treatment only. No window snapshots,
+ * bitmap crops, periodic invalidation, real-time blur, or refraction renderer.
  */
 open class MaterialSurfaceView @JvmOverloads constructor(
     context: Context,
@@ -29,11 +30,22 @@ open class MaterialSurfaceView @JvmOverloads constructor(
     private var target: String = SurfaceMaterialConfig.TARGET_CARD
     private var previewProfile: SurfaceMaterialConfig.Profile? = null
     private var cornerRadiusPx: Float = 14f * resources.displayMetrics.density
+    private var activeEffect: String = SurfaceMaterialConfig.EFFECT_GLASS
+    private var highlightAlpha: Int = 0
+    private var edgeAlpha: Int = 0
+
+    private val edgePaint = Paint(Paint.ANTI_ALIAS_FLAG).apply {
+        style = Paint.Style.STROKE
+        strokeWidth = resources.displayMetrics.density
+    }
+    private val highlightPaint = Paint(Paint.ANTI_ALIAS_FLAG).apply {
+        style = Paint.Style.STROKE
+        strokeWidth = resources.displayMetrics.density
+    }
+    private val surfaceRect = RectF()
 
     private val preferenceListener = SharedPreferences.OnSharedPreferenceChangeListener { _, key ->
-        if (key in materialPreferenceKeys()) {
-            post { refreshMaterial() }
-        }
+        if (key in materialPreferenceKeys()) post { refreshMaterial() }
     }
 
     init {
@@ -75,7 +87,6 @@ open class MaterialSurfaceView @JvmOverloads constructor(
         )
     }
 
-    /** Selects the independent card or page-container configuration. */
     fun setMaterialTarget(value: String) {
         require(
             value == SurfaceMaterialConfig.TARGET_CARD ||
@@ -92,15 +103,8 @@ open class MaterialSurfaceView @JvmOverloads constructor(
         applyMaterial()
     }
 
-    /** Re-read preferences after a settings change or theme transition. */
-    fun refreshMaterial() {
-        applyMaterial()
-    }
+    fun refreshMaterial() = applyMaterial()
 
-    /**
-     * Applies a local-only profile preview. It never writes preferences or changes the
-     * active profile, so an editor can render an unsaved draft safely.
-     */
     fun setPreviewConfig(profile: SurfaceMaterialConfig.Profile?) {
         require(profile == null || profile.target == target) {
             "Preview profile target does not match surface target"
@@ -121,34 +125,40 @@ open class MaterialSurfaceView @JvmOverloads constructor(
 
         val themeSurface = resolveThemeColor(android.R.attr.colorBackground, Color.DKGRAY)
         val themeAccent = resolveThemeColor(android.R.attr.colorAccent, Color.WHITE)
-        val base = customBackground ?: when (effect) {
-            SurfaceMaterialConfig.EFFECT_SOLID -> themeSurface
-            SurfaceMaterialConfig.EFFECT_FROSTED -> blend(themeSurface, themeAccent, 0.035f)
-            else -> blend(themeSurface, themeAccent, 0.075f)
-        }
 
-        val alphaFactor = when (effect) {
-            SurfaceMaterialConfig.EFFECT_SOLID -> 1f
-            SurfaceMaterialConfig.EFFECT_FROSTED -> 0.76f
-            else -> 0.54f
+        // A static accent blend gives the surface a restrained color body without
+        // sampling or filtering the wallpaper/content behind it.
+        val uncorrectedBase = customBackground ?: themeSurface
+        val saturationTint = when (effect) {
+            SurfaceMaterialConfig.EFFECT_SOLID -> 0f
+            SurfaceMaterialConfig.EFFECT_FROSTED -> 0.075f
+            else -> 0.11f
         }
-        val fillAlpha = (opacity * alphaFactor * 255f / 100f).roundToInt().coerceIn(0, 255)
+        val base = blend(uncorrectedBase, themeAccent, saturationTint)
+
+        val fillAlpha = when (effect) {
+            SurfaceMaterialConfig.EFFECT_SOLID -> (opacity * 255f / 100f).roundToInt()
+            SurfaceMaterialConfig.EFFECT_FROSTED ->
+                ((25f + opacity / 100f * 13f) * 255f / 100f).roundToInt()
+            else -> ((12f + opacity / 100f * 8f) * 255f / 100f).roundToInt()
+        }.coerceIn(0, 255)
+
         val topTint = when (effect) {
             SurfaceMaterialConfig.EFFECT_SOLID -> base
             SurfaceMaterialConfig.EFFECT_FROSTED -> blend(base, Color.WHITE, 0.10f)
-            else -> blend(base, Color.WHITE, 0.14f)
+            else -> blend(base, Color.WHITE, 0.12f)
         }
         val bottomTint = when (effect) {
             SurfaceMaterialConfig.EFFECT_SOLID -> base
-            SurfaceMaterialConfig.EFFECT_FROSTED -> blend(base, Color.BLACK, 0.035f)
-            else -> blend(base, Color.BLACK, 0.055f)
+            SurfaceMaterialConfig.EFFECT_FROSTED -> blend(base, Color.BLACK, 0.045f)
+            else -> blend(base, Color.BLACK, 0.04f)
         }
 
         val borderBase = customBorder ?: blend(themeSurface, themeAccent, 0.32f)
         val borderStrength = when (effect) {
             SurfaceMaterialConfig.EFFECT_SOLID -> 0.42f
-            SurfaceMaterialConfig.EFFECT_FROSTED -> 0.68f
-            else -> 0.82f
+            SurfaceMaterialConfig.EFFECT_FROSTED -> 0.72f
+            else -> 0.86f
         }
         val border = withAlpha(
             borderBase,
@@ -156,17 +166,30 @@ open class MaterialSurfaceView @JvmOverloads constructor(
                 .roundToInt().coerceIn(0, 255),
         )
 
-        val topColor = withAlpha(topTint, fillAlpha)
-        val bottomColor = withAlpha(bottomTint, (fillAlpha * 0.88f).roundToInt())
         background = GradientDrawable(
             GradientDrawable.Orientation.TOP_BOTTOM,
-            intArrayOf(topColor, bottomColor),
+            intArrayOf(
+                withAlpha(topTint, fillAlpha),
+                withAlpha(base, (fillAlpha * 0.96f).roundToInt()),
+                withAlpha(bottomTint, (fillAlpha * 0.88f).roundToInt()),
+            ),
         ).apply {
             shape = GradientDrawable.RECTANGLE
             cornerRadius = cornerRadiusPx
-            setStroke(resources.displayMetrics.density.roundToInt().coerceAtLeast(1), border)
+            setStroke((1.25f * resources.displayMetrics.density).roundToInt().coerceAtLeast(1), border)
         }
-        foreground = null
+
+        activeEffect = effect
+        highlightAlpha = when (effect) {
+            SurfaceMaterialConfig.EFFECT_SOLID -> 0
+            SurfaceMaterialConfig.EFFECT_FROSTED -> 30
+            else -> 48
+        }
+        edgeAlpha = when (effect) {
+            SurfaceMaterialConfig.EFFECT_SOLID -> 0
+            SurfaceMaterialConfig.EFFECT_FROSTED -> 24
+            else -> 38
+        }
 
         if (Build.VERSION.SDK_INT >= 21) {
             clipToOutline = true
@@ -176,10 +199,47 @@ open class MaterialSurfaceView @JvmOverloads constructor(
                 }
             }
         }
-        // Avoid per-card elevation shadows; the gradient and border provide the depth cue.
         elevation = 0f
         alpha = 1f
         invalidate()
+    }
+
+    /**
+     * Draws two restrained static edge treatments after the content. The strokes stay
+     * within the surface bounds and add no extra child views or off-screen layers.
+     */
+    override fun dispatchDraw(canvas: Canvas) {
+        super.dispatchDraw(canvas)
+        if (width <= 0 || height <= 0 || (highlightAlpha == 0 && edgeAlpha == 0)) return
+
+        val density = resources.displayMetrics.density
+        val halfStroke = density * 0.5f
+        surfaceRect.set(
+            halfStroke,
+            halfStroke,
+            width.toFloat() - halfStroke,
+            height.toFloat() - halfStroke,
+        )
+        if (edgeAlpha > 0) {
+            edgePaint.color = Color.argb(edgeAlpha, 0, 0, 0)
+            edgePaint.strokeWidth = density * 2f
+            canvas.drawRoundRect(
+                surfaceRect,
+                (cornerRadiusPx - density).coerceAtLeast(0f),
+                (cornerRadiusPx - density).coerceAtLeast(0f),
+                edgePaint,
+            )
+        }
+        if (highlightAlpha > 0) {
+            highlightPaint.color = Color.argb(highlightAlpha, 255, 255, 255)
+            highlightPaint.strokeWidth = density
+            canvas.drawRoundRect(
+                surfaceRect,
+                (cornerRadiusPx - halfStroke).coerceAtLeast(0f),
+                (cornerRadiusPx - halfStroke).coerceAtLeast(0f),
+                highlightPaint,
+            )
+        }
     }
 
     private fun resolveThemeColor(attribute: Int, fallback: Int): Int {
