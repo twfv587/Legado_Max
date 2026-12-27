@@ -562,12 +562,14 @@ class MagnetVideoPlayerActivity : AppCompatActivity(), MediaPlayer.EventListener
 
     override fun onDestroy() {
         handler.removeCallbacksAndMessages(null)
+        runCatching { TorrentStreamServer.stop() }
+            .onFailure { AppLog.put("[磁力播放器] 停止本地流服务失败", it) }
         val player = mediaPlayer
         val vlc = libVlc
         mediaPlayer = null
         libVlc = null
         if (player != null) {
-            AppLog.put("[磁力播放器] Activity 销毁，释放 VLC；不停止 BT 服务")
+            AppLog.put("[磁力播放器] Activity 销毁，释放 VLC 和本地流服务；保留 BT 后台任务")
             player.setEventListener(null)
             runCatching { player.detachViews() }
             Thread {
