@@ -403,6 +403,13 @@ object VideoPlay : CoroutineScope by MainScope() {
 
     private val videoPrefs: SharedPreferences by lazy { appCtx.getSharedPreferences(VIDEO_PREF_NAME, MODE_PRIVATE) }
 
+    /** 是否在 App 进入后台后继续播放视频声音。 */
+    var backgroundAudioEnabled
+        get() = videoPrefs.getBoolean("backgroundAudioEnabled", false)
+        set(value) {
+            videoPrefs.edit { putBoolean("backgroundAudioEnabled", value) }
+        }
+
     /** 是否自动播放新加载的视频。 */
     var autoPlay
         get() = videoPrefs.getBoolean("autoPlay", true)
