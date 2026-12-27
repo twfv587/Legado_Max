@@ -382,7 +382,7 @@ private fun SurfaceProfileEditor(
                 }) { Text("自定义边框色") }
             }
         },
-        confirmButton = { TextButton(onClick = onSave, enabled = profile.name.isNotBlank()) { Text(stringResource(R.string.save)) } },
+        confirmButton = { TextButton(onClick = onSave, enabled = profile.name.isNotBlank()) { Text(stringResource(R.string.action_save)) } },
         dismissButton = { TextButton(onClick = onDismiss) { Text(stringResource(R.string.cancel)) } },
     )
 }
