@@ -8,6 +8,7 @@ import android.view.Gravity
 import android.view.View
 import android.widget.FrameLayout
 import android.widget.ImageView
+import android.widget.ProgressBar
 import android.widget.LinearLayout
 import android.widget.TextView
 import io.legado.app.data.entities.SearchBook
@@ -137,7 +138,7 @@ class NativeWorkGridCardView(context: Context) : MaterialSurfaceView(context) {
             ?.takeIf { it in 0.5f..1.9f }
             ?: defaultWorkCoverAspect(data.mediaKind)
         coverAspect = aspect
-        fixedCoverHeightPx = coverSlotHeightDp?.let(::dp)
+        fixedCoverHeightPx = coverSlotHeightDp?.let { dp(it) }
         updateCoverHeight()
 
         val key = listOf(book.origin, book.bookUrl, book.coverUrl, book.name, book.author).joinToString("|")
@@ -218,6 +219,9 @@ class NativeWorkGridCardView(context: Context) : MaterialSurfaceView(context) {
     }
 
     private fun dp(value: Int): Int =
+        (value * resources.displayMetrics.density).roundToInt()
+
+    private fun dp(value: Float): Int =
         (value * resources.displayMetrics.density).roundToInt()
 
     private fun resolveColor(attribute: Int, fallback: Int): Int {
