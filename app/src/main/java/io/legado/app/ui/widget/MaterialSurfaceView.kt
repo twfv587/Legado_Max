@@ -88,6 +88,8 @@ open class MaterialSurfaceView @JvmOverloads constructor(
             SurfaceMaterialConfig.PREF_CARD_OPACITY,
             SurfaceMaterialConfig.PREF_CARD_BORDER,
             SurfaceMaterialConfig.PREF_PROFILES_CARD,
+            SurfaceMaterialConfig.PREF_ACTIVE_CARD_DAY,
+            SurfaceMaterialConfig.PREF_ACTIVE_CARD_NIGHT,
         )
         else -> setOf(
             SurfaceMaterialConfig.PREF_CONTAINER_EFFECT,
@@ -95,6 +97,8 @@ open class MaterialSurfaceView @JvmOverloads constructor(
             SurfaceMaterialConfig.PREF_CONTAINER_OPACITY,
             SurfaceMaterialConfig.PREF_CONTAINER_BORDER,
             SurfaceMaterialConfig.PREF_PROFILES_CONTAINER,
+            SurfaceMaterialConfig.PREF_ACTIVE_CONTAINER_DAY,
+            SurfaceMaterialConfig.PREF_ACTIVE_CONTAINER_NIGHT,
         )
     }
 
