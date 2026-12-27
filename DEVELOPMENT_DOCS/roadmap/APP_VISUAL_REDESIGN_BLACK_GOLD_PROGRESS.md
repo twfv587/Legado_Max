@@ -5835,3 +5835,30 @@
 
 - 已检查修改后的弹窗实现，确认不再引用 `VideoPlayer`、`VideoPlay`，也不再创建播放器或触发播放会话。
 - 本轮代码提交已完成；Quick Lint / Kotlin 编译、Release S Universal APK 构建及真机验收尚未确认，不将代码提交视为验证通过。
+
+### 2026-12-27 — Phase 50：作品列表点击视频作品直接进入播放页
+
+**本轮目标**
+
+将新版作品列表中的视频作品普通点击行为调整为直接进入正式视频播放页，避免先进入作品详情页；行为对齐首页的直接播放体验。
+
+**修改文件**
+
+- `app/src/main/java/io/legado/app/ui/book/explore/WorkListActivity.kt`
+
+**实现内容**
+
+1. 将作品列表的 `onOpenBook` 从直接调用详情页改为统一的 `openBook(book)` 分流。
+2. 视频作品直接启动正式 `VideoPlayerActivity`，传入书源标识、书源类型、作品 URL 和非书架播放标记。
+3. 继续注册当前列表播放队列，并将 `videoPlaylistId` 传给播放器，保留列表内切换上一部/下一部作品的上下文。
+4. 非视频作品继续走原有 `NewBookDetailActivity` 详情页流程，避免破坏通用书源列表中小说、漫画等非视频作品的打开方式。
+5. 长按回调、封面操作弹窗、作品详情按钮和正式播放器内部逻辑均未修改。
+
+**提交**
+
+- `85ccda076feef2802ee18ced907d0b2f71f5f73e` — `fix(explore): open video player from work list`
+
+**验证状态**
+
+- 已核对播放页启动参数与正式 `VideoPlayerActivity.startNewSession` 的读取字段一致，并保留播放队列 ID。
+- 代码已提交；Quick Lint / Kotlin 编译、Release S Universal APK 构建及真机验收待确认。
