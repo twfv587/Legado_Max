@@ -351,7 +351,7 @@ object MagnetTorrentEngine {
             if (handle.isValid()) runCatching { sessionManager?.remove(handle) }
         }
         magnetHashes.clear()
-        removedInfoHashes.clear()
+        removedInfoHashes.toList().forEach(removedInfoHashes::remove)
         handles.clear()
         selectedFileIndices.clear()
     }
@@ -397,7 +397,7 @@ object MagnetTorrentEngine {
             alertListener = null
             handles.clear()
             magnetHashes.clear()
-            removedInfoHashes.clear()
+            removedInfoHashes.toList().forEach(removedInfoHashes::remove)
             selectedFileIndices.clear()
             current
         }
