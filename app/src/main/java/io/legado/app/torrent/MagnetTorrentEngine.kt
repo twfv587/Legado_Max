@@ -14,6 +14,7 @@ import org.libtorrent4j.AlertListener
 import org.libtorrent4j.Priority
 import org.libtorrent4j.SessionManager
 import org.libtorrent4j.SessionParams
+import org.libtorrent4j.Sha1Hash
 import org.libtorrent4j.TorrentHandle
 import org.libtorrent4j.alerts.Alert
 import org.libtorrent4j.alerts.AlertType
@@ -21,6 +22,7 @@ import org.libtorrent4j.alerts.MetadataReceivedAlert
 import org.libtorrent4j.swig.torrent_flags_t
 import java.io.File
 import java.util.Locale
+import java.net.URLDecoder
 import java.util.concurrent.ConcurrentHashMap
 
 /**
@@ -61,7 +63,8 @@ object MagnetTorrentEngine {
     private var alertListener: AlertListener? = null
 
     private val handles = ConcurrentHashMap<String, TorrentHandle>()
-    private val magnetHandles = ConcurrentHashMap<String, TorrentHandle>()
+    private val magnetHashes = ConcurrentHashMap<String, String>()
+    private val removedInfoHashes = ConcurrentHashMap.newKeySet<String>()
     private val selectedFileIndices = ConcurrentHashMap<String, Int>()
 
     private val videoExtensions = setOf(
@@ -118,10 +121,33 @@ object MagnetTorrentEngine {
         if (!saveDirectory.exists() && !saveDirectory.mkdirs()) {
             error("无法创建磁力下载目录")
         }
-        val handle = manager.download(uri, saveDirectory, torrent_flags_t())
-        magnetHandles[uri] = handle
+        val infoHash = extractInfoHash(uri) ?: error("磁力链接缺少有效的 BTIH")
+        magnetHashes[uri] = infoHash
+        manager.download(uri, saveDirectory, torrent_flags_t())
     }
 
+    private fun extractInfoHash(magnetUri: String): String? {
+        val encoded = Regex("(?i)(?:\\?|&)xt=urn:btih:([^&]+)")
+            .find(magnetUri)?.groupValues?.getOrNull(1) ?: return null
+        val value = runCatching { URLDecoder.decode(encoded, "UTF-8") }.getOrNull() ?: return null
+        if (value.matches(Regex("(?i)[0-9a-f]{40}"))) return value.lowercase(Locale.ROOT)
+        if (!value.matches(Regex("(?i)[a-z2-7]{32}"))) return null
+        val alphabet = "ABCDEFGHIJKLMNOPQRSTUVWXYZ234567"
+        var buffer = 0
+        var bits = 0
+        val hex = StringBuilder(40)
+        value.uppercase(Locale.ROOT).forEach { character ->
+            val digit = alphabet.indexOf(character)
+            if (digit < 0) return null
+            buffer = (buffer shl 5) or digit
+            bits += 5
+            if (bits >= 8) {
+                bits -= 8
+                hex.append("%02x".format(Locale.ROOT, (buffer shr bits) and 0xff))
+            }
+        }
+        return hex.toString().takeIf { it.length == 40 }
+    }
     private suspend fun publishMetadata(handle: TorrentHandle) {
         try {
             if (!handle.isValid()) return
@@ -131,6 +157,10 @@ object MagnetTorrentEngine {
 
             // 元数据到达后先暂停所有文件的下载，等用户选定视频文件再开始。
             handle.prioritizeFiles(Priority.array(Priority.IGNORE, storage.numFiles()))
+            if (removedInfoHashes.remove(infoHash)) {
+                sessionManager?.remove(handle)
+                return
+            }
             handles[infoHash] = handle
 
             val files = buildList {
@@ -303,20 +333,25 @@ object MagnetTorrentEngine {
         requireHandle(infoHash).pause()
     }
 
-    /** 按原始磁力链接移除任务；即使尚未收到元数据也能停止连接。 */
+    /** 按原始磁力链接移除任务；即使尚未收到元数据也会在元数据到达时立即移除。 */
     fun removeMagnet(magnetUri: String) {
-        val handle = magnetHandles.remove(magnetUri.trim()) ?: return
-        handles.entries.removeAll { it.value == handle }
-        selectedFileIndices.keys.removeAll { key -> handles[key] == null }
-        if (handle.isValid()) sessionManager?.remove(handle)
+        val infoHash = magnetHashes.remove(magnetUri.trim()) ?: return
+        val handle = handles.remove(infoHash) ?: sessionManager?.find(Sha1Hash(infoHash))
+        selectedFileIndices.remove(infoHash)
+        if (handle != null && handle.isValid()) {
+            sessionManager?.remove(handle)
+        } else {
+            removedInfoHashes.add(infoHash)
+        }
     }
 
     /** 移除当前会话中的全部任务。 */
     fun removeAll() {
-        magnetHandles.values.toList().forEach { handle ->
+        handles.values.toList().forEach { handle ->
             if (handle.isValid()) runCatching { sessionManager?.remove(handle) }
         }
-        magnetHandles.clear()
+        magnetHashes.clear()
+        removedInfoHashes.clear()
         handles.clear()
         selectedFileIndices.clear()
     }
@@ -361,7 +396,8 @@ object MagnetTorrentEngine {
             sessionManager = null
             alertListener = null
             handles.clear()
-            magnetHandles.clear()
+            magnetHashes.clear()
+            removedInfoHashes.clear()
             selectedFileIndices.clear()
             current
         }
