@@ -168,29 +168,34 @@ class WorkListActivity : BaseComposeActivity(), GroupSelectDialog.CallBack {
     }
 
     private fun openBook(book: SearchBook) {
-        // 与首页统一：通过 VideoPlay.openSearchBook 先确保详情和视频目录落库，
-        // 再启动播放器；不能在这里直接拼 VideoPlayerActivity Intent。
-        val isVideoSource = appDb.bookSourceDao.getBookSource(book.origin)?.bookSourceType ==
-            BookSourceType.video
-        if ((book.type and BookType.video) != 0 || isVideoSource) {
-            // 个别视频书源返回的条目类型仍为默认 text，按书源类型补齐视频标记，
-            // 同时规范化整个当前列表，确保播放器列表中的后续作品也能正常切换。
-            val playlistBooks = if (isVideoSource) {
-                controller.books.map { item ->
-                    if ((item.type and BookType.video) == 0) {
-                        item.copy(type = item.type or BookType.video)
-                    } else {
-                        item
-                    }
+        // 与首页统一：先确认作品类型，再通过正式播放器入口准备详情/目录并启动播放。
+        // 列表条目的 origin 偶尔为空或与当前书源标识不一致，因此必须同时使用
+        // 当前列表的 sourceUrl 兜底识别书源，不能仅依赖 book.origin。
+        val resolvedOrigin = book.origin.takeIf { it.isNotBlank() } ?: sourceUrl
+        val source = appDb.bookSourceDao.getBookSource(resolvedOrigin)
+            ?: appDb.bookSourceDao.getBookSource(sourceUrl)
+        val isVideoSource = source?.bookSourceType == BookSourceType.video
+        val isVideoBook = (book.type and BookType.video) != 0 || isVideoSource
+
+        if (isVideoBook) {
+            // 进入播放器前统一补齐来源标识；视频书源的列表条目全部补齐视频类型，
+            // 避免当前作品能播放、列表内其他作品却因类型字段缺失而无法切换。
+            val playlistBooks = controller.books.map { item ->
+                val itemOrigin = item.origin.takeIf { it.isNotBlank() } ?: sourceUrl
+                val itemType = if (isVideoSource) {
+                    item.type or BookType.video
+                } else {
+                    item.type
                 }
-            } else {
-                controller.books
+                item.copy(origin = itemOrigin, type = itemType)
             }
-            val playbackBook = if (isVideoSource && (book.type and BookType.video) == 0) {
-                book.copy(type = book.type or BookType.video)
-            } else {
-                book
-            }
+            val playbackBook = book.copy(
+                origin = resolvedOrigin,
+                type = if (isVideoSource) book.type or BookType.video else book.type
+            )
+
+            // 这里必须复用首页的同一入口；openSearchBook 会先准备并落库目录，
+            // 成功后才进入 VideoPlayerActivity。
             VideoPlay.openSearchBook(this, playbackBook, playlistBooks)
         } else {
             // 非视频作品仍沿用原详情页流程，避免破坏通用书源列表。
