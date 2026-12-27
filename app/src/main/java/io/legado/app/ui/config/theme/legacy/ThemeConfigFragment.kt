@@ -37,6 +37,7 @@ import io.legado.app.ui.config.ConfigTag
 import io.legado.app.ui.config.ShareNoteTemplateManageActivity
 import io.legado.app.ui.config.bubble.BubbleManageActivity
 import io.legado.app.ui.config.navigationbar.NavigationBarManageActivity
+import io.legado.app.ui.config.surface.SurfaceMaterialManageActivity
 import io.legado.app.ui.config.topbar.TopBarManageActivity
 import io.legado.app.ui.file.HandleFileContract
 import io.legado.app.ui.config.theme.manage.ThemeManageActivity
@@ -306,6 +307,8 @@ class ThemeConfigFragment :
             }
 
             "shareNoteTemplateManage" -> startActivity<ShareNoteTemplateManageActivity>()
+
+            "surfaceContainerManage" -> startActivity<SurfaceMaterialManageActivity>()
 
             "navigationBarManage" -> startActivity<NavigationBarManageActivity>()
 
