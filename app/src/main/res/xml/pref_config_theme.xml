@@ -105,6 +105,14 @@
             app:iconSpaceReserved="false" />
 
         <io.legado.app.lib.prefs.Preference
+            android:key="surfaceContainerManage"
+            android:summary="@string/surface_container_manage_summary"
+            android:title="@string/surface_container_manage"
+            app:allowDividerAbove="false"
+            app:allowDividerBelow="false"
+            app:iconSpaceReserved="false" />
+
+        <io.legado.app.lib.prefs.Preference
             android:key="navigationBarManage"
             android:summary="@string/navigation_bar_manage_summary"
             android:title="@string/navigation_bar_manage"
