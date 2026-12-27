@@ -705,27 +705,28 @@ private fun NewWorkRowsContent(
             contentPadding = PaddingValues(start = 13.dp, end = 13.dp, top = 5.dp, bottom = bottomInset),
             verticalArrangement = Arrangement.spacedBy(9.dp),
         ) {
-        if (controller.topFooter.visible) {
-            item(key = "new_work_top_footer") {
-                LoadMoreFooter(controller.topFooter.isLoading, controller.topFooter.hasMore, controller.topFooter.message, controller.topFooter.isError)
+            if (controller.topFooter.visible) {
+                item(key = "new_work_top_footer") {
+                    LoadMoreFooter(controller.topFooter.isLoading, controller.topFooter.hasMore, controller.topFooter.message, controller.topFooter.isError)
+                }
             }
-        }
-        itemsIndexed(books, key = { index, _ -> controller.bookKey(index) }) { index, book ->
-            UnifiedWorkCard(
-                book = book,
-                data = cards[index],
-                layout = UnifiedWorkLayout.ROW,
-                modifier = Modifier.fillMaxWidth(),
-                onClick = { onOpenBook(book) },
-                onLongClick = { onBookLongClick(book) },
-            )
-        }
-        if (!empty) {
-            item(key = "new_work_bottom_footer") {
-                LoadMoreFooter(
-                    controller.footer.isLoading, controller.footer.hasMore, controller.footer.message, controller.footer.isError,
-                    onClick = { controller.requestLoadNext(forceLoad = true) },
+            itemsIndexed(books, key = { index, _ -> controller.bookKey(index) }) { index, book ->
+                UnifiedWorkCard(
+                    book = book,
+                    data = cards[index],
+                    layout = UnifiedWorkLayout.ROW,
+                    modifier = Modifier.fillMaxWidth(),
+                    onClick = { onOpenBook(book) },
+                    onLongClick = { onBookLongClick(book) },
                 )
+            }
+            if (!empty) {
+                item(key = "new_work_bottom_footer") {
+                    LoadMoreFooter(
+                        controller.footer.isLoading, controller.footer.hasMore, controller.footer.message, controller.footer.isError,
+                        onClick = { controller.requestLoadNext(forceLoad = true) },
+                    )
+                }
             }
         }
         if (showScrollToTop) {
@@ -778,26 +779,27 @@ private fun NewWorkGridContent(
             horizontalArrangement = Arrangement.spacedBy(10.dp),
             verticalArrangement = Arrangement.spacedBy(13.dp),
         ) {
-        if (controller.topFooter.visible) {
-            item(key = "new_work_grid_top_footer", span = { GridItemSpan(maxLineSpan) }) {
-                LoadMoreFooter(controller.topFooter.isLoading, controller.topFooter.hasMore, controller.topFooter.message, controller.topFooter.isError)
+            if (controller.topFooter.visible) {
+                item(key = "new_work_grid_top_footer", span = { GridItemSpan(maxLineSpan) }) {
+                    LoadMoreFooter(controller.topFooter.isLoading, controller.topFooter.hasMore, controller.topFooter.message, controller.topFooter.isError)
+                }
             }
-        }
-        itemsIndexed(books, key = { index, _ -> controller.bookKey(index) }) { index, book ->
-            UnifiedWorkCard(
-                book = book,
-                data = cards[index],
-                layout = if (posterMode) UnifiedWorkLayout.POSTER else UnifiedWorkLayout.GRID,
-                onClick = { onOpenBook(book) },
-                onLongClick = { onBookLongClick(book) },
-            )
-        }
-        if (!empty) {
-            item(key = "new_work_grid_bottom_footer", span = { GridItemSpan(maxLineSpan) }) {
-                LoadMoreFooter(
-                    controller.footer.isLoading, controller.footer.hasMore, controller.footer.message, controller.footer.isError,
-                    onClick = { controller.requestLoadNext(forceLoad = true) },
+            itemsIndexed(books, key = { index, _ -> controller.bookKey(index) }) { index, book ->
+                UnifiedWorkCard(
+                    book = book,
+                    data = cards[index],
+                    layout = if (posterMode) UnifiedWorkLayout.POSTER else UnifiedWorkLayout.GRID,
+                    onClick = { onOpenBook(book) },
+                    onLongClick = { onBookLongClick(book) },
                 )
+            }
+            if (!empty) {
+                item(key = "new_work_grid_bottom_footer", span = { GridItemSpan(maxLineSpan) }) {
+                    LoadMoreFooter(
+                        controller.footer.isLoading, controller.footer.hasMore, controller.footer.message, controller.footer.isError,
+                        onClick = { controller.requestLoadNext(forceLoad = true) },
+                    )
+                }
             }
         }
         if (showScrollToTop) {
