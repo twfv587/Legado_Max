@@ -6233,3 +6233,14 @@
 - 尚未取得 Quick Lint / Kotlin 编译、Release S Universal APK 构建结果；也尚未进行真机验收。
 - 必须重点验证：悬浮窗内进度拖动、音量/亮度、双击暂停/播放、长按倍速、顶部拖动、全屏返回、关闭窗口、后台播放与返回前台恢复。
 - 若构建或真机验证发现播放器在 Service Context 下仍有 Activity 依赖，应针对具体调用点修复，不回退到另一套简化播放器 UI。
+
+**构建错误修复记录（2026-12-27）**
+
+首次构建暴露以下 Kotlin 编译问题，已按源码定义修复：
+
+- `ExploreCategoryGroups.kt`：补充 `androidx.compose.ui.unit.sp` 导入。
+- `VideoPlayerActivity.kt`：删除重复的 `VideoPlayService` 导入。
+- `ChoiceEpisodeDialog.kt`：补充共享扩展 `io.legado.app.ui.widgets.work.toWorkCardData` 导入。
+- Quick Lint 的 Commitlint 同时指出当次提交信息不符合 Conventional Commits（缺少 type）；后续修复提交统一使用 `fix:` / `docs:` 前缀触发重新检查。
+
+以上修复已提交，等待新一轮 CI 重新验证。此前 Release S 在 Kotlin 编译阶段失败，尚未生成 APK。
