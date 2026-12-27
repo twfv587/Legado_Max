@@ -70,7 +70,7 @@ open class MaterialSurfaceView @JvmOverloads constructor(
     private fun ensureSampleSource() {
         if (!DevicePerformanceUtils.supportsRealtimeGlass || sampleSourceView != null) return
         val contentRoot = rootView.findViewById<View>(android.R.id.content) as? ViewGroup ?: return
-        if (contentRoot === this || contentRoot.width <= 0 || contentRoot.height <= 0) return
+        if (contentRoot === this) return
 
         val proxy = LiquidGlassSampleSourceView(context, contentRoot, this)
         sampleSourceView = proxy
