@@ -6047,3 +6047,24 @@
 **验证状态**
 
 - 已提交源码调整；Quick Lint / Kotlin 编译、Release S Universal APK 构建和真机验收待 Actions 结果确认。
+
+
+### 2026-12-27 — Phase 60：播放器侧边快捷按钮改为横屏全屏
+
+**本轮调整**
+
+- 将播放器画面右侧倍速按钮下方原「播放列表/小窗」快捷按钮替换为全屏图标，图标改用现有 `ic_fullscreen` 资源。
+- 点击后调用播放页统一的横屏全屏入口：普通播放状态进入横屏全屏；已经处于竖屏全屏时切换为横屏；已经横屏全屏时不退出全屏。
+- 保留原有「列表选集」入口及播放队列逻辑，不再让该侧边按钮打开列表选集弹窗。
+- 不修改播放器底部进度栏、底栏、播放/暂停、倍速、选集数据及其他手势逻辑。
+
+**修改文件**
+
+- `app/src/main/java/io/legado/app/ui/video/player/VideoPlayer.kt`
+- `app/src/main/java/io/legado/app/ui/video/VideoPlayerActivity.kt`
+- `app/src/main/res/layout/video_layout_controller_full.xml`
+
+**验证状态**
+
+- 已完成源码修改并同步本进度文档。
+- Quick Lint / Kotlin 编译、Release S Universal APK 构建及真机横屏切换验收待对应 Actions 结果确认。
