@@ -84,6 +84,9 @@ class MagnetDownloadService : BaseService() {
                         magnetUri,
                         File(filesDir, "magnet_torrents"),
                     )
+                    if (MagnetTaskStore.isPaused(this@MagnetDownloadService)) {
+                        MagnetTorrentEngine.pauseAll()
+                    }
                 }
             } catch (error: Throwable) {
                 addedMagnets.remove(magnetUri)
@@ -140,6 +143,19 @@ class MagnetDownloadService : BaseService() {
         fun deleteTask(context: Context, magnetUri: String) {
             MagnetTaskStore.remove(context, magnetUri)
             MagnetTorrentEngine.removeMagnet(magnetUri)
+            val remaining = MagnetTaskStore.getAll(context)
+            if (Build.VERSION.SDK_INT >= Build.VERSION_CODES.UPSIDE_DOWN_CAKE) {
+                MagnetTransferJobService.cancel(context)
+                if (remaining.isNotEmpty()) MagnetTransferJobService.schedule(context)
+            } else {
+                context.stopService(Intent(context, MagnetDownloadService::class.java))
+                if (remaining.isNotEmpty()) {
+                    ContextCompat.startForegroundService(
+                        context,
+                        Intent(context, MagnetDownloadService::class.java),
+                    )
+                }
+            }
         }
 
         suspend fun clearAllAndCache(context: Context) {
