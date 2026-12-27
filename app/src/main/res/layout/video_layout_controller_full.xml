@@ -369,6 +369,20 @@
 
 
     <ImageView
+        android:id="@+id/center_play_button"
+        android:layout_width="64dp"
+        android:layout_height="64dp"
+        android:layout_centerInParent="true"
+        android:background="@drawable/video_control_button_ripple"
+        android:clickable="true"
+        android:contentDescription="@string/video_playing"
+        android:focusable="true"
+        android:padding="16dp"
+        android:scaleType="fitCenter"
+        android:src="@drawable/ic_play_24dp"
+        android:visibility="gone" />
+
+    <ImageView
         android:id="@+id/small_close"
         android:layout_width="30dp"
         android:layout_height="30dp"
