@@ -366,6 +366,8 @@ BT 任务仅处理用户主动添加且有权访问的资源。下载行为应�
 - `app/src/main/java/io/legado/app/torrent/MagnetTorrentEngine.kt`：BT 引擎与文件/piece 相关操作。
 - `app/src/main/java/io/legado/app/torrent/TorrentStreamServer.kt`：本地 HTTP Range 流服务。
 - `app/src/main/java/io/legado/app/ui/video/magnet/MagnetPlaybackActivity.kt`：磁力输入、元数据/文件列表和播放交接入口。
+- `app/src/main/java/io/legado/app/ui/video/magnet/MagnetVideoPlayerActivity.kt`：新增独立 LibVLC 播放页面，不复用普通播放器的 `VideoPlay` 全局状态；当前代码包含播放/暂停、进度拖动、倍速、音轨/字幕选择、外部字幕、音视频延迟、画面比例、音量/亮度/定位手势、双击快进快退、长按临时 2 倍速、屏幕旋转和操作锁定。上述为代码实现状态，尚未完成真机验收。
+
 - `app/src/main/java/io/legado/app/ui/video/magnet/TorrentFileAdapter.kt`：文件列表适配器。
 - `app/src/main/java/io/legado/app/service/MagnetTaskStore.kt`：现有磁力任务持久化辅助。
 - `app/src/main/java/io/legado/app/service/MagnetDownloadService.kt`：现有磁力后台任务服务。
@@ -374,7 +376,11 @@ BT 任务仅处理用户主动添加且有权访问的资源。下载行为应�
 
 当前已知问题：
 - 真机反馈：点击磁力文件播放后，网络流量明显增加，但播放器页面加载一会儿后返回 App 首页；用户未观察到整个 App 进程崩溃，也没有可用日志。
-- 已在近期提交中增加磁力播放流程和播放器生命周期诊断日志；需要结合下一次真机测试定位，不得将尚未证实的 `initSource()` 假设当作根因。
+- 已增加独立 LibVLC 磁力播放器，磁力播放入口已改为启动该 Activity；普通视频播放器未被替换。播放器退出只释放本地 VLC 对象，代码路径不主动停止 BT 下载服务。
+- 首轮 Release 构建曾因播放器手势代码中的 Kotlin 类型/集合 API错误失败；已修复并继续触发新的 Release S Universal 与 Quick Lint/Compile 工作流，当前提交仍待 CI 结果。此前 Lint 工作流因同一轮 Kotlin 编译失败而未能完成有效检查。
+- 已将磁力播放交接与播放器阶段诊断从 debug 日志改为常规 AppLog，目标是纳入用户导出日志；仍需确认真机导出结果确实包含这些记录。
+- LibVLC 播放、Range 读取、BT 缓冲、拖动到未下载区间、后台/返回栈等行为均未完成真机验收；不得把代码已接入等同于流式播放已验证。
+- 需要结合下一次真机测试定位原先“播放器页面返回首页”问题，不得将尚未证实的 `initSource()` 假设当作根因。
 - 近期布局主题兼容问题已针对磁力页面控件修正；后续不得为磁力页面引入要求全局 Theme.MaterialComponents 的控件。
 - 当前磁力任务控制 UI 主要是全局暂停/恢复、删除当前任务和清理磁力缓存；尚不能视为完整下载管理列表。
 - 尚未确认完整下载、可靠断点续传、下载中播放、多任务队列和观看记录均已实现。
