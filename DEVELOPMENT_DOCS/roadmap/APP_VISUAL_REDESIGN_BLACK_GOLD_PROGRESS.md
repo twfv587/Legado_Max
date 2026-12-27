@@ -6068,3 +6068,30 @@
 
 - 已完成源码修改并同步本进度文档。
 - Quick Lint / Kotlin 编译、Release S Universal APK 构建及真机横屏切换验收待对应 Actions 结果确认。
+
+
+### 2026-12-27 — Phase 61：播放页面小窗操作替换为横屏全屏
+
+**需求位置澄清**
+
+- 本次目标是播放器下方详情区的操作栏（`VideoInfoPanel`）中的「小窗」操作，不是视频画面内部右侧控制列，也不是底部进度条控制区。
+
+**本轮调整**
+
+- 将播放页面详情操作栏中的「小窗 / 悬浮播放」替换为「全屏 / 横屏播放」。
+- 点击后调用播放页横屏全屏入口，进入横屏全屏播放。
+- 视频画面内部右侧控制列恢复原有播放列表快捷入口和图标，不改变播放器内部控制按钮行为。
+- 原有独立小窗能力实现保留，不删除 `startFloatingWindow()`。
+- 不修改底部进度条、底栏、播放队列及章节选择逻辑。
+
+**修改文件**
+
+- `app/src/main/java/io/legado/app/ui/video/VideoInfoPanel.kt`
+- `app/src/main/java/io/legado/app/ui/video/VideoPlayerActivity.kt`
+- `app/src/main/java/io/legado/app/ui/video/player/VideoPlayer.kt`
+- `app/src/main/res/layout/video_layout_controller_full.xml`
+
+**验证状态**
+
+- 已修正上一轮误改的播放器内部按钮，并将目标改为播放页面详情操作栏。
+- Quick Lint / Kotlin 编译、Release S Universal APK 构建及真机横屏验收待 Actions 结果确认。
