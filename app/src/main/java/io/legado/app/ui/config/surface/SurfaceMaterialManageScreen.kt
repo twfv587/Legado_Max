@@ -1,7 +1,6 @@
 package io.legado.app.ui.config.surface
 
-import android.content.ClipData
-import android.content.ClipboardManager
+import android.content.Intent
 import android.content.Context
 import android.graphics.Color as AndroidColor
 import android.widget.Toast
@@ -10,9 +9,11 @@ import androidx.compose.foundation.layout.Column
 import androidx.compose.foundation.layout.Row
 import androidx.compose.foundation.layout.fillMaxSize
 import androidx.compose.foundation.layout.fillMaxWidth
+import androidx.compose.foundation.layout.height
 import androidx.compose.foundation.layout.padding
 import androidx.compose.foundation.lazy.rememberLazyListState
 import androidx.compose.material3.AlertDialog
+import androidx.compose.ui.viewinterop.AndroidView
 import androidx.compose.material3.MaterialTheme
 import androidx.compose.material3.OutlinedTextField
 import androidx.compose.material3.RadioButton
@@ -46,7 +47,9 @@ import io.legado.app.ui.config.widget.ConfigNameDialog
 import io.legado.app.ui.config.widget.DayNightPager
 import io.legado.app.ui.config.widget.ImportFromClipboardAction
 import io.legado.app.ui.config.widget.rememberSharedConfigManageState
+import io.legado.app.ui.widget.MaterialSurfaceView
 import io.legado.app.ui.widget.components.dialog.AppConfirmDialog
+import com.google.gson.JsonParser
 import io.legado.app.utils.GSON
 import io.legado.app.utils.getClipText
 
@@ -90,10 +93,14 @@ fun SurfaceMaterialManageScreen(
         Toast.makeText(context, context.getString(R.string.applied), Toast.LENGTH_SHORT).show()
     }
     fun export(items: List<SurfaceMaterialConfig.Profile>) {
+        if (items.isEmpty()) return
         val json = GSON.toJson(items)
-        val clipboard = context.getSystemService(Context.CLIPBOARD_SERVICE) as ClipboardManager
-        clipboard.setPrimaryClip(ClipData.newPlainText("surface_profiles", json))
-        Toast.makeText(context, context.getString(R.string.success), Toast.LENGTH_SHORT).show()
+        val sendIntent = Intent(Intent.ACTION_SEND).apply {
+            type = "application/json"
+            putExtra(Intent.EXTRA_SUBJECT, "界面材质配置")
+            putExtra(Intent.EXTRA_TEXT, json)
+        }
+        context.startActivity(Intent.createChooser(sendIntent, "导出界面材质配置"))
     }
     fun importClipboard() {
         val raw = context.getClipText()
@@ -102,8 +109,13 @@ fun SurfaceMaterialManageScreen(
             return
         }
         runCatching {
-            val type = object : com.google.gson.reflect.TypeToken<List<SurfaceMaterialConfig.Profile>>() {}.type
-            val parsed: List<SurfaceMaterialConfig.Profile> = GSON.fromJson(raw, type)
+            val root = JsonParser().parse(raw)
+            val parsed = if (root.isJsonArray) {
+                val type = object : com.google.gson.reflect.TypeToken<List<SurfaceMaterialConfig.Profile>>() {}.type
+                GSON.fromJson<List<SurfaceMaterialConfig.Profile>>(root, type)
+            } else {
+                listOf(GSON.fromJson(root, SurfaceMaterialConfig.Profile::class.java))
+            }
             require(parsed.isNotEmpty())
             val imported = parsed.map {
                 it.copy(
@@ -137,9 +149,7 @@ fun SurfaceMaterialManageScreen(
                 state.toggleSelectAllVisible(visibleKeys)
             }
             ConfigMultiSelectTextAction(stringResource(R.string.to_top)) {
-                val ids = selected.map { it.id }.toSet()
-                val top = selected.filterNot { it.isBuiltin }.map { it.copy(updatedAt = System.currentTimeMillis()) }
-                persist(top + configs.filterNot { it.id in ids })
+                moveProfilesToTop(selected)
                 state.exitMultiSelect()
             }
             ConfigMultiSelectTextAction(stringResource(R.string.export)) {
@@ -179,10 +189,7 @@ fun SurfaceMaterialManageScreen(
                         onApply = ::apply,
                         onEdit = { editing = it.copy() },
                         onDelete = { pendingDelete = listOf(it) },
-                        onToTop = { item ->
-                            val ids = setOf(item.id)
-                            persist(listOf(item.copy(updatedAt = System.currentTimeMillis())) + configs.filterNot { it.id in ids })
-                        },
+                        onToTop = { item -> moveProfilesToTop(listOf(item)) },
                         onExport = { export(listOf(it)) },
                         onLongClick = { state.enterMultiSelect(it.id) },
                         onToggleSelect = { state.toggleSelection(it.id) },
