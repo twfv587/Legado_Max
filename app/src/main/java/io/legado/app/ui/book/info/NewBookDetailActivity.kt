@@ -427,13 +427,14 @@ class NewBookDetailActivity : VMBaseActivity<ComposeOnlyBinding, BookInfoViewMod
     }
 
     private fun openRelatedWork(work: SearchBook) {
-        val resolvedOrigin = work.origin.takeIf { it.isNotBlank() } ?: book.origin
+        val currentBook = detailBook ?: return
+        val resolvedOrigin = work.origin.takeIf { it.isNotBlank() } ?: currentBook.origin
         val source = appDb.bookSourceDao.getBookSource(resolvedOrigin)
-            ?: appDb.bookSourceDao.getBookSource(book.origin)
+            ?: appDb.bookSourceDao.getBookSource(currentBook.origin)
         val isVideoSource = source?.bookSourceType == BookSourceType.video
         if ((work.type and BookType.video) != 0 || isVideoSource) {
             val playlistBooks = authorWorks.map { item ->
-                val itemOrigin = item.origin.takeIf { it.isNotBlank() } ?: book.origin
+                val itemOrigin = item.origin.takeIf { it.isNotBlank() } ?: currentBook.origin
                 item.copy(
                     origin = itemOrigin,
                     type = if (isVideoSource) item.type or BookType.video else item.type
