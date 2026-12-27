@@ -16,7 +16,8 @@ import kotlin.math.roundToInt
  *
  * Glass and frosted modes intentionally use a static native Drawable. Real-time
  * background sampling/blur is disabled here to avoid recursive drawing and
- * device-specific rendering failures. The three material modes retain separate
+ * device-specific rendering failures. This is also the isolated rendering path for
+ * the upgrade-install crash regression test. The three material modes retain separate
  * tint, opacity and border styling without creating a LiquidGlass renderer.
  */
 open class MaterialSurfaceView @JvmOverloads constructor(
