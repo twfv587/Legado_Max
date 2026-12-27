@@ -315,6 +315,7 @@ class MagnetVideoPlayerActivity : AppCompatActivity(), MediaPlayer.EventListener
                 mediaPlayer?.setAudioTrack(tracks[which].id)
                 dialog.dismiss()
             }
+            .setNeutralButton("音频延迟") { _, _ -> showDelayPicker(audio = true) }
             .setNegativeButton("关闭", null)
             .show()
     }
@@ -332,6 +333,23 @@ class MagnetVideoPlayerActivity : AppCompatActivity(), MediaPlayer.EventListener
                 dialog.dismiss()
             }
             .setPositiveButton("加载外部字幕") { _, _ -> openSubtitlePicker() }
+            .setNeutralButton("字幕延迟") { _, _ -> showDelayPicker(audio = false) }
+            .setNegativeButton("关闭", null)
+            .show()
+    }
+
+    private fun showDelayPicker(audio: Boolean) {
+        val player = mediaPlayer ?: return
+        val current = if (audio) player.audioDelay else player.spuDelay
+        val deltas = longArrayOf(-500_000L, -100_000L, 0L, 100_000L, 500_000L)
+        val labels = arrayOf("-500 ms", "-100 ms", "恢复默认", "+100 ms", "+500 ms")
+        AlertDialog.Builder(this)
+            .setTitle(if (audio) "音频延迟" else "字幕延迟")
+            .setItems(labels) { _, which ->
+                val value = if (which == 2) 0L else current + deltas[which]
+                if (audio) player.setAudioDelay(value) else player.setSpuDelay(value)
+                showMessage(if (audio) "已调整音频延迟" else "已调整字幕延迟")
+            }
             .setNegativeButton("关闭", null)
             .show()
     }
@@ -374,14 +392,18 @@ class MagnetVideoPlayerActivity : AppCompatActivity(), MediaPlayer.EventListener
     }
 
     private fun cycleFitMode() {
-        fitMode = (fitMode + 1) % 3
-        val scale = when (fitMode) {
-            0 -> MediaPlayer.ScaleType.SURFACE_BEST_FIT
-            1 -> MediaPlayer.ScaleType.SURFACE_FIT_SCREEN
-            else -> MediaPlayer.ScaleType.SURFACE_FILL
-        }
-        mediaPlayer?.setVideoScale(scale)
-        showMessage(listOf("适应画面", "铺满屏幕", "拉伸画面")[fitMode])
+        fitMode = (fitMode + 1) % 6
+        val modes = listOf(
+            MediaPlayer.ScaleType.SURFACE_BEST_FIT,
+            MediaPlayer.ScaleType.SURFACE_FIT_SCREEN,
+            MediaPlayer.ScaleType.SURFACE_FILL,
+            MediaPlayer.ScaleType.SURFACE_16_9,
+            MediaPlayer.ScaleType.SURFACE_4_3,
+            MediaPlayer.ScaleType.SURFACE_ORIGINAL,
+        )
+        val labels = listOf("适应画面", "裁切铺满", "拉伸画面", "16:9", "4:3", "原始尺寸")
+        mediaPlayer?.setVideoScale(modes[fitMode])
+        showMessage(labels[fitMode])
     }
 
     private fun toggleLock() {
