@@ -3,12 +3,17 @@ package io.legado.app.ui.theme
 import android.view.ViewGroup
 import android.widget.FrameLayout
 import androidx.compose.runtime.Composable
+import androidx.compose.runtime.remember
 import androidx.compose.runtime.CompositionLocalProvider
 import androidx.compose.ui.Modifier
+import androidx.compose.ui.geometry.Size
+import androidx.compose.ui.graphics.Outline
 import androidx.compose.ui.graphics.Shape
 import androidx.compose.ui.platform.AndroidView
 import androidx.compose.ui.platform.ComposeView
 import androidx.compose.ui.platform.LocalContentColor
+import androidx.compose.ui.platform.LocalDensity
+import androidx.compose.ui.platform.LocalLayoutDirection
 import androidx.compose.ui.platform.ViewCompositionStrategy
 import androidx.compose.ui.platform.rememberCompositionContext
 import androidx.compose.ui.unit.dp
@@ -23,7 +28,6 @@ import io.legado.app.ui.widget.MaterialSurfaceView
  *
  * 玻璃/磨砂当前为安全的静态材质表现，不进行实时背景采样或模糊。
  */
-@Suppress("UNUSED_PARAMETER")
 @Composable
 fun ThemeGlassSurface(
     modifier: Modifier = Modifier,
@@ -32,13 +36,25 @@ fun ThemeGlassSurface(
 ) {
     val parentComposition = rememberCompositionContext()
     val contentColor = LocalContentColor.current
+    val density = LocalDensity.current
+    val layoutDirection = LocalLayoutDirection.current
+    val cornerRadiusDp = remember(shape, density, layoutDirection) {
+        val sizePx = with(density) { 100.dp.toPx() }
+        when (val outline = shape.createOutline(Size(sizePx, sizePx), layoutDirection, density)) {
+            is Outline.Rounded -> with(density) {
+                outline.roundRect.topLeftCornerRadius.x.toDp().value
+            }
+            is Outline.Rectangle -> 0f
+            else -> 14f
+        }
+    }
 
     AndroidView(
         modifier = modifier,
         factory = { context ->
             MaterialSurfaceView(context).apply {
                 setMaterialTarget(SurfaceMaterialConfig.TARGET_CONTAINER)
-                setCornerRadiusDp(14f)
+                setCornerRadiusDp(cornerRadiusDp)
 
                 val composeContent = ComposeView(context).apply {
                     setParentCompositionContext(parentComposition)
@@ -60,6 +76,7 @@ fun ThemeGlassSurface(
         },
         update = { surface ->
             surface.setMaterialTarget(SurfaceMaterialConfig.TARGET_CONTAINER)
+            surface.setCornerRadiusDp(cornerRadiusDp)
             surface.refreshMaterial()
             (surface.getChildAt(0) as? ComposeView)?.setContent {
                 CompositionLocalProvider(LocalContentColor provides contentColor) {
