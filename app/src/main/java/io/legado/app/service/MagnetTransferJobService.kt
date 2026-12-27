@@ -62,9 +62,20 @@ class MagnetTransferJobService : JobService() {
                     MagnetTorrentEngine.start()
                     engineStarted = true
                 }
-                MagnetTorrentEngine.resumeAll()
+                if (MagnetTaskStore.isPaused(this@MagnetTransferJobService)) {
+                    MagnetTorrentEngine.pauseAll()
+                } else {
+                    MagnetTorrentEngine.resumeAll()
+                }
 
                 while (isActive) {
+                    if (MagnetTaskStore.isPaused(this@MagnetTransferJobService)) {
+                        MagnetTorrentEngine.pauseAll()
+                        delay(1_000L)
+                        continue
+                    } else {
+                        MagnetTorrentEngine.resumeAll()
+                    }
                     MagnetTaskStore.getAll(this@MagnetTransferJobService).forEach { magnetUri ->
                         // 只有真正成功交给 libtorrent 后才记录，失败时允许 JobScheduler 重试。
                         if (!addedMagnets.contains(magnetUri)) {
@@ -122,6 +133,10 @@ class MagnetTransferJobService : JobService() {
         private const val JOB_ID = 0x4D47
 
         @RequiresApi(Build.VERSION_CODES.UPSIDE_DOWN_CAKE)
+        fun cancel(context: Context) {
+            context.getSystemService(JobScheduler::class.java)?.cancel(JOB_ID)
+        }
+
         fun schedule(context: Context) {
             check(Build.VERSION.SDK_INT >= Build.VERSION_CODES.UPSIDE_DOWN_CAKE) {
                 "用户主动数据传输任务需要 Android 14 或更高版本"
