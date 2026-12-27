@@ -2350,6 +2350,10 @@
 
     <!-- GEd520-main: theme/nav/top/bubble manage -->
     <string name="accent_color">Accent color</string>
+    <string name="add_surface_card_config">Add Work Card Config</string>
+    <string name="custom_surface_card">Custom Work Card</string>
+    <string name="add_surface_container_config">Add Page Container Config</string>
+    <string name="custom_surface_container">Custom Page Container</string>
     <string name="add_nav_bar_config">Add Navigation Bar Config</string>
     <string name="add_theme">Add Theme</string>
     <string name="add_top_bar_config">Add Top Bar Config</string>

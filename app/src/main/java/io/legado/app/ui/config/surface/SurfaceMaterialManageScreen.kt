@@ -137,7 +137,7 @@ fun SurfaceMaterialManageScreen(
                     target = target,
                     isNight = state.tab.isNight,
                     isBuiltin = false,
-                    name = it.name.ifBlank { context.getString(R.string.custom_nav_bar) },
+                    name = it.name.ifBlank { context.getString(if (target == SurfaceMaterialConfig.TARGET_CARD) R.string.custom_surface_card else R.string.custom_surface_container) },
                     opacity = it.opacity.coerceIn(0, 100),
                     borderAlpha = it.borderAlpha.coerceIn(0, 100),
                     updatedAt = System.currentTimeMillis(),
@@ -178,12 +178,12 @@ fun SurfaceMaterialManageScreen(
         },
         bottomBar = {
             ConfigAddBottomBar(
-                text = stringResource(R.string.add_nav_bar_config),
+                text = stringResource(if (target == SurfaceMaterialConfig.TARGET_CARD) R.string.add_surface_card_config else R.string.add_surface_container_config),
                 onClick = {
                     naming = SurfaceMaterialConfig.createDefault(
                         target,
                         state.tab.isNight,
-                        context.getString(R.string.custom_nav_bar),
+                        context.getString(if (target == SurfaceMaterialConfig.TARGET_CARD) R.string.custom_surface_card else R.string.custom_surface_container),
                     )
                 },
             )
@@ -231,9 +231,9 @@ fun SurfaceMaterialManageScreen(
 
     naming?.let { profile ->
         ConfigNameDialog(
-            title = stringResource(R.string.add_nav_bar_config),
+            title = stringResource(if (target == SurfaceMaterialConfig.TARGET_CARD) R.string.add_surface_card_config else R.string.add_surface_container_config),
             initialName = profile.name,
-            hint = stringResource(R.string.custom_nav_bar),
+            hint = stringResource(if (target == SurfaceMaterialConfig.TARGET_CARD) R.string.custom_surface_card else R.string.custom_surface_container),
             onConfirm = { name ->
                 val created = profile.copy(name = name, updatedAt = System.currentTimeMillis())
                 naming = null

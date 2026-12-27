@@ -1967,6 +1967,10 @@
 
     <!-- GEd520-main -->
 ﻿<string name="accent_color">强调色</string>
+    <string name="add_surface_card_config">新增作品卡片方案</string>
+    <string name="custom_surface_card">自訂作品卡片</string>
+    <string name="add_surface_container_config">新增頁面容器方案</string>
+    <string name="custom_surface_container">自訂頁面容器</string>
     <string name="add_nav_bar_config">添加底栏包</string>
     <string name="add_theme">添加主题</string>
     <string name="add_top_bar_config">添加顶栏包</string>
