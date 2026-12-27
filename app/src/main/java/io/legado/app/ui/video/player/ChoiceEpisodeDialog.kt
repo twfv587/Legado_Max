@@ -25,6 +25,7 @@ import io.legado.app.data.entities.SearchBook
 import io.legado.app.help.config.AppConfig
 import io.legado.app.help.config.ThemeConfig
 import io.legado.app.lib.theme.ThemeStore
+import io.legado.app.ui.widgets.work.toWorkCardData
 
 class ChoiceEpisodeDialog(private val mContext: Context) :
     Dialog(
