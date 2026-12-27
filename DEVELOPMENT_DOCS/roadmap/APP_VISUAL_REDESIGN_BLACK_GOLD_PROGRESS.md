@@ -6095,3 +6095,27 @@
 
 - 已修正上一轮误改的播放器内部按钮，并将目标改为播放页面详情操作栏。
 - Quick Lint / Kotlin 编译、Release S Universal APK 构建及真机横屏验收待 Actions 结果确认。
+
+
+### 2026-12-27 — Phase 62：默认播放器底部进度条精简
+
+**修改范围**
+
+- 本次只调整默认播放器底部进度条区域，不涉及播放页面详情区操作栏，也不涉及播放器画面右侧快捷控制列。
+
+**界面调整**
+
+- 移除底部进度条区域的播放/暂停按钮。
+- 移除底部进度条区域的全屏按钮。
+- 时间轴改为单行：左侧显示当前播放进度，中间为可拖动进度条，右侧显示视频总时长。
+- 时间显示格式保持播放器原有时间格式，例如：`0:00 ━━━━━━━━━━━ 10:00`。
+- 保留原有进度更新、拖动 seek、缓冲进度显示及播放器播放状态逻辑；仅隐藏两个操作按钮并调整时间轴约束。
+
+**修改文件**
+
+- `app/src/main/java/io/legado/app/ui/video/player/VideoPlayer.kt`
+- `app/src/main/res/layout/video_layout_controller_full.xml`
+
+**验证状态**
+
+- 代码已提交；Quick Lint / Kotlin 编译、Release S Universal APK 构建及真机布局验收待 Actions 结果确认。
