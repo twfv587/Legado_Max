@@ -11,9 +11,12 @@ import androidx.compose.foundation.shape.CircleShape
 import android.widget.ImageView
 import androidx.compose.foundation.background
 import androidx.compose.foundation.clickable
+import androidx.compose.foundation.clickable
 import androidx.compose.foundation.horizontalScroll
 import androidx.compose.foundation.layout.*
 import androidx.compose.foundation.verticalScroll
+import androidx.compose.foundation.layout.statusBarsPadding
+import androidx.compose.foundation.layout.navigationBarsPadding
 import androidx.compose.foundation.lazy.LazyColumn
 import androidx.compose.foundation.lazy.itemsIndexed
 import androidx.compose.foundation.lazy.rememberLazyListState
@@ -26,6 +29,7 @@ import androidx.compose.foundation.rememberScrollState
 import androidx.compose.foundation.shape.RoundedCornerShape
 import androidx.compose.material.icons.Icons
 import androidx.compose.material.icons.filled.FilterList
+import androidx.compose.material.icons.filled.Close
 import androidx.compose.material.icons.filled.GridView
 import androidx.compose.material.icons.filled.Refresh
 import androidx.compose.material.icons.filled.Search
@@ -41,10 +45,13 @@ import androidx.compose.ui.Modifier
 import androidx.compose.ui.platform.LocalDensity
 import androidx.compose.ui.text.font.FontWeight
 import androidx.compose.ui.text.style.TextOverflow
+import androidx.compose.ui.window.Dialog
+import androidx.compose.ui.window.DialogProperties
 import androidx.compose.ui.unit.Dp
 import androidx.compose.ui.unit.dp
 import io.legado.app.data.entities.SearchBook
 import io.legado.app.data.entities.rule.ExploreKind
+import io.legado.app.ui.book.explore.compose.ExploreCategoryGroups
 import io.legado.app.model.jsSource.Profile
 import io.legado.app.ui.main.explore.compose.ExploreKindsController
 import io.legado.app.ui.main.explore.compose.charsOrDefault
@@ -830,68 +837,14 @@ fun WorkListScreen(
     var showBookSheet by remember { mutableStateOf(false) }
     var selectedBook by remember { mutableStateOf<SearchBook?>(null) }
     var selectedShelfState by remember { mutableStateOf(BookShelfState.NOT_IN_SHELF) }
-    val drawerState = rememberDrawerState(initialValue = DrawerValue.Closed)
-    val drawerScope = rememberCoroutineScope()
+    var showCategoryDialog by remember { mutableStateOf(false) }
 
-    ModalNavigationDrawer(
-        drawerState = drawerState,
-        gesturesEnabled = !controller.isProfileDirectory,
-        drawerContent = {
-            if (!controller.isProfileDirectory) {
-                ModalDrawerSheet(
-                    modifier = Modifier.widthIn(max = 308.dp).fillMaxHeight(),
-                    drawerShape = RoundedCornerShape(topEnd = 16.dp, bottomEnd = 16.dp),
-                ) {
-                    Row(
-                        modifier = Modifier.fillMaxWidth().padding(start = 18.dp, end = 12.dp, top = 16.dp, bottom = 12.dp),
-                        verticalAlignment = Alignment.CenterVertically,
-                    ) {
-                        Text(
-                            text = "网站分类",
-                            style = MaterialTheme.typography.titleLarge,
-                            fontWeight = FontWeight.SemiBold,
-                            modifier = Modifier.weight(1f),
-                        )
-                        TextButton(onClick = {
-                            drawerScope.launch { drawerState.close() }
-                            actions.onBackClick()
-                        }) { Text("返回") }
-                    }
-                    if (sourceKindsLoading && sourceKinds.isEmpty()) {
-                        LinearProgressIndicator(Modifier.fillMaxWidth().padding(horizontal = 16.dp))
-                    }
-                    if (sourceKindsError != null && sourceKinds.isEmpty()) {
-                        Text(
-                            text = sourceKindsError.orEmpty(),
-                            modifier = Modifier.padding(horizontal = 18.dp, vertical = 12.dp),
-                            color = MaterialTheme.colorScheme.error,
-                            style = MaterialTheme.typography.bodySmall,
-                        )
-                    }
-                    Column(
-                        Modifier.fillMaxWidth().weight(1f, fill = false).verticalScroll(rememberScrollState()),
-                    ) {
-                        ExploreCategoryGroups(
-                            sourceUrl = sourceUrl,
-                            sourceKinds = sourceKinds,
-                            selectableKinds = controller.kinds,
-                            selectedIndex = controller.currentCategoryIndex,
-                            onCategorySelected = { index ->
-                                drawerScope.launch { drawerState.close() }
-                                controller.selectCategory(index)
-                            },
-                            modifier = Modifier.padding(bottom = 16.dp),
-                        )
-                    }
-                }
-            }
-        },
-    ) {
+    ModalNavigationDrawer(gesturesEnabled = false, drawerContent = {}) {
         AppScaffold(topBar = {
             AppPageTopBar(
                 title = sourceName,
                 onBackClick = {
-                    if (!controller.isProfileDirectory) drawerScope.launch { drawerState.open() }
+                    if (!controller.isProfileDirectory) showCategoryDialog = true
                     else actions.onBackClick()
                 },
                 backIcon = if (!controller.isProfileDirectory) Icons.Default.Menu else Icons.AutoMirrored.Filled.ArrowBack,
@@ -979,6 +932,75 @@ fun WorkListScreen(
                     onShowBlockRuleClick = actions.onShowBlockRuleClick,
                     modifier = Modifier.weight(1f),
                 )
+            }
+        }
+    }
+
+    if (showCategoryDialog && !controller.isProfileDirectory) {
+        Dialog(
+            onDismissRequest = { showCategoryDialog = false },
+            properties = DialogProperties(usePlatformDefaultWidth = false, decorFitsSystemWindows = false),
+        ) {
+            Box(
+                Modifier.fillMaxSize()
+                    .background(Color.Black.copy(alpha = 0.38f))
+                    .clickable(
+                        interactionSource = remember { androidx.compose.foundation.interaction.MutableInteractionSource() },
+                        indication = null,
+                    ) { showCategoryDialog = false },
+            ) {
+                val categoryShape = RoundedCornerShape(topEnd = 16.dp, bottomEnd = 16.dp)
+                Column(
+                    Modifier.align(Alignment.CenterStart)
+                        .widthIn(max = 308.dp)
+                        .fillMaxWidth()
+                        .fillMaxHeight()
+                        .background(MaterialTheme.colorScheme.surfaceContainerHigh, categoryShape)
+                        .clickable(
+                            interactionSource = remember { androidx.compose.foundation.interaction.MutableInteractionSource() },
+                            indication = null,
+                        ) { },
+                ) {
+                    Row(
+                        Modifier.fillMaxWidth().statusBarsPadding().padding(horizontal = 18.dp, vertical = 12.dp),
+                        verticalAlignment = Alignment.CenterVertically,
+                    ) {
+                        Text("网站分类", fontSize = 18.sp, fontWeight = FontWeight.Bold, color = MaterialTheme.colorScheme.onSurface)
+                        Spacer(Modifier.weight(1f))
+                        IconButton(onClick = { showCategoryDialog = false }) {
+                            Icon(Icons.Default.Close, contentDescription = "关闭", tint = MaterialTheme.colorScheme.onSurfaceVariant)
+                        }
+                    }
+                    if (sourceKindsLoading && sourceKinds.isEmpty()) {
+                        LinearProgressIndicator(Modifier.fillMaxWidth().padding(horizontal = 16.dp))
+                    }
+                    if (sourceKindsError != null && sourceKinds.isEmpty()) {
+                        Text(sourceKindsError.orEmpty(), modifier = Modifier.padding(horizontal = 18.dp, vertical = 12.dp), color = MaterialTheme.colorScheme.error, style = MaterialTheme.typography.bodySmall)
+                    }
+                    Column(
+                        Modifier.weight(1f).fillMaxWidth().verticalScroll(rememberScrollState()).padding(horizontal = 14.dp, vertical = 14.dp),
+                    ) {
+                        ExploreCategoryGroups(
+                            sourceUrl = sourceUrl,
+                            sourceKinds = sourceKinds,
+                            selectableKinds = controller.kinds,
+                            selectedIndex = controller.currentCategoryIndex,
+                            onCategorySelected = { index ->
+                                showCategoryDialog = false
+                                controller.selectCategory(index)
+                            },
+                        )
+                        if (!sourceKindsLoading && sourceKindsError == null && controller.kinds.isEmpty()) {
+                            Text("当前书源没有可用的发现分类", color = MaterialTheme.colorScheme.onSurfaceVariant, fontSize = 13.sp)
+                        }
+                    }
+                    Row(
+                        Modifier.fillMaxWidth().navigationBarsPadding().padding(horizontal = 14.dp, vertical = 10.dp),
+                        horizontalArrangement = Arrangement.End,
+                    ) {
+                        TextButton(onClick = { showCategoryDialog = false }) { Text("关闭", color = MaterialTheme.colorScheme.primary) }
+                    }
+                }
             }
         }
     }
