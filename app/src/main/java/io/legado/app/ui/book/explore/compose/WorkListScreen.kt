@@ -840,8 +840,7 @@ fun WorkListScreen(
     var selectedShelfState by remember { mutableStateOf(BookShelfState.NOT_IN_SHELF) }
     var showCategoryDialog by remember { mutableStateOf(false) }
 
-    ModalNavigationDrawer(gesturesEnabled = false, drawerContent = {}) {
-        AppScaffold(topBar = {
+    AppScaffold(topBar = {
             AppPageTopBar(
                 title = sourceName,
                 onBackClick = {
@@ -935,7 +934,6 @@ fun WorkListScreen(
                 )
             }
         }
-    }
 
     if (showCategoryDialog && !controller.isProfileDirectory) {
         Dialog(
