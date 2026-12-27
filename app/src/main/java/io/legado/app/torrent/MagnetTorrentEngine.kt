@@ -14,7 +14,6 @@ import org.libtorrent4j.AlertListener
 import org.libtorrent4j.Priority
 import org.libtorrent4j.SessionManager
 import org.libtorrent4j.SessionParams
-import org.libtorrent4j.Sha1Hash
 import org.libtorrent4j.TorrentHandle
 import org.libtorrent4j.alerts.Alert
 import org.libtorrent4j.alerts.AlertType
@@ -336,7 +335,8 @@ object MagnetTorrentEngine {
     /** 按原始磁力链接移除任务；即使尚未收到元数据也会在元数据到达时立即移除。 */
     fun removeMagnet(magnetUri: String) {
         val infoHash = magnetHashes.remove(magnetUri.trim()) ?: return
-        val handle = handles.remove(infoHash) ?: sessionManager?.find(Sha1Hash(infoHash))
+        // 若元数据尚未发布到 handles，标记为待移除；publishMetadata 会在收到元数据时清理。
+        val handle = handles.remove(infoHash)
         selectedFileIndices.remove(infoHash)
         if (handle != null && handle.isValid()) {
             sessionManager?.remove(handle)
