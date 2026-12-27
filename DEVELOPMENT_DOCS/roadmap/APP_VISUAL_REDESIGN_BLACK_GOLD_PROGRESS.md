@@ -6452,3 +6452,26 @@
 
 - 已提交源码与进度文档；Quick Lint、Kotlin 编译、Release S Universal APK 构建及真机长按菜单验收待 Actions 确认。
 - 真机重点验证：视频卡片单击进入播放器；长按后点击「进入详情页」进入详情页；普通作品单击及长按菜单行为保持原样。
+### Phase 77：为人物详情页作品卡片恢复长按操作弹窗
+
+**问题定位**
+
+- 人物详情页的作品卡片由 `ProfileDetailPage` 渲染，网格和列表布局的 `UnifiedWorkCard` 原先均将 `onLongClick` 设为空回调，因此长按没有任何响应。
+- 作品列表页已有通用 `BookBottomSheet`，人物详情页此前没有接入该弹窗。
+
+**本轮修复**
+
+1. `ProfileDetailPage` 增加可选的作品长按回调，并将网格、单列及列表布局的全部作品卡片长按事件接入该回调。
+2. `ProfileDetailActivity` 接收长按作品，显示与通用作品列表一致的 `BookBottomSheet`，复用封面、作品信息及底部操作布局。
+3. 弹窗「加入书架」操作写入作品数据；「进入详情页」使用独立详情入口，避免视频作品被普通单击的直播放规则带入播放器。
+4. 普通单击行为保持原样：视频作品仍直达播放器，非视频作品仍进入详情页。未为详情页内嵌的人物资料视图擅自增加新的弹窗行为。
+
+**修改文件**
+
+- app/src/main/java/io/legado/app/ui/book/info/DetailPagesScreen.kt
+- app/src/main/java/io/legado/app/ui/book/info/ProfileDetailActivity.kt
+
+**验证状态**
+
+- 源码与进度文档已提交；Quick Lint、Kotlin 编译、Release S Universal APK 构建及真机长按验收待 Actions 确认。
+- 真机重点验证人物详情页的网格、单列和列表布局均可长按弹出操作窗口；加入书架和进入详情页动作正常；单击视频卡片仍进入播放器。
