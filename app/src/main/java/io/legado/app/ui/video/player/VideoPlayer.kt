@@ -36,6 +36,7 @@ import com.shuyu.gsyvideoplayer.utils.CommonUtil
 import com.shuyu.gsyvideoplayer.video.StandardGSYVideoPlayer
 import com.shuyu.gsyvideoplayer.video.base.GSYVideoPlayer
 import io.legado.app.R
+import io.legado.app.constant.AppLog
 import io.legado.app.lib.theme.accentColor
 import io.legado.app.model.VideoPlay
 import io.legado.app.ui.video.config.SettingsDialog
@@ -1563,6 +1564,12 @@ class VideoPlayer : StandardGSYVideoPlayer {
     }
 
     override fun onError(what: Int, extra: Int) {
+        val activeUrl = VideoPlay.videoUrl
+        if (VideoPlay.singleUrl && activeUrl?.startsWith("http://127.0.0.1:") == true) {
+            AppLog.putDebug(
+                "[磁力播放诊断] GSY播放器错误：what=$what, extra=$extra, positionMs=${currentPositionWhenPlaying}, url=$activeUrl"
+            )
+        }
         super.onError(what, extra)
         VideoPlay.onVideoPlaybackError()
         (CommonUtil.scanForActivity(context) as? VideoPlayerActivity)?.refreshVideoQualityInfo()
