@@ -1179,6 +1179,19 @@ class VideoPlayerActivity :
         applyPlayerContainerMode(true)
     }
 
+    /** 从播放器快捷按钮直接进入横屏全屏；已处于竖屏全屏时则切换为横屏。 */
+    fun enterLandscapeFullscreen() {
+        if (fullscreenTransitionInProgress) return
+        if (!isFullScreen) {
+            toggleFullScreen(forceLandscape = true)
+            return
+        }
+        val isLandscape = resources.configuration.orientation == Configuration.ORIENTATION_LANDSCAPE
+        if (!isLandscape) {
+            requestedOrientation = ActivityInfo.SCREEN_ORIENTATION_SENSOR_LANDSCAPE
+        }
+    }
+
     private fun toggleFullScreen(forceLandscape: Boolean = true) {
         if (fullscreenTransitionInProgress) return
         beginFullscreenTransition(
