@@ -11,7 +11,6 @@ import androidx.compose.foundation.shape.CircleShape
 import android.widget.ImageView
 import androidx.compose.foundation.background
 import androidx.compose.foundation.clickable
-import androidx.compose.foundation.clickable
 import androidx.compose.foundation.horizontalScroll
 import androidx.compose.foundation.layout.*
 import androidx.compose.foundation.verticalScroll
@@ -47,8 +46,10 @@ import androidx.compose.ui.text.font.FontWeight
 import androidx.compose.ui.text.style.TextOverflow
 import androidx.compose.ui.window.Dialog
 import androidx.compose.ui.window.DialogProperties
+import androidx.compose.ui.draw.shadow
 import androidx.compose.ui.unit.Dp
 import androidx.compose.ui.unit.dp
+import androidx.compose.ui.unit.sp
 import io.legado.app.data.entities.SearchBook
 import io.legado.app.data.entities.rule.ExploreKind
 import io.legado.app.ui.book.explore.compose.ExploreCategoryGroups
@@ -955,6 +956,7 @@ fun WorkListScreen(
                         .widthIn(max = 308.dp)
                         .fillMaxWidth()
                         .fillMaxHeight()
+                        .shadow(14.dp, categoryShape)
                         .background(MaterialTheme.colorScheme.surfaceContainerHigh, categoryShape)
                         .clickable(
                             interactionSource = remember { androidx.compose.foundation.interaction.MutableInteractionSource() },
