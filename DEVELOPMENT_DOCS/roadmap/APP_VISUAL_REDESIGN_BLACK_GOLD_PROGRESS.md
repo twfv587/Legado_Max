@@ -6244,3 +6244,28 @@
 - Quick Lint 的 Commitlint 同时指出当次提交信息不符合 Conventional Commits（缺少 type）；后续修复提交统一使用 `fix:` / `docs:` 前缀触发重新检查。
 
 以上修复已提交，等待新一轮 CI 重新验证。此前 Release S 在 Kotlin 编译阶段失败，尚未生成 APK。
+
+
+### 2026-12-27 — Phase 68：修复播放器底部播放按钮、中央暂停状态与视频列表直达播放页
+
+**本轮问题**
+
+- GSY 在控制栏状态切换时可能重新显示底部内置播放/暂停按钮，导致此前仅在布局初始化时隐藏的按钮再次出现。
+- 中央播放按钮在暂停/恢复回调中二次检查状态字段，受 GSY 状态更新时序影响，可能出现播放时仍残留图标。
+- 部分视频书源返回的作品条目没有把 `SearchBook.type` 标记为视频，作品列表点击逻辑因此误走普通详情页。
+
+**调整**
+
+1. 在播放器初始化和状态图标刷新时持续隐藏底部 `start` 控件，并在底部控制栏布局刷新时兜底隐藏；保留播放器内部播放状态与中央播放按钮的控制能力。
+2. 中央播放按钮显隐直接跟随暂停/恢复回调；在 GSY 状态图标刷新时再按当前状态同步一次。暂停时显示，恢复播放后隐藏，不再依赖回调中可能尚未更新的状态字段进行二次判断。
+3. 作品列表点击视频作品时，除检查 `SearchBook.type` 外，同时检查对应 `BookSource.bookSourceType == BookSourceType.video`。视频书源即使返回条目类型字段为默认文本，也直接启动正式 `VideoPlayerActivity` 并保留当前列表播放队列；非视频书源继续进入原详情页。
+
+**修改文件**
+
+- `app/src/main/java/io/legado/app/ui/video/player/VideoPlayer.kt`
+- `app/src/main/java/io/legado/app/ui/book/explore/WorkListActivity.kt`
+
+**验证状态**
+
+- 已完成源码针对性修改；待 Quick Lint、Kotlin 编译和 Release S Universal APK 构建。
+- 真机重点验收：底部时间轴区域不再出现播放/暂停按钮；暂停时中央按钮出现、恢复播放后立即消失；视频书源作品列表点击直接进入播放器，非视频书源仍进入详情页。
