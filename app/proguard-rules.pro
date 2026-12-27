@@ -241,3 +241,8 @@ cn.hutool.core.util.**{*;}
 # libtorrent4j JNI：保留 SWIG 生成的 native 绑定类和方法名
 -keep class org.libtorrent4j.** { *; }
 -keep class org.libtorrent4j.swig.** { *; }
+
+
+# LibVLC uses JNI/native entry points; preserve the Java binding classes and methods.
+-keep class org.videolan.libvlc.** { *; }
+-keep class org.videolan.libvlc.interfaces.** { *; }
