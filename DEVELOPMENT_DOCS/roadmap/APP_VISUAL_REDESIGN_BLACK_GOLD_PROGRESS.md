@@ -2474,3 +2474,11 @@
 - 上述修复已推送到 `bookshelf-new-work-cards-dev`；仍需以修复后最新 HEAD 对应的 Quick Lint / Compile 和 Release S 构建结果为准。
 - 本次不触碰底部导航栏，不逐页改写卡片/容器调用点；只修复共享原生组件及其基础材质 View。
 - 修复后构建通过之前，通用作品卡片与通用页面容器仍保持“待验收”，不可标记为验收完成。
+
+
+### 2026-12-27 — Phase 29 第二轮编译修正：Material3 内容色 Local
+
+- 修复后提交 `e1b9f047` 的 Release S 与 Quick Lint 均已失败，日志确认网格卡片、行卡片及材质 View 首轮错误已通过编译；新的唯一 Kotlin 阻断集中在 `ThemeGlassSurface.kt`。
+- 根因：项目使用 Material3，而容器桥接错误导入了 Material 2 的 `androidx.compose.material.LocalContentColor`；当前工程未提供该 Material 2 API，因此产生 Unresolved reference，后续 Composable context 错误为连带错误。
+- 已将导入修正为 `androidx.compose.material3.LocalContentColor`，提交：`310bf6f3d677497bf047274bd783dca38a373a21`。
+- 当前提交已推送；需以该提交对应的新 Quick Lint / Compile 与 Release S Universal APK 结果确认。未通过前不发布 APK、不进入真机验收；底栏与逐页调用点均未改动。
