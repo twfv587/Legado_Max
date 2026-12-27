@@ -127,7 +127,7 @@ class ChoiceEpisodeDialog(private val mContext: Context) :
         }
         val header = TextView(mContext).apply {
             text = "$title（${data.size}）"
-            setTextColor(ThemeStore.primaryTextColor(mContext))
+            setTextColor(ThemeStore.textColorPrimary(mContext))
             textSize = 14f
             setPadding(dp(4), dp(2), dp(4), dp(8))
         }
