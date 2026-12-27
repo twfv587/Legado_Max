@@ -770,11 +770,16 @@ class VideoPlayerActivity :
     /** 播放结束时按当前模式循环本集，或按目录优先、播放列表兜底的顺序继续播放。 */
     private fun handleVideoCompleted(activePlayer: VideoPlayer) {
         if (isFinishing || isPreparingPlaylistItem) return
-        if (VideoPlay.playMode == 1) {
-            VideoPlay.saveRead(0)
-            VideoPlay.startPlay(activePlayer, startPosition = 0L, forcePlay = true)
-        } else {
-            switchPlaylistOrEpisode(1, forcePlay = true, activePlayer = activePlayer)
+        when (VideoPlay.playMode) {
+            1 -> {
+                VideoPlay.saveRead(0)
+                VideoPlay.startPlay(activePlayer, startPosition = 0L, forcePlay = true)
+            }
+            2 -> {
+                // 播完停止：保留当前视频的完成状态，不自动切换目录或播放列表中的下一项。
+                VideoPlay.saveRead()
+            }
+            else -> switchPlaylistOrEpisode(1, forcePlay = true, activePlayer = activePlayer)
         }
     }
 
