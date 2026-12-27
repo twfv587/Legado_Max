@@ -7,6 +7,7 @@ import android.graphics.Color
 import android.graphics.Paint
 import android.graphics.RectF
 import android.graphics.drawable.GradientDrawable
+import android.graphics.drawable.LayerDrawable
 import android.os.Build
 import android.view.View
 import android.view.ViewOutlineProvider
@@ -18,8 +19,8 @@ import kotlin.math.roundToInt
 /**
  * Shared lightweight material surface for work cards and page containers.
  *
- * Glass/frosted surfaces use six static visual layers. No window snapshots,
- * bitmap crops, periodic invalidation, real-time blur, or refraction renderer.
+ * Glass/frosted surfaces use independent static drawable layers. No window snapshots,
+ * bitmap crops, periodic invalidation, real-time blur, or refraction renderer is used.
  */
 open class MaterialSurfaceView @JvmOverloads constructor(
     context: Context,
@@ -30,7 +31,6 @@ open class MaterialSurfaceView @JvmOverloads constructor(
     private var target: String = SurfaceMaterialConfig.TARGET_CARD
     private var previewProfile: SurfaceMaterialConfig.Profile? = null
     private var cornerRadiusPx: Float = 14f * resources.displayMetrics.density
-    private var activeEffect: String = SurfaceMaterialConfig.EFFECT_GLASS
     private var highlightAlpha: Int = 0
     private var edgeAlpha: Int = 0
 
@@ -125,70 +125,93 @@ open class MaterialSurfaceView @JvmOverloads constructor(
 
         val themeSurface = resolveThemeColor(android.R.attr.colorBackground, Color.DKGRAY)
         val themeAccent = resolveThemeColor(android.R.attr.colorAccent, Color.WHITE)
-
-        // A static accent blend gives the surface a restrained color body without
-        // sampling or filtering the wallpaper/content behind it.
-        val uncorrectedBase = customBackground ?: themeSurface
-        val saturationTint = when (effect) {
-            SurfaceMaterialConfig.EFFECT_SOLID -> 0f
-            SurfaceMaterialConfig.EFFECT_FROSTED -> 0.075f
-            else -> 0.11f
-        }
-        val base = blend(uncorrectedBase, themeAccent, saturationTint)
-
-        val fillAlpha = when (effect) {
-            SurfaceMaterialConfig.EFFECT_SOLID -> (opacity * 255f / 100f).roundToInt()
-            SurfaceMaterialConfig.EFFECT_FROSTED ->
-                ((25f + opacity / 100f * 13f) * 255f / 100f).roundToInt()
-            else -> ((12f + opacity / 100f * 8f) * 255f / 100f).roundToInt()
-        }.coerceIn(0, 255)
-
-        val topTint = when (effect) {
-            SurfaceMaterialConfig.EFFECT_SOLID -> base
-            SurfaceMaterialConfig.EFFECT_FROSTED -> blend(base, Color.WHITE, 0.10f)
-            else -> blend(base, Color.WHITE, 0.12f)
-        }
-        val bottomTint = when (effect) {
-            SurfaceMaterialConfig.EFFECT_SOLID -> base
-            SurfaceMaterialConfig.EFFECT_FROSTED -> blend(base, Color.BLACK, 0.045f)
-            else -> blend(base, Color.BLACK, 0.04f)
-        }
-
-        val borderBase = customBorder ?: blend(themeSurface, themeAccent, 0.32f)
-        val borderStrength = when (effect) {
-            SurfaceMaterialConfig.EFFECT_SOLID -> 0.42f
-            SurfaceMaterialConfig.EFFECT_FROSTED -> 0.72f
-            else -> 0.86f
-        }
-        val border = withAlpha(
-            borderBase,
-            (Color.alpha(borderBase) * borderStrength * configuredBorderAlpha)
-                .roundToInt().coerceIn(0, 255),
+        val base = blend(
+            customBackground ?: themeSurface,
+            themeAccent,
+            when (effect) {
+                SurfaceMaterialConfig.EFFECT_SOLID -> 0f
+                SurfaceMaterialConfig.EFFECT_FROSTED -> 0.075f
+                else -> 0.11f
+            },
+        )
+        val density = resources.displayMetrics.density
+        val radius = cornerRadiusPx
+        val borderColor = createBorderColor(
+            customBorder, themeSurface, themeAccent, effect, configuredBorderAlpha,
         )
 
-        background = GradientDrawable(
-            GradientDrawable.Orientation.TOP_BOTTOM,
-            intArrayOf(
-                withAlpha(topTint, fillAlpha),
-                withAlpha(base, (fillAlpha * 0.96f).roundToInt()),
-                withAlpha(bottomTint, (fillAlpha * 0.88f).roundToInt()),
-            ),
-        ).apply {
-            shape = GradientDrawable.RECTANGLE
-            cornerRadius = cornerRadiusPx
-            setStroke((1.25f * resources.displayMetrics.density).roundToInt().coerceAtLeast(1), border)
-        }
+        if (effect == SurfaceMaterialConfig.EFFECT_SOLID) {
+            background = GradientDrawable().apply {
+                shape = GradientDrawable.RECTANGLE
+                cornerRadius = radius
+                setColor(withAlpha(base, (opacity * 255f / 100f).roundToInt()))
+                setStroke((1.25f * density).roundToInt().coerceAtLeast(1), borderColor)
+            }
+            highlightAlpha = 0
+            edgeAlpha = 0
+        } else {
+            val frosted = effect == SurfaceMaterialConfig.EFFECT_FROSTED
+            val bodyAlpha = if (frosted) 0.30f + opacity / 100f * 0.16f
+                else 0.16f + opacity / 100f * 0.12f
+            val mistAlpha = if (frosted) 0.10f + opacity / 100f * 0.07f
+                else 0.035f + opacity / 100f * 0.035f
+            val highlightStrength = if (frosted) 0.12f else 0.20f
+            val shadeStrength = if (frosted) 0.075f else 0.13f
+            val inset = density.roundToInt().coerceAtLeast(1)
 
-        activeEffect = effect
-        highlightAlpha = when (effect) {
-            SurfaceMaterialConfig.EFFECT_SOLID -> 0
-            SurfaceMaterialConfig.EFFECT_FROSTED -> 30
-            else -> 48
-        }
-        edgeAlpha = when (effect) {
-            SurfaceMaterialConfig.EFFECT_SOLID -> 0
-            SurfaceMaterialConfig.EFFECT_FROSTED -> 24
-            else -> 38
+            val shadowLayer = roundedGradient(
+                intArrayOf(
+                    withAlpha(Color.BLACK, if (frosted) 15 else 22),
+                    withAlpha(Color.BLACK, if (frosted) 25 else 34),
+                ), radius,
+            )
+            val bodyLayer = roundedGradient(
+                intArrayOf(
+                    withAlpha(blend(base, Color.WHITE, if (frosted) 0.13f else 0.18f), (bodyAlpha * 255f).roundToInt()),
+                    withAlpha(base, (bodyAlpha * 0.94f * 255f).roundToInt()),
+                    withAlpha(blend(base, Color.BLACK, if (frosted) 0.055f else 0.075f), (bodyAlpha * 0.88f * 255f).roundToInt()),
+                ), radius,
+            )
+            val mistLayer = roundedGradient(
+                intArrayOf(
+                    withAlpha(Color.WHITE, 0),
+                    withAlpha(blend(base, Color.WHITE, 0.72f), (mistAlpha * 255f).roundToInt()),
+                    withAlpha(Color.WHITE, (mistAlpha * 0.35f * 255f).roundToInt()),
+                    withAlpha(Color.WHITE, 0),
+                ), radius,
+            )
+            val highlightLayer = roundedGradient(
+                intArrayOf(
+                    withAlpha(Color.WHITE, (highlightStrength * 255f).roundToInt()),
+                    withAlpha(Color.WHITE, (highlightStrength * 0.42f * 255f).roundToInt()),
+                    withAlpha(Color.WHITE, 0),
+                ), radius,
+            )
+            val bottomShadeLayer = roundedGradient(
+                intArrayOf(
+                    withAlpha(Color.BLACK, 0),
+                    withAlpha(Color.BLACK, (shadeStrength * 255f).roundToInt()),
+                ), radius,
+            )
+            val borderLayer = GradientDrawable().apply {
+                shape = GradientDrawable.RECTANGLE
+                cornerRadius = radius
+                setColor(Color.TRANSPARENT)
+                setStroke((1.1f * density).roundToInt().coerceAtLeast(1), borderColor)
+            }
+
+            background = LayerDrawable(
+                arrayOf(shadowLayer, bodyLayer, mistLayer, highlightLayer, bottomShadeLayer, borderLayer),
+            ).apply {
+                setLayerInset(0, 0, 0, 0, 0)
+                setLayerInset(1, 0, 0, 0, inset)
+                setLayerInset(2, inset, inset, inset, inset)
+                setLayerInset(3, inset, inset, inset, inset)
+                setLayerInset(4, inset, inset, inset, inset)
+                setLayerInset(5, 0, 0, 0, 0)
+            }
+            highlightAlpha = if (frosted) 24 else 42
+            edgeAlpha = if (frosted) 22 else 34
         }
 
         if (Build.VERSION.SDK_INT >= 21) {
@@ -204,25 +227,42 @@ open class MaterialSurfaceView @JvmOverloads constructor(
         invalidate()
     }
 
-    /**
-     * Draws two restrained static edge treatments after the content. The strokes stay
-     * within the surface bounds and add no extra child views or off-screen layers.
-     */
+    private fun roundedGradient(colors: IntArray, radius: Float): GradientDrawable =
+        GradientDrawable(GradientDrawable.Orientation.TOP_BOTTOM, colors).apply {
+            shape = GradientDrawable.RECTANGLE
+            cornerRadius = radius
+        }
+
+    private fun createBorderColor(
+        customBorder: Int?,
+        themeSurface: Int,
+        themeAccent: Int,
+        effect: String,
+        configuredAlpha: Float,
+    ): Int {
+        val borderBase = customBorder ?: blend(themeSurface, themeAccent, 0.32f)
+        val strength = when (effect) {
+            SurfaceMaterialConfig.EFFECT_SOLID -> 0.42f
+            SurfaceMaterialConfig.EFFECT_FROSTED -> 0.72f
+            else -> 0.86f
+        }
+        return withAlpha(
+            borderBase,
+            (Color.alpha(borderBase) * strength * configuredAlpha).roundToInt().coerceIn(0, 255),
+        )
+    }
+
+    /** Draw edge accents after children so full-bleed content cannot cover them. */
     override fun dispatchDraw(canvas: Canvas) {
         super.dispatchDraw(canvas)
         if (width <= 0 || height <= 0 || (highlightAlpha == 0 && edgeAlpha == 0)) return
 
         val density = resources.displayMetrics.density
         val halfStroke = density * 0.5f
-        surfaceRect.set(
-            halfStroke,
-            halfStroke,
-            width.toFloat() - halfStroke,
-            height.toFloat() - halfStroke,
-        )
+        surfaceRect.set(halfStroke, halfStroke, width.toFloat() - halfStroke, height.toFloat() - halfStroke)
         if (edgeAlpha > 0) {
             edgePaint.color = Color.argb(edgeAlpha, 0, 0, 0)
-            edgePaint.strokeWidth = density * 2f
+            edgePaint.strokeWidth = density * 1.5f
             canvas.drawRoundRect(
                 surfaceRect,
                 (cornerRadiusPx - density).coerceAtLeast(0f),
