@@ -708,8 +708,18 @@ class VideoPlayer : StandardGSYVideoPlayer {
         tipView = findViewById(R.id.tip_view)
         centerPlayButton = findViewById<ImageView>(R.id.center_play_button)?.apply {
             setOnClickListener {
-                if (mCurrentState == CURRENT_STATE_PAUSE) clickStartIcon()
+                if (mCurrentState == CURRENT_STATE_PAUSE) {
+                    clickStartIcon()
+                    showCenterPlayButton(false)
+                }
             }
+        }
+        // GSY 会在控制栏状态切换时重新显示内置 start 按钮；这里统一强制隐藏，
+        // 播放/暂停只由画面中央的独立按钮承担。
+        val bottomStartButton = findViewById<View>(R.id.start)
+        bottomStartButton?.visibility = GONE
+        findViewById<View>(R.id.layout_bottom)?.viewTreeObserver?.addOnGlobalLayoutListener {
+            if (bottomStartButton?.visibility != GONE) bottomStartButton?.visibility = GONE
         }
         if (mIfCurrentIsFullscreen && !VideoPlay.fullBottomProgressBar) {
             mBottomProgressBar = null
@@ -1316,8 +1326,10 @@ class VideoPlayer : StandardGSYVideoPlayer {
     }
 
     private fun showCenterPlayButton(show: Boolean) {
+        // 不在异步回调中再次读取 mCurrentState：GSY 的状态字段更新与回调时序
+        // 并非完全同步，二次判断会导致暂停图标未显示或播放后残留。
         post {
-            centerPlayButton?.visibility = if (show && mCurrentState == CURRENT_STATE_PAUSE) VISIBLE else GONE
+            centerPlayButton?.visibility = if (show) VISIBLE else GONE
         }
     }
 
@@ -1543,6 +1555,11 @@ class VideoPlayer : StandardGSYVideoPlayer {
                 else R.drawable.ic_play_24dp
             )
         }
+        // 状态图标刷新是 GSY 播放状态变化的统一回调点：播放时隐藏中央按钮，
+        // 暂停时显示中央播放按钮，同时确保底部 start 永不重新出现。
+        findViewById<View>(R.id.start)?.visibility = GONE
+        centerPlayButton?.visibility =
+            if (mCurrentState == CURRENT_STATE_PAUSE) VISIBLE else GONE
     }
 
     override fun onError(what: Int, extra: Int) {
