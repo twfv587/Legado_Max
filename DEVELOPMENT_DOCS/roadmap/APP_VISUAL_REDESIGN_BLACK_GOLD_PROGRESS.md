@@ -6269,3 +6269,27 @@
 
 - 已完成源码针对性修改；待 Quick Lint、Kotlin 编译和 Release S Universal APK 构建。
 - 真机重点验收：底部时间轴区域不再出现播放/暂停按钮；暂停时中央按钮出现、恢复播放后立即消失；视频书源作品列表点击直接进入播放器，非视频书源仍进入详情页。
+
+
+### 2026-12-27 — Phase 69：作品列表视频点击复用首页播放器入口
+
+**问题定位**
+
+- 首页视频卡片不是直接构造 `VideoPlayerActivity` Intent，而是先构造 `SearchBook`，再调用 `VideoPlay.openSearchBook()`。
+- `openSearchBook()` 会先执行 `prepareSearchBookForPlayback()`，确保作品详情和视频目录已落库后才启动播放器。
+- 作品列表上一轮自行注册播放队列并直接启动播放器，绕过了目录准备流程，因此行为与首页不一致，可能仍进入错误流程或播放器无可用目录。
+
+**调整**
+
+1. `WorkListActivity.openBook()` 改为复用首页完全相同的 `VideoPlay.openSearchBook(this, playbackBook, playlistBooks)`。
+2. 对视频书源中未标记 `BookType.video` 的条目，依据书源类型补齐视频类型标记；同时规范化当前播放列表中的条目，避免进入播放器后切换其他作品时再次因类型标记缺失而失败。
+3. 非视频作品仍保留原有新版作品详情页流程。
+
+**修改文件**
+
+- `app/src/main/java/io/legado/app/ui/book/explore/WorkListActivity.kt`
+
+**验证状态**
+
+- 已按首页正式入口完成代码统一；待 Quick Lint、Kotlin 编译和 Release S Universal APK 构建。
+- 真机验收重点：从作品列表点击视频时先准备详情/目录，再进入播放器；播放器列表切换同一列表其他视频正常；普通作品仍进入详情页。
