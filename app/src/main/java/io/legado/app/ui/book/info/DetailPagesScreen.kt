@@ -425,41 +425,6 @@ internal fun DetailPagesScreen(
             }
         }
 
-        if (author.isNotBlank()) {
-            item {
-                DetailSection(
-                    title = "作者其他作品",
-                    action = "重新加载",
-                    refreshAction = true,
-                    onAction = {
-                        onLoadAuthorWorks(firstAuthor(author))
-                    },
-                ) {
-                    when {
-                        authorWorksLoading -> Box(Modifier.fillMaxWidth().padding(18.dp), contentAlignment = Alignment.Center) {
-                            CircularProgressIndicator(Modifier.size(22.dp), strokeWidth = 2.dp)
-                        }
-                        authorWorksError != null -> Text(authorWorksError, color = MaterialTheme.colorScheme.error)
-                        authorWorks.isEmpty() -> Text(
-                            "暂时没有获取到其他作品，点击右侧重新加载按钮获取。",
-                            color = MaterialTheme.colorScheme.onSurfaceVariant,
-                            style = MaterialTheme.typography.bodySmall,
-                        )
-                        else -> authorWorks.take(6).forEach { work ->
-                            UnifiedWorkCard(
-                                book = work,
-                                data = work.toWorkCardData(),
-                                layout = UnifiedWorkLayout.ROW,
-                                modifier = Modifier.fillMaxWidth(),
-                                onClick = { onOpenWork(work) },
-                                onLongClick = {},
-                            )
-                        }
-                    }
-                }
-            }
-        }
-
         item {
             DetailSection("来源信息") {
                 InfoLine("书源", book.originName.ifBlank { book.origin })
