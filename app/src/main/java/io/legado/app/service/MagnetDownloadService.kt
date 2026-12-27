@@ -13,6 +13,7 @@ import io.legado.app.constant.AppConst
 import io.legado.app.constant.AppLog
 import io.legado.app.constant.NotificationId
 import io.legado.app.torrent.MagnetTorrentEngine
+import io.legado.app.torrent.TorrentStreamServer
 import io.legado.app.ui.video.magnet.MagnetPlaybackActivity
 import kotlinx.coroutines.Dispatchers
 import kotlinx.coroutines.launch
@@ -119,6 +120,38 @@ class MagnetDownloadService : BaseService() {
     companion object {
         private const val ACTION_ADD = "io.legado.app.action.ADD_MAGNET"
         private const val EXTRA_MAGNET_URI = "magnet_uri"
+
+        fun pauseAll(context: Context) {
+            MagnetTaskStore.setPaused(context, true)
+            MagnetTorrentEngine.pauseAll()
+        }
+
+        fun resumeAll(context: Context) {
+            MagnetTaskStore.setPaused(context, false)
+            val tasks = MagnetTaskStore.getAll(context)
+            if (Build.VERSION.SDK_INT >= Build.VERSION_CODES.UPSIDE_DOWN_CAKE) {
+                if (tasks.isNotEmpty()) MagnetTransferJobService.schedule(context)
+            } else if (tasks.isNotEmpty()) {
+                ContextCompat.startForegroundService(context, Intent(context, MagnetDownloadService::class.java))
+            }
+            MagnetTorrentEngine.resumeAll()
+        }
+
+        fun deleteTask(context: Context, magnetUri: String) {
+            MagnetTaskStore.remove(context, magnetUri)
+            MagnetTorrentEngine.removeMagnet(magnetUri)
+        }
+
+        suspend fun clearAllAndCache(context: Context) {
+            MagnetTaskStore.clear(context)
+            if (Build.VERSION.SDK_INT >= Build.VERSION_CODES.UPSIDE_DOWN_CAKE) {
+                MagnetTransferJobService.cancel(context)
+            }
+            context.stopService(Intent(context, MagnetDownloadService::class.java))
+            TorrentStreamServer.stop()
+            MagnetTorrentEngine.shutdown()
+            File(context.filesDir, "magnet_torrents").deleteRecursively()
+        }
 
         fun start(context: Context, magnetUri: String) {
             MagnetTaskStore.add(context, magnetUri)
