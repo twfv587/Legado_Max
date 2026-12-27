@@ -94,6 +94,7 @@ class VideoPlayer : StandardGSYVideoPlayer {
     private var btnPrev: ImageView? = null
     private var btnSettings: ImageView? = null
     private var tipView: TextView? = null
+    private var centerPlayButton: ImageView? = null
     private var isChanging = false
     private var isLongPressSpeed = false
     private var autoRetryCount = 0
@@ -522,6 +523,7 @@ class VideoPlayer : StandardGSYVideoPlayer {
     override fun onVideoPause() {
         super.onVideoPause()
         danmakuOnPause()
+        showCenterPlayButton(true)
     }
     fun danmakuOnPause() {
         if (mDanmakuView != null && mDanmakuView!!.isPrepared) {
@@ -532,6 +534,7 @@ class VideoPlayer : StandardGSYVideoPlayer {
     override fun onVideoResume(isResume: Boolean) {
         super.onVideoResume(isResume)
         danmakuOnResume()
+        showCenterPlayButton(false)
     }
     fun danmakuOnResume() {
         if (mDanmakuView != null && mDanmakuView!!.isPrepared && mDanmakuView!!.isPaused) {
@@ -698,6 +701,11 @@ class VideoPlayer : StandardGSYVideoPlayer {
             toggleSettingsPanel()
         }
         tipView = findViewById(R.id.tip_view)
+        centerPlayButton = findViewById<ImageView>(R.id.center_play_button)?.apply {
+            setOnClickListener {
+                if (mCurrentState == CURRENT_STATE_PAUSE) clickStartIcon()
+            }
+        }
         if (mIfCurrentIsFullscreen && !VideoPlay.fullBottomProgressBar) {
             mBottomProgressBar = null
         }
@@ -1302,16 +1310,18 @@ class VideoPlayer : StandardGSYVideoPlayer {
         statusHandler.removeCallbacks(statusRunnable)
     }
 
+    private fun showCenterPlayButton(show: Boolean) {
+        post {
+            centerPlayButton?.visibility = if (show && mCurrentState == CURRENT_STATE_PAUSE) VISIBLE else GONE
+        }
+    }
+
     /* ---------------- 双击中央暂停/播放 ---------------- */
 
     private fun togglePlayPauseByDoubleTap() {
         if (!mHadPlay) return
         clickStartIcon()
-        val playing = mCurrentState == CURRENT_STATE_PLAYING
-        showOverlayTip(
-            context.getString(if (playing) R.string.video_playing else R.string.video_paused),
-            800,
-        )
+        showCenterPlayButton(mCurrentState == CURRENT_STATE_PAUSE)
     }
 
     /** 单击：面板开着时先收面板，否则走原生控制栏显隐 */
