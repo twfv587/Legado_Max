@@ -36,6 +36,20 @@ data class WorkCardData(
     val progress: Float? = null,
 )
 
+/** Optional native row-card details; presentation is rendered by Android Views. */
+data class WorkRowExtras(
+    val showUnread: Boolean = true,
+    val unreadCount: Int = 0,
+    val hasNewChapter: Boolean = false,
+    val isUpdating: Boolean = false,
+    val lastUpdate: String? = null,
+    val readingChapter: String? = null,
+    val readProgress: Float? = null,
+    val chips: List<String> = emptyList(),
+    val intro: String? = null,
+    val introLines: Int = 2,
+)
+
 fun resolveWorkCoverUrl(rawUrl: String?, pageUrl: String): String? {
     val raw = rawUrl?.trim()?.takeIf(String::isNotBlank) ?: return null
     return runCatching {
