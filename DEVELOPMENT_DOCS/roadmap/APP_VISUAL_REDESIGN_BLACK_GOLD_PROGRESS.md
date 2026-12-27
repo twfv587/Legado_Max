@@ -6178,3 +6178,30 @@
 **验证状态**
 
 - 已提交源码与进度文档；Quick Lint / Kotlin 编译、Release S Universal APK 构建及真机验收待对应 Actions 结果确认。
+
+
+### 2026-12-27 — Phase 66：新增视频后台播放开关
+
+**本轮目标**
+
+在视频配置中增加「后台播放」开关。开启后，离开阅读 App 或锁屏时继续播放声音；关闭时保持原有后台暂停行为。
+
+**实现内容**
+
+1. 在 `VideoPlay` 配置中新增持久化的 `backgroundAudioEnabled`，默认关闭，不改变现有用户的后台行为。
+2. 视频配置增加「后台播放」开关及说明，不影响自动播放、直接全屏、静音和播放模式设置。
+3. 复用现有 `VideoPlayService` 的媒体会话与前台通知能力，增加不创建悬浮窗、不检查悬浮窗权限的纯后台播放模式。
+4. App 进入后台时保存并转交播放器状态给媒体服务；重新回到播放页时将播放器状态交还 Activity，继续原视频和播放进度。
+5. 保留原有悬浮窗模式，后台播放模式不显示悬浮视频窗口；系统媒体通知仍提供播放状态与媒体控制入口。
+
+**修改文件**
+
+- `app/src/main/java/io/legado/app/model/VideoPlay.kt`
+- `app/src/main/java/io/legado/app/ui/video/config/VideoSettingsContent.kt`
+- `app/src/main/java/io/legado/app/service/VideoPlayService.kt`
+- `app/src/main/java/io/legado/app/ui/video/VideoPlayerActivity.kt`
+
+**验证状态**
+
+- 已完成源码与进度文档提交；待 Quick Lint / Kotlin 编译、Release S Universal APK 构建及真机后台/锁屏/返回播放页验收。
+- 真机需重点检查后台通知、返回前台画面恢复、播放进度连续性、关闭开关后的原行为，以及悬浮窗原功能不受影响。
