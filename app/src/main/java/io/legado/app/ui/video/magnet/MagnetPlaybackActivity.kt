@@ -165,7 +165,9 @@ class MagnetPlaybackActivity : BaseActivity<ActivityMagnetPlaybackBinding>(
                 binding.progressBar.isVisible = true
                 lifecycleScope.launch {
                     try {
-                        MagnetDownloadService.clearAllAndCache(this@MagnetPlaybackActivity)
+                        withContext(Dispatchers.IO) {
+                            MagnetDownloadService.clearAllAndCache(this@MagnetPlaybackActivity)
+                        }
                         activeMagnetUri = null
                         activeInfoHash = null
                         fileAdapter.submitList(emptyList())
