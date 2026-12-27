@@ -2873,4 +2873,20 @@ Night: %5$s / %6$s / %7$s / %8$s</string>
     <string name="surface_card_effect_summary">Choose the default material for work cards</string>
     <string name="surface_container_effect">Page container material</string>
     <string name="surface_container_effect_summary">Choose the default material for page containers</string>
+
+    <!-- BitTorrent magnet playback -->
+    <string name="magnet_playback">磁力播放</string>
+    <string name="magnet_link_hint">粘贴 magnet 链接</string>
+    <string name="magnet_fetch">获取种子信息</string>
+    <string name="magnet_connecting">正在启动 BT 引擎…</string>
+    <string name="magnet_waiting_metadata">任务已提交，正在等待种子元数据…</string>
+    <string name="magnet_metadata_ready">已获取「%1$s」，发现 %2$d 个视频文件</string>
+    <string name="magnet_metadata_timeout">暂时未获取到种子信息。请确认磁力链接有效，并检查 DHT / Tracker 网络连接。</string>
+    <string name="magnet_no_video_files">种子中没有识别到视频文件。</string>
+    <string name="magnet_invalid_link">请输入有效的 magnet 链接。</string>
+    <string name="magnet_preparing_stream">正在准备流式播放…</string>
+    <string name="magnet_play">播放</string>
+    <string name="magnet_non_video">非视频文件</string>
+    <string name="magnet_error">操作失败：%1$s</string>
+
 </resources>

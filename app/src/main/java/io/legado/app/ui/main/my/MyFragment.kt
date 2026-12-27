@@ -41,6 +41,7 @@ import io.legado.app.ui.main.MainFragmentInterface
 import io.legado.app.ui.replace.ReplaceRuleActivity
 import io.legado.app.ui.rss.source.manage.RssSourceActivity
 import io.legado.app.ui.theme.LegadoTheme
+import io.legado.app.ui.video.magnet.MagnetPlaybackActivity
 import io.legado.app.lib.theme.primaryTextColor
 import io.legado.app.ui.urlRecord.UrlRecordActivity
 import io.legado.app.utils.getPrefString
@@ -127,6 +128,7 @@ class MyFragment() : BaseFragment(R.layout.fragment_my_config), MainFragmentInte
     override fun onCompatOptionsItemSelected(item: MenuItem) {
         when (item.itemId) {
             R.id.menu_help -> showHelp("appHelp")
+            R.id.menu_magnet_playback -> startActivity<MagnetPlaybackActivity>()
         }
     }
 

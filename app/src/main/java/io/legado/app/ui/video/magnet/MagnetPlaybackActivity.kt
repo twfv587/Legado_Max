@@ -1,0 +1,180 @@
+package io.legado.app.ui.video.magnet
+
+import android.content.Intent
+import android.os.Bundle
+import androidx.core.view.isVisible
+import androidx.lifecycle.Lifecycle
+import androidx.lifecycle.lifecycleScope
+import androidx.lifecycle.repeatOnLifecycle
+import androidx.recyclerview.widget.LinearLayoutManager
+import io.legado.app.R
+import io.legado.app.base.BaseActivity
+import io.legado.app.databinding.ActivityMagnetPlaybackBinding
+import io.legado.app.torrent.MagnetTorrentEngine
+import io.legado.app.torrent.TorrentStreamServer
+import io.legado.app.ui.video.VideoPlayerActivity
+import kotlinx.coroutines.CancellationException
+import kotlinx.coroutines.Dispatchers
+import kotlinx.coroutines.Job
+import kotlinx.coroutines.delay
+import kotlinx.coroutines.launch
+import kotlinx.coroutines.withContext
+import java.io.File
+
+class MagnetPlaybackActivity : BaseActivity<ActivityMagnetPlaybackBinding>(
+    fullScreen = false,
+    imageBg = false,
+) {
+
+    override val binding: ActivityMagnetPlaybackBinding by lazy {
+        ActivityMagnetPlaybackBinding.inflate(layoutInflater)
+    }
+
+    private lateinit var fileAdapter: TorrentFileAdapter
+    private var activeInfoHash: String? = null
+    private var metadataTimeoutJob: Job? = null
+
+    override fun onActivityCreated(savedInstanceState: Bundle?) {
+        binding.titleBar.title = getString(R.string.magnet_playback)
+        fileAdapter = TorrentFileAdapter(::playFile)
+        binding.rvFiles.layoutManager = LinearLayoutManager(this)
+        binding.rvFiles.adapter = fileAdapter
+
+        binding.btnFetch.setOnClickListener { fetchMagnet() }
+
+        lifecycleScope.launch {
+            repeatOnLifecycle(Lifecycle.State.STARTED) {
+                MagnetTorrentEngine.events.collect(::handleEvent)
+            }
+        }
+
+        consumeIntent(intent)
+    }
+
+    override fun onNewIntent(intent: Intent) {
+        super.onNewIntent(intent)
+        setIntent(intent)
+        consumeIntent(intent)
+    }
+
+    private fun consumeIntent(intent: Intent?) {
+        val sharedText = if (intent?.action == Intent.ACTION_SEND) {
+            intent.getStringExtra(Intent.EXTRA_TEXT)
+        } else {
+            null
+        }
+        val text = intent?.dataString ?: sharedText ?: return
+        val magnetStart = text.indexOf("magnet:", ignoreCase = true)
+        if (magnetStart < 0) return
+
+        val magnetUri = text.substring(magnetStart).trim()
+        binding.etMagnet.setText(magnetUri)
+        binding.etMagnet.post { fetchMagnet(magnetUri) }
+    }
+
+    private fun fetchMagnet(value: String? = null) {
+        val magnetUri = (value ?: binding.etMagnet.text?.toString().orEmpty()).trim()
+        if (!magnetUri.startsWith("magnet:?", ignoreCase = true)) {
+            binding.tvStatus.text = getString(R.string.magnet_invalid_link)
+            return
+        }
+
+        activeInfoHash = null
+        metadataTimeoutJob?.cancel()
+        fileAdapter.submitList(emptyList())
+        binding.btnFetch.isEnabled = false
+        binding.progressBar.isVisible = true
+        binding.tvStatus.text = getString(R.string.magnet_connecting)
+
+        lifecycleScope.launch {
+            try {
+                MagnetTorrentEngine.start()
+                withContext(Dispatchers.IO) {
+                    MagnetTorrentEngine.addMagnet(
+                        magnetUri,
+                        File(filesDir, "magnet_torrents"),
+                    )
+                }
+                binding.tvStatus.text = getString(R.string.magnet_waiting_metadata)
+                metadataTimeoutJob = lifecycleScope.launch {
+                    delay(120_000L)
+                    if (activeInfoHash == null) {
+                        binding.progressBar.isVisible = false
+                        binding.btnFetch.isEnabled = true
+                        binding.tvStatus.text = getString(R.string.magnet_metadata_timeout)
+                    }
+                }
+            } catch (error: Throwable) {
+                if (error is CancellationException) throw error
+                binding.progressBar.isVisible = false
+                binding.btnFetch.isEnabled = true
+                binding.tvStatus.text = getString(
+                    R.string.magnet_error,
+                    error.localizedMessage ?: error.javaClass.simpleName,
+                )
+            }
+        }
+    }
+
+    private fun handleEvent(event: MagnetTorrentEngine.Event) {
+        when (event) {
+            is MagnetTorrentEngine.Event.MetadataReady -> {
+                activeInfoHash = event.infoHash
+                metadataTimeoutJob?.cancel()
+                binding.progressBar.isVisible = false
+                binding.btnFetch.isEnabled = true
+                fileAdapter.submitList(event.files)
+                val videoCount = event.files.count { it.isVideo }
+                binding.tvStatus.text = if (videoCount > 0) {
+                    getString(R.string.magnet_metadata_ready, event.name, videoCount)
+                } else {
+                    getString(R.string.magnet_no_video_files)
+                }
+            }
+
+            is MagnetTorrentEngine.Event.Failed -> {
+                metadataTimeoutJob?.cancel()
+                binding.progressBar.isVisible = false
+                binding.btnFetch.isEnabled = true
+                binding.tvStatus.text = getString(R.string.magnet_error, event.message)
+            }
+        }
+    }
+
+    private fun playFile(file: MagnetTorrentEngine.TorrentFile) {
+        if (!file.isVideo) return
+        val infoHash = activeInfoHash ?: return
+        binding.progressBar.isVisible = true
+        binding.tvStatus.text = getString(R.string.magnet_preparing_stream)
+
+        lifecycleScope.launch {
+            try {
+                withContext(Dispatchers.IO) {
+                    MagnetTorrentEngine.selectFile(infoHash, file.index)
+                }
+                val streamUrl = withContext(Dispatchers.IO) {
+                    TorrentStreamServer.start(
+                        infoHash = infoHash,
+                        fileIndex = file.index,
+                        fileSize = file.sizeBytes,
+                        fileName = file.name,
+                    )
+                }
+                binding.progressBar.isVisible = false
+                startActivity(
+                    Intent(this@MagnetPlaybackActivity, VideoPlayerActivity::class.java).apply {
+                        putExtra("videoUrl", streamUrl)
+                        putExtra("videoTitle", file.name)
+                    }
+                )
+            } catch (error: Throwable) {
+                if (error is CancellationException) throw error
+                binding.progressBar.isVisible = false
+                binding.tvStatus.text = getString(
+                    R.string.magnet_error,
+                    error.localizedMessage ?: error.javaClass.simpleName,
+                )
+            }
+        }
+    }
+}

@@ -126,6 +126,25 @@
         <activity
             android:name="io.legado.app.ui.book.audio.AudioPlayActivity"
             android:launchMode="singleTask" />
+        <!-- 磁力链接解析与视频文件选择 -->
+        <activity
+            android:name=".ui.video.magnet.MagnetPlaybackActivity"
+            android:exported="true"
+            android:launchMode="singleTop"
+            android:label="@string/magnet_playback">
+            <intent-filter>
+                <action android:name="android.intent.action.VIEW" />
+                <category android:name="android.intent.category.DEFAULT" />
+                <category android:name="android.intent.category.BROWSABLE" />
+                <data android:scheme="magnet" />
+            </intent-filter>
+            <intent-filter>
+                <action android:name="android.intent.action.SEND" />
+                <category android:name="android.intent.category.DEFAULT" />
+                <data android:mimeType="text/plain" />
+            </intent-filter>
+        </activity>
+
         <!-- 视频播放器界面 -->
         <activity
             android:name="io.legado.app.ui.video.VideoPlayerActivity"
