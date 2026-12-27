@@ -131,6 +131,7 @@ class MagnetVideoPlayerActivity : AppCompatActivity(), MediaPlayer.EventListener
                 View.SYSTEM_UI_FLAG_IMMERSIVE_STICKY or
                 View.SYSTEM_UI_FLAG_LAYOUT_STABLE
             )
+        AppLog.put("[磁力播放器] Activity 创建，准备初始化 LibVLC；已收到本地流地址")
         buildPlayerUi(intent.getStringExtra(EXTRA_TITLE).orEmpty())
         startPlayback(url)
     }
@@ -249,6 +250,7 @@ class MagnetVideoPlayerActivity : AppCompatActivity(), MediaPlayer.EventListener
             statusView.text = "正在缓冲…"
         } catch (error: Throwable) {
             AppLog.put("[磁力播放器] LibVLC 初始化失败", error)
+            AppLog.put("[磁力播放器] LibVLC 初始化失败", error)
             statusView.text = "播放器启动失败：${error.localizedMessage ?: error.javaClass.simpleName}"
         }
         handler.post(progressRunnable)
@@ -279,6 +281,7 @@ class MagnetVideoPlayerActivity : AppCompatActivity(), MediaPlayer.EventListener
                     statusView.visibility = View.VISIBLE
                 }
                 MediaPlayer.Event.EndReached -> {
+                    centerPlayButton.visibility = View.VISIBLE
                     statusView.text = "播放完成"
                     statusView.visibility = View.VISIBLE
                 }
@@ -401,6 +404,7 @@ class MagnetVideoPlayerActivity : AppCompatActivity(), MediaPlayer.EventListener
     }
 
     private fun handleGesture(event: MotionEvent): Boolean {
+        if (controlsLocked && event.actionMasked == MotionEvent.ACTION_MOVE) return true
         when (event.actionMasked) {
             MotionEvent.ACTION_DOWN -> {
                 if (SystemClock.uptimeMillis() - lastTapAt < 280L) handler.removeCallbacks(singleTapRunnable)
