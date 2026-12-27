@@ -1655,8 +1655,15 @@ class VideoPlayer : StandardGSYVideoPlayer {
         resetProgressAndTime()
     }
 
-    // 播放器转移
+    // 后台音频接管：只切换 GSY 回调监听，不创建或挂载视频渲染视图。
+    fun setAudioOnlyToPlay() {
+        gsyVideoManager.setListener(this)
+        checkoutState()
+    }
+
+    // 前台/悬浮窗口接管：调用前必须确保 surface_container 已完成布局初始化。
     fun setSurfaceToPlay() {
+        check(mTextureViewContainer != null) { "VideoPlayer surface_container is not initialized" }
         addTextureView()
         gsyVideoManager.setListener(this)
         checkoutState()
