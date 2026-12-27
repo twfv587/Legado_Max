@@ -2439,3 +2439,12 @@
 - 管理 Activity、Screen、Manifest 注册、主题设置入口与文案已提交源码。
 - 尚未取得最新完整提交对应的 Quick Lint / Compile 和 Release S Universal APK 结果；当前不能标记为构建通过。
 - 尚未真机验收颜色选择、透明度拖动、配置持久化及容器预览刷新。
+
+
+**容器管理联动补记**
+
+- 新增独立页面容器材质管理 Activity / Screen，并在主题设置的界面管理分组增加入口。
+- 管理页支持材质模式、背景色、边框色、不透明度及原生表面预览；颜色可恢复为跟随主题。
+- MaterialSurfaceView 增加对自身目标配置键的 SharedPreferences 监听，卡片/容器配置变化时只刷新对应目标的原生表面；监听在 View detach 时解除，避免长期持有页面引用。
+- 管理页只写入容器配置；底栏配置和实现保持独立。
+- 以上代码仍待完整 CI 编译、Release S APK 与真机验收。
