@@ -1,7 +1,7 @@
 package io.legado.app.ui.config.surface
 
-import android.content.Intent
 import android.content.Context
+import android.content.Intent
 import android.graphics.Color as AndroidColor
 import android.widget.Toast
 import androidx.compose.foundation.layout.Arrangement
@@ -13,7 +13,6 @@ import androidx.compose.foundation.layout.height
 import androidx.compose.foundation.layout.padding
 import androidx.compose.foundation.lazy.rememberLazyListState
 import androidx.compose.material3.AlertDialog
-import androidx.compose.ui.viewinterop.AndroidView
 import androidx.compose.material3.MaterialTheme
 import androidx.compose.material3.OutlinedTextField
 import androidx.compose.material3.RadioButton
@@ -32,6 +31,7 @@ import androidx.compose.ui.Modifier
 import androidx.compose.ui.platform.LocalContext
 import androidx.compose.ui.res.stringResource
 import androidx.compose.ui.unit.dp
+import androidx.compose.ui.viewinterop.AndroidView
 import io.legado.app.R
 import io.legado.app.help.config.SurfaceMaterialConfig
 import io.legado.app.ui.config.widget.ConfigActionButton
@@ -86,10 +86,21 @@ fun SurfaceMaterialManageScreen(
         SurfaceMaterialConfig.saveConfigs(context, target, next)
         reload()
     }
+    fun moveProfilesToTop(selected: List<SurfaceMaterialConfig.Profile>) {
+        val movable = selected.filterNot { it.isBuiltin }
+        if (movable.isEmpty()) return
+        val ids = movable.map { it.id }.toSet()
+        val reordered = configs.toMutableList().apply { removeAll { it.id in ids } }
+        val night = movable.first().isNight
+        val insertionIndex = reordered.indexOfLast {
+            it.isBuiltin && it.target == target && it.isNight == night
+        }.let { if (it < 0) 0 else it + 1 }
+        reordered.addAll(insertionIndex, movable.map { it.copy(updatedAt = System.currentTimeMillis()) })
+        persist(reordered)
+    }
     fun apply(profile: SurfaceMaterialConfig.Profile) {
         SurfaceMaterialConfig.applyConfig(context, profile)
         activeId = profile.id
-        (context.getSystemService(Context.CLIPBOARD_SERVICE) as? ClipboardManager)
         Toast.makeText(context, context.getString(R.string.applied), Toast.LENGTH_SHORT).show()
     }
     fun export(items: List<SurfaceMaterialConfig.Profile>) {
@@ -110,6 +121,7 @@ fun SurfaceMaterialManageScreen(
         }
         runCatching {
             val root = JsonParser().parse(raw)
+            require(root.isJsonArray || root.isJsonObject)
             val parsed = if (root.isJsonArray) {
                 val type = object : com.google.gson.reflect.TypeToken<List<SurfaceMaterialConfig.Profile>>() {}.type
                 GSON.fromJson<List<SurfaceMaterialConfig.Profile>>(root, type)
@@ -118,12 +130,15 @@ fun SurfaceMaterialManageScreen(
             }
             require(parsed.isNotEmpty())
             val imported = parsed.map {
+                require(SurfaceMaterialConfig.isValidEffect(it.effect))
                 it.copy(
                     id = "surface_import_${java.util.UUID.randomUUID()}",
                     target = target,
                     isNight = state.tab.isNight,
                     isBuiltin = false,
                     name = it.name.ifBlank { context.getString(R.string.custom_nav_bar) },
+                    opacity = it.opacity.coerceIn(0, 100),
+                    borderAlpha = it.borderAlpha.coerceIn(0, 100),
                     updatedAt = System.currentTimeMillis(),
                 )
             }
@@ -203,10 +218,7 @@ fun SurfaceMaterialManageScreen(
                         onApply = ::apply,
                         onEdit = { editing = it.copy() },
                         onDelete = { pendingDelete = listOf(it) },
-                        onToTop = { item ->
-                            val ids = setOf(item.id)
-                            persist(listOf(item.copy(updatedAt = System.currentTimeMillis())) + configs.filterNot { it.id in ids })
-                        },
+                        onToTop = { item -> moveProfilesToTop(listOf(item)) },
                         onExport = { export(listOf(it)) },
                         onLongClick = { state.enterMultiSelect(it.id) },
                         onToggleSelect = { state.toggleSelection(it.id) },
@@ -234,6 +246,7 @@ fun SurfaceMaterialManageScreen(
     editing?.let { profile ->
         SurfaceProfileEditor(
             profile = profile,
+            previewRes = previewRes,
             onChange = { editing = it },
             onPickColor = onPickColor,
             onSave = {
@@ -334,6 +347,7 @@ private fun SurfaceProfileList(
 @Composable
 private fun SurfaceProfileEditor(
     profile: SurfaceMaterialConfig.Profile,
+    previewRes: Int,
     onChange: (SurfaceMaterialConfig.Profile) -> Unit,
     onPickColor: (Int, Int, (Int) -> Unit) -> Unit,
     onSave: () -> Unit,
@@ -345,6 +359,21 @@ private fun SurfaceProfileEditor(
         title = { Text(profile.name) },
         text = {
             Column(verticalArrangement = Arrangement.spacedBy(8.dp)) {
+                Text(stringResource(previewRes), style = MaterialTheme.typography.titleSmall)
+                AndroidView(
+                    modifier = Modifier.fillMaxWidth().height(92.dp),
+                    factory = { viewContext ->
+                        MaterialSurfaceView(viewContext).apply {
+                            setMaterialTarget(profile.target)
+                            setPreviewConfig(profile)
+                            isClickable = false
+                        }
+                    },
+                    update = { view ->
+                        view.setMaterialTarget(profile.target)
+                        view.setPreviewConfig(profile)
+                    },
+                )
                 OutlinedTextField(
                     value = profile.name,
                     onValueChange = { onChange(profile.copy(name = it)) },
