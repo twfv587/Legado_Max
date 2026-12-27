@@ -2892,4 +2892,17 @@ Night: %5$s / %6$s / %7$s / %8$s</string>
 
     <string name="magnet_download_running">磁力任务运行中</string>
     <string name="magnet_download_notification">离开页面后仍会继续接收已选择的视频数据</string>
+    <string name="magnet_pause_all">暂停全部</string>
+    <string name="magnet_resume_all">恢复全部</string>
+    <string name="magnet_delete_task">删除当前任务</string>
+    <string name="magnet_clear_cache">清理全部缓存</string>
+    <string name="magnet_no_active_task">当前没有可操作的磁力任务。</string>
+    <string name="magnet_confirm_delete_title">删除磁力任务</string>
+    <string name="magnet_confirm_delete_message">只移除当前任务并停止下载，已下载的数据会保留。确定继续吗？</string>
+    <string name="magnet_confirm_clear_title">清理全部磁力缓存</string>
+    <string name="magnet_confirm_clear_message">这会停止所有磁力任务、移除任务记录，并删除磁力缓存目录中的数据。此操作不可撤销。</string>
+    <string name="magnet_tasks_paused">所有磁力任务已暂停。</string>
+    <string name="magnet_tasks_resumed">已请求恢复磁力任务。</string>
+    <string name="magnet_task_deleted">当前磁力任务已删除，已下载数据保留。</string>
+    <string name="magnet_cache_cleared">磁力缓存已清理。</string>
 </resources>
