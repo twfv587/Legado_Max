@@ -210,6 +210,25 @@ class NativeWorkGridCardView(context: Context) : MaterialSurfaceView(context) {
         )
     }
 
+    /**
+     * AndroidView in LazyVerticalGrid may receive a real cell width while its WRAP_CONTENT
+     * height is still zero. Establish the cover slot during measurement, before the parent
+     * receives the card height; onSizeChanged alone can be too late for the first measure.
+     */
+    override fun onMeasure(widthMeasureSpec: Int, heightMeasureSpec: Int) {
+        super.onMeasure(widthMeasureSpec, heightMeasureSpec)
+        val availableWidth = (measuredWidth - content.paddingLeft - content.paddingRight)
+            .coerceAtLeast(1)
+        val desiredHeight = fixedCoverHeightPx ?: (availableWidth / coverAspect).roundToInt()
+        val params = coverFrame.layoutParams as? LinearLayout.LayoutParams
+        if (params != null && params.height != desiredHeight) {
+            params.height = desiredHeight
+            coverFrame.layoutParams = params
+            // Re-measure so the card reports its established cover height upstream.
+            super.onMeasure(widthMeasureSpec, heightMeasureSpec)
+        }
+    }
+
     override fun onSizeChanged(w: Int, h: Int, oldw: Int, oldh: Int) {
         super.onSizeChanged(w, h, oldw, oldh)
         updateCoverHeight()
@@ -230,7 +249,7 @@ class NativeWorkGridCardView(context: Context) : MaterialSurfaceView(context) {
     }
 
     private fun updateCoverHeight() {
-        val availableWidth = (width - paddingLeft - paddingRight - dp(12)).coerceAtLeast(1)
+        val availableWidth = (width - content.paddingLeft - content.paddingRight).coerceAtLeast(1)
         val desiredHeight = fixedCoverHeightPx ?: (availableWidth / coverAspect).roundToInt()
         val params = coverFrame.layoutParams as? LinearLayout.LayoutParams ?: return
         if (params.height != desiredHeight) {
