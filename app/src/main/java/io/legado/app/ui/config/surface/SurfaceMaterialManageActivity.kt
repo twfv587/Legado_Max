@@ -3,10 +3,8 @@ package io.legado.app.ui.config.surface
 import androidx.compose.runtime.Composable
 import com.jaredrummler.android.colorpicker.ColorPickerDialog
 import com.jaredrummler.android.colorpicker.ColorPickerDialogListener
-import io.legado.app.R
 import io.legado.app.base.BaseComposeActivity
 import io.legado.app.help.config.SurfaceMaterialConfig
-import io.legado.app.utils.toastOnUi
 
 /**
  * 页面容器材质管理入口。
@@ -25,7 +23,6 @@ class SurfaceMaterialManageActivity :
         SurfaceMaterialManageScreen(
             onBackClick = { finish() },
             onPickColor = ::showColorPicker,
-            onToast = { toastOnUi(it) },
         )
     }
 
