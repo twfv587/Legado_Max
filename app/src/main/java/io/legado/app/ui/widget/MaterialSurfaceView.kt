@@ -87,12 +87,14 @@ open class MaterialSurfaceView @JvmOverloads constructor(
             SurfaceMaterialConfig.PREF_CARD_BACKGROUND,
             SurfaceMaterialConfig.PREF_CARD_OPACITY,
             SurfaceMaterialConfig.PREF_CARD_BORDER,
+            SurfaceMaterialConfig.PREF_PROFILES_CARD,
         )
         else -> setOf(
             SurfaceMaterialConfig.PREF_CONTAINER_EFFECT,
             SurfaceMaterialConfig.PREF_CONTAINER_BACKGROUND,
             SurfaceMaterialConfig.PREF_CONTAINER_OPACITY,
             SurfaceMaterialConfig.PREF_CONTAINER_BORDER,
+            SurfaceMaterialConfig.PREF_PROFILES_CONTAINER,
         )
     }
 
@@ -123,6 +125,7 @@ open class MaterialSurfaceView @JvmOverloads constructor(
         val opacity = SurfaceMaterialConfig.opacity(context, target)
         val customBackground = SurfaceMaterialConfig.backgroundColor(context, target)
         val customBorder = SurfaceMaterialConfig.borderColor(context, target)
+        val configuredBorderAlpha = SurfaceMaterialConfig.borderAlpha(context, target) / 100f
 
         val themeSurface = resolveThemeColor(android.R.attr.colorBackground, Color.DKGRAY)
         val themeAccent = resolveThemeColor(android.R.attr.colorAccent, Color.WHITE)
@@ -139,7 +142,8 @@ open class MaterialSurfaceView @JvmOverloads constructor(
             else -> 0.82f
         }
         val border = (borderBase and 0x00FFFFFF) or
-            ((Color.alpha(borderBase) * borderAlpha).toInt().coerceIn(0, 255) shl 24)
+            ((Color.alpha(borderBase) * borderAlpha * configuredBorderAlpha)
+                .toInt().coerceIn(0, 255) shl 24)
         val borderDrawable = GradientDrawable().apply {
             shape = GradientDrawable.RECTANGLE
             cornerRadius = cornerRadiusPx
