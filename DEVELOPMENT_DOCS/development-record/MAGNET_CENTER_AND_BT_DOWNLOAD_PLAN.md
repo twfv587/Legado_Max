@@ -414,5 +414,8 @@ BT 任务仅处理用户主动添加且有权访问的资源。下载行为应�
 - 核对确认磁力文件选择页启动的是原有 `VideoPlayerActivity`，通过 `videoUrl` 和 `videoTitle` 传递本地 HTTP 流地址及文件名。
 - 核对确认 `VideoPlayerActivity.startNewSession()` 会将该地址设为 `VideoPlay.singleUrl`；`VideoPlay.initSource()` 对 `singleUrl=true` 允许 source 为空，之后进入现有 GSY/ExoPlayer 直链分支。因此“没有书源导致播放器主动 finish”不是当前代码能支持的根因判断。
 - 发现 `TorrentStreamServer` 原先没有记录 HTTP Range 请求、piece 等待耗时、等待超时和文件读取异常；已补充请求状态、Range 范围、MIME、BT 分块等待和落盘读取诊断日志，未更换播放器或增加原生依赖。
-- 仍需核实 ExoPlayer 实际发出的 Range/HEAD 请求、BT 分块是否及时落盘，以及 HTTP 读取等待是否触发播放器数据源超时；这些需要构建后真机日志才能最终确认。
+- 已确认普通 OkHttp 客户端默认读取超时为 60 秒，而 BT Range 流读取单个缺失分块最多等待 120 秒；原播放器的 Exo 数据源只关闭了 callTimeout，没有覆盖 readTimeout，二者存在明确的超时冲突。已对 `127.0.0.1/stream/` 磁力流地址单独设置 150 秒读取超时，不改变普通网络视频超时策略。
+- 仍需核实 ExoPlayer 实际发出的 Range/HEAD 请求、BT 分块是否及时落盘，以及播放器是否因此能持续缓冲；这些需要新构建和真机日志最终确认。
 - 当前 Quick Lint 失败原因已查明为提交标题不符合 Conventional Commits（commitlint），不是 Kotlin 编译错误；Release S Universal 构建当时仍在运行。
+
+- 同步增加原播放器 GSY 错误码/扩展信息日志；与 Range 服务的 HTTP、piece 等待及文件读取日志配合，用于下一轮定位播放器退出前的真实失败点。
