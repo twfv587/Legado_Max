@@ -139,6 +139,7 @@ class MagnetTransferJobService : JobService() {
             context.getSystemService(JobScheduler::class.java)?.cancel(JOB_ID)
         }
 
+        @RequiresApi(Build.VERSION_CODES.UPSIDE_DOWN_CAKE)
         fun schedule(context: Context) {
             check(Build.VERSION.SDK_INT >= Build.VERSION_CODES.UPSIDE_DOWN_CAKE) {
                 "用户主动数据传输任务需要 Android 14 或更高版本"
