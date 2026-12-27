@@ -45,7 +45,6 @@ fun VideoSettingsContent(
 ) {
     val context = LocalContext.current
 
-    var autoPlay by remember { mutableStateOf(VideoPlay.autoPlay) }
     var playMode by remember { mutableIntStateOf(VideoPlay.playMode) }
     var startFull by remember { mutableStateOf(VideoPlay.startFull) }
     var fullBottomProgressBar by remember { mutableStateOf(VideoPlay.fullBottomProgressBar) }
@@ -87,15 +86,6 @@ fun VideoSettingsContent(
                 AppSettingsSectionTitle(title = stringResource(R.string.video_play_settings))
                 val rows = buildList {
                     add(
-                        switchSetting(
-                            title = stringResource(R.string.auto_play),
-                            checked = autoPlay
-                        ) {
-                            autoPlay = it
-                            VideoPlay.autoPlay = it
-                        }
-                    )
-                    add(
                         clickSetting(
                             title = "播放模式",
                             summary = if (playMode == 1) "循环播放" else "顺序播放"
@@ -111,7 +101,7 @@ fun VideoSettingsContent(
                                 .show()
                         }
                     )
-                    if (autoPlay) {
+                    if (VideoPlay.autoPlay) {
                         add(
                             switchSetting(
                                 title = stringResource(R.string.start_full),
