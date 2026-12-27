@@ -994,12 +994,6 @@ fun WorkListScreen(
                             Text("当前书源没有可用的发现分类", color = MaterialTheme.colorScheme.onSurfaceVariant, fontSize = 13.sp)
                         }
                     }
-                    Row(
-                        Modifier.fillMaxWidth().navigationBarsPadding().padding(horizontal = 14.dp, vertical = 10.dp),
-                        horizontalArrangement = Arrangement.End,
-                    ) {
-                        TextButton(onClick = { showCategoryDialog = false }) { Text("关闭", color = MaterialTheme.colorScheme.primary) }
-                    }
                 }
             }
         }
