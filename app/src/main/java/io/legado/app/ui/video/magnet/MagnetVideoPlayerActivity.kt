@@ -57,7 +57,8 @@ class MagnetVideoPlayerActivity : AppCompatActivity(), MediaPlayer.EventListener
     private var libVlc: LibVLC? = null
     private var mediaPlayer: MediaPlayer? = null
     private lateinit var videoLayout: VLCVideoLayout
-    private lateinit var controls: LinearLayout
+    private lateinit var controls: FrameLayout
+    private lateinit var centerPlayButton: TextView
     private lateinit var titleView: TextView
     private lateinit var playButton: TextView
     private lateinit var timeView: TextView
@@ -123,14 +124,12 @@ class MagnetVideoPlayerActivity : AppCompatActivity(), MediaPlayer.EventListener
         videoLayout = VLCVideoLayout(this)
         root.addView(videoLayout, FrameLayout.LayoutParams(-1, -1))
 
-        controls = LinearLayout(this).apply {
-            orientation = LinearLayout.VERTICAL
-            setBackgroundColor(0x99000000.toInt())
-            setPadding(dp(14), dp(8), dp(14), dp(10))
-        }
+        controls = FrameLayout(this)
         val top = LinearLayout(this).apply {
             orientation = LinearLayout.HORIZONTAL
             gravity = Gravity.CENTER_VERTICAL
+            setBackgroundColor(0x99000000.toInt())
+            setPadding(dp(10), dp(8), dp(10), dp(8))
         }
         val back = actionText("‹") { finish() }
         titleView = TextView(this).apply {
@@ -146,10 +145,12 @@ class MagnetVideoPlayerActivity : AppCompatActivity(), MediaPlayer.EventListener
         top.addView(actionText("字幕") { showSubtitleTracks() })
         top.addView(actionText("倍速") { showSpeedMenu() })
         top.addView(actionText("画面") { cycleFitMode() })
-        controls.addView(top)
+        controls.addView(top, FrameLayout.LayoutParams(-1, -2, Gravity.TOP))
 
         val bottom = LinearLayout(this).apply {
             orientation = LinearLayout.VERTICAL
+            setBackgroundColor(0x99000000.toInt())
+            setPadding(dp(14), dp(8), dp(14), dp(10))
         }
         val progressRow = LinearLayout(this).apply {
             orientation = LinearLayout.HORIZONTAL
@@ -187,10 +188,14 @@ class MagnetVideoPlayerActivity : AppCompatActivity(), MediaPlayer.EventListener
         actionRow.addView(actionText("+10秒") { seekBy(10_000L) })
         actionRow.addView(actionText("旋转") { toggleOrientation() })
         bottom.addView(actionRow)
-        controls.addView(bottom)
+        controls.addView(bottom, FrameLayout.LayoutParams(-1, -2, Gravity.BOTTOM))
+        root.addView(controls, FrameLayout.LayoutParams(-1, -1))
 
-        val controlParams = FrameLayout.LayoutParams(-1, -2, Gravity.BOTTOM)
-        root.addView(controls, controlParams)
+        centerPlayButton = actionText("▶") { togglePlayback() }.apply {
+            textSize = 30f
+            setBackgroundColor(0x66000000)
+        }
+        root.addView(centerPlayButton, FrameLayout.LayoutParams(dp(72), dp(72), Gravity.CENTER))
 
         statusView = TextView(this).apply {
             setTextColor(Color.WHITE)
@@ -235,6 +240,7 @@ class MagnetVideoPlayerActivity : AppCompatActivity(), MediaPlayer.EventListener
         runOnUiThread {
             when (event.type) {
                 MediaPlayer.Event.Playing -> {
+                    centerPlayButton.visibility = View.GONE
                     statusView.visibility = View.GONE
                     playButton.text = "暂停"
                     showControlsTemporarily()
@@ -243,7 +249,10 @@ class MagnetVideoPlayerActivity : AppCompatActivity(), MediaPlayer.EventListener
                     statusView.text = "正在缓冲…"
                     statusView.visibility = View.VISIBLE
                 }
-                MediaPlayer.Event.Paused -> playButton.text = "播放"
+                MediaPlayer.Event.Paused -> {
+                    centerPlayButton.visibility = View.VISIBLE
+                    playButton.text = "播放"
+                }
                 MediaPlayer.Event.EncounteredError -> {
                     statusView.text = "播放遇到错误，BT 任务仍会保留"
                     statusView.visibility = View.VISIBLE
