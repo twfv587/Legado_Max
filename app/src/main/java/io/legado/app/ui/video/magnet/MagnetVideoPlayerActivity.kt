@@ -245,8 +245,10 @@ class MagnetVideoPlayerActivity : AppCompatActivity(), MediaPlayer.EventListener
             player.media = media
             media.release()
             player.play()
+            AppLog.put("[磁力播放器] LibVLC 已接收本地流播放请求")
             statusView.text = "正在缓冲…"
         } catch (error: Throwable) {
+            AppLog.put("[磁力播放器] LibVLC 初始化失败", error)
             statusView.text = "播放器启动失败：${error.localizedMessage ?: error.javaClass.simpleName}"
         }
         handler.post(progressRunnable)
@@ -257,6 +259,7 @@ class MagnetVideoPlayerActivity : AppCompatActivity(), MediaPlayer.EventListener
         runOnUiThread {
             when (event.type) {
                 MediaPlayer.Event.Playing -> {
+                    AppLog.put("[磁力播放器] VLC 状态：Playing")
                     centerPlayButton.visibility = View.GONE
                     statusView.visibility = View.GONE
                     playButton.text = "暂停"
@@ -271,6 +274,7 @@ class MagnetVideoPlayerActivity : AppCompatActivity(), MediaPlayer.EventListener
                     playButton.text = "播放"
                 }
                 MediaPlayer.Event.EncounteredError -> {
+                    AppLog.put("[磁力播放器] VLC 播放错误；BT 下载任务未主动停止")
                     statusView.text = "播放遇到错误，BT 任务仍会保留"
                     statusView.visibility = View.VISIBLE
                 }
@@ -533,15 +537,22 @@ class MagnetVideoPlayerActivity : AppCompatActivity(), MediaPlayer.EventListener
 
     override fun onDestroy() {
         handler.removeCallbacksAndMessages(null)
-        mediaPlayer?.apply {
-            setEventListener(null)
-            runCatching { stop() }
-            runCatching { detachViews() }
-            release()
-        }
+        val player = mediaPlayer
+        val vlc = libVlc
         mediaPlayer = null
-        libVlc?.release()
         libVlc = null
+        if (player != null) {
+            AppLog.put("[磁力播放器] Activity 销毁，释放 VLC；不停止 BT 服务")
+            player.setEventListener(null)
+            runCatching { player.detachViews() }
+            Thread {
+                runCatching { player.stop() }
+                runCatching { player.release() }
+                runCatching { vlc?.release() }
+            }.start()
+        } else {
+            runCatching { vlc?.release() }
+        }
         window.clearFlags(WindowManager.LayoutParams.FLAG_KEEP_SCREEN_ON)
         super.onDestroy()
     }
