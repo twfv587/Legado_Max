@@ -199,14 +199,6 @@ class VideoPlayService : BaseService() {
 
     override fun onStartCommand(intent: Intent?, flags: Int, startId: Int): Int {
         if (intent == null) return START_NOT_STICKY
-        backgroundOnly = intent.getBooleanExtra("backgroundOnly", false)
-        if (!backgroundOnly && Build.VERSION.SDK_INT >= Build.VERSION_CODES.M) {
-            if (!Settings.canDrawOverlays(this)) {
-                checkFloatPermission()
-                stopSelf()
-                return START_NOT_STICKY
-            }
-        }
         intent.action?.let { action ->
             when (action) {
                 IntentAction.pause -> pause()
@@ -216,6 +208,14 @@ class VideoPlayService : BaseService() {
                 IntentAction.stop -> stop()
             }
             return super.onStartCommand(intent, flags, startId)
+        }
+        backgroundOnly = intent.getBooleanExtra("backgroundOnly", false)
+        if (!backgroundOnly && Build.VERSION.SDK_INT >= Build.VERSION_CODES.M) {
+            if (!Settings.canDrawOverlays(this)) {
+                checkFloatPermission()
+                stopSelf()
+                return START_NOT_STICKY
+            }
         }
         isNew = intent.getBooleanExtra("isNew", true)
         if (isNew) {
@@ -554,7 +554,9 @@ class VideoPlayService : BaseService() {
                 }
             }
             override fun onAutoComplete(url: String?, vararg objects: Any?) {
-                if (!VideoPlay.upDurIndex(1, playerView)) {
+                if (backgroundOnly) {
+                    VideoPlay.onVideoCompleted?.invoke(playerView)
+                } else if (!VideoPlay.upDurIndex(1, playerView)) {
                     stop()
                 }
             }
