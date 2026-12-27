@@ -26,7 +26,6 @@ import org.videolan.libvlc.interfaces.IMedia
 import org.videolan.libvlc.util.VLCVideoLayout
 import kotlin.math.abs
 import kotlin.math.max
-import kotlin.math.min
 
 /**
  * 磁力专用播放器。
@@ -95,6 +94,11 @@ class MagnetVideoPlayerActivity : AppCompatActivity(), MediaPlayer.EventListener
     }
 
     private val hideControlsRunnable = Runnable { setControlsVisible(false) }
+    private val longPressRunnable = Runnable {
+        longPressBoost = true
+        mediaPlayer?.rate = 2.0f
+        showMessage("长按临时 2.0×")
+    }
 
     override fun onCreate(savedInstanceState: Bundle?) {
         super.onCreate(savedInstanceState)
@@ -286,12 +290,13 @@ class MagnetVideoPlayerActivity : AppCompatActivity(), MediaPlayer.EventListener
         val tracks = mediaPlayer?.spuTracks.orEmpty()
         val labels = listOf("关闭字幕") + tracks.map { it.name }
         val selectedId = mediaPlayer?.spuTrack ?: -1
-        val selectedIndex = if (selectedId < 0) 0 else tracks.indexOfFirst { it.id == selectedId } + 1
+        val selectedIndex = if (selectedId < 0) 0 else (tracks.indexOfFirst { it.id == selectedId } + 1).coerceAtLeast(0)
         AlertDialog.Builder(this)
             .setTitle("字幕")
-            .setItems(labels.toTypedArray()) { _, which ->
+            .setSingleChoiceItems(labels.toTypedArray(), selectedIndex) { dialog, which ->
                 if (which == 0) mediaPlayer?.setSpuTrack(-1)
                 else tracks.getOrNull(which - 1)?.let { mediaPlayer?.setSpuTrack(it.id) }
+                dialog.dismiss()
             }
             .setPositiveButton("加载外部字幕") { _, _ -> openSubtitlePicker() }
             .setNegativeButton("关闭", null)
@@ -364,12 +369,16 @@ class MagnetVideoPlayerActivity : AppCompatActivity(), MediaPlayer.EventListener
                 gestureStartVolume = audio.getStreamVolume(AudioManager.STREAM_MUSIC)
                 gestureStartBrightness = window.attributes.screenBrightness.takeIf { it >= 0f } ?: 0.5f
                 gestureMode = 0
+                longPressBoost = false
+                handler.removeCallbacks(longPressRunnable)
+                handler.postDelayed(longPressRunnable, 550L)
                 return true
             }
             MotionEvent.ACTION_MOVE -> {
                 val dx = event.x - gestureStartX
                 val dy = event.y - gestureStartY
                 if (gestureMode == 0 && (abs(dx) > dp(12) || abs(dy) > dp(12))) {
+                    handler.removeCallbacks(longPressRunnable)
                     gestureMode = if (abs(dx) > abs(dy)) 1 else if (gestureStartX > videoLayout.width / 2f) 2 else 3
                 }
                 when (gestureMode) {
@@ -377,7 +386,6 @@ class MagnetVideoPlayerActivity : AppCompatActivity(), MediaPlayer.EventListener
                         val duration = mediaPlayer?.length ?: 0L
                         if (duration > 0L) {
                             val target = (gestureStartTime + dx / max(1f, videoLayout.width) * duration).toLong().coerceIn(0L, duration)
-                            mediaPlayer?.time = target
                             statusView.text = "定位：${formatTime(target)}"
                             statusView.visibility = View.VISIBLE
                         }
@@ -400,10 +408,11 @@ class MagnetVideoPlayerActivity : AppCompatActivity(), MediaPlayer.EventListener
                 return true
             }
             MotionEvent.ACTION_UP, MotionEvent.ACTION_CANCEL -> {
+                handler.removeCallbacks(longPressRunnable)
                 if (gestureMode == 1) {
                     val duration = mediaPlayer?.length ?: 0L
                     if (duration > 0L) mediaPlayer?.time = (gestureStartTime + (event.x - gestureStartX) / max(1f, videoLayout.width) * duration).toLong().coerceIn(0L, duration)
-                } else if (gestureMode == 0) {
+                } else if (gestureMode == 0 && !longPressBoost) {
                     if (controlsVisible) setControlsVisible(false) else showControlsTemporarily()
                 }
                 if (longPressBoost) {
