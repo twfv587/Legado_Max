@@ -110,7 +110,7 @@ fun SurfaceMaterialManageScreen(
                 }) { Text(stringResource(R.string.surface_follow_theme)) }
             }
             Text(
-                text = backgroundColor?.let { "#%08X".format(it) } ?: stringResource(R.string.follow_theme),
+                text = backgroundColor?.let { "#%08X".format(it) } ?: stringResource(R.string.surface_follow_theme),
                 style = MaterialTheme.typography.bodySmall,
             )
 
@@ -135,10 +135,10 @@ fun SurfaceMaterialManageScreen(
                 Button(onClick = {
                     borderColor = null
                     SurfaceMaterialConfig.setBorderColor(context, SurfaceMaterialConfig.TARGET_CONTAINER, null)
-                }) { Text(stringResource(R.string.follow_theme)) }
+                }) { Text(stringResource(R.string.surface_follow_theme)) }
             }
             Text(
-                text = borderColor?.let { "#%08X".format(it) } ?: stringResource(R.string.follow_theme),
+                text = borderColor?.let { "#%08X".format(it) } ?: stringResource(R.string.surface_follow_theme),
                 style = MaterialTheme.typography.bodySmall,
             )
 
