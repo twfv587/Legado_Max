@@ -43,6 +43,18 @@ class MagnetPlaybackActivity : BaseActivity<ActivityMagnetPlaybackBinding>(
         binding.rvFiles.adapter = fileAdapter
 
         binding.btnFetch.setOnClickListener { fetchMagnet() }
+        binding.btnPauseAll.setOnClickListener {
+            MagnetDownloadService.pauseAll(this)
+            binding.tvStatus.text = "磁力任务已暂停"
+            AppLog.put("[磁力任务] 用户暂停全部任务")
+        }
+        binding.btnResumeAll.setOnClickListener {
+            MagnetDownloadService.resumeAll(this)
+            binding.tvStatus.text = "磁力任务已恢复"
+            AppLog.put("[磁力任务] 用户恢复全部任务")
+        }
+        binding.btnDeleteTask.setOnClickListener { confirmDeleteCurrentTask() }
+        binding.btnClearCache.setOnClickListener { confirmClearAllCache() }
 
         lifecycleScope.launch {
             repeatOnLifecycle(Lifecycle.State.STARTED) {
@@ -191,7 +203,7 @@ class MagnetPlaybackActivity : BaseActivity<ActivityMagnetPlaybackBinding>(
     private fun playFile(file: MagnetTorrentEngine.TorrentFile) {
         if (!file.isVideo) return
         val infoHash = activeInfoHash ?: return
-        AppLog.putDebug("[磁力播放诊断] 用户选择文件：name=${file.name}, index=${file.index}, size=${file.sizeBytes}, hashReady=true")
+        AppLog.put("[磁力播放诊断] 用户选择文件：name=${file.name}, index=${file.index}, size=${file.sizeBytes}, hashReady=true")
         binding.progressBar.isVisible = true
         binding.tvStatus.text = getString(R.string.magnet_preparing_stream)
 
