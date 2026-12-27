@@ -12,6 +12,7 @@ import io.legado.app.R
 import io.legado.app.base.BaseComposeActivity
 import io.legado.app.constant.PreferKey
 import io.legado.app.constant.BookType
+import io.legado.app.constant.BookSourceType
 import io.legado.app.constant.SourceType
 import io.legado.app.data.entities.SearchBook
 import io.legado.app.data.appDb
@@ -169,7 +170,11 @@ class WorkListActivity : BaseComposeActivity(), GroupSelectDialog.CallBack {
     }
 
     private fun openBook(book: SearchBook) {
-        if ((book.type and BookType.video) != 0) {
+        // 部分视频书源返回的 SearchBook.type 仍是默认 text；
+        // 以书源声明的类型作为第二判断，确保视频列表卡片直接进入播放器。
+        val isVideoSource = appDb.bookSourceDao.getBookSource(book.origin)?.bookSourceType ==
+            BookSourceType.video
+        if ((book.type and BookType.video) != 0 || isVideoSource) {
             val playlistId = VideoPlay.registerVideoPlaylist(controller.books, book.bookUrl, book.origin)
             startActivity<VideoPlayerActivity> {
                 putExtra("sourceKey", book.origin)
