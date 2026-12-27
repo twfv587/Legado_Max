@@ -2482,3 +2482,19 @@
 - 根因：项目使用 Material3，而容器桥接错误导入了 Material 2 的 `androidx.compose.material.LocalContentColor`；当前工程未提供该 Material 2 API，因此产生 Unresolved reference，后续 Composable context 错误为连带错误。
 - 已将导入修正为 `androidx.compose.material3.LocalContentColor`，提交：`310bf6f3d677497bf047274bd783dca38a373a21`。
 - 当前提交已推送；需以该提交对应的新 Quick Lint / Compile 与 Release S Universal APK 结果确认。未通过前不发布 APK、不进入真机验收；底栏与逐页调用点均未改动。
+
+
+### 2026-12-27 — Phase 29 管理界面优化：卡片与容器统一采用底栏管理交互结构
+
+**本批修改**
+
+- 将作品卡片与页面容器材质管理统一为一套 Screen，根据 `TARGET_CARD` / `TARGET_CONTAINER` 传入独立目标；管理 Activity 通过 Intent extra 选择目标，旧容器入口无 extra 时仍默认管理页面容器。
+- 管理页面继续使用 `ConfigManageScaffold`，设置项改为统一的 `ConfigDialogRow`；材质模式与颜色来源使用共享单选弹窗，不透明度使用 `ConfigSliderDialog`，颜色仍通过 Android ColorPickerDialog 桥接。
+- 卡片管理入口新增至「我的 → 主题设置 → 界面管理」，原先直接修改材质模式的两个快捷 NameListPreference 改为完整管理入口；既有 SharedPreferences 配置键保持不变。
+- 卡片与容器分别只写入自己的 `SurfaceMaterialConfig` target；颜色可恢复跟随主题，预览使用对应 target 的原生 `MaterialSurfaceView`。
+- 保留底栏专属的 `NavigationBarManageScreen`、`NavigationBarConfig`、`StableLiquidGlassView` 及其绘制/采样/生命周期实现，不修改底栏代码。
+
+**验证状态**
+
+- 本批管理界面源码与设置入口已提交；尚未取得 Quick Lint / Compile、Release S Universal APK 或真机验收结果。
+- 后续先检查 Kotlin/资源编译，再以单一 Release S Universal APK 验证两种管理入口、颜色选择、透明度保存、跟随主题和预览刷新。
