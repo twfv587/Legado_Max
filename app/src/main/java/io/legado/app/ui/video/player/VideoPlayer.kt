@@ -1126,65 +1126,53 @@ class VideoPlayer : StandardGSYVideoPlayer {
             bottom.layoutParams = it
         }
         bottom.setPadding(bottom.paddingLeft, 0, bottom.paddingRight, 0)
+
         val start = findViewById<ImageView>(R.id.start)
         val progress = findViewById<SeekBar>(R.id.progress)
         val current = findViewById<TextView>(R.id.current)
         val separator = findViewById<TextView>(R.id.sprit)
         val total = findViewById<TextView>(R.id.total)
         val fullscreen = findViewById<ImageView>(R.id.fullscreen)
-        (start?.layoutParams as? ConstraintLayout.LayoutParams)?.let {
-            it.width = dp(40); it.height = dp(40)
+
+        // 底栏只保留时间轴：左侧当前进度，中央可拖动进度条，右侧总时长。
+        // 播放/暂停和全屏操作不再占用进度条区域。
+        start?.visibility = GONE
+        fullscreen?.visibility = GONE
+        separator?.visibility = GONE
+
+        (current?.layoutParams as? ConstraintLayout.LayoutParams)?.let {
             it.startToStart = parent; it.endToStart = R.id.progress
             it.startToEnd = unset; it.endToEnd = unset
             it.topToTop = parent; it.bottomToBottom = parent
             it.topToBottom = unset; it.bottomToTop = unset
-            it.marginStart = dp(if (mIfCurrentIsFullscreen) 8 else 4); start.layoutParams = it
+            it.marginStart = dp(12)
+            current.layoutParams = it
         }
         (progress?.layoutParams as? ConstraintLayout.LayoutParams)?.let {
-            it.width = 0; it.height = ViewGroup.LayoutParams.WRAP_CONTENT
-            it.startToEnd = R.id.start; it.endToStart = R.id.current
-            it.startToStart = unset; it.endToEnd = unset
-            it.topToTop = parent; it.bottomToBottom = parent
-            it.topToBottom = unset; it.bottomToTop = unset
-            it.marginStart = dp(0)
-            it.marginEnd = dp(4); progress.layoutParams = it
-        }
-        (current?.layoutParams as? ConstraintLayout.LayoutParams)?.let {
-            it.startToEnd = R.id.progress; it.endToStart = R.id.sprit
-            it.startToStart = unset; it.endToEnd = unset
-            it.topToTop = parent; it.bottomToBottom = parent
-            it.topToBottom = unset; it.bottomToTop = unset; current.layoutParams = it
-        }
-        (separator?.layoutParams as? ConstraintLayout.LayoutParams)?.let {
+            it.width = 0
+            it.height = ViewGroup.LayoutParams.WRAP_CONTENT
             it.startToEnd = R.id.current; it.endToStart = R.id.total
             it.startToStart = unset; it.endToEnd = unset
             it.topToTop = parent; it.bottomToBottom = parent
-            it.topToBottom = unset; it.bottomToTop = unset; separator.layoutParams = it
+            it.topToBottom = unset; it.bottomToTop = unset
+            it.marginStart = dp(10); it.marginEnd = dp(10)
+            progress.layoutParams = it
         }
         (total?.layoutParams as? ConstraintLayout.LayoutParams)?.let {
-            it.startToEnd = R.id.sprit; it.endToStart = R.id.fullscreen
-            it.startToStart = unset; it.endToEnd = unset
-            it.topToTop = parent; it.bottomToBottom = parent
-            it.topToBottom = unset; it.bottomToTop = unset; total.layoutParams = it
-        }
-        (fullscreen?.layoutParams as? ConstraintLayout.LayoutParams)?.let {
-            it.width = dp(44); it.height = dp(44)
-            it.startToEnd = R.id.total; it.endToEnd = parent
+            it.startToEnd = R.id.progress; it.endToEnd = parent
             it.startToStart = unset; it.endToStart = unset
             it.topToTop = parent; it.bottomToBottom = parent
             it.topToBottom = unset; it.bottomToTop = unset
-            it.marginEnd = dp(4); fullscreen.layoutParams = it
+            it.marginEnd = dp(12)
+            total.layoutParams = it
         }
+
         listOf(R.id.prev, R.id.next, R.id.episode_list, R.id.toggle_danmaku,
             R.id.quick_jump_container).forEach { id -> findViewById<View>(id)?.visibility = GONE }
-        start?.setImageResource(if (mCurrentState == CURRENT_STATE_PLAYING)
-            R.drawable.ic_pause_24dp else R.drawable.ic_play_24dp)
-        start?.scaleType = ImageView.ScaleType.CENTER
-        start?.setPadding(dp(10), dp(10), dp(10), dp(10))
-        current?.textSize = 16f; separator?.textSize = 16f; total?.textSize = 16f
-        fullscreen?.visibility = VISIBLE
-        // 倍速与列表入口属于全屏控制组：横屏、竖屏全屏均显示；
-        // 普通播放模式不显示，避免影响原有普通底栏。
+        current?.textSize = 12f
+        total?.textSize = 12f
+
+        // 倍速与列表入口仅属于全屏控制组，不在普通播放模式显示。
         val showFullscreenRail = mIfCurrentIsFullscreen
         findViewById<View>(R.id.playback_speed)?.visibility =
             if (showFullscreenRail) VISIBLE else GONE
