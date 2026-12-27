@@ -13,7 +13,6 @@ import io.legado.app.base.BaseComposeActivity
 import io.legado.app.constant.PreferKey
 import io.legado.app.constant.BookType
 import io.legado.app.constant.BookSourceType
-import io.legado.app.constant.SourceType
 import io.legado.app.data.entities.SearchBook
 import io.legado.app.data.appDb
 import io.legado.app.ui.book.explore.compose.ExploreShowActions
@@ -23,7 +22,6 @@ import io.legado.app.ui.book.explore.compose.WorkListScreen
 import io.legado.app.ui.book.group.GroupSelectDialog
 import io.legado.app.ui.book.info.NewBookDetailActivity
 import io.legado.app.ui.book.info.ProfileDetailActivity
-import io.legado.app.ui.video.VideoPlayerActivity
 import io.legado.app.ui.browser.WebViewActivity
 import io.legado.app.model.jsSource.Profile
 import io.legado.app.utils.GSON
@@ -170,19 +168,30 @@ class WorkListActivity : BaseComposeActivity(), GroupSelectDialog.CallBack {
     }
 
     private fun openBook(book: SearchBook) {
-        // 部分视频书源返回的 SearchBook.type 仍是默认 text；
-        // 以书源声明的类型作为第二判断，确保视频列表卡片直接进入播放器。
+        // 与首页统一：通过 VideoPlay.openSearchBook 先确保详情和视频目录落库，
+        // 再启动播放器；不能在这里直接拼 VideoPlayerActivity Intent。
         val isVideoSource = appDb.bookSourceDao.getBookSource(book.origin)?.bookSourceType ==
             BookSourceType.video
         if ((book.type and BookType.video) != 0 || isVideoSource) {
-            val playlistId = VideoPlay.registerVideoPlaylist(controller.books, book.bookUrl, book.origin)
-            startActivity<VideoPlayerActivity> {
-                putExtra("sourceKey", book.origin)
-                putExtra("sourceType", SourceType.book)
-                putExtra("bookUrl", book.bookUrl)
-                putExtra("inBookshelf", false)
-                playlistId?.let { putExtra("videoPlaylistId", it) }
+            // 个别视频书源返回的条目类型仍为默认 text，按书源类型补齐视频标记，
+            // 同时规范化整个当前列表，确保播放器列表中的后续作品也能正常切换。
+            val playlistBooks = if (isVideoSource) {
+                controller.books.map { item ->
+                    if ((item.type and BookType.video) == 0) {
+                        item.copy(type = item.type or BookType.video)
+                    } else {
+                        item
+                    }
+                }
+            } else {
+                controller.books
             }
+            val playbackBook = if (isVideoSource && (book.type and BookType.video) == 0) {
+                book.copy(type = book.type or BookType.video)
+            } else {
+                book
+            }
+            VideoPlay.openSearchBook(this, playbackBook, playlistBooks)
         } else {
             // 非视频作品仍沿用原详情页流程，避免破坏通用书源列表。
             showBookInfo(book)
