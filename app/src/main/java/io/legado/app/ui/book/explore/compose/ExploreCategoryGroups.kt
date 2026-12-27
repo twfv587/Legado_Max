@@ -103,6 +103,7 @@ internal fun ExploreCategoryGroups(
                     modifier = Modifier.fillMaxWidth(),
                     color = MaterialTheme.colorScheme.surfaceContainerLow,
                     shape = RoundedCornerShape(10.dp),
+                    border = androidx.compose.foundation.BorderStroke(1.dp, MaterialTheme.colorScheme.outlineVariant),
                 ) {
                     Column {
                         Row(
@@ -153,6 +154,34 @@ internal fun ExploreCategoryGroups(
 }
 
 @Composable
+fun UnifiedExploreCategoryChip(
+    text: String,
+    selected: Boolean,
+    onClick: () -> Unit,
+) {
+    Surface(
+        onClick = onClick,
+        shape = RoundedCornerShape(9.dp),
+        color = if (selected) MaterialTheme.colorScheme.primaryContainer else MaterialTheme.colorScheme.surfaceContainerLow,
+        border = androidx.compose.foundation.BorderStroke(
+            1.dp,
+            if (selected) MaterialTheme.colorScheme.primary.copy(alpha = 0.56f) else MaterialTheme.colorScheme.outlineVariant,
+        ),
+        tonalElevation = 0.dp,
+        shadowElevation = 0.dp,
+    ) {
+        Text(
+            text = text,
+            modifier = Modifier.padding(horizontal = 12.dp, vertical = 8.dp),
+            color = if (selected) MaterialTheme.colorScheme.onPrimaryContainer else MaterialTheme.colorScheme.onSurfaceVariant,
+            fontSize = 13.sp,
+            maxLines = 1,
+            overflow = TextOverflow.Ellipsis,
+        )
+    }
+}
+
+@Composable
 private fun CategoryChips(
     entries: List<ExploreCategoryEntry>,
     selectedIndex: Int,
@@ -166,16 +195,10 @@ private fun CategoryChips(
         verticalArrangement = Arrangement.spacedBy(4.dp),
     ) {
         entries.forEach { entry ->
-            FilterChip(
+            UnifiedExploreCategoryChip(
+                text = entry.kind.title,
                 selected = selectedIndex == entry.index,
                 onClick = { onCategorySelected(entry.index) },
-                label = {
-                    Text(
-                        entry.kind.title,
-                        maxLines = 1,
-                        overflow = TextOverflow.Ellipsis,
-                    )
-                },
             )
         }
     }
