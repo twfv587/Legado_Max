@@ -6429,3 +6429,26 @@
 - Quick Lint 的 Compile Check 与 Kotlin Format Check 已通过；Android Lint 步骤也报告失败，需在后续构建中继续核实其独立诊断。
 - 修复提交：`36abad77`、`4ebf54dc`。
 - 修复后重新运行 Quick Lint 与 Release S Universal，待验证。
+
+### Phase 76：恢复新版发现长按菜单的详情页入口
+
+**问题定位**
+
+- 新版发现作品卡片长按后打开 BookBottomSheet，其中「进入详情页」通过 onShowInfo 调用 ExploreShowActions.onShowBookInfo。
+- Phase 73 曾将 onShowBookInfo 与普通卡片点击 onOpenBook 都绑定到 openModernWork()，导致视频作品在长按菜单选择「进入详情页」时也被识别为视频并跳转播放器。
+
+**本轮修复**
+
+1. 新增独立的 openModernBookDetail()，专门负责注册当前发现列表播放队列并启动 NewBookDetailActivity。
+2. onShowBookInfo 改为调用 openModernBookDetail()，不再经过视频类型判断；因此长按菜单「进入详情页」始终进入作品详情页。
+3. onOpenBook 继续调用 openModernWork()：视频作品单击仍直达播放器，普通作品单击仍进入详情页。
+4. 不修改 BookBottomSheet 通用组件、不影响其他页面的长按菜单，也不改变播放器入口和播放队列行为。
+
+**修改文件**
+
+- app/src/main/java/io/legado/app/ui/main/explore/ExploreFragment.kt
+
+**验证状态**
+
+- 已提交源码与进度文档；Quick Lint、Kotlin 编译、Release S Universal APK 构建及真机长按菜单验收待 Actions 确认。
+- 真机重点验证：视频卡片单击进入播放器；长按后点击「进入详情页」进入详情页；普通作品单击及长按菜单行为保持原样。
