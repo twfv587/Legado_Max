@@ -6030,3 +6030,20 @@
 **验证状态**
 
 - 已提交源码调整；Quick Lint / Kotlin 编译、Release S Universal APK 构建和真机验收待对应 Actions 结果确认。
+
+
+### 2026-12-27 — Phase 59：移除作品详情页「作者其他作品」模块
+
+**本轮调整**
+
+- 从作品详情页移除「作者其他作品」整块展示区域，包括重新加载入口、加载中/错误/空状态提示和作品卡片列表。
+- 保留作品详情页其他模块（演员、分类与标签、章节目录、来源信息等）。
+- 保留演员/人物入口无法打开正式人物详情页时的兼容回退数据加载链路；本轮只移除作品详情页中的展示模块，不影响独立人物详情页。
+
+**修改文件**
+
+- `app/src/main/java/io/legado/app/ui/book/info/DetailPagesScreen.kt`
+
+**验证状态**
+
+- 已提交源码调整；Quick Lint / Kotlin 编译、Release S Universal APK 构建和真机验收待 Actions 结果确认。
