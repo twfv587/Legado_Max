@@ -1,19 +1,21 @@
 package io.legado.app.ui.widget
 
+import android.graphics.Bitmap
+import android.graphics.Canvas
 import android.graphics.Rect
 import android.os.SystemClock
-import android.view.View
 import android.view.ViewGroup
 import android.view.ViewTreeObserver
 import java.lang.ref.WeakReference
 import java.util.WeakHashMap
+import kotlin.math.ceil
 
 /**
- * One frame sampler per window root.
+ * One shared background capture per window root.
  *
- * It captures only visible MaterialSurfaceView bounds into downsampled local bitmaps.
- * During capture, the current surface is excluded and other card/container LiquidGlass
- * layers are hidden, preventing feedback between independently rendered surfaces.
+ * All registered material surfaces are temporarily excluded, the root hierarchy is
+ * drawn once into a half-resolution bitmap, and each surface receives only its local
+ * crop. This replaces N full hierarchy draws per sampling interval with one draw.
  */
 internal class MaterialSurfaceSamplingManager private constructor(
     internal val root: ViewGroup,
@@ -23,6 +25,8 @@ internal class MaterialSurfaceSamplingManager private constructor(
     private var listenerAdded = false
     private var capturing = false
     private var lastCaptureTime = 0L
+    private var sharedBitmap: Bitmap? = null
+    private var sharedCanvas: Canvas? = null
 
     private val preDrawListener = ViewTreeObserver.OnPreDrawListener {
         captureVisibleSurfaces()
@@ -45,6 +49,7 @@ internal class MaterialSurfaceSamplingManager private constructor(
                 root.viewTreeObserver.removeOnPreDrawListener(preDrawListener)
             }
             listenerAdded = false
+            releaseSharedBitmap()
             synchronized(managers) {
                 if (managers[root] === this) managers.remove(root)
             }
@@ -56,48 +61,83 @@ internal class MaterialSurfaceSamplingManager private constructor(
         val now = SystemClock.uptimeMillis()
         if (now - lastCaptureTime < MIN_CAPTURE_INTERVAL_MS) return
 
-        val visibleSurfaces = surfaces.mapNotNull { it.get() }
-            .filter { surface ->
-                surface.isSamplingReady() &&
-                    surface.isShown &&
-                    surface.width > 0 &&
-                    surface.height > 0 &&
-                    surface.getGlobalVisibleRect(visibleRect)
-            }
+        val registeredSurfaces = surfaces.mapNotNull { it.get() }
+            .filter { it.isSamplingReady() && it.rootView === root }
+        if (registeredSurfaces.isEmpty()) return
+
+        val visibleSurfaces = registeredSurfaces.filter { surface ->
+            surface.isShown &&
+                surface.width > 0 &&
+                surface.height > 0 &&
+                surface.getGlobalVisibleRect(visibleRect)
+        }
         if (visibleSurfaces.isEmpty()) return
 
         lastCaptureTime = now
         capturing = true
-        val renderers = visibleSurfaces.mapNotNull { it.samplingRenderer() }.distinct()
-        val previousRendererVisibility = renderers.map { it to it.visibility }
+        val previousVisibility = registeredSurfaces.map { it to it.visibility }
 
         try {
-            // Remove all live glass layers from the source image. Their static
-            // MaterialSurfaceView backgrounds and normal content remain available.
-            renderers.forEach { it.visibility = View.INVISIBLE }
+            // Exclude every glass surface from the common source image. This prevents
+            // self-sampling and cross-surface feedback without drawing the root once
+            // per card/container.
+            registeredSurfaces.forEach { it.visibility = android.view.View.INVISIBLE }
 
-            visibleSurfaces.forEach { surface ->
-                val source = surface.samplingSource() ?: return@forEach
-                val previousSurfaceVisibility = surface.visibility
-                try {
-                    surface.visibility = View.INVISIBLE
-                    source.captureSnapshot(root, surface)
-                } catch (_: RuntimeException) {
-                    // Keep the last valid snapshot and let the static tint remain visible.
-                } finally {
-                    surface.visibility = previousSurfaceVisibility
-                }
+            val bitmap = ensureSharedBitmap(root.width, root.height) ?: return
+            bitmap.eraseColor(android.graphics.Color.TRANSPARENT)
+            val canvas = sharedCanvas ?: return
+            val saveCount = canvas.save()
+            try {
+                canvas.scale(SNAPSHOT_SCALE, SNAPSHOT_SCALE)
+                root.draw(canvas)
+            } finally {
+                canvas.restoreToCount(saveCount)
             }
+
+            val rootLocation = IntArray(2)
+            root.getLocationInWindow(rootLocation)
+            visibleSurfaces.forEach { surface ->
+                surface.samplingSource()?.updateFromSharedSnapshot(
+                    sharedSnapshot = bitmap,
+                    rootLocationInWindow = rootLocation,
+                    surface = surface,
+                )
+            }
+        } catch (_: RuntimeException) {
+            // Keep each surface's last valid snapshot and its static material tint.
         } finally {
-            previousRendererVisibility.forEach { (renderer, visibility) ->
-                renderer.visibility = visibility
+            previousVisibility.forEach { (surface, visibility) ->
+                surface.visibility = visibility
             }
             capturing = false
         }
     }
 
+    private fun ensureSharedBitmap(width: Int, height: Int): Bitmap? {
+        if (width <= 0 || height <= 0) return null
+        val bitmapWidth = ceil(width * SNAPSHOT_SCALE).toInt().coerceAtLeast(1)
+        val bitmapHeight = ceil(height * SNAPSHOT_SCALE).toInt().coerceAtLeast(1)
+        if (sharedBitmap?.width == bitmapWidth && sharedBitmap?.height == bitmapHeight) {
+            return sharedBitmap
+        }
+        releaseSharedBitmap()
+        return runCatching {
+            Bitmap.createBitmap(bitmapWidth, bitmapHeight, Bitmap.Config.ARGB_8888).also {
+                sharedBitmap = it
+                sharedCanvas = Canvas(it)
+            }
+        }.getOrNull()
+    }
+
+    private fun releaseSharedBitmap() {
+        sharedBitmap?.let { if (!it.isRecycled) it.recycle() }
+        sharedBitmap = null
+        sharedCanvas = null
+    }
+
     internal companion object {
         private const val MIN_CAPTURE_INTERVAL_MS = 50L
+        private const val SNAPSHOT_SCALE = 0.5f
         private val managers = WeakHashMap<ViewGroup, MaterialSurfaceSamplingManager>()
         private val visibleRect = Rect()
 
