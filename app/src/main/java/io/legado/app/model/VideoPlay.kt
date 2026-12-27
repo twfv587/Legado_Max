@@ -787,7 +787,8 @@ object VideoPlay : CoroutineScope by MainScope() {
      * 开始播放
      */
     fun startPlay(player: StandardGSYVideoPlayer, startPosition: Long? = null, forcePlay: Boolean = false) {
-        val requestSource = source ?: return
+        // 单独保存可空 source：磁力本地 HTTP 流没有书源，也必须能走 singleUrl 播放分支。
+        val sourceForSingleUrl = source
         val requestBook = book
         val requestTitle = videoTitle
         val requestId = playbackGeneration.incrementAndGet()
@@ -813,20 +814,22 @@ object VideoPlay : CoroutineScope by MainScope() {
             Coroutine.async(loadScope, IO) {
                 if (!isCurrentPlaybackRequest(requestId)) return@async
                 val cachedPosition = CacheManager.getLong(VIDEO_POS_NAME + mUrl)
-                val analyzeUrl = AnalyzeUrl(
-                    mUrl,
-                    source = requestSource,
-                    ruleData = requestBook,
-                    chapter = null,
-                )
+                val analyzeUrl = sourceForSingleUrl?.let { source ->
+                    AnalyzeUrl(
+                        mUrl,
+                        source = source,
+                        ruleData = requestBook,
+                        chapter = null,
+                    )
+                }
                 withContext(Main) {
                     if (!isCurrentPlaybackRequest(requestId)) return@withContext
                     inBookshelf = true
                     pendingResourceGeneration = requestId
                     val activePlayer = resolveActivePlayer(player)
                     activePlayer.seekOnStart = requestedStartPosition ?: cachedPosition ?: 0L
-                    activePlayer.mapHeadData = analyzeUrl.headerMap
-                    val url = analyzeUrl.url
+                    activePlayer.mapHeadData = analyzeUrl?.headerMap ?: HashMap()
+                    val url = analyzeUrl?.url ?: mUrl
                     applyOverrideExtension(activePlayer, url)
                     val setupSuccess = activePlayer.setUp(url, false, File(appCtx.externalCache, "exoplayer"), requestTitle)
                     if (!setupSuccess) {
@@ -845,6 +848,7 @@ object VideoPlay : CoroutineScope by MainScope() {
             }
             return
         }
+        val requestSource = sourceForSingleUrl ?: return
         (source as? RssSource)?.let { s ->
             val rssArticle = rssStar?.toRssArticle() ?: rssRecord?.toRssArticle()
             if (rssArticle == null) {
@@ -1432,7 +1436,8 @@ object VideoPlay : CoroutineScope by MainScope() {
             SourceCallBack.callBackBook(SourceCallBack.START_READ, source as BookSource?, b, chapter)
         }
         upEpisodes()
-        if (source == null) {
+        // 独立直链（包括 BT 本地流地址）不依赖书源；普通书源/RSS 播放仍要求源存在。
+        if (source == null && !singleUrl) {
             appCtx.toastOnUi("未找到源")
             return false
         }

@@ -1,6 +1,7 @@
 package io.legado.app.torrent
 
 import android.os.Build
+import android.os.SystemClock
 import kotlinx.coroutines.CancellationException
 import kotlinx.coroutines.CoroutineScope
 import kotlinx.coroutines.Dispatchers
@@ -236,6 +237,38 @@ object MagnetTorrentEngine {
         val firstPiece = (torrentStart / pieceLength).toInt()
         val lastPiece = (torrentEnd / pieceLength).toInt()
         return (firstPiece..lastPiece).all { handle.havePiece(it) }
+    }
+
+    fun fileSize(infoHash: String, fileIndex: Int): Long {
+        val storage = requireHandle(infoHash).torrentFile()?.files() ?: error("种子元数据已失效")
+        require(fileIndex in 0 until storage.numFiles()) { "文件索引无效" }
+        return storage.fileSize(fileIndex)
+    }
+
+    /**
+     * 在 HTTP 流读取线程中等待当前字节范围涉及的 piece 下载完成。
+     * 只等待播放器当前请求的分块，不等待整部视频下载完成。
+     */
+    fun awaitRangeDownloaded(
+        infoHash: String,
+        fileIndex: Int,
+        start: Long,
+        length: Long,
+        timeoutMs: Long = 120_000L,
+    ): Boolean {
+        if (isRangeDownloaded(infoHash, fileIndex, start, length)) return true
+        prioritizeRange(infoHash, fileIndex, start, length)
+        val deadline = SystemClock.elapsedRealtime() + timeoutMs
+        while (SystemClock.elapsedRealtime() < deadline) {
+            if (isRangeDownloaded(infoHash, fileIndex, start, length)) return true
+            try {
+                Thread.sleep(150L)
+            } catch (_: InterruptedException) {
+                Thread.currentThread().interrupt()
+                return false
+            }
+        }
+        return false
     }
 
     fun prioritizePlaybackPosition(
