@@ -332,6 +332,9 @@
             android:name=".ui.config.navigationbar.NavigationBarManageActivity"
             android:launchMode="standard" />
         <activity
+            android:name=".ui.config.surface.SurfaceMaterialManageActivity"
+            android:launchMode="standard" />
+        <activity
             android:name=".ui.config.theme.manage.ThemeManageActivity"
             android:configChanges="uiMode"
             android:launchMode="standard" />
