@@ -30,8 +30,8 @@ object SurfaceMaterialConfig {
     const val PREF_CARD_BORDER = "surfaceCardBorder"
     const val PREF_CONTAINER_BORDER = "surfaceContainerBorder"
 
-    private const val PREF_PROFILES_CARD = "surfaceCardProfilesV2"
-    private const val PREF_PROFILES_CONTAINER = "surfaceContainerProfilesV2"
+    const val PREF_PROFILES_CARD = "surfaceCardProfilesV2"
+    const val PREF_PROFILES_CONTAINER = "surfaceContainerProfilesV2"
     private const val PREF_ACTIVE_CARD_DAY = "surfaceCardActiveDayV2"
     private const val PREF_ACTIVE_CARD_NIGHT = "surfaceCardActiveNightV2"
     private const val PREF_ACTIVE_CONTAINER_DAY = "surfaceContainerActiveDayV2"
