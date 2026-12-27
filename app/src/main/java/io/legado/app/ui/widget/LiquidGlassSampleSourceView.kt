@@ -14,9 +14,8 @@ import kotlin.math.ceil
 /**
  * Bitmap-backed local sampling target for LiquidGlass.
  *
- * LiquidGlass 1.0.3 records its target ViewGroup on every pre-draw. This view only
- * paints a previously captured bitmap, so those per-instance recordings never walk
- * or redraw the Activity hierarchy.
+ * The window root is captured once by MaterialSurfaceSamplingManager. This view
+ * receives only its local crop, so LiquidGlass never redraws the Activity hierarchy.
  */
 internal class LiquidGlassSampleSourceView(
     context: Context,
@@ -35,14 +34,17 @@ internal class LiquidGlassSampleSourceView(
     }
 
     /**
-     * Captures the root hierarchy into this surface's local rectangle.
-     * The caller must temporarily exclude excludedSurface and all live surface
-     * renderers before invoking this method.
+     * Copies this surface's local region from the already captured shared root bitmap.
+     * The shared bitmap is half resolution, so the crop translation uses the same scale.
      */
-    fun captureSnapshot(root: ViewGroup, excludedSurface: View) {
-        val sourceWidth = excludedSurface.width
-        val sourceHeight = excludedSurface.height
-        if (sourceWidth <= 0 || sourceHeight <= 0) return
+    fun updateFromSharedSnapshot(
+        sharedSnapshot: Bitmap,
+        rootLocationInWindow: IntArray,
+        surface: View,
+    ) {
+        val sourceWidth = surface.width
+        val sourceHeight = surface.height
+        if (sourceWidth <= 0 || sourceHeight <= 0 || sharedSnapshot.isRecycled) return
 
         val bitmapWidth = ceil(sourceWidth * SNAPSHOT_SCALE).toInt().coerceAtLeast(1)
         val bitmapHeight = ceil(sourceHeight * SNAPSHOT_SCALE).toInt().coerceAtLeast(1)
@@ -52,19 +54,15 @@ internal class LiquidGlassSampleSourceView(
         val canvas = snapshotCanvas ?: return
         bitmap.eraseColor(Color.TRANSPARENT)
 
-        val rootLocation = IntArray(2)
         val surfaceLocation = IntArray(2)
-        root.getLocationInWindow(rootLocation)
-        excludedSurface.getLocationInWindow(surfaceLocation)
-
+        surface.getLocationInWindow(surfaceLocation)
         val saveCount = canvas.save()
         try {
-            canvas.scale(SNAPSHOT_SCALE, SNAPSHOT_SCALE)
             canvas.translate(
-                (rootLocation[0] - surfaceLocation[0]).toFloat(),
-                (rootLocation[1] - surfaceLocation[1]).toFloat(),
+                (rootLocationInWindow[0] - surfaceLocation[0]) * SNAPSHOT_SCALE,
+                (rootLocationInWindow[1] - surfaceLocation[1]) * SNAPSHOT_SCALE,
             )
-            root.draw(canvas)
+            canvas.drawBitmap(sharedSnapshot, 0f, 0f, paint)
         } finally {
             canvas.restoreToCount(saveCount)
         }
