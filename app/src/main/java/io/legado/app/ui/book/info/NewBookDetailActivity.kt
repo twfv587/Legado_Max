@@ -69,7 +69,7 @@ class ComposeOnlyBinding(
  */
 class NewBookDetailActivity : VMBaseActivity<ComposeOnlyBinding, BookInfoViewModel>(
     toolBarTheme = Theme.Dark,
-    imageBg = false,
+    imageBg = true,
     showOpenMenuIcon = false,
 ) {
     override val binding: ComposeOnlyBinding by lazy {
