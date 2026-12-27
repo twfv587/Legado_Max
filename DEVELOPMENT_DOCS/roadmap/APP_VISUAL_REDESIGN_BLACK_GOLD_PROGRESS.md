@@ -6157,3 +6157,24 @@
 **验证状态**
 
 - 已提交源码与进度文档；Quick Lint / Kotlin 编译、Release S Universal APK 构建及真机验收待对应 Actions 结果确认。
+
+
+### 2026-12-27 — Phase 65：独立显示直接全屏并新增播完停止模式
+
+**本轮调整**
+
+- 「直接全屏」开关始终显示在视频播放设置中，不再依赖自动播放配置决定是否显示。
+- 播放器准备完成后，只要启用了「直接全屏」，就按该设置进入全屏，不再额外检查自动播放开关；保留原有直接全屏功能。
+- 播放模式新增「播完停止」，与「顺序播放」「循环播放」并列。
+- 选择「播完停止」后，当前视频播放结束时保存播放记录，不自动切换到目录下一集或播放列表下一条；顺序播放与循环播放原行为保持不变。
+- 播放模式持久化范围扩展为 0–2，旧值 0/1 兼容不变。
+
+**修改文件**
+
+- `app/src/main/java/io/legado/app/ui/video/config/VideoSettingsContent.kt`
+- `app/src/main/java/io/legado/app/model/VideoPlay.kt`
+- `app/src/main/java/io/legado/app/ui/video/VideoPlayerActivity.kt`
+
+**验证状态**
+
+- 已提交源码与进度文档；Quick Lint / Kotlin 编译、Release S Universal APK 构建及真机验收待对应 Actions 结果确认。
