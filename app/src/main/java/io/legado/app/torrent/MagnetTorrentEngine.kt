@@ -61,6 +61,7 @@ object MagnetTorrentEngine {
     private var alertListener: AlertListener? = null
 
     private val handles = ConcurrentHashMap<String, TorrentHandle>()
+    private val magnetHandles = ConcurrentHashMap<String, TorrentHandle>()
     private val selectedFileIndices = ConcurrentHashMap<String, Int>()
 
     private val videoExtensions = setOf(
@@ -117,7 +118,8 @@ object MagnetTorrentEngine {
         if (!saveDirectory.exists() && !saveDirectory.mkdirs()) {
             error("无法创建磁力下载目录")
         }
-        manager.download(uri, saveDirectory, torrent_flags_t())
+        val handle = manager.download(uri, saveDirectory, torrent_flags_t())
+        magnetHandles[uri] = handle
     }
 
     private suspend fun publishMetadata(handle: TorrentHandle) {
@@ -299,6 +301,24 @@ object MagnetTorrentEngine {
 
     fun pause(infoHash: String) {
         requireHandle(infoHash).pause()
+    }
+
+    /** 按原始磁力链接移除任务；即使尚未收到元数据也能停止连接。 */
+    fun removeMagnet(magnetUri: String) {
+        val handle = magnetHandles.remove(magnetUri.trim()) ?: return
+        handles.entries.removeAll { it.value == handle }
+        selectedFileIndices.keys.removeAll { key -> handles[key] == null }
+        if (handle.isValid()) sessionManager?.remove(handle)
+    }
+
+    /** 移除当前会话中的全部任务。 */
+    fun removeAll() {
+        magnetHandles.values.toList().forEach { handle ->
+            if (handle.isValid()) runCatching { sessionManager?.remove(handle) }
+        }
+        magnetHandles.clear()
+        handles.clear()
+        selectedFileIndices.clear()
     }
 
     /** 暂停当前会话中的全部磁力任务。 */
