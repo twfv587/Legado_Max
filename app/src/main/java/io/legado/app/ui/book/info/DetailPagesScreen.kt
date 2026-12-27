@@ -112,6 +112,9 @@ import io.legado.app.ui.book.explore.compose.UnifiedColumnCountSheet
 import io.legado.app.ui.book.explore.compose.UnifiedListState
 import io.legado.app.ui.book.explore.compose.UnifiedWorkCard
 import io.legado.app.ui.book.explore.compose.UnifiedWorkLayout
+import io.legado.app.ui.widget.components.BookBottomSheet
+import io.legado.app.domain.model.BookShelfState
+import io.legado.app.help.book.BookshelfMatcher
 import io.legado.app.ui.widgets.work.resolveWorkCoverUrl
 import io.legado.app.ui.widgets.work.toWorkCardData
 import io.legado.app.ui.theme.ThemeGlassSurface
@@ -547,6 +550,7 @@ internal fun ProfileDetailPage(
     onRefresh: () -> Unit,
     onOpenWork: (SearchBook) -> Unit,
     onSearch: () -> Unit,
+    onWorkLongClick: (SearchBook) -> Unit = {},
     modifier: Modifier = Modifier,
     profile: Profile? = null,
     hasMore: Boolean = false,
@@ -881,7 +885,7 @@ internal fun ProfileDetailPage(
                                 layout = if (worksLayout == "poster") UnifiedWorkLayout.POSTER else UnifiedWorkLayout.GRID,
                                 modifier = Modifier.fillMaxWidth(0.72f),
                                 onClick = { onOpenWork(work) },
-                                onLongClick = {},
+                                onLongClick = { onWorkLongClick(work) },
                             )
                         }
                     }
