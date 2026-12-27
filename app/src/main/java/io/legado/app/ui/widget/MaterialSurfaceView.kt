@@ -20,7 +20,7 @@ import io.legado.app.utils.defaultSharedPreferences
  * Real-time LiquidGlass is not enabled for scrolling surfaces until an isolated
  * sampling pipeline is available and verified on Android 16.
  */
-class MaterialSurfaceView @JvmOverloads constructor(
+open class MaterialSurfaceView @JvmOverloads constructor(
     context: Context,
     attrs: AttributeSet? = null,
     defStyleAttr: Int = 0,
@@ -103,8 +103,8 @@ class MaterialSurfaceView @JvmOverloads constructor(
             SurfaceMaterialConfig.EFFECT_FROSTED -> blend(themeSurface, themeAccent, 0.035f)
             else -> blend(themeSurface, themeAccent, 0.075f)
         }
-        val alpha = (opacity * 255 / 100).coerceIn(0, 255)
-        val fill = (base and 0x00FFFFFF) or (alpha shl 24)
+        val fillAlpha = (opacity * 255 / 100).coerceIn(0, 255)
+        val fill = (base and 0x00FFFFFF) or (fillAlpha shl 24)
 
         val borderBase = customBorder ?: blend(themeSurface, themeAccent, 0.32f)
         val borderAlpha = when (effect) {
