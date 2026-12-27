@@ -76,7 +76,9 @@ class MagnetTransferJobService : JobService() {
                     } else {
                         MagnetTorrentEngine.resumeAll()
                     }
-                    MagnetTaskStore.getAll(this@MagnetTransferJobService).forEach { magnetUri ->
+                    val currentTasks = MagnetTaskStore.getAll(this@MagnetTransferJobService).toSet()
+                    addedMagnets.retainAll(currentTasks)
+                    currentTasks.forEach { magnetUri ->
                         // 只有真正成功交给 libtorrent 后才记录，失败时允许 JobScheduler 重试。
                         if (!addedMagnets.contains(magnetUri)) {
                             MagnetTorrentEngine.addMagnet(
