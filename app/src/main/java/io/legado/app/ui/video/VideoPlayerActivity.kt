@@ -393,7 +393,7 @@ class VideoPlayerActivity :
                         onQuality = { showVideoQualityDialog() },
                         onSpeed = { playerView.showSpeedDialog { renderInfoPanel() } },
                         onPortrait = { enterPortraitFullscreen() },
-                        onFloat = { startFloatingWindow() },
+                        onLandscapeFullscreen = { enterLandscapeFullscreen() },
                         onTimer = { showSleepTimerDialog() },
                         onVolume = { index -> selectEpisodeFromInfoPanel(index, 0) },
                         onEpisode = { index ->
