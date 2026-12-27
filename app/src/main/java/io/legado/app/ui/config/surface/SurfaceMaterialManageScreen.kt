@@ -117,8 +117,8 @@ fun SurfaceMaterialManageScreen(
             Text(stringResource(R.string.opacity) + " · $opacity%", style = MaterialTheme.typography.titleMedium)
             Slider(
                 value = opacity.toFloat(),
-                onValueChange = { opacity = it.toInt().coerceIn(0, 100) },
-                onValueChangeFinished = {
+                onValueChange = {
+                    opacity = it.toInt().coerceIn(0, 100)
                     SurfaceMaterialConfig.setOpacity(context, SurfaceMaterialConfig.TARGET_CONTAINER, opacity)
                 },
                 valueRange = 0f..100f,
