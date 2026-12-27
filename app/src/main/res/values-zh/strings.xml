@@ -2856,4 +2856,7 @@
     <string name="surface_card_effect_summary">设置作品卡片的默认表面材质</string>
     <string name="surface_container_effect">页面容器材质</string>
     <string name="surface_container_effect_summary">设置页面容器的默认表面材质</string>
+    <string name="surface_card_manage">作品卡片材质管理</string>
+    <string name="surface_card_manage_summary">独立设置通用作品卡片的外观，不影响页面容器。</string>
+    <string name="surface_card_preview">作品卡片预览</string>
 </resources>
