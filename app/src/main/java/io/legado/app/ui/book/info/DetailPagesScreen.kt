@@ -222,6 +222,7 @@ internal fun DetailPagesScreen(
                         Text(
                             if (compactTitle) book.name else "作品详情",
                             style = MaterialTheme.typography.titleMedium,
+                            color = MaterialTheme.colorScheme.onSurface,
                             fontWeight = FontWeight.SemiBold,
                             maxLines = 1,
                             overflow = TextOverflow.Ellipsis,
@@ -408,7 +409,7 @@ internal fun DetailPagesScreen(
                         ) {
                             Text((index + 1).toString().padStart(2, '0'), style = MaterialTheme.typography.labelMedium, color = MaterialTheme.colorScheme.primary)
                             Spacer(Modifier.width(14.dp))
-                            Text(chapter.title, modifier = Modifier.weight(1f), style = MaterialTheme.typography.bodyMedium, maxLines = 1, overflow = TextOverflow.Ellipsis)
+                            Text(chapter.title, modifier = Modifier.weight(1f), style = MaterialTheme.typography.bodyMedium, color = MaterialTheme.colorScheme.onSurface, maxLines = 1, overflow = TextOverflow.Ellipsis)
                             Icon(
                                 if (book.isVideo) Icons.Default.PlayArrow else Icons.Default.ChevronRight,
                                 contentDescription = null,
@@ -545,6 +546,7 @@ private fun DetailTitleBlock(book: Book, typeLabel: String, author: String, onAu
         Text(
             book.name,
             style = MaterialTheme.typography.titleLarge,
+            color = MaterialTheme.colorScheme.onSurface,
             fontWeight = FontWeight.SemiBold,
             lineHeight = MaterialTheme.typography.titleLarge.lineHeight * 1.12,
         )
@@ -725,7 +727,7 @@ internal fun ProfileDetailPage(
                 Row(Modifier.fillMaxWidth().height(56.dp).padding(start = 8.dp, end = 8.dp), verticalAlignment = Alignment.CenterVertically) {
                     IconButton(onClick = onBack) { Icon(Icons.AutoMirrored.Filled.ArrowBack, contentDescription = backLabel, modifier = Modifier.size(24.dp)) }
                     Column(Modifier.weight(1f), verticalArrangement = Arrangement.Center) {
-                        Text(name, style = MaterialTheme.typography.titleMedium, fontWeight = FontWeight.SemiBold, maxLines = 1, overflow = TextOverflow.Ellipsis)
+                        Text(name, style = MaterialTheme.typography.titleMedium, color = MaterialTheme.colorScheme.onSurface, fontWeight = FontWeight.SemiBold, maxLines = 1, overflow = TextOverflow.Ellipsis)
                         Text(
                             when {
                                 profile?.profileType == "maker" -> "发行商作品"
@@ -765,7 +767,7 @@ internal fun ProfileDetailPage(
                         }
                     }
                     Column(Modifier.weight(1f), verticalArrangement = Arrangement.spacedBy(6.dp)) {
-                        Text(name, style = MaterialTheme.typography.titleLarge, fontWeight = FontWeight.Bold)
+                        Text(name, style = MaterialTheme.typography.titleLarge, color = MaterialTheme.colorScheme.onSurface, fontWeight = FontWeight.Bold)
                         Text(if (profile == null) "作者资料" else "人物主页", style = MaterialTheme.typography.bodyMedium, color = MaterialTheme.colorScheme.onSurfaceVariant)
                         Text(
                             if (profile == null) "${works.size} 部已获取作品" else "${(profile.workCount ?: works.size)} 部作品",
@@ -964,7 +966,7 @@ private fun DetailSection(
             verticalArrangement = Arrangement.spacedBy(10.dp),
         ) {
             Row(verticalAlignment = Alignment.CenterVertically) {
-                Text(title, style = MaterialTheme.typography.titleMedium, fontWeight = FontWeight.SemiBold, modifier = Modifier.weight(1f))
+                Text(title, style = MaterialTheme.typography.titleMedium, color = MaterialTheme.colorScheme.onSurface, fontWeight = FontWeight.SemiBold, modifier = Modifier.weight(1f))
                 if (action != null && onAction != null) {
                     TextButton(onClick = onAction, contentPadding = PaddingValues(0.dp)) {
                         Text(action)
@@ -989,8 +991,7 @@ private fun EntityChip(name: String, onClick: () -> Unit) {
         shape = RoundedCornerShape(12.dp),
         color = if (isBlackGold) MaterialTheme.colorScheme.surfaceContainerHigh
             else MaterialTheme.colorScheme.secondaryContainer,
-        contentColor = if (isBlackGold) MaterialTheme.colorScheme.onSurface
-            else MaterialTheme.colorScheme.onSecondaryContainer,
+        contentColor = MaterialTheme.colorScheme.onSurface,
         border = if (isBlackGold) BorderStroke(
             1.dp,
             MaterialTheme.colorScheme.primary.copy(alpha = 0.24f),
@@ -1008,8 +1009,7 @@ private fun TagChip(name: String, onClick: () -> Unit) {
         shape = RoundedCornerShape(12.dp),
         color = if (isBlackGold) MaterialTheme.colorScheme.surfaceContainerHigh
             else MaterialTheme.colorScheme.secondaryContainer,
-        contentColor = if (isBlackGold) MaterialTheme.colorScheme.onSurface
-            else MaterialTheme.colorScheme.onSecondaryContainer,
+        contentColor = MaterialTheme.colorScheme.onSurface,
         border = if (isBlackGold) BorderStroke(
             1.dp,
             MaterialTheme.colorScheme.primary.copy(alpha = 0.24f),
