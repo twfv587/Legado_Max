@@ -14,7 +14,6 @@ import io.legado.app.constant.AppLog
 import io.legado.app.databinding.ActivityMagnetPlaybackBinding
 import io.legado.app.torrent.MagnetTorrentEngine
 import io.legado.app.torrent.TorrentStreamServer
-import io.legado.app.ui.video.VideoPlayerActivity
 import io.legado.app.service.MagnetDownloadService
 import kotlinx.coroutines.CancellationException
 import kotlinx.coroutines.Dispatchers
@@ -213,12 +212,16 @@ class MagnetPlaybackActivity : BaseActivity<ActivityMagnetPlaybackBinding>(
                 AppLog.putDebug("[磁力播放诊断] 本地流服务已启动：urlReady=${streamUrl.startsWith("http://127.0.0.1:")}")
                 binding.progressBar.isVisible = false
                 startActivity(
-                    Intent(this@MagnetPlaybackActivity, VideoPlayerActivity::class.java).apply {
-                        putExtra("videoUrl", streamUrl)
-                        putExtra("videoTitle", file.name)
-                    }
+                    MagnetVideoPlayerActivity.intent(
+                        context = this@MagnetPlaybackActivity,
+                        url = streamUrl,
+                        title = file.name,
+                        infoHash = infoHash,
+                        fileIndex = file.index,
+                        fileSize = file.sizeBytes,
+                    )
                 )
-                AppLog.putDebug("[磁力播放诊断] 已请求启动 VideoPlayerActivity")
+                AppLog.putDebug("[磁力播放诊断] 已请求启动独立 LibVLC 播放器")
             } catch (error: Throwable) {
                 AppLog.putDebug("[磁力播放诊断] 启动播放流程失败", error)
                 if (error is CancellationException) throw error
