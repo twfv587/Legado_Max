@@ -212,7 +212,7 @@ class MagnetPlaybackActivity : BaseActivity<ActivityMagnetPlaybackBinding>(
                 withContext(Dispatchers.IO) {
                     MagnetTorrentEngine.selectFile(infoHash, file.index)
                 }
-                AppLog.putDebug("[磁力播放诊断] 文件优先级设置完成：index=${file.index}")
+                AppLog.put("[磁力播放诊断] 文件优先级设置完成：index=${file.index}")
                 val streamUrl = withContext(Dispatchers.IO) {
                     TorrentStreamServer.start(
                         infoHash = infoHash,
@@ -221,7 +221,7 @@ class MagnetPlaybackActivity : BaseActivity<ActivityMagnetPlaybackBinding>(
                         fileName = file.name,
                     )
                 }
-                AppLog.putDebug("[磁力播放诊断] 本地流服务已启动：urlReady=${streamUrl.startsWith("http://127.0.0.1:")}")
+                AppLog.put("[磁力播放诊断] 本地流服务已启动：urlReady=${streamUrl.startsWith("http://127.0.0.1:")}")
                 binding.progressBar.isVisible = false
                 startActivity(
                     MagnetVideoPlayerActivity.intent(
@@ -233,9 +233,9 @@ class MagnetPlaybackActivity : BaseActivity<ActivityMagnetPlaybackBinding>(
                         fileSize = file.sizeBytes,
                     )
                 )
-                AppLog.putDebug("[磁力播放诊断] 已请求启动独立 LibVLC 播放器")
+                AppLog.put("[磁力播放诊断] 已请求启动独立 LibVLC 播放器")
             } catch (error: Throwable) {
-                AppLog.putDebug("[磁力播放诊断] 启动播放流程失败", error)
+                AppLog.put("[磁力播放诊断] 启动播放流程失败", error)
                 if (error is CancellationException) throw error
                 binding.progressBar.isVisible = false
                 binding.tvStatus.text = getString(
