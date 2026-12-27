@@ -6420,3 +6420,12 @@
 - 代码提交：`08f2c886`（全局搜索）、`26f676ac`（站内搜索）。
 - 本阶段与 Phase 73 合并验收：通用列表、新版发现、经典发现、人物详情作品列表、详情页关联作品列表、全局搜索、站内搜索，共七类入口。
 - 构建与真机验收待确认。
+
+### Phase 75：修复 Phase 73–74 构建编译错误
+
+- Release S 与 Quick Lint 在 `2cb1f474` 均失败。Kotlin 编译错误定位为：
+  - `NewBookDetailActivity.openRelatedWork()` 错误引用不存在的局部变量 `book`；改为从当前页面状态 `detailBook` 安全获取作品来源。
+  - `ExploreFragment.openModernWork()` 中 `modernExploreSourceUrl` 是可空字符串，却直接传给要求非空的书源 DAO；现在先确定非空 fallback 来源，再统一用于书源查询、播放作品和队列条目。
+- Quick Lint 的 Compile Check 与 Kotlin Format Check 已通过；Android Lint 步骤也报告失败，需在后续构建中继续核实其独立诊断。
+- 修复提交：`36abad77`、`4ebf54dc`。
+- 修复后重新运行 Quick Lint 与 Release S Universal，待验证。
