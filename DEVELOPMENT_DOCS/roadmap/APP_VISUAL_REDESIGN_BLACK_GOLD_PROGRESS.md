@@ -6293,3 +6293,38 @@
 
 - 已按首页正式入口完成代码统一；待 Quick Lint、Kotlin 编译和 Release S Universal APK 构建。
 - 真机验收重点：从作品列表点击视频时先准备详情/目录，再进入播放器；播放器列表切换同一列表其他视频正常；普通作品仍进入详情页。
+
+### 2026-12-27 — Phase 70：播放页面列表选集切换新版通用作品卡片
+
+**目标**
+
+将普通播放页面详情区域中“目录选集”下方的“列表选集”卡片，统一为新版通用作品卡片；本次不涉及全屏播放器内的选集弹窗。
+
+**修改分支**
+
+`bookshelf-new-work-cards-dev`
+
+**修改文件**
+
+- `app/src/main/java/io/legado/app/ui/video/VideoInfoPanel.kt`
+
+**改动内容**
+
+- 移除播放页面列表选集专用的 Compose 封面+文字卡片实现。
+- 列表选集横向 LazyRow 改为通过 AndroidView 承载共享的 `NativeWorkGridCardView`。
+- 使用 `SearchBook.toWorkCardData()` 提供统一标题、作者、封面与媒体类型数据，并复用 `WorkGridExtras` 默认状态。
+- 统一采用 16:9 视频封面比例，卡片宽度 156dp，标题显示在封面下方。
+- 当前播放项继续显示“正在播放”封面标记；点击切集、长按作品操作、自动滚动定位当前项均保留。
+- 不修改目录选集章节按钮、全屏播放器选集弹窗、播放器行为或播放队列逻辑。
+
+**验证状态**
+
+- 已检查播放页面由 `VideoInfoPanel` 渲染列表选集，确认原先使用独立的 `PlaylistBookCard`，与全屏播放器选集弹窗不是同一组件。
+- 已检查共享 `NativeWorkGridCardView` 的绑定接口及 `SearchBook.toWorkCardData()` 转换方法，按现有通用卡片接口接入。
+- 本次代码与文档已提交；CI 编译、Release S APK 和真机视觉/交互验收需以后续 Actions 与安装测试结果为准。
+
+**遗留验证**
+
+- 真机确认列表选集横向滑动、当前项定位、点击切集、长按作品操作和封面加载。
+- 检查不同屏幕宽度下卡片尺寸与详情区域滚动表现。
+
