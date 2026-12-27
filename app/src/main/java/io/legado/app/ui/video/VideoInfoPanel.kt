@@ -25,8 +25,10 @@ import androidx.compose.ui.unit.sp
 import androidx.compose.ui.viewinterop.AndroidView
 import io.legado.app.data.entities.SearchBook
 import io.legado.app.help.config.AppConfig
-import io.legado.app.ui.widget.image.CoverImageView
 import io.legado.app.data.entities.BookChapter
+import io.legado.app.ui.book.explore.compose.NativeWorkGridCardView
+import io.legado.app.ui.widgets.work.WorkGridExtras
+import io.legado.app.ui.widgets.work.toWorkCardData
 
 /**
  * 视频播放详情区。
@@ -186,7 +188,6 @@ internal fun VideoInfoPanel(
     }
 }
 
-@OptIn(ExperimentalFoundationApi::class)
 @Composable
 private fun PlaylistBookCard(
     book: SearchBook,
@@ -194,51 +195,37 @@ private fun PlaylistBookCard(
     onClick: () -> Unit,
     onLongClick: () -> Unit,
 ) {
-    val colors = MaterialTheme.colorScheme
-    Column(
-        Modifier.width(148.dp)
-            .clip(RoundedCornerShape(10.dp))
-            .background(if (selected) colors.primary.copy(alpha = 0.10f) else colors.surfaceVariant)
-            .combinedClickable(onClick = onClick, onLongClick = onLongClick)
-            .padding(8.dp)
-    ) {
-        Row(verticalAlignment = Alignment.CenterVertically) {
-            AndroidView(
-                modifier = Modifier.width(48.dp).height(64.dp).clip(RoundedCornerShape(6.dp)),
-                factory = { ctx -> CoverImageView(ctx).apply { load(book, AppConfig.loadCoverOnlyWifi) } },
-                update = { it.load(book, AppConfig.loadCoverOnlyWifi) }
-            )
-            Spacer(Modifier.width(8.dp))
-            Column(Modifier.weight(1f)) {
-                Text(
-                    book.name,
-                    color = if (selected) colors.primary else colors.onSurface,
-                    fontSize = 12.sp,
-                    fontWeight = if (selected) FontWeight.SemiBold else FontWeight.Medium,
-                    maxLines = 3,
-                    overflow = TextOverflow.Ellipsis
+    AndroidView(
+        modifier = Modifier.width(156.dp),
+        factory = { context ->
+            NativeWorkGridCardView(context).apply {
+                bind(
+                    book = book,
+                    data = book.toWorkCardData(),
+                    aspectOverride = 16f / 9f,
+                    coverSlotHeightDp = null,
+                    showTitleBelow = true,
+                    titleOnCover = if (selected) "正在播放" else null,
+                    extras = WorkGridExtras(),
+                    onClick = onClick,
+                    onLongClick = onLongClick,
                 )
-                if (book.author.isNotBlank()) {
-                    Text(
-                        book.author,
-                        Modifier.padding(top = 4.dp),
-                        color = colors.onSurfaceVariant,
-                        fontSize = 10.sp,
-                        maxLines = 2,
-                        overflow = TextOverflow.Ellipsis
-                    )
-                }
             }
+        },
+        update = { card ->
+            card.bind(
+                book = book,
+                data = book.toWorkCardData(),
+                aspectOverride = 16f / 9f,
+                coverSlotHeightDp = null,
+                showTitleBelow = true,
+                titleOnCover = if (selected) "正在播放" else null,
+                extras = WorkGridExtras(),
+                onClick = onClick,
+                onLongClick = onLongClick,
+            )
         }
-        Text(
-            if (selected) "正在播放" else book.originName,
-            Modifier.padding(top = 6.dp),
-            color = if (selected) colors.primary else colors.onSurfaceVariant,
-            fontSize = 10.sp,
-            maxLines = 1,
-            overflow = TextOverflow.Ellipsis
-        )
-    }
+    )
 }
 
 @Composable
