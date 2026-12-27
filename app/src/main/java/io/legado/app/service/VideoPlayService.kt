@@ -73,12 +73,21 @@ class VideoPlayService : BaseService() {
         /** 将后台服务持有的播放器状态交还给重新进入前台的播放页。 */
         fun restoreToActivity(target: VideoPlayer): Boolean {
             val service = activeService?.takeIf { it.backgroundOnly } ?: return false
+            // 先从后台播放器保存最新进度与播放状态，再交给 Activity。
             VideoPlay.savePlayState(service.playerView)
             VideoPlay.clonePlayState(target)
-            target.setSurfaceToPlay()
-            target.startAfterPrepared()
+            // 标记所有权已转移，服务销毁时不得释放正在恢复的媒体播放器。
+            service.playerStateTransferred = true
             service.backgroundOnly = false
-            service.stopSelf()
+            target.post {
+                runCatching {
+                    target.setSurfaceToPlay()
+                    target.startAfterPrepared()
+                }.onFailure { error ->
+                    AppLog.put("恢复前台视频画面失败", error, true)
+                }
+                service.stopSelf()
+            }
             return true
         }
     }
@@ -217,6 +226,11 @@ class VideoPlayService : BaseService() {
             }
         }
         isNew = intent.getBooleanExtra("isNew", true)
+        // 先完成播放器控件初始化；小窗模式必须先挂载到 WindowManager，再创建 TextureView。
+        setupPlayerView()
+        if (!backgroundOnly && floatingView.parent == null) {
+            createFloatingWindow()
+        }
         if (isNew) {
             // 停止上一次的播放并释放媒体，防止旧视频继续播放
             VideoPlay.stopLoading()
@@ -241,16 +255,21 @@ class VideoPlayService : BaseService() {
                 stopSelf()
                 return START_NOT_STICKY
             }
+            if (backgroundOnly) {
+                playerView.setAudioOnlyToPlay()
+            }
             VideoPlay.startPlay(playerView)
             VideoPlay.saveRead()
         } else {
             VideoPlay.clonePlayState(playerView)
-            playerView.setSurfaceToPlay()
+            if (backgroundOnly) {
+                // 后台只接管媒体监听与播放状态，不创建 TextureView。
+                playerView.setAudioOnlyToPlay()
+            } else {
+                // 悬浮窗口已挂载，容器有效后才绑定视频渲染。
+                playerView.setSurfaceToPlay()
+            }
             playerView.startAfterPrepared()
-        }
-        setupPlayerView()
-        if (!backgroundOnly && floatingView.parent == null) {
-            createFloatingWindow()
         }
         return super.onStartCommand(intent, flags, startId)
     }
@@ -597,6 +616,8 @@ class VideoPlayService : BaseService() {
 
     private fun toggleFullScreen() {
         VideoPlay.savePlayState(playerView)
+        // 播放器所有权交给新 Activity，服务销毁时只移除窗口，不释放共享媒体。
+        playerStateTransferred = true
         val fullscreenIntent = Intent(this, VideoPlayerActivity::class.java).apply {
             addFlags(Intent.FLAG_ACTIVITY_NEW_TASK or Intent.FLAG_ACTIVITY_CLEAR_TOP)
             putExtra("isNew", false)
@@ -632,7 +653,9 @@ class VideoPlayService : BaseService() {
             }
             application.unregisterActivityLifecycleCallbacks(activityLifecycleCallbacks)
             playerView.onFloatingBrightnessChanged = null
-            playerView.release()
+            if (!playerStateTransferred) {
+                playerView.release()
+            }
         } catch (e: Exception) {
             e.printStackTrace()
         }
