@@ -13,7 +13,6 @@ import androidx.core.view.MenuProvider
 import androidx.lifecycle.lifecycleScope
 import androidx.preference.Preference
 import io.legado.app.R
-import io.legado.app.constant.AppConst
 import io.legado.app.constant.PreferKey
 import io.legado.app.databinding.DialogEditTextBinding
 import io.legado.app.databinding.DialogImageBlurringBinding
@@ -65,7 +64,7 @@ import java.io.FileOutputStream
 /**
  * 主题配置 Fragment（旧版 PreferenceFragment 实现）。
  *
- * 通过 XML PreferenceScreen 展示主题色、背景图、虚化、导航栏透明等底层偏好配置项，
+ * 通过 XML PreferenceScreen 展示主题色、背景图、虚化等主题配置项，
  * 同时作为枢纽跳转至应用主题管理、顶栏/底栏/气泡管理、封面配置等子页面。
  * 入口：我的 → 主题设置（MyFragment → ConfigActivity → ThemeConfigFragment）。
  * 保留为兼容入口，新增/编辑主题列表的入口已迁移至 ThemeManageActivity（Compose 版）。
@@ -94,14 +93,13 @@ class ThemeConfigFragment :
 
     /**
      * 初始化偏好设置界面。
-     * 加载 XML 配置、移除低版本不支持的启动器图标选项、设置各配置项摘要，
+     * 加载 XML 配置、设置各配置项摘要，
      * 并为日间/夜间背景色设置合法性校验回调。
      */
     override fun onCreatePreferences(savedInstanceState: Bundle?, rootKey: String?) {
         addPreferencesFromResource(R.xml.pref_config_theme)
         upPreferenceSummary(PreferKey.bgImage, getPrefString(PreferKey.bgImage))
         upPreferenceSummary(PreferKey.bgImageN, getPrefString(PreferKey.bgImageN))
-        upPreferenceSummary(PreferKey.barElevation, AppConfig.elevation.toString())
         upPreferenceSummary(PreferKey.fontScale)
         findPreference<ColorPreference>(PreferKey.cBackground)?.let {
             it.onSaveColor = { color ->
@@ -215,16 +213,7 @@ class ThemeConfigFragment :
             SurfaceMaterialConfig.PREF_CONTAINER_EFFECT,
             -> recreateActivities()
 
-            PreferKey.transparentStatusBar -> recreateActivities()
-            PreferKey.immNavigationBar -> recreateActivities()
             PreferKey.bookshelfIconStyle -> recreateActivities()
-            PreferKey.enableEInk -> {
-                // 墨水屏渲染开关：色板按当前日夜重新推导，随后重建界面生效
-                listView.post {
-                    ThemeConfig.applyTheme(requireContext())
-                    recreateActivities()
-                }
-            }
 
             PreferKey.cPrimary,
             PreferKey.cAccent,
@@ -254,26 +243,12 @@ class ThemeConfigFragment :
 
     /**
      * 处理偏好设置项点击事件。
-     * 根据 key 分发到工具栏阴影、字体缩放、背景图选择、主题管理、
-     * 顶栏/底栏/气泡管理、封面配置、欢迎页配置等操作。
+     * 根据 key 分发到字体缩放、背景图选择、主题管理，
+     * 顶栏/底栏/气泡管理、封面配置等操作。
      */
     @SuppressLint("PrivateResource")
     override fun onPreferenceTreeClick(preference: Preference): Boolean {
         when (val key = preference.key) {
-            PreferKey.barElevation -> NumberPickerDialog(requireContext())
-                .setTitle(getString(R.string.bar_elevation))
-                .setMaxValue(32)
-                .setMinValue(0)
-                .setValue(AppConfig.elevation)
-                .setCustomButton((R.string.btn_default_s)) {
-                    AppConfig.elevation = AppConst.sysElevation
-                    recreateActivities()
-                }
-                .show {
-                    AppConfig.elevation = it
-                    recreateActivities()
-                }
-
             PreferKey.fontScale -> NumberPickerDialog(requireContext())
                 .setTitle(getString(R.string.font_scale))
                 .setMaxValue(16)
@@ -461,10 +436,6 @@ class ThemeConfigFragment :
     private fun upPreferenceSummary(preferenceKey: String, value: String? = null) {
         val preference = findPreference<Preference>(preferenceKey) ?: return
         when (preferenceKey) {
-            PreferKey.barElevation ->
-                preference.summary =
-                    getString(R.string.bar_elevation_s, value)
-
             PreferKey.fontScale -> {
                 val fontScale = requireContext().getPrefInt(PreferKey.fontScale, 10)
                 preference.summary = getString(R.string.font_scale_summary, fontScale)
