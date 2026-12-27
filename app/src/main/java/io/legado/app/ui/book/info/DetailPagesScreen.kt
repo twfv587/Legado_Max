@@ -898,7 +898,7 @@ internal fun ProfileDetailPage(
                                 layout = if (worksLayout == "poster") UnifiedWorkLayout.POSTER else UnifiedWorkLayout.GRID,
                                 modifier = Modifier.weight(1f),
                                 onClick = { onOpenWork(work) },
-                                onLongClick = {},
+                                onLongClick = { onWorkLongClick(work) },
                             )
                         }
                     }
@@ -911,7 +911,7 @@ internal fun ProfileDetailPage(
                     layout = UnifiedWorkLayout.ROW,
                     modifier = Modifier.fillMaxWidth(),
                     onClick = { onOpenWork(work) },
-                    onLongClick = {},
+                    onLongClick = { onWorkLongClick(work) },
                 )
             }
         }
