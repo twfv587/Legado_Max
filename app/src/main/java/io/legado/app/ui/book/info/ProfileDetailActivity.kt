@@ -11,6 +11,7 @@ import io.legado.app.base.BaseComposeActivity
 import io.legado.app.data.appDb
 import io.legado.app.data.entities.SearchBook
 import io.legado.app.exception.NoStackTraceException
+import io.legado.app.model.VideoPlay
 import io.legado.app.model.jsSource.JsProfilePage
 import io.legado.app.model.jsSource.JsProfileFilter
 import io.legado.app.model.jsSource.JsProfileSortOption
@@ -279,12 +280,14 @@ class ProfileDetailActivity : BaseComposeActivity() {
     }
 
     private fun openWork(book: SearchBook) {
+        val playlistId = VideoPlay.registerVideoPlaylist(works, book.bookUrl, book.origin)
         startActivity<NewBookDetailActivity> {
             putExtra("name", book.name)
             putExtra("author", book.author)
             putExtra("bookUrl", book.bookUrl)
             putExtra("origin", book.origin)
             putExtra("coverUrl", book.coverUrl)
+            playlistId?.let { putExtra("videoPlaylistId", it) }
         }
     }
 
