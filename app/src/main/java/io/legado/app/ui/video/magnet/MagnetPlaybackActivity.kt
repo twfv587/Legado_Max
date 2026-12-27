@@ -135,6 +135,54 @@ class MagnetPlaybackActivity : BaseActivity<ActivityMagnetPlaybackBinding>(
         }
     }
 
+    private fun confirmDeleteCurrentTask() {
+        val magnetUri = activeMagnetUri
+        if (magnetUri.isNullOrBlank()) {
+            binding.tvStatus.text = getString(R.string.magnet_no_active_task)
+            return
+        }
+        AlertDialog.Builder(this)
+            .setTitle(R.string.magnet_confirm_delete_title)
+            .setMessage(R.string.magnet_confirm_delete_message)
+            .setNegativeButton(android.R.string.cancel, null)
+            .setPositiveButton(android.R.string.ok) { _, _ ->
+                MagnetDownloadService.deleteTask(this, magnetUri)
+                if (activeInfoHash != null) TorrentStreamServer.stop()
+                activeMagnetUri = null
+                activeInfoHash = null
+                fileAdapter.submitList(emptyList())
+                binding.tvStatus.text = getString(R.string.magnet_task_deleted)
+            }
+            .show()
+    }
+
+    private fun confirmClearAllCache() {
+        AlertDialog.Builder(this)
+            .setTitle(R.string.magnet_confirm_clear_title)
+            .setMessage(R.string.magnet_confirm_clear_message)
+            .setNegativeButton(android.R.string.cancel, null)
+            .setPositiveButton(android.R.string.ok) { _, _ ->
+                binding.progressBar.isVisible = true
+                lifecycleScope.launch {
+                    try {
+                        MagnetDownloadService.clearAllAndCache(this@MagnetPlaybackActivity)
+                        activeMagnetUri = null
+                        activeInfoHash = null
+                        fileAdapter.submitList(emptyList())
+                        binding.tvStatus.text = getString(R.string.magnet_cache_cleared)
+                    } catch (error: Throwable) {
+                        if (error is CancellationException) throw error
+                        binding.tvStatus.text = getString(
+                            R.string.magnet_error,
+                            error.localizedMessage ?: error.javaClass.simpleName,
+                        )
+                    } finally {
+                        binding.progressBar.isVisible = false
+                    }
+                }
+            }
+            .show()
+    }
     private fun playFile(file: MagnetTorrentEngine.TorrentFile) {
         if (!file.isVideo) return
         val infoHash = activeInfoHash ?: return
