@@ -10,6 +10,7 @@ import androidx.lifecycle.repeatOnLifecycle
 import androidx.recyclerview.widget.LinearLayoutManager
 import io.legado.app.R
 import io.legado.app.base.BaseActivity
+import io.legado.app.constant.AppLog
 import io.legado.app.databinding.ActivityMagnetPlaybackBinding
 import io.legado.app.torrent.MagnetTorrentEngine
 import io.legado.app.torrent.TorrentStreamServer
@@ -191,6 +192,7 @@ class MagnetPlaybackActivity : BaseActivity<ActivityMagnetPlaybackBinding>(
     private fun playFile(file: MagnetTorrentEngine.TorrentFile) {
         if (!file.isVideo) return
         val infoHash = activeInfoHash ?: return
+        AppLog.putDebug("[磁力播放诊断] 用户选择文件：name=${file.name}, index=${file.index}, size=${file.sizeBytes}, hashReady=true")
         binding.progressBar.isVisible = true
         binding.tvStatus.text = getString(R.string.magnet_preparing_stream)
 
@@ -199,6 +201,7 @@ class MagnetPlaybackActivity : BaseActivity<ActivityMagnetPlaybackBinding>(
                 withContext(Dispatchers.IO) {
                     MagnetTorrentEngine.selectFile(infoHash, file.index)
                 }
+                AppLog.putDebug("[磁力播放诊断] 文件优先级设置完成：index=${file.index}")
                 val streamUrl = withContext(Dispatchers.IO) {
                     TorrentStreamServer.start(
                         infoHash = infoHash,
@@ -207,6 +210,7 @@ class MagnetPlaybackActivity : BaseActivity<ActivityMagnetPlaybackBinding>(
                         fileName = file.name,
                     )
                 }
+                AppLog.putDebug("[磁力播放诊断] 本地流服务已启动：urlReady=${streamUrl.startsWith("http://127.0.0.1:")}")
                 binding.progressBar.isVisible = false
                 startActivity(
                     Intent(this@MagnetPlaybackActivity, VideoPlayerActivity::class.java).apply {
@@ -214,7 +218,9 @@ class MagnetPlaybackActivity : BaseActivity<ActivityMagnetPlaybackBinding>(
                         putExtra("videoTitle", file.name)
                     }
                 )
+                AppLog.putDebug("[磁力播放诊断] 已请求启动 VideoPlayerActivity")
             } catch (error: Throwable) {
+                AppLog.putDebug("[磁力播放诊断] 启动播放流程失败", error)
                 if (error is CancellationException) throw error
                 binding.progressBar.isVisible = false
                 binding.tvStatus.text = getString(
