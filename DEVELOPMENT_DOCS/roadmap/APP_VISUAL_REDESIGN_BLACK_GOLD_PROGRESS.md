@@ -5942,3 +5942,29 @@
 - 已完成源码替换及本进度文档同步。
 - 尚待 Quick Lint / Kotlin 编译、Android Lint 与 Release S Universal APK 构建验证。
 - 真机重点检查横屏底部横向选集卡片的尺寸、封面比例、当前播放标识、长列表横向滚动，以及纵向列表模式的滚动和点击切换；同时确认章节选集不受影响。
+
+### 2026-12-27 — Phase 54：修复新版发现作品列表的系统返回导航
+
+**目标**
+
+在新版发现的单源作品列表状态按系统返回键时，先返回新版发现目录首页，而不是让返回事件落到主界面并切换到书架。
+
+**修改分支**
+
+`bookshelf-new-work-cards-dev`
+
+**修改文件**
+
+- `app/src/main/java/io/legado/app/ui/main/explore/ExploreFragment.kt`
+
+**实现**
+
+- 在 Fragment 的视图生命周期内注册 `OnBackPressedCallback`。
+- 当新版发现已开启且当前处于单源作品列表（`showDiscoveryHome == false`）时，消费系统返回事件并将状态切回目录首页。
+- 当已经处于目录首页或当前使用经典发现页时，临时禁用本回调并把返回事件交还给宿主原有分发链，避免改变原有退出/导航行为。
+- 不改变书源选择、作品列表数据、分类筛选、播放器、底栏或其他页面。
+
+**验证状态**
+
+- 已提交代码；尚未取得本次 Quick Lint、Release S Universal APK 构建结果。
+- 尚未安装 APK，尚未进行真机返回键验收。
