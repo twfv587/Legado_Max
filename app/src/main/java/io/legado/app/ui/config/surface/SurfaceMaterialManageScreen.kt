@@ -21,7 +21,6 @@ import androidx.compose.material3.Text
 import androidx.compose.material3.TextButton
 import androidx.compose.runtime.Composable
 import androidx.compose.runtime.LaunchedEffect
-import androidx.compose.runtime.collectAsState
 import androidx.compose.runtime.getValue
 import androidx.compose.runtime.mutableStateListOf
 import androidx.compose.runtime.mutableStateOf
@@ -50,9 +49,6 @@ import io.legado.app.ui.config.widget.rememberSharedConfigManageState
 import io.legado.app.ui.widget.components.dialog.AppConfirmDialog
 import io.legado.app.utils.GSON
 import io.legado.app.utils.getClipText
-import java.text.SimpleDateFormat
-import java.util.Date
-import java.util.Locale
 
 /**
  * 卡片/容器共用的方案管理页。管理布局、日夜分页、多选和配置卡片直接复用底栏管理组件；
@@ -200,6 +196,10 @@ fun SurfaceMaterialManageScreen(
                         onApply = ::apply,
                         onEdit = { editing = it.copy() },
                         onDelete = { pendingDelete = listOf(it) },
+                        onToTop = { item ->
+                            val ids = setOf(item.id)
+                            persist(listOf(item.copy(updatedAt = System.currentTimeMillis())) + configs.filterNot { it.id in ids })
+                        },
                         onExport = { export(listOf(it)) },
                         onLongClick = { state.enterMultiSelect(it.id) },
                         onToggleSelect = { state.toggleSelection(it.id) },
@@ -333,7 +333,6 @@ private fun SurfaceProfileEditor(
     onDismiss: () -> Unit,
 ) {
     val followTheme = stringResource(R.string.surface_follow_theme)
-    val chooseColor = stringResource(R.string.select_color)
     AlertDialog(
         onDismissRequest = onDismiss,
         title = { Text(profile.name) },
