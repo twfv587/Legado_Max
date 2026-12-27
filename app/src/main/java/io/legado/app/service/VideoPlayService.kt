@@ -43,7 +43,6 @@ import io.legado.app.constant.NotificationId
 import io.legado.app.help.MediaHelp
 import io.legado.app.help.coroutine.Coroutine
 import io.legado.app.help.glide.ImageLoader
-import io.legado.app.ui.video.player.FloatingPlayer
 import io.legado.app.ui.video.player.VideoPlayer
 import io.legado.app.model.VideoPlay
 import io.legado.app.receiver.MediaButtonReceiver
@@ -91,7 +90,7 @@ class VideoPlayService : BaseService() {
     private val floatingView by lazy {
         LayoutInflater.from(this).inflate(R.layout.floating_video_player, FrameLayout(this), false)
     }
-    private val playerView by lazy { floatingView.findViewById<FloatingPlayer>(R.id.floatingPlayerView) }
+    private val playerView by lazy { floatingView.findViewById<VideoPlayer>(R.id.floatingPlayerView) }
     private var isNew = true
     @Volatile private var backgroundOnly = false
     private var upNotificationJob: Coroutine<*>? = null
@@ -470,7 +469,9 @@ class VideoPlayService : BaseService() {
             x = 30
             y = screenWidth / 10
         }
-        floatingView.setOnTouchListener(FloatingTouchListener())
+        // 仅顶部独立拖动把手负责移动窗口，视频画面不再被窗口拖动监听抢占。
+        floatingView.findViewById<View>(R.id.floating_drag_handle)
+            ?.setOnTouchListener(FloatingTouchListener())
         windowManager.addView(floatingView, params)
     }
 
@@ -509,7 +510,7 @@ class VideoPlayService : BaseService() {
 
                 MotionEvent.ACTION_UP -> {
                     if (isClick) {
-                        playerView.showControlUi()
+                        playerView.toggleFloatingControls()
                     } else {
                         startEdgeAnimation()
                     }
@@ -520,10 +521,16 @@ class VideoPlayService : BaseService() {
     }
 
     private fun setupPlayerView() {
-        playerView.fullscreenB.setOnClickListener {
+        playerView.findViewById<View>(R.id.floating_fullscreen_button)?.setOnClickListener {
             toggleFullScreen()
         }
-        playerView.backButton.setOnClickListener { stop() }
+        playerView.findViewById<View>(R.id.back)?.setOnClickListener { stop() }
+        playerView.onFloatingBrightnessChanged = { brightness ->
+            if (!backgroundOnly && ::params.isInitialized && ::windowManager.isInitialized) {
+                params.screenBrightness = brightness
+                updateViewPosition()
+            }
+        }
         if (playerView.isInPlayingState) {
             upMediaMetadata()
             upPlayProgress()
@@ -623,6 +630,7 @@ class VideoPlayService : BaseService() {
                 notificationManager.cancel(NotificationId.VideoPlayService)
             }
             application.unregisterActivityLifecycleCallbacks(activityLifecycleCallbacks)
+            playerView.onFloatingBrightnessChanged = null
             playerView.release()
         } catch (e: Exception) {
             e.printStackTrace()
