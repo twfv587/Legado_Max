@@ -19,6 +19,7 @@ import kotlinx.coroutines.Job
 import kotlinx.coroutines.delay
 import kotlinx.coroutines.isActive
 import kotlinx.coroutines.launch
+import kotlinx.coroutines.runBlocking
 import kotlinx.coroutines.withContext
 
 /**
@@ -92,8 +93,13 @@ class MagnetDownloadService : BaseService() {
      * 到达时限后把下载期望状态落为暂停，避免服务反复重启消耗配额；用户可手动恢复。
      */
     override fun onTimeout(startId: Int, fgsType: Int) {
-        lifecycleScope.launch(Dispatchers.IO) {
-            runCatching { MagnetCenterCoordinator.pauseAll(this@MagnetDownloadService) }
+        // Android 15+ 到达 FGS 时限后可能立即销毁 Service；暂停意图必须在返回前提交。
+        runCatching {
+            runBlocking(Dispatchers.IO) {
+                MagnetCenterCoordinator.pauseAll(this@MagnetDownloadService)
+            }
+        }.onFailure { error ->
+            AppLog.put("前台服务超时后保存暂停状态失败: ${error.localizedMessage}", error, true)
         }
         MagnetTorrentEngine.pauseAll()
         super.onTimeout(startId, fgsType)
