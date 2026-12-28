@@ -118,6 +118,59 @@ object MagnetCenterCoordinator {
     fun saveDirectory(context: Context): File = File(context.filesDir, "magnet_torrents")
 
     /**
+     * 每个 Room 资源使用独立目录。目录身份基于不可变 resource.id，而不是 taskKey：
+     * hybrid 链接补齐 v1/v2 哈希时 taskKey 可能变化，存储位置不能随之改变。
+     */
+    private fun saveDirectory(context: Context, resource: MagnetResourceModel): File {
+        val stableDirectoryName = resource.id.substringAfter(':')
+            .replace(Regex("[^A-Za-z0-9._-]"), "_")
+        return File(saveDirectory(context), stableDirectoryName)
+    }
+
+    /**
+     * 从旧版共享目录迁移可明确归属的文件。若相对路径也被其他资源使用，则不移动，
+     * 让该资源重新校验/下载，避免把另一种子的同名文件当成自己的数据。
+     * 迁移只 rename，不覆盖目标，也不删除任何无法明确归属的旧文件。
+     */
+    private fun migrateLegacyFiles(
+        context: Context,
+        resource: MagnetResourceModel,
+        files: List<MagnetFileModel>,
+        allFiles: List<MagnetFileModel>,
+    ) {
+        val legacyRoot = saveDirectory(context).canonicalFile
+        val resourceRoot = saveDirectory(context, resource).canonicalFile
+        files.forEach { file ->
+            val sharedByOtherResource = allFiles.any {
+                it.resourceId != resource.id && it.relativePath == file.relativePath
+            }
+            if (sharedByOtherResource) return@forEach
+            val legacy = safeChild(legacyRoot, file.relativePath)
+            val target = safeChild(resourceRoot, file.relativePath)
+            if (!legacy.isFile || target.exists()) return@forEach
+            target.parentFile?.let { parent ->
+                if (!parent.exists() && !parent.mkdirs()) return@forEach
+            }
+            runCatching { legacy.renameTo(target) }
+                .onFailure { error ->
+                    AppLog.putDebug(
+                        "[磁力存储迁移] 文件迁移失败：resource=${resource.id}, " +
+                            "file=${file.relativePath}, error=${error.localizedMessage}"
+                    )
+                }
+        }
+    }
+
+    private fun safeChild(root: File, relativePath: String): File {
+        val base = root.canonicalFile
+        val child = File(base, relativePath).canonicalFile
+        require(child.path == base.path || child.path.startsWith(base.path + File.separator)) {
+            "磁力文件路径无效"
+        }
+        return child
+    }
+
+    /**
      * 旧 MagnetTaskStore + CacheManager 播放位置一次性导入 Room。
      * 导入成功后保留旧 SharedPreferences 一个版本周期做回滚兜底，不立即删除；
      * 标记只在全部记录处理完后写入，失败可重试且不会重复创建下载任务。
@@ -492,9 +545,17 @@ object MagnetCenterCoordinator {
                         it.intent == MagnetDownloadIntent.PLAYBACK_DOWNLOAD &&
                             !it.isCompleted
                     }?.fileIndex
+                withContext(Dispatchers.IO) {
+                    migrateLegacyFiles(
+                        context,
+                        resource,
+                        data.files.filter { it.resourceId == resource.id },
+                        data.files,
+                    )
+                }
                 MagnetTorrentEngine.addMagnet(
                     magnetUri = resource.magnetUri,
-                    saveDirectory = saveDirectory(context),
+                    saveDirectory = saveDirectory(context, resource),
                     paused = downloads.isNotEmpty() && downloads.all {
                         it.desiredPaused || it.isCompleted
                     },
@@ -674,7 +735,7 @@ object MagnetCenterCoordinator {
         require(file.resourceId == resource.id) { "文件不属于该磁力资源" }
         val now = System.currentTimeMillis()
         val existing = data.downloadByFileId(file.id)
-        val physicalFile = physicalFile(context, file.relativePath)
+        val physicalFile = physicalFile(context, resource, file.relativePath)
         val completedStillPresent = existing?.isCompleted == true &&
             physicalFile.isFile && physicalFile.length() >= file.sizeBytes
         val download = (existing ?: MagnetDownloadModel(
@@ -958,7 +1019,7 @@ object MagnetCenterCoordinator {
                     // 先移除 torrent 释放文件句柄；资源目录和同种子其他下载意图保留，
                     // 下次同步会按 Room wanted set 重新加入。
                     MagnetTorrentEngine.removeMagnet(resource.taskKey)
-                    val physical = physicalFile(context, file.relativePath)
+                    val physical = physicalFile(context, resource, file.relativePath)
                     val deleted = !physical.exists() || physical.delete()
                     if (deleted) {
                         gateway.deleteDownload(download.id)
@@ -1001,7 +1062,7 @@ object MagnetCenterCoordinator {
                 MagnetTorrentEngine.removeMagnet(resource.taskKey)
                 downloads.forEach { download ->
                     val file = data.fileById(download.fileId) ?: return@forEach
-                    val physical = physicalFile(context, file.relativePath)
+                    val physical = physicalFile(context, resource, file.relativePath)
                     if (!physical.exists() || physical.delete()) {
                         gateway.deleteDownload(download.id)
                         updateHistoryAvailability(
@@ -1169,14 +1230,11 @@ object MagnetCenterCoordinator {
         )
     }
 
-    private fun physicalFile(context: Context, relativePath: String): File {
-        val base = saveDirectory(context).canonicalFile
-        val file = File(base, relativePath).canonicalFile
-        require(file.path == base.path || file.path.startsWith(base.path + File.separator)) {
-            "磁力文件路径无效"
-        }
-        return file
-    }
+    private fun physicalFile(
+        context: Context,
+        resource: MagnetResourceModel,
+        relativePath: String,
+    ): File = safeChild(saveDirectory(context, resource), relativePath)
 
     private fun resourceId(parsed: ParsedMagnet): String =
         "magnet-resource:${parsed.taskKey}"
