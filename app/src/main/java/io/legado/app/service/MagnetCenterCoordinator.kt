@@ -345,7 +345,7 @@ object MagnetCenterCoordinator {
                         file.relativePath != catalogFile.relativePath ||
                         file.sizeBytes != catalogFile.sizeBytes
                     ) {
-                        gateway.upsertDownload(
+                        gateway.updateDownloadIfUnchanged(
                             download.copy(
                                 status = MagnetDownloadStatus.FAILED,
                                 desiredPaused = true,
@@ -354,7 +354,7 @@ object MagnetCenterCoordinator {
                             )
                         )
                     } else if (download.status == MagnetDownloadStatus.WAITING_METADATA) {
-                        gateway.upsertDownload(
+                        gateway.updateDownloadIfUnchanged(
                             download.copy(
                                 status = if (download.desiredPaused) {
                                     MagnetDownloadStatus.PAUSED
@@ -387,7 +387,7 @@ object MagnetCenterCoordinator {
                     data.downloads
                         .filter { it.resourceId == resource.id && !it.isCompleted }
                         .forEach { download ->
-                            gateway.upsertDownload(
+                            gateway.updateDownloadIfUnchanged(
                                 download.copy(
                                     status = MagnetDownloadStatus.FAILED,
                                     lastError = event.message,
@@ -406,7 +406,7 @@ object MagnetCenterCoordinator {
                             (indexes.isEmpty() || it.fileIndex in indexes)
                     }
                     .forEach { download ->
-                        gateway.upsertDownload(
+                        gateway.updateDownloadIfUnchanged(
                             download.copy(
                                 status = MagnetDownloadStatus.COMPLETED,
                                 downloadedBytes = download.totalBytes,
@@ -636,7 +636,7 @@ object MagnetCenterCoordinator {
                     completed != download.isCompleted ||
                     now - download.lastProgressAtMs >= PROGRESS_PERSIST_INTERVAL_MS
                 if (shouldPersist) {
-                    gateway.upsertDownload(
+                    gateway.updateDownloadIfUnchanged(
                         download.copy(
                             status = status,
                             // 恢复校验期 fileProgress 可能暂时为 0；落盘进度只增不减，

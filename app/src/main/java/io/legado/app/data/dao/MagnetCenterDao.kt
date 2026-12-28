@@ -46,6 +46,49 @@ abstract class MagnetCenterDao {
     @Upsert
     abstract suspend fun upsertDownload(download: MagnetDownloadEntity)
 
+    /**
+     * 只在调用方读取的版本仍是当前版本时更新。避免运行时旧快照覆盖用户暂停，
+     * 也避免删除后用迟到的进度事件重新插入已删除任务。
+     */
+    @Query(
+        """
+        UPDATE magnet_downloads SET
+            fileId = :fileId,
+            resourceId = :resourceId,
+            fileIndex = :fileIndex,
+            intent = :intent,
+            status = :status,
+            desiredPaused = :desiredPaused,
+            downloadedBytes = :downloadedBytes,
+            totalBytes = :totalBytes,
+            lastError = :lastError,
+            pendingDelete = :pendingDelete,
+            createdAtMs = :createdAtMs,
+            updatedAtMs = :updatedAtMs,
+            completedAtMs = :completedAtMs,
+            lastProgressAtMs = :lastProgressAtMs
+        WHERE id = :id AND updatedAtMs = :expectedUpdatedAtMs
+        """,
+    )
+    abstract suspend fun updateDownloadIfUnchanged(
+        id: String,
+        fileId: String,
+        resourceId: String,
+        fileIndex: Int,
+        intent: String,
+        status: String,
+        desiredPaused: Boolean,
+        downloadedBytes: Long,
+        totalBytes: Long,
+        lastError: String?,
+        pendingDelete: Boolean,
+        createdAtMs: Long,
+        updatedAtMs: Long,
+        completedAtMs: Long?,
+        lastProgressAtMs: Long,
+        expectedUpdatedAtMs: Long,
+    ): Int
+
     @Upsert
     abstract suspend fun upsertHistory(history: MagnetHistoryEntity)
 

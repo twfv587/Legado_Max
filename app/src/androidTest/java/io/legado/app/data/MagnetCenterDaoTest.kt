@@ -85,6 +85,58 @@ class MagnetCenterDaoTest {
     }
 
     @Test
+    fun staleRuntimeUpdateCannotOverwritePauseOrResurrectDeletedDownload() = runBlocking {
+        val dao = db.magnetCenterDao
+        dao.upsertResource(resource())
+        dao.upsertFiles(listOf(file()))
+        dao.upsertDownload(download())
+
+        dao.pauseAllActiveDownloads(99L)
+        val staleWrite = dao.updateDownloadIfUnchanged(
+            id = "download-1",
+            fileId = "file-1",
+            resourceId = "resource-1",
+            fileIndex = 0,
+            intent = "PLAYBACK_DOWNLOAD",
+            status = "DOWNLOADING",
+            desiredPaused = false,
+            downloadedBytes = 50L,
+            totalBytes = 100L,
+            lastError = null,
+            pendingDelete = false,
+            createdAtMs = 1L,
+            updatedAtMs = 100L,
+            completedAtMs = null,
+            lastProgressAtMs = 100L,
+            expectedUpdatedAtMs = 1L,
+        )
+        assertEquals(0, staleWrite)
+        assertEquals("PAUSED", dao.getDownloads().single().status)
+
+        dao.deleteDownload("download-1")
+        val resurrect = dao.updateDownloadIfUnchanged(
+            id = "download-1",
+            fileId = "file-1",
+            resourceId = "resource-1",
+            fileIndex = 0,
+            intent = "PLAYBACK_DOWNLOAD",
+            status = "DOWNLOADING",
+            desiredPaused = false,
+            downloadedBytes = 60L,
+            totalBytes = 100L,
+            lastError = null,
+            pendingDelete = false,
+            createdAtMs = 1L,
+            updatedAtMs = 101L,
+            completedAtMs = null,
+            lastProgressAtMs = 101L,
+            expectedUpdatedAtMs = 99L,
+        )
+        assertEquals(0, resurrect)
+        assertTrue(dao.getDownloads().isEmpty())
+    }
+
+    @Test
     fun pauseAllActiveDownloadsPersistsUserIntentAndKeepsCompletedRows() = runBlocking {
         val dao = db.magnetCenterDao
         dao.upsertResource(resource())

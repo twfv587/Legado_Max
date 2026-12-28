@@ -58,6 +58,31 @@ class MagnetCenterRepository(
     override suspend fun upsertDownload(download: MagnetDownloadModel) =
         dao.upsertDownload(download.toEntity())
 
+    override suspend fun updateDownloadIfUnchanged(
+        download: MagnetDownloadModel,
+        expectedUpdatedAtMs: Long,
+    ): Int {
+        val entity = download.toEntity()
+        return dao.updateDownloadIfUnchanged(
+            id = entity.id,
+            fileId = entity.fileId,
+            resourceId = entity.resourceId,
+            fileIndex = entity.fileIndex,
+            intent = entity.intent,
+            status = entity.status,
+            desiredPaused = entity.desiredPaused,
+            downloadedBytes = entity.downloadedBytes,
+            totalBytes = entity.totalBytes,
+            lastError = entity.lastError,
+            pendingDelete = entity.pendingDelete,
+            createdAtMs = entity.createdAtMs,
+            updatedAtMs = entity.updatedAtMs,
+            completedAtMs = entity.completedAtMs,
+            lastProgressAtMs = entity.lastProgressAtMs,
+            expectedUpdatedAtMs = expectedUpdatedAtMs,
+        )
+    }
+
     override suspend fun pauseAllActiveDownloads(now: Long): Int =
         dao.pauseAllActiveDownloads(now)
 
