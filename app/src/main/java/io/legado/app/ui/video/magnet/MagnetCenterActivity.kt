@@ -8,6 +8,7 @@ import androidx.lifecycle.Lifecycle
 import androidx.lifecycle.lifecycleScope
 import androidx.lifecycle.repeatOnLifecycle
 import io.legado.app.base.BaseComposeActivity
+import io.legado.app.constant.AppLog
 import io.legado.app.ui.video.VideoPlayerActivity
 import io.legado.app.utils.toastOnUi
 import kotlinx.coroutines.launch
@@ -29,6 +30,7 @@ class MagnetCenterActivity : BaseComposeActivity() {
         lifecycleScope.launch {
             repeatOnLifecycle(Lifecycle.State.STARTED) {
                 viewModel.events.collect { event ->
+                    runCatching {
                     when (event) {
                         is MagnetCenterEvent.Toast -> {
                             if (event.args.isEmpty()) {
@@ -59,6 +61,14 @@ class MagnetCenterActivity : BaseComposeActivity() {
                                 }
                             )
                         }
+                    }
+                    }.onFailure { error ->
+                        AppLog.put(
+                            "处理磁力中心界面事件失败: ${error.localizedMessage}",
+                            error,
+                            true,
+                        )
+                        toastOnUi(error.localizedMessage ?: "操作失败")
                     }
                 }
             }

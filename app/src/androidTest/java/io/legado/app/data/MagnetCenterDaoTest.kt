@@ -205,6 +205,26 @@ class MagnetCenterDaoTest {
         assertEquals(1, dao.getDownloads().size)
     }
 
+    @Test
+    fun updatingResourceAndFileKeepsChildren() = runBlocking {
+        val dao = db.magnetCenterDao
+        dao.upsertResource(resource())
+        dao.upsertFiles(listOf(file()))
+        dao.upsertDownload(download())
+        dao.upsertHistory(history())
+
+        // 元数据到达/点下载都会更新父行；REPLACE 会级联删子表，Upsert 不能。
+        dao.upsertResource(resource().copy(displayName = "Updated", updatedAtMs = 2L))
+        dao.upsertFiles(listOf(file().copy(metadataUpdatedAtMs = 2L)))
+        dao.upsertDownload(download().copy(downloadedBytes = 20L, updatedAtMs = 2L))
+
+        assertEquals("Updated", dao.getResources().single().displayName)
+        assertEquals(1, dao.getFiles().size)
+        assertEquals(20L, dao.getDownloads().single().downloadedBytes)
+        assertEquals("file-1", dao.getHistories().single().fileId)
+        assertEquals("resource-1", dao.getHistories().single().resourceId)
+    }
+
     private fun resource() = MagnetResourceEntity(
         id = "resource-1",
         v1Hash = "0123456789abcdef0123456789abcdef01234567",
