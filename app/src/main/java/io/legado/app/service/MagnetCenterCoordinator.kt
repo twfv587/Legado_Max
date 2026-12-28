@@ -517,23 +517,62 @@ object MagnetCenterCoordinator {
     }
 
     /**
-     * 用户对单个资源主动启用公共 Tracker 加速（默认关闭）。
-     * 选择持久化在资源 magnetUri 的 tr 参数中，重启后仍生效；
+     * 公共 Tracker 默认开启，用户可对单个资源关闭。
+     * 选择持久化在资源 magnetUri 中，重启后仍生效；
      * 元数据到达后若为 private torrent，引擎会移除公共 tracker。
      */
-    suspend fun enablePublicTrackers(context: Context, resourceId: String): AddResult {
+    suspend fun setPublicTrackersEnabled(
+        context: Context,
+        resourceId: String,
+        enabled: Boolean,
+    ): AddResult {
         val data = gateway.getData()
         val resource = data.resourceById(resourceId)
             ?: error("找不到磁力资源")
         val parsed = MagnetLink.parseOrThrow(resource.magnetUri)
+        val extra = parsed.extraParams.filter {
+            it.first != MagnetCenterPolicy.PUBLIC_TRACKER_OPT_OUT_KEY
+        } + if (enabled) {
+            emptyList()
+        } else {
+            listOf(
+                MagnetCenterPolicy.PUBLIC_TRACKER_OPT_OUT_KEY to
+                    MagnetCenterPolicy.PUBLIC_TRACKER_OPT_OUT_VALUE
+            )
+        }
         val merged = parsed.copy(
             trackers = MagnetCenterPolicy.mergeTrackers(
                 existing = parsed.trackers,
-                publicTrackerEnabled = true,
+                publicTrackerEnabled = enabled,
                 isPrivate = false,
             ),
+            extraParams = extra,
         )
-        return addMagnet(context, merged.toMagnetUri(), resumeResource = true)
+        val result = addMagnet(context, merged.toMagnetUri(), resumeResource = true)
+        MagnetTorrentEngine.setPublicTrackers(result.resource.taskKey, enabled)
+        return result
+    }
+
+    /** 默认开启：无自带 tracker 且未关闭的资源自动补公共 tracker 并持久化。 */
+    private fun withDefaultPublicTrackers(resource: MagnetResourceModel): MagnetResourceModel {
+        val parsed = MagnetLink.parse(resource.magnetUri) ?: return resource
+        val optOut = parsed.extraParams.any {
+            it.first == MagnetCenterPolicy.PUBLIC_TRACKER_OPT_OUT_KEY &&
+                it.second == MagnetCenterPolicy.PUBLIC_TRACKER_OPT_OUT_VALUE
+        }
+        if (!MagnetCenterPolicy.shouldUsePublicTrackers(parsed.trackers, optOut, false)) {
+            return resource
+        }
+        if (MagnetCenterPolicy.hasPublicTrackers(parsed.trackers)) return resource
+        return resource.copy(
+            magnetUri = parsed.copy(
+                trackers = MagnetCenterPolicy.mergeTrackers(
+                    existing = parsed.trackers,
+                    publicTrackerEnabled = true,
+                    isPrivate = false,
+                ),
+            ).toMagnetUri(),
+        )
     }
 
     /**
@@ -587,8 +626,12 @@ object MagnetCenterCoordinator {
                         data.files,
                     )
                 }
+                val effectiveResource = withDefaultPublicTrackers(resource)
+                if (effectiveResource.magnetUri != resource.magnetUri) {
+                    gateway.upsertResource(effectiveResource)
+                }
                 MagnetTorrentEngine.addMagnet(
-                    magnetUri = resource.magnetUri,
+                    magnetUri = effectiveResource.magnetUri,
                     saveDirectory = saveDirectory(context, resource),
                     paused = downloads.isNotEmpty() && downloads.all {
                         it.desiredPaused || it.isCompleted
