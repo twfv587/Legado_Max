@@ -2957,7 +2957,9 @@ Night: %5$s / %6$s / %7$s / %8$s</string>
     <string name="magnet_retry_metadata">重新获取种子信息</string>
     <string name="magnet_public_tracker_enable">使用公共 Tracker 加速</string>
     <string name="magnet_public_tracker_hint">会把该资源的标识发送给公共 Tracker 服务器以查找更多节点；仅对这个资源生效</string>
-    <string name="magnet_public_tracker_enabled">已启用公共 Tracker 加速</string>
+    <string name="magnet_public_tracker_disable">关闭公共 Tracker</string>
+    <string name="magnet_public_tracker_disabled">已关闭公共 Tracker</string>
+    <string name="magnet_public_tracker_enabled">已启用公共 Tracker 加速（默认开启）</string>
     <string name="magnet_download_progress">%1$s / %2$s · %3$d%%</string>
     <string name="magnet_download_meta">速度 %1$s · Peers %2$d · 预计剩余 %3$s</string>
     <string name="magnet_download_meta_no_eta">速度 %1$s · Peers %2$d</string>
