@@ -614,12 +614,27 @@ object MagnetCenterCoordinator {
             MagnetTorrentEngine.start()
         }
         if (clearSuspend) MagnetTorrentEngine.resumeFromSuspend()
+        val generationCutoff = MagnetTorrentEngine.taskGenerationSnapshot()
+        val allowedAliases = mutableSetOf<String>()
         val filesById = data.files.associateBy { it.id }
         data.resources.forEach { resource ->
             runCatching {
-                val downloads = data.downloads.filter {
-                    it.resourceId == resource.id && !it.pendingDelete
+                val allDownloads = data.downloads.filter { it.resourceId == resource.id }
+                // FAILED（待用户重试）与全部待删的资源不进引擎；否则周期
+                // 同步会把 cleanup 刚 remove 的 torrent 反复 re-add，
+                // 造成 TORRENT_REMOVED 与 peers 掉到 0 的连接 churn。
+                if (!MagnetCenterPolicy.shouldSyncResource(
+                        metadataFailed = resource.metadataState ==
+                            MagnetMetadataState.FAILED,
+                        hasDownloads = allDownloads.isNotEmpty(),
+                        allDownloadsPendingDelete = allDownloads.isNotEmpty() &&
+                            allDownloads.all { it.pendingDelete },
+                    )
+                ) {
+                    return@runCatching
                 }
+                allowedAliases += resource.identityAliases
+                val downloads = allDownloads.filter { !it.pendingDelete }
                 val wanted = downloads.mapNotNull { download ->
                     val file = filesById[download.fileId] ?: return@mapNotNull null
                     MagnetTorrentEngine.WantedFile(
@@ -690,6 +705,8 @@ object MagnetCenterCoordinator {
                 )
             }
         }
+        // 删除/同步竞态产生的引擎孤儿任务在此回收，不再永久占连接。
+        MagnetTorrentEngine.retainTasks(allowedAliases, generationCutoff)
         return gateway.getData()
     }
 
@@ -1147,7 +1164,7 @@ object MagnetCenterCoordinator {
                 withContext(Dispatchers.IO) {
                     // 先把删除意图持久化，再移除 torrent 释放文件句柄，防止并发恢复
                     // 操作把即将删除的文件重新加入 wanted set。
-                    MagnetTorrentEngine.removeMagnet(resource.taskKey)
+                    MagnetTorrentEngine.removeMagnet(resource.taskKey, reason = "delete-local-file")
                     val physical = physicalFile(context, resource, file.relativePath)
                     val deleted = !physical.exists() || physical.delete()
                     if (deleted) {
@@ -1192,7 +1209,7 @@ object MagnetCenterCoordinator {
                 ?.taskKey in resource.identityAliases
             if (otherActive || activeStream) return@forEach
             withContext(Dispatchers.IO) {
-                MagnetTorrentEngine.removeMagnet(resource.taskKey)
+                MagnetTorrentEngine.removeMagnet(resource.taskKey, reason = "cleanup-pending-delete")
                 downloads.forEach { download ->
                     val file = data.fileById(download.fileId) ?: return@forEach
                     val physical = physicalFile(context, resource, file.relativePath)
@@ -1217,7 +1234,7 @@ object MagnetCenterCoordinator {
         TorrentStreamServer.activeIdentity()
             ?.takeIf { it.taskKey in resource.identityAliases }
             ?.let { TorrentStreamServer.stopIfMatches(it) }
-        MagnetTorrentEngine.removeMagnet(resource.taskKey)
+        MagnetTorrentEngine.removeMagnet(resource.taskKey, reason = "delete-resource")
         gateway.deleteResource(resource.id)
         return true
     }

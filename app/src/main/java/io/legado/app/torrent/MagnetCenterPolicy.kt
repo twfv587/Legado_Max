@@ -90,7 +90,29 @@ internal object MagnetCenterPolicy {
         val shouldPause: Boolean,
         val ensureAutoManaged: Boolean,
         val clearUploadMode: Boolean,
+        val resumePaused: Boolean,
     )
+
+    /**
+     * Room 资源是否应同步进引擎。
+     *
+     * FAILED 资源在用户点“重新获取”前不应被周期同步反复加入 session；
+     * 全部下载都待删的资源同理，否则 cleanupPendingDeletes 刚 remove，
+     * 下一轮 sync 又 re-add，形成 TORRENT_REMOVED 连接 churn。
+     */
+    fun shouldSyncResource(
+        metadataFailed: Boolean,
+        hasDownloads: Boolean,
+        allDownloadsPendingDelete: Boolean,
+    ): Boolean = !metadataFailed && !(hasDownloads && allDownloadsPendingDelete)
+
+    /** 同步快照之后新添加的任务不能被本轮孤儿清理误删。 */
+    fun shouldPruneOrphan(
+        taskGeneration: Long,
+        generationCutoff: Long,
+        allowed: Boolean,
+        activeStream: Boolean,
+    ): Boolean = taskGeneration <= generationCutoff && !allowed && !activeStream
 
     /**
      * libtorrent torrent 模式决策。
@@ -114,14 +136,22 @@ internal object MagnetCenterPolicy {
         backgroundSuspended: Boolean,
         activeStream: Boolean,
         hasActiveWanted: Boolean,
+        explicitResume: Boolean = false,
     ): TorrentModeDecision {
         val hostSuspended = backgroundSuspended && !activeStream
-        val shouldPause = hostSuspended || desiredPaused || terminalFailed ||
+        // READY 但没有活跃 wanted 的空闲资源必须暂停：否则全部文件 IGNORE
+        // 仍以 upload-only 形态占 active download/seed 槽位与连接预算，
+        // 把真正等待元数据的任务挤进 auto-manage 队列反复 pause/resume。
+        val idleReady = hasMetadata && !hasActiveWanted && !activeStream
+        val shouldPause = hostSuspended || desiredPaused || terminalFailed || idleReady ||
             (hasMetadata && (completed || allWantedPausedOrCompleted))
         return TorrentModeDecision(
             shouldPause = shouldPause,
             ensureAutoManaged = !shouldPause,
             clearUploadMode = !shouldPause && (!hasMetadata || hasActiveWanted),
+            // 周期同步不能与 auto-manage 队列互搏：队列暂停的 torrent
+            // 只在用户显式恢复/宿主重启/nudge 时 resume。
+            resumePaused = !shouldPause && explicitResume,
         )
     }
 

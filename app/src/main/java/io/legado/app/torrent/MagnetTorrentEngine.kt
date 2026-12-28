@@ -21,6 +21,7 @@ import org.libtorrent4j.SettingsPack
 import org.libtorrent4j.Sha1Hash
 import org.libtorrent4j.TorrentFlags
 import org.libtorrent4j.TorrentHandle
+import org.libtorrent4j.alerts.AddTorrentAlert
 import org.libtorrent4j.alerts.Alert
 import org.libtorrent4j.alerts.AlertType
 import org.libtorrent4j.alerts.DhtBootstrapAlert
@@ -32,8 +33,14 @@ import org.libtorrent4j.alerts.MetadataFailedAlert
 import org.libtorrent4j.alerts.MetadataReceivedAlert
 import org.libtorrent4j.alerts.PeerConnectAlert
 import org.libtorrent4j.alerts.PeerDisconnectedAlert
+import org.libtorrent4j.alerts.TorrentAlert
 import org.libtorrent4j.alerts.TorrentErrorAlert
 import org.libtorrent4j.alerts.TorrentFinishedAlert
+import org.libtorrent4j.alerts.TorrentPausedAlert
+import org.libtorrent4j.alerts.TorrentRemovedAlert
+import org.libtorrent4j.alerts.TorrentResumedAlert
+import org.libtorrent4j.alerts.TrackerErrorAlert
+import org.libtorrent4j.alerts.TrackerReplyAlert
 import org.libtorrent4j.swig.settings_pack
 import org.libtorrent4j.swig.torrent_flags_t
 import java.io.File
@@ -309,6 +316,12 @@ object MagnetTorrentEngine {
                     AlertType.DHT_ERROR.swig(),
                     AlertType.PEER_CONNECT.swig(),
                     AlertType.PEER_DISCONNECTED.swig(),
+                    AlertType.ADD_TORRENT.swig(),
+                    AlertType.TORRENT_REMOVED.swig(),
+                    AlertType.TORRENT_PAUSED.swig(),
+                    AlertType.TORRENT_RESUMED.swig(),
+                    AlertType.TRACKER_ERROR.swig(),
+                    AlertType.TRACKER_REPLY.swig(),
                 )
 
                 override fun alert(alert: Alert<*>) {
@@ -324,6 +337,20 @@ object MagnetTorrentEngine {
                             )
                         }
                         .getOrNull() ?: return
+                    // Peer/DHT 诊断 alert 在入队前节流：连接 churn 时若全部
+                    // 进入单线程队列，MetadataReceived 会被诊断日志淹没延迟。
+                    val diagnosticKind = when (snapshot.type) {
+                        AlertType.PEER_CONNECT -> "Peer 连接"
+                        AlertType.PEER_DISCONNECTED -> "Peer 断开"
+                        AlertType.DHT_OUTGOING_GET_PEERS -> "DHT 查询"
+                        AlertType.DHT_GET_PEERS_REPLY -> "DHT 回复"
+                        else -> null
+                    }
+                    if (diagnosticKind != null &&
+                        !shouldLogTaskDiagnostic(snapshot.infoHash, diagnosticKind)
+                    ) {
+                        return
+                    }
                     ioScope.launch { handleAlert(snapshot, generation) }
                 }
             }
@@ -378,13 +405,16 @@ object MagnetTorrentEngine {
                         settings_pack.bool_types.dht_aggressive_lookups.swigValue(),
                         true,
                     )
+                    // 连接尝试回到 libtorrent 默认节奏：60/s + 10s 超时在
+                    // 移动 NAT 下会制造大量 half-open churn，反而挤掉能
+                    // 交换元数据的稳定连接。
                     setInteger(
                         settings_pack.int_types.connection_speed.swigValue(),
-                        60,
+                        30,
                     )
                     setInteger(
                         settings_pack.int_types.peer_connect_timeout.swigValue(),
-                        10,
+                        15,
                     )
                     setInteger(
                         settings_pack.int_types.torrent_connect_boost.swigValue(),
@@ -416,9 +446,15 @@ object MagnetTorrentEngine {
                     )
                     setInteger(
                         settings_pack.int_types.handshake_timeout.swigValue(),
-                        15,
+                        10,
                     )
                     activeDownloads(10)
+                    // 本应用不做种：完成/空闲 torrent 已暂停，不给 seeding
+                    // 槽位，避免 upload-only torrent 占 active 预算。
+                    setInteger(
+                        settings_pack.int_types.active_seeds.swigValue(),
+                        0,
+                    )
                     activeDhtLimit(128)
                 }
                 manager.start(SessionParams(settings))
@@ -682,7 +718,7 @@ object MagnetTorrentEngine {
             }
             handle?.let { validHandle ->
                 applyFilePrioritiesLocked(task, validHandle)
-                applyPauseStateLocked(task, validHandle)
+                applyPauseStateLocked(task, validHandle, explicitResume = explicitResume)
             }
             handle
         } catch (error: Throwable) {
@@ -1022,6 +1058,34 @@ object MagnetTorrentEngine {
                     handle = handle,
                 )
             }
+            is AddTorrentAlert -> {
+                val handle = alert.handle()
+                AlertSnapshot(
+                    alert.type(),
+                    infoHash = handleHash(handle),
+                    // error 只记类别文本，不记 magnet/tracker URL。
+                    detail = "error=" + runCatching {
+                        alert.error()?.getMessage().orEmpty()
+                    }.getOrDefault(""),
+                    handle = handle,
+                )
+            }
+            is TorrentRemovedAlert -> AlertSnapshot(
+                alert.type(),
+                // handle 已失效，removed alert 自带 info-hash。
+                infoHash = runCatching {
+                    alert.infoHash().toHex().lowercase(Locale.ROOT)
+                }.getOrDefault(""),
+            )
+            is TorrentPausedAlert, is TorrentResumedAlert,
+            is TrackerErrorAlert, is TrackerReplyAlert -> {
+                val handle = (alert as TorrentAlert<*>).handle()
+                AlertSnapshot(
+                    alert.type(),
+                    infoHash = handleHash(handle),
+                    handle = handle,
+                )
+            }
             else -> AlertSnapshot(
                 alert.type(),
                 message = runCatching { alert.message() }.getOrDefault(""),
@@ -1057,6 +1121,16 @@ object MagnetTorrentEngine {
                     infoHash = snapshot.infoHash,
                     kind = "Peer 断开",
                     detail = "Peer 连接已断开 ${snapshot.detail}",
+                )
+                AlertType.ADD_TORRENT,
+                AlertType.TORRENT_REMOVED,
+                AlertType.TORRENT_PAUSED,
+                AlertType.TORRENT_RESUMED,
+                AlertType.TRACKER_ERROR,
+                AlertType.TRACKER_REPLY -> AppLog.putDebug(
+                    "[磁力网络诊断] torrent 生命周期：task=" +
+                        "${snapshot.infoHash.take(12)}, type=${snapshot.type}, " +
+                        "generation=$generation, ${snapshot.detail}"
                 )
                 AlertType.METADATA_RECEIVED ->
                     snapshot.handle?.let { publishMetadata(it, generation) }
@@ -1123,7 +1197,8 @@ object MagnetTorrentEngine {
             backgroundHostSuspended = false
             task.backgroundSuspended = false
             val handle = recoverHandleLocked(task) ?: return
-            applyPauseStateLocked(task, handle)
+            applyPauseStateLocked(task, handle, explicitResume = true)
+            runCatching { handle.queuePositionTop() }
             val now = SystemClock.elapsedRealtime()
             val millisSinceLast = if (task.lastMetadataNudgeAtMs == 0L) {
                 Long.MAX_VALUE
@@ -1147,7 +1222,6 @@ object MagnetTorrentEngine {
                 ?.let { runCatching { it.hasMetadata() }.getOrDefault(false) } == true
             handleToPublish = if (nativeHasMetadata) handle else null
             if (!nativeHasMetadata) {
-                runCatching { handle.resume() }
                 runCatching { handle.forceDHTAnnounce() }
                 runCatching { handle.forceLSDAnnounce() }
                 if (task.parsed.trackers.isNotEmpty()) {
@@ -1168,7 +1242,13 @@ object MagnetTorrentEngine {
                         "paused=${flag(TorrentFlags.PAUSED)}, " +
                         "uploadMode=${flag(TorrentFlags.UPLOAD_MODE)}, " +
                         "autoManaged=${flag(TorrentFlags.AUTO_MANAGED)}, " +
-                        "hasMetadata=$nativeHasMetadata"
+                        "hasMetadata=$nativeHasMetadata, " +
+                        "connections=${status?.let { runCatching { it.numConnections() }.getOrDefault(0) } ?: 0}, " +
+                        "seeds=${status?.let { runCatching { it.numSeeds() }.getOrDefault(0) } ?: 0}, " +
+                        "knownSeeds=${status?.let { runCatching { it.listSeeds() }.getOrDefault(0) } ?: 0}, " +
+                        "queue=${status?.let { runCatching { it.queuePosition() }.getOrDefault(-1) } ?: -1}, " +
+                        "generation=$generation, tasks=${tasksByKey.size}, " +
+                        "handle=${System.identityHashCode(handle)}"
                 )
             }
         }
@@ -1176,27 +1256,43 @@ object MagnetTorrentEngine {
     }
 
     /**
-     * 只记录能通过 info-hash 精确关联到任务的网络事件；不记录 Peer IP，
-     * 并按任务/事件类型节流，避免日志包含不必要的网络标识或高速增长。
+     * alert 回调线程预节流，避免诊断 alert 淹没单线程处理队列。
+     * 只记录能通过 info-hash 精确关联到任务的网络事件；不记录 Peer IP。
      */
+    private fun shouldLogTaskDiagnostic(
+        infoHash: String,
+        kind: String,
+        intervalMs: Long = 3_000L,
+    ): Boolean {
+        if (infoHash.isBlank()) return false
+        return synchronized(lock) {
+            val key = aliasToTaskKey[infoHash]
+                ?: tasksByKey[infoHash]?.taskKey
+                ?: tasksByKey.values.firstOrNull { infoHash in it.parsed.aliases }?.taskKey
+                ?: return@synchronized false
+            val logKey = "$key:$kind"
+            val now = SystemClock.elapsedRealtime()
+            val last = diagnosticLogTimes[logKey] ?: 0L
+            if (now - last < intervalMs) {
+                false
+            } else {
+                diagnosticLogTimes[logKey] = now
+                true
+            }
+        }
+    }
+
     private fun logTaskNetworkDiagnostic(
         infoHash: String,
         kind: String,
         detail: String,
-        intervalMs: Long = 3_000L,
     ) {
         if (infoHash.isBlank()) return
         val taskKey = synchronized(lock) {
-            val key = aliasToTaskKey[infoHash]
+            aliasToTaskKey[infoHash]
                 ?: tasksByKey[infoHash]?.taskKey
                 ?: tasksByKey.values.firstOrNull { infoHash in it.parsed.aliases }?.taskKey
                 ?: return
-            val logKey = "$key:$kind"
-            val now = SystemClock.elapsedRealtime()
-            val last = diagnosticLogTimes[logKey] ?: 0L
-            if (now - last < intervalMs) return
-            diagnosticLogTimes[logKey] = now
-            key
         }
         AppLog.putDebug("[磁力网络诊断] $kind：task=$taskKey，$detail")
     }
@@ -1268,6 +1364,9 @@ object MagnetTorrentEngine {
             }
         }
         if (removeUnknownHandle) {
+            AppLog.putDebug(
+                "[磁力网络诊断] 迟到元数据移除未知 torrent：task=${bestHash.take(12)}"
+            )
             runCatching { managerForRemoval?.remove(handle) }
         }
         event?.let { _events.tryEmit(it) }
@@ -1433,7 +1532,7 @@ object MagnetTorrentEngine {
             // 元数据再次到达的 publishMetadata 会按已保存选择重新应用。
             handle?.let { validHandle ->
                 applyFilePrioritiesLocked(task, validHandle)
-                applyPauseStateLocked(task, validHandle)
+                applyPauseStateLocked(task, validHandle, explicitResume = resumeTask)
             }
             task.metadata = task.metadata?.copy(selectedFileIndex = fileIndex)
             return selection
@@ -1472,7 +1571,7 @@ object MagnetTorrentEngine {
             )
             handle?.let { validHandle ->
                 applyFilePrioritiesLocked(task, validHandle)
-                applyPauseStateLocked(task, validHandle)
+                applyPauseStateLocked(task, validHandle, explicitResume = explicitResume)
             }
         }
     }
@@ -1511,7 +1610,7 @@ object MagnetTorrentEngine {
                 recoverHandleLocked(task, explicitResume = true, forceAttempt = true)
                     ?.let { handle ->
                         applyFilePrioritiesLocked(task, handle)
-                        applyPauseStateLocked(task, handle)
+                        applyPauseStateLocked(task, handle, explicitResume = true)
                     }
             } else {
                 task.handle?.takeIf { it.isValid() }?.let { handle ->
@@ -1811,7 +1910,7 @@ object MagnetTorrentEngine {
                         activeTask.backgroundSuspended = false
                         recoverHandleLocked(activeTask)?.let { handle ->
                             applyFilePrioritiesLocked(activeTask, handle)
-                            applyPauseStateLocked(activeTask, handle)
+                            applyPauseStateLocked(activeTask, handle, explicitResume = true)
                         }
                         if (!loggedSuspendRecovery) {
                             loggedSuspendRecovery = true
@@ -1832,7 +1931,7 @@ object MagnetTorrentEngine {
                     currentTask.wantedUpdatedAtMs = System.currentTimeMillis()
                     recoverHandleLocked(currentTask)?.let { handle ->
                         applyFilePrioritiesLocked(currentTask, handle)
-                        applyPauseStateLocked(currentTask, handle)
+                        applyPauseStateLocked(currentTask, handle, explicitResume = true)
                     }
                 }
             }
@@ -1878,7 +1977,7 @@ object MagnetTorrentEngine {
                 recoverHandleLocked(task, explicitResume = true, forceAttempt = true)
                     ?.let { handle ->
                         applyFilePrioritiesLocked(task, handle)
-                        applyPauseStateLocked(task, handle)
+                        applyPauseStateLocked(task, handle, explicitResume = true)
                     }
             } else {
                 task.handle?.takeIf { it.isValid() }?.let { handle ->
@@ -1925,7 +2024,7 @@ object MagnetTorrentEngine {
                 recoverHandleLocked(task, explicitResume = true, forceAttempt = true)
                     ?.let { handle ->
                         applyFilePrioritiesLocked(task, handle)
-                        applyPauseStateLocked(task, handle)
+                        applyPauseStateLocked(task, handle, explicitResume = true)
                     }
             }
         }
@@ -1971,7 +2070,7 @@ object MagnetTorrentEngine {
             tasksByKey.values.forEach { task ->
                 task.backgroundSuspended = false
                 task.handle?.takeIf { it.isValid() }
-                    ?.let { applyPauseStateLocked(task, it) }
+                    ?.let { applyPauseStateLocked(task, it, explicitResume = true) }
             }
         }
     }
@@ -2014,7 +2113,11 @@ object MagnetTorrentEngine {
         return sameTask && (fileIndex == null || identity.fileIndex == fileIndex)
     }
 
-    private fun applyPauseStateLocked(task: TaskState, handle: TorrentHandle) {
+    private fun applyPauseStateLocked(
+        task: TaskState,
+        handle: TorrentHandle,
+        explicitResume: Boolean = false,
+    ) {
         // 已完成任务重启后仍需先拿回元数据才能展示/播放本地文件；元数据到达后再暂停做种。
         // 全部 wanted 文件完成/暂停时才暂停整个 torrent；单文件完成只靠 IGNORE 停该文件。
         val decision = MagnetCenterPolicy.torrentMode(
@@ -2029,6 +2132,7 @@ object MagnetTorrentEngine {
             hasActiveWanted = task.wantedFiles.values.any {
                 !it.desiredPaused && !it.completed
             },
+            explicitResume = explicitResume,
         )
         task.lastAppliedPauseState = decision.shouldPause
         task.lastPauseHandle = handle
@@ -2060,14 +2164,51 @@ object MagnetTorrentEngine {
                         "hasMetadata=${task.metadata != null}"
                 )
             }
-            if (hasFlag(TorrentFlags.PAUSED)) {
+            if (hasFlag(TorrentFlags.PAUSED) && decision.resumePaused) {
                 runCatching { handle.resume() }
             }
         }
     }
 
+    /** 当前任务代次水位；协调器同步快照后新添加的任务不被本轮清理。 */
+    fun taskGenerationSnapshot(): Long = synchronized(lock) { nextTaskGeneration }
+
+    /**
+     * 清理 Room 中已不存在的引擎孤儿任务。
+     *
+     * 删除与周期同步竞态时，旧同步快照可能在 deleteResource 之后把资源
+     * 重新 add 进 session；若不 prune，孤儿 torrent 会永久占连接与
+     * active 槽位。只清理快照水位之前的任务，活跃流任务保留。
+     */
+    fun retainTasks(allowedAliases: Set<String>, generationCutoff: Long): Int {
+        var manager: SessionManager? = null
+        val handles = synchronized(lock) {
+            manager = sessionManager
+            val orphans = tasksByKey.values.filter { task ->
+                MagnetCenterPolicy.shouldPruneOrphan(
+                    taskGeneration = task.generation,
+                    generationCutoff = generationCutoff,
+                    allowed = task.parsed.identityAliases.any { it in allowedAliases },
+                    activeStream = isActiveStreamLocked(task),
+                )
+            }
+            orphans.forEach { task ->
+                AppLog.putDebug(
+                    "[磁力网络诊断] 清理引擎孤儿任务：task=${task.taskKey.take(12)}, " +
+                        "generation=${task.generation}, cutoff=$generationCutoff"
+                )
+                removeTaskLocked(task)
+            }
+            orphans.mapNotNull { it.handle }
+        }
+        handles.filter { it.isValid() }.forEach { handle ->
+            runCatching { manager?.remove(handle) }
+        }
+        return handles.size
+    }
+
     /** 按磁力链接或 taskKey 移除任务；迟到元数据会被未知任务检查拦截。 */
-    fun removeMagnet(magnetUriOrTaskKey: String) {
+    fun removeMagnet(magnetUriOrTaskKey: String, reason: String = "explicit") {
         var handleToRemove: TorrentHandle? = null
         var manager: SessionManager? = null
         synchronized(lock) {
@@ -2082,6 +2223,12 @@ object MagnetTorrentEngine {
                     }
                 removeTaskLocked(task)
             }
+        }
+        if (handleToRemove != null) {
+            AppLog.putDebug(
+                "[磁力网络诊断] 移除 torrent：reason=$reason, " +
+                    "handle=${System.identityHashCode(handleToRemove)}"
+            )
         }
         handleToRemove?.takeIf { it.isValid() }?.let { handle ->
             runCatching { manager?.remove(handle) }

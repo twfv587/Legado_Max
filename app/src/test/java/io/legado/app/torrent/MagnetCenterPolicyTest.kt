@@ -193,6 +193,93 @@ class MagnetCenterPolicyTest {
     }
 
     @Test
+    fun idleReadyPausesAndPeriodicSyncDoesNotFightAutoManageQueue() {
+        // READY 但无活跃 wanted：暂停，不以 upload-only 占 active 槽位。
+        val idle = MagnetCenterPolicy.torrentMode(
+            hasMetadata = true, desiredPaused = false,
+            allWantedPausedOrCompleted = false, completed = false,
+            terminalFailed = false, backgroundSuspended = false,
+            activeStream = false, hasActiveWanted = false,
+        )
+        assertTrue(idle.shouldPause)
+        assertFalse(idle.resumePaused)
+        // 等待元数据：周期同步不 resume 队列暂停的 torrent，显式恢复才 resume。
+        val periodic = MagnetCenterPolicy.torrentMode(
+            hasMetadata = false, desiredPaused = false,
+            allWantedPausedOrCompleted = false, completed = false,
+            terminalFailed = false, backgroundSuspended = false,
+            activeStream = false, hasActiveWanted = false,
+        )
+        assertFalse(periodic.shouldPause)
+        assertFalse(periodic.resumePaused)
+        val explicit = MagnetCenterPolicy.torrentMode(
+            hasMetadata = false, desiredPaused = false,
+            allWantedPausedOrCompleted = false, completed = false,
+            terminalFailed = false, backgroundSuspended = false,
+            activeStream = false, hasActiveWanted = false,
+            explicitResume = true,
+        )
+        assertTrue(explicit.resumePaused)
+    }
+
+    @Test
+    fun failedAndPendingDeleteResourcesAreNotResyncedIntoEngine() {
+        assertTrue(
+            MagnetCenterPolicy.shouldSyncResource(
+                metadataFailed = false, hasDownloads = false,
+                allDownloadsPendingDelete = false,
+            )
+        )
+        assertFalse(
+            MagnetCenterPolicy.shouldSyncResource(
+                metadataFailed = true, hasDownloads = false,
+                allDownloadsPendingDelete = false,
+            )
+        )
+        assertFalse(
+            MagnetCenterPolicy.shouldSyncResource(
+                metadataFailed = false, hasDownloads = true,
+                allDownloadsPendingDelete = true,
+            )
+        )
+        assertTrue(
+            MagnetCenterPolicy.shouldSyncResource(
+                metadataFailed = false, hasDownloads = true,
+                allDownloadsPendingDelete = false,
+            )
+        )
+    }
+
+    @Test
+    fun orphanPruneRespectsGenerationCutoffAndActiveStream() {
+        assertTrue(
+            MagnetCenterPolicy.shouldPruneOrphan(
+                taskGeneration = 5, generationCutoff = 5,
+                allowed = false, activeStream = false,
+            )
+        )
+        // 同步快照之后新添加的任务不能被本轮清理。
+        assertFalse(
+            MagnetCenterPolicy.shouldPruneOrphan(
+                taskGeneration = 6, generationCutoff = 5,
+                allowed = false, activeStream = false,
+            )
+        )
+        assertFalse(
+            MagnetCenterPolicy.shouldPruneOrphan(
+                taskGeneration = 5, generationCutoff = 5,
+                allowed = true, activeStream = false,
+            )
+        )
+        assertFalse(
+            MagnetCenterPolicy.shouldPruneOrphan(
+                taskGeneration = 5, generationCutoff = 5,
+                allowed = false, activeStream = true,
+            )
+        )
+    }
+
+    @Test
     fun listenPortStaysInHighRange() {
         assertEquals(
             MagnetCenterPolicy.LISTEN_PORT_MIN,

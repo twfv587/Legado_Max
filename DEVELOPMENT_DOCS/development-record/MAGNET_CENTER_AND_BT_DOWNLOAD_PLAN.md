@@ -540,3 +540,12 @@ BT 任务仅处理用户主动添加且有权访问的资源。下载行为应�
 - 找到明确的 Activity 生命周期冲突：磁力中心在 Manifest 中声明 `launchMode="singleTop"`，但其基类 `BaseComposeActivity.recreate()` 的实现是启动同类 Activity 新实例后再 `finish()` 旧实例。singleTop 会把这次启动路由回当前栈顶实例（触发 `onNewIntent()`），随后旧实例被 finish，结果就是磁力中心被关闭并返回主界面。
 - 已将 `MagnetCenterActivity` 的 launchMode 改为 `standard`，使基类“启动新实例再结束旧实例”的重建策略真正创建新 Activity，避免解析期间发生主题/配置重建时退出磁力中心。
 - 此修复针对页面退出，不代表 DHT/metadata 解析回归已解决。需通过 Release S Universal、单元测试和 Quick Lint/Compile；随后在目标设备用同一磁力链接验证页面保持打开、metadata/Peers 变化及是否开始下载/播放。
+
+### 2026-12-28：元数据等待连接 churn 审计修复（待真机验证）
+
+- `1644cc4` 真机 Ubuntu 官方磁力仍等待元数据：nudge 显示 `uploadMode=false/autoManaged=true`，但 peers 掉到 0，日志有 `TORRENT_REMOVED`、`DUPLICATE_PEER_ID`、upload-to-upload。审计确认 upload mode 不是唯一根因。
+- 确定问题：① READY 但无活跃 wanted 的空闲资源未暂停，以 upload-only 形态占 active download/seed 槽位与连接；② 周期同步每 2 秒对 auto-manage 队列暂停的 torrent 无条件 `resume()`，与队列互搏，pause 会断开 peer 并在日志中表现为 `TORRENT_REMOVED`；③ FAILED 与全部待删资源被周期同步反复 re-add，cleanup remove 后下一轮又加入；④ 删除/同步竞态产生的引擎孤儿任务不回收，永久占连接；⑤ Peer/DHT 诊断 alert 入队后才节流，连接 churn 时淹没单线程队列延迟 metadata alert。
+- 修复：空闲 READY 暂停；周期同步不 resume 队列暂停的 torrent，仅显式恢复（添加/重试/选文件/下载/继续/nudge/宿主恢复）resume 并 queue top；FAILED/全部待删资源不同步进引擎；同步后按代次水位 prune 孤儿任务（活跃流保留）；诊断 alert 入队前节流；`active_seeds=0`（本应用不做种）；连接尝试回到 libtorrent 默认节奏（connection_speed 30、peer_connect_timeout 15、handshake_timeout 10），减少移动 NAT 下 half-open churn。
+- 诊断补强：监听 ADD_TORRENT/TORRENT_REMOVED/TORRENT_PAUSED/TORRENT_RESUMED/TRACKER_ERROR/TRACKER_REPLY（不记 tracker URL/Peer IP/token）；remove 记录原因；nudge 日志补 connections/seeds/knownSeeds/queue/generation/tasks/handle。
+- `DUPLICATE_PEER_ID` 是 libtorrent 对同一 peer-id 多连接的正常去重，不必然证明双 session；新诊断用于区分真实 remove、queue pause 与 tracker 失败。
+- 状态：代码与单测已补，待 CI（Unit Test/Build releaseS）与真机用 Ubuntu 官方磁力及原无 Tracker 资源验证；未验证前不宣称已恢复。
