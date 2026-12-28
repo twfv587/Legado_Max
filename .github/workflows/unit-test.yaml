@@ -6,9 +6,11 @@ on:
   push:
     branches:
       - test
+      - feat/magnet-center
   pull_request:
     branches:
       - test
+      - feat/magnet-center
 
 # 同一个分支连续 push 时，取消旧任务，节省资源
 concurrency:
@@ -46,8 +48,12 @@ jobs:
       - name: Run JVM Unit Tests
         run: |
           chmod +x gradlew
-          # 只跑 appMax 变体的 JVM 单测；androidTest 不进 PR CI（§16.4）
           ./gradlew :app:testAppMaxDebugUnitTest --parallel --daemon
+
+      - name: Compile Android Instrumentation Tests
+        run: |
+          # 编译 Room DAO 等 androidTest，确保测试源码和 KSP 生成代码可通过编译。
+          ./gradlew :app:assembleAppMaxDebugAndroidTest --parallel --daemon
 
       - name: Upload Test Reports
         if: always()
