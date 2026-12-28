@@ -56,6 +56,35 @@ class MagnetCenterDaoTest {
     }
 
     @Test
+    fun updatingResourceDoesNotCascadeDeleteFilesDownloadsOrHistory() = runBlocking {
+        val dao = db.magnetCenterDao
+        dao.upsertResource(resource())
+        dao.upsertFiles(listOf(file()))
+        dao.upsertDownload(download())
+        dao.upsertHistory(history())
+
+        dao.upsertResource(resource().copy(displayName = "Updated resource"))
+
+        assertEquals("Updated resource", dao.getResources().single().displayName)
+        assertEquals("file-1", dao.getFiles().single().id)
+        assertEquals("download-1", dao.getDownloads().single().id)
+        assertEquals("history-1", dao.getHistories().single().id)
+    }
+
+    @Test
+    fun updatingFileDoesNotCascadeDeleteDownload() = runBlocking {
+        val dao = db.magnetCenterDao
+        dao.upsertResource(resource())
+        dao.upsertFiles(listOf(file()))
+        dao.upsertDownload(download())
+
+        dao.upsertFiles(listOf(file().copy(displayName = "renamed.mp4")))
+
+        assertEquals("renamed.mp4", dao.getFiles().single().displayName)
+        assertEquals("download-1", dao.getDownloads().single().id)
+    }
+
+    @Test
     fun replaceResourceFilesKeepsExistingDownloadFileRow() = runBlocking {
         val dao = db.magnetCenterDao
         dao.upsertResource(resource())

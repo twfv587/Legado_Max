@@ -1,8 +1,7 @@
 package io.legado.app.data.dao
 
 import androidx.room.Dao
-import androidx.room.Insert
-import androidx.room.OnConflictStrategy
+import androidx.room.Upsert
 import androidx.room.Query
 import androidx.room.Transaction
 import io.legado.app.data.entities.MagnetDownloadEntity
@@ -38,16 +37,16 @@ abstract class MagnetCenterDao {
     @Query("SELECT * FROM magnet_histories ORDER BY lastPlayedAtMs DESC")
     abstract suspend fun getHistories(): List<MagnetHistoryEntity>
 
-    @Insert(onConflict = OnConflictStrategy.REPLACE)
+    @Upsert
     abstract suspend fun upsertResource(resource: MagnetResourceEntity)
 
-    @Insert(onConflict = OnConflictStrategy.REPLACE)
+    @Upsert
     abstract suspend fun upsertFiles(files: List<MagnetFileEntity>)
 
-    @Insert(onConflict = OnConflictStrategy.REPLACE)
+    @Upsert
     abstract suspend fun upsertDownload(download: MagnetDownloadEntity)
 
-    @Insert(onConflict = OnConflictStrategy.REPLACE)
+    @Upsert
     abstract suspend fun upsertHistory(history: MagnetHistoryEntity)
 
     @Query("DELETE FROM magnet_downloads WHERE id = :downloadId")
