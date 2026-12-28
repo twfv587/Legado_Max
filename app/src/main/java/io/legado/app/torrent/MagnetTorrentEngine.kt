@@ -1053,7 +1053,7 @@ object MagnetTorrentEngine {
                 )
                 AlertType.ADD_TORRENT,
                 AlertType.TORRENT_REMOVED,
-                AlertType.TORRENT_PAUSED,
+                AlertType.TORRENT_PAUSED -> logTorrentPaused(snapshot, generation)
                 AlertType.TORRENT_RESUMED,
                 AlertType.TRACKER_ERROR,
                 AlertType.TRACKER_REPLY -> AppLog.putDebug(
@@ -1083,6 +1083,37 @@ object MagnetTorrentEngine {
                 true,
             )
         }
+    }
+
+    /**
+     * TORRENT_PAUSED 可能来自应用主动暂停，也可能来自 libtorrent auto-manage。
+     * 记录暂停发生时的意图与 native flags，避免只看到 PAUSED 却无法定位来源。
+     */
+    private fun logTorrentPaused(snapshot: AlertSnapshot, generation: Long) {
+        val detail = synchronized(lock) {
+            val task = findTaskLocked(snapshot.infoHash)
+            val handle = snapshot.handle?.takeIf {
+                runCatching { it.isValid() }.getOrDefault(false)
+            }
+            fun flag(flag: torrent_flags_t): Boolean =
+                handle?.let {
+                    runCatching { it.getFlags().and_(flag).non_zero() }.getOrDefault(false)
+                } ?: false
+            val status = handle?.let { runCatching { it.status() }.getOrNull() }
+            "task=${snapshot.infoHash.take(12)}, generation=$generation, " +
+                "desiredPaused=${task?.desiredPaused}, " +
+                "hostSuspended=$backgroundHostSuspended, " +
+                "taskSuspended=${task?.backgroundSuspended}, " +
+                "hasMetadata=${task?.metadata != null}, " +
+                "wanted=${task?.wantedFiles?.size ?: 0}, " +
+                "activeWanted=${task?.wantedFiles?.values?.count { !it.desiredPaused && !it.completed } ?: 0}, " +
+                "autoManaged=${flag(TorrentFlags.AUTO_MANAGED)}, " +
+                "uploadMode=${flag(TorrentFlags.UPLOAD_MODE)}, " +
+                "nativePaused=${flag(TorrentFlags.PAUSED)}, " +
+                "peers=${status?.let { runCatching { it.numPeers() }.getOrDefault(-1) } ?: -1}, " +
+                "connections=${status?.let { runCatching { it.numConnections() }.getOrDefault(-1) } ?: -1}"
+        }
+        AppLog.putDebug("[磁力网络诊断] torrent 暂停状态快照：$detail")
     }
 
     /**
