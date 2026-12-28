@@ -181,6 +181,9 @@ fun MagnetCenterScreen(
                                     onRetryResource = {
                                         viewModel.retryResource(resource)
                                     },
+                                    onEnablePublicTrackers = {
+                                        viewModel.enablePublicTrackers(resource)
+                                    },
                                 )
                             }
                         }
