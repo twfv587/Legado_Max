@@ -913,6 +913,7 @@ object MagnetTorrentEngine {
         val infoHash: String = "",
         val message: String = "",
         val numPeers: Int = 0,
+        val detail: String = "",
         val handle: TorrentHandle? = null,
     )
 
@@ -935,12 +936,26 @@ object MagnetTorrentEngine {
             is DhtErrorAlert -> AlertSnapshot(alert.type(), message = alert.message())
             is PeerConnectAlert -> {
                 val handle = alert.handle()
-                AlertSnapshot(alert.type(), infoHash = handleHash(handle), handle = handle)
+                AlertSnapshot(
+                    alert.type(),
+                    infoHash = handleHash(handle),
+                    detail = "socket=${alert.socketType()}, direction=${alert.direction()}",
+                    handle = handle,
+                )
             }
             is PeerDisconnectedAlert -> {
                 val handle = alert.handle()
-                // 不保存 alert.message()：其中包含 Peer IP，且任务诊断不需要它。
-                AlertSnapshot(alert.type(), infoHash = handleHash(handle), handle = handle)
+                // 不保存 alert.message()（含 Peer IP）；只同步提取断开原因类别、
+                // 连接类型与错误类别，足够区分超时/重置/协议/加密等问题。
+                val error = runCatching { alert.error() }.getOrNull()
+                AlertSnapshot(
+                    alert.type(),
+                    infoHash = handleHash(handle),
+                    detail = "reason=${alert.reason()}, " +
+                        "socket=${org.libtorrent4j.alerts.SocketType.fromSwig(alert.socketType())}, operation=${alert.operation()}, " +
+                        "error=${error?.getMessage().orEmpty()}",
+                    handle = handle,
+                )
             }
             is MetadataReceivedAlert -> {
                 val handle = alert.handle()
@@ -1006,12 +1021,12 @@ object MagnetTorrentEngine {
                 AlertType.PEER_CONNECT -> logTaskNetworkDiagnostic(
                     infoHash = snapshot.infoHash,
                     kind = "Peer 连接",
-                    detail = "成功建立 Peer 连接",
+                    detail = "成功建立 Peer 连接 ${snapshot.detail}",
                 )
                 AlertType.PEER_DISCONNECTED -> logTaskNetworkDiagnostic(
                     infoHash = snapshot.infoHash,
                     kind = "Peer 断开",
-                    detail = "Peer 连接已断开",
+                    detail = "Peer 连接已断开 ${snapshot.detail}",
                 )
                 AlertType.METADATA_RECEIVED ->
                     snapshot.handle?.let { publishMetadata(it, generation) }
