@@ -992,11 +992,11 @@ object MagnetTorrentEngine {
             is DhtBootstrapAlert -> AlertSnapshot(alert.type(), message = alert.message())
             is DhtOutgoingGetPeersAlert -> AlertSnapshot(
                 alert.type(),
-                infoHash = alert.infoHashes.best.toHex().lowercase(Locale.ROOT),
+                infoHash = alert.infoHash().toHex().lowercase(Locale.ROOT),
             )
             is DhtGetPeersReplyAlert -> AlertSnapshot(
                 alert.type(),
-                infoHash = alert.infoHashes.best.toHex().lowercase(Locale.ROOT),
+                infoHash = alert.infoHash().toHex().lowercase(Locale.ROOT),
                 numPeers = alert.numPeers(),
             )
             is DhtErrorAlert -> AlertSnapshot(alert.type(), message = alert.message())
