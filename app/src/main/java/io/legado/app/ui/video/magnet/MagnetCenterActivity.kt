@@ -1,6 +1,13 @@
 package io.legado.app.ui.video.magnet
 
+import android.content.ClipData
+import android.content.ClipboardManager
+import android.content.Context
 import android.content.Intent
+import androidx.core.content.FileProvider
+import io.legado.app.R
+import io.legado.app.constant.AppConst
+import java.io.File
 import android.os.Bundle
 import androidx.activity.viewModels
 import androidx.compose.runtime.Composable
@@ -40,6 +47,10 @@ class MagnetCenterActivity : BaseComposeActivity() {
                                     getString(event.resId, *event.args.toTypedArray())
                                 )
                             }
+                        }
+
+                        is MagnetCenterEvent.OpenDownloadDirectory -> {
+                            openDownloadDirectory(event.path)
                         }
 
                         is MagnetCenterEvent.Play -> {
@@ -100,6 +111,27 @@ class MagnetCenterActivity : BaseComposeActivity() {
             viewModel = viewModel,
             onBackClick = { finish() },
         )
+    }
+
+    private fun openDownloadDirectory(path: String) {
+        val dir = File(path).apply { if (!exists()) mkdirs() }
+        val uri = runCatching {
+            FileProvider.getUriForFile(this, AppConst.authority, dir)
+        }.getOrNull()
+        val opened = uri != null && runCatching {
+            startActivity(
+                Intent(Intent.ACTION_VIEW).apply {
+                    setDataAndType(uri, "vnd.android.document/directory")
+                    addFlags(Intent.FLAG_GRANT_READ_URI_PERMISSION)
+                }
+            )
+        }.isSuccess
+        if (!opened) {
+            val clipboard = getSystemService(Context.CLIPBOARD_SERVICE)
+                as? ClipboardManager
+            clipboard?.setPrimaryClip(ClipData.newPlainText("magnet_dir", path))
+            toastOnUi(getString(R.string.magnet_download_directory_copied, path))
+        }
     }
 
     private fun extractMagnetLink(intent: Intent?): String? {
