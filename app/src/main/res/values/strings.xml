@@ -2955,6 +2955,9 @@ Night: %5$s / %6$s / %7$s / %8$s</string>
     <string name="magnet_background_suspended_hint">后台任务已停止，种子信息获取已挂起，此时 Peers 为 0 不代表资源无做种；点“重新获取种子信息”可恢复获取</string>
     <string name="magnet_no_tracker_hint">该链接没有 Tracker，只能靠 DHT 查找节点，获取种子信息可能较慢</string>
     <string name="magnet_retry_metadata">重新获取种子信息</string>
+    <string name="magnet_public_tracker_enable">使用公共 Tracker 加速</string>
+    <string name="magnet_public_tracker_hint">会把该资源的标识发送给公共 Tracker 服务器以查找更多节点；仅对这个资源生效</string>
+    <string name="magnet_public_tracker_enabled">已启用公共 Tracker 加速</string>
     <string name="magnet_download_progress">%1$s / %2$s · %3$d%%</string>
     <string name="magnet_download_meta">速度 %1$s · Peers %2$d · 预计剩余 %3$s</string>
     <string name="magnet_download_meta_no_eta">速度 %1$s · Peers %2$d</string>
