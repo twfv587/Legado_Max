@@ -55,6 +55,15 @@ internal object MagnetSuspendPolicy {
         else -> AwaitAction.CONTINUE
     }
 
+    /**
+     * 显式播放是前台恢复操作：清除宿主级挂起标记，但不替其他任务清除
+     * 各自的 backgroundSuspended 状态。
+     */
+    fun shouldClearHostSuspendForPlayback(
+        taskExists: Boolean,
+        explicitResume: Boolean,
+    ): Boolean = taskExists && explicitResume
+
     enum class SelectAction {
         CLEAR_SUSPEND_AND_CONTINUE,
         KEEP_SUSPENDED,
