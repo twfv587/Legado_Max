@@ -15,9 +15,9 @@ import io.legado.app.domain.model.MagnetHistoryModel
 import io.legado.app.domain.model.MagnetMetadataState
 import io.legado.app.domain.model.MagnetResourceModel
 import io.legado.app.help.CacheManager
+import io.legado.app.torrent.MagnetBreadcrumb
 import io.legado.app.torrent.MagnetCenterPolicy
 import io.legado.app.torrent.MagnetEnginePort
-import io.legado.app.torrent.MagnetBreadcrumb
 import io.legado.app.torrent.MagnetFileSelection
 import io.legado.app.torrent.MagnetLink
 import io.legado.app.torrent.MagnetStreamIdentity

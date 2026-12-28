@@ -27,11 +27,9 @@ object MagnetBreadcrumb {
                     target.writeText(tail)
                 }
                 FileOutputStream(target, true).use { output ->
-                    output.write(
-                        "${System.currentTimeMillis()} pid=${Process.myPid()} " +
-                            "thread=${Thread.currentThread().name} $step\n"
-                            .toByteArray(Charsets.UTF_8)
-                    )
+                    val line = "${System.currentTimeMillis()} pid=${Process.myPid()} " +
+                        "thread=${Thread.currentThread().name} $step\n"
+                    output.write(line.toByteArray(Charsets.UTF_8))
                     output.fd.sync()
                 }
             }
