@@ -623,18 +623,20 @@ private fun downloadStatusText(
     status: MagnetDownloadStatus,
     restoring: Boolean,
 ): String = stringResource(
-    when {
-        restoring -> R.string.magnet_status_restoring
-        status == MagnetDownloadStatus.WAITING_METADATA ->
-            R.string.magnet_status_waiting_metadata
-        status == MagnetDownloadStatus.QUEUED -> R.string.magnet_status_queued
-        status == MagnetDownloadStatus.DOWNLOADING -> R.string.magnet_status_downloading
-        status == MagnetDownloadStatus.PAUSED -> R.string.magnet_status_paused
-        status == MagnetDownloadStatus.COMPLETED -> R.string.magnet_status_completed
-        status == MagnetDownloadStatus.FAILED -> R.string.magnet_status_failed
-        status == MagnetDownloadStatus.MISSING -> R.string.magnet_status_missing
-        status == MagnetDownloadStatus.PENDING_DELETE ->
-            R.string.magnet_status_pending_delete
+    if (restoring) {
+        R.string.magnet_status_restoring
+    } else {
+        when (status) {
+            MagnetDownloadStatus.WAITING_METADATA ->
+                R.string.magnet_status_waiting_metadata
+            MagnetDownloadStatus.QUEUED -> R.string.magnet_status_queued
+            MagnetDownloadStatus.DOWNLOADING -> R.string.magnet_status_downloading
+            MagnetDownloadStatus.PAUSED -> R.string.magnet_status_paused
+            MagnetDownloadStatus.COMPLETED -> R.string.magnet_status_completed
+            MagnetDownloadStatus.FAILED -> R.string.magnet_status_failed
+            MagnetDownloadStatus.MISSING -> R.string.magnet_status_missing
+            MagnetDownloadStatus.PENDING_DELETE -> R.string.magnet_status_pending_delete
+        }
     }
 )
 
