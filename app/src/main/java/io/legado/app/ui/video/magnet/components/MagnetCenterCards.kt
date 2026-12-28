@@ -57,7 +57,7 @@ fun MagnetResourceCard(
     onDownloadFile: (MagnetResourceFileItem) -> Unit,
     onDeleteResource: () -> Unit,
     onRetryResource: () -> Unit,
-    onEnablePublicTrackers: () -> Unit,
+    onSetPublicTrackers: (Boolean) -> Unit,
 ) {
     Card(
         modifier = Modifier.fillMaxWidth(),
@@ -162,9 +162,32 @@ fun MagnetResourceCard(
                 ) {
                     Text(stringResource(R.string.magnet_retry_metadata))
                 }
-                if (item.linkTrackerCount == 0 && !item.publicTrackersEnabled) {
+                if (item.publicTrackersEnabled) {
+                    Text(
+                        text = stringResource(R.string.magnet_public_tracker_enabled),
+                        style = MaterialTheme.typography.bodySmall,
+                        color = MaterialTheme.colorScheme.onSurfaceVariant,
+                    )
+                    Text(
+                        text = stringResource(R.string.magnet_public_tracker_hint),
+                        style = MaterialTheme.typography.bodySmall,
+                        color = MaterialTheme.colorScheme.onSurfaceVariant,
+                    )
                     OutlinedButton(
-                        onClick = onEnablePublicTrackers,
+                        onClick = { onSetPublicTrackers(false) },
+                        enabled = supportedDevice &&
+                            "public-tracker-${item.id}" !in busyKeys,
+                        modifier = Modifier.heightIn(
+                            min = AppDimens.magnetActionMinHeight
+                        ),
+                    ) {
+                        Text(stringResource(R.string.magnet_public_tracker_disable))
+                    }
+                } else if (item.linkTrackerCount == 0 ||
+                    item.trackerCount == 0
+                ) {
+                    OutlinedButton(
+                        onClick = { onSetPublicTrackers(true) },
                         enabled = supportedDevice &&
                             "public-tracker-${item.id}" !in busyKeys,
                         modifier = Modifier.heightIn(
@@ -173,17 +196,6 @@ fun MagnetResourceCard(
                     ) {
                         Text(stringResource(R.string.magnet_public_tracker_enable))
                     }
-                    Text(
-                        text = stringResource(R.string.magnet_public_tracker_hint),
-                        style = MaterialTheme.typography.bodySmall,
-                        color = MaterialTheme.colorScheme.onSurfaceVariant,
-                    )
-                } else if (item.publicTrackersEnabled) {
-                    Text(
-                        text = stringResource(R.string.magnet_public_tracker_enabled),
-                        style = MaterialTheme.typography.bodySmall,
-                        color = MaterialTheme.colorScheme.onSurfaceVariant,
-                    )
                 }
             }
             if (item.metadataState == MagnetMetadataState.READY) {
