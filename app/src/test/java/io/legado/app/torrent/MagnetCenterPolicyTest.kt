@@ -168,4 +168,31 @@ class MagnetCenterPolicyTest {
             ),
         )
     }
+
+    @Test
+    fun publicTrackersOnlyWhenUserEnabledAndNotPrivate() {
+        val own = listOf("udp://tracker.example.com:6969/announce")
+        // 默认关闭：不加入公共 tracker
+        assertEquals(
+            own,
+            MagnetCenterPolicy.mergeTrackers(own, publicTrackerEnabled = false, isPrivate = false),
+        )
+        assertFalse(MagnetCenterPolicy.hasPublicTrackers(own))
+        // 用户点选启用：加入且去重
+        val merged = MagnetCenterPolicy.mergeTrackers(
+            own + MagnetCenterPolicy.publicTrackers.first(),
+            publicTrackerEnabled = true,
+            isPrivate = false,
+        )
+        assertTrue(MagnetCenterPolicy.hasPublicTrackers(merged))
+        assertEquals(merged.size, merged.distinct().size)
+        // private torrent：即使启用也不保留公共 tracker
+        val privateMerged = MagnetCenterPolicy.mergeTrackers(
+            merged,
+            publicTrackerEnabled = true,
+            isPrivate = true,
+        )
+        assertEquals(own, privateMerged)
+        assertFalse(MagnetCenterPolicy.hasPublicTrackers(privateMerged))
+    }
 }
