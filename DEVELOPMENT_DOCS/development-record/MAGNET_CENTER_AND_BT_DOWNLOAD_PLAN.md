@@ -58,7 +58,7 @@
   因 `SessionManager.download` 对 parse_magnet_uri 默认 flags 做 OR，
   handle 到达（ADD_TORRENT alert 新增校正）/周期同步/元数据到达时
   `applyPauseStateLocked` 校正 flags。session 设置：DHT/LSD/UPnP/NAT-PMP/
-  uTP/TCP 开，`announce_to_all_trackers=false`、`announce_to_all_tiers=false`，
+  uTP/TCP 开，`announce_to_all_trackers=true`、`announce_to_all_tiers=true`（2026-12-28 真机 121.25 kb/s、Peers 5 后修正：8 个公共 tracker 同 tier 0，false 时只 announce 一个；与 LibreTorrent/libtorrent 默认一致，待真机验证速度），
   `alert_queue_size=1000`、`active_downloads=10`、`active_seeds=5`（非 0）、
   `active_limit=20`、`connections_limit=200`（SettingsPack API 已按
   libtorrent4j 2.1.0-38 jar/源码核对）。
@@ -606,3 +606,5 @@ BT 任务仅处理用户主动添加且有权访问的资源。下载行为应�
 ### 2026-12-28：补充 torrent 自动暂停诊断
 
 真机日志出现任务添加后短时间内收到 `TORRENT_PAUSED`，但旧日志没有记录暂停发生时的任务意图和 libtorrent flags，无法区分应用主动暂停与 auto-manage 自动暂停。现已在 `TORRENT_PAUSED` alert 处补充状态快照：记录用户暂停意图、宿主/任务挂起标记、元数据状态、wanted/active wanted 数量，以及 AUTO_MANAGED、UPLOAD_MODE、PAUSED flags 和 Peer/连接数。该改动仅增加脱敏诊断，不改变暂停/恢复策略；下一轮真机日志可据此定位暂停来源。
+
+- 2026-12-28 晚间真机（454cf00）：文件列表、播放器、下载已通，16.67M/5.41G、121.25 kb/s、Peers 5，kick wanted=1/nativePaused=false，尾部分块等待 56s。速度慢主因候选为 announce_to_all_*=false 只 announce 同 tier 一个 tracker，已改 true 并对齐 maxPeerlistSize=200/inactivityTimeout=60；Peer 每约 3 秒 reset 仍存在，诊断日志节流 30 秒。任务开始偶发弹回首页：Activity 增加 configChanges 防重建，onCreate/onDestroy 记录 pid 与上一进程退出原因（API 30+），根因待新日志确认，未验证。

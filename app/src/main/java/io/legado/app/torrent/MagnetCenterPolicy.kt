@@ -269,7 +269,11 @@ internal object MagnetCenterPolicy {
         if (downloadRateBytesPerSecond <= 0L || totalBytes <= 0L) return null
         val remaining = totalBytes - downloadedBytes.coerceIn(0L, totalBytes)
         if (remaining <= 0L) return 0L
-        return (remaining + downloadRateBytesPerSecond - 1L) / downloadRateBytesPerSecond
+        val eta = (remaining + downloadRateBytesPerSecond - 1L) /
+            downloadRateBytesPerSecond
+        // 瞬时低速算出的天文数字 ETA（如 25192 小时）只会误导；
+        // 超过 7 天不显示 ETA，速度起来后自然恢复。
+        return eta.takeIf { it <= 7L * 24L * 3600L }
     }
 
     enum class DeleteFileAction {

@@ -47,6 +47,14 @@ class MagnetCenterPolicyTest {
     }
 
     @Test
+    fun etaHiddenWhenInstantRateImpliesOverSevenDays() {
+        // 64 b/s 下 5.41G 的天文数字 ETA 不显示；正常速度正常显示。
+        assertNull(MagnetCenterPolicy.etaSeconds(208_000L, 5_800_000_000L, 64L))
+        assertEquals(100L, MagnetCenterPolicy.etaSeconds(0L, 10_000L, 100L))
+        assertNull(MagnetCenterPolicy.etaSeconds(0L, 10_000L, 0L))
+    }
+
+    @Test
     fun metadataFetchingKeepsHostAliveWithoutDownloads() {
         // 新资源仅获取元数据、尚无下载任务时，宿主不能结束。
         assertTrue(

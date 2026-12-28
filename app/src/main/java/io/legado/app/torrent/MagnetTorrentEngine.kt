@@ -341,7 +341,9 @@ object MagnetTorrentEngine : MagnetEnginePort {
                     // Peer/DHT/Tracker 诊断 alert 在入队前节流：连接 churn
                     // 与 8 个公共 tracker 的 error/reply 若全部进入单线程
                     // 队列，MetadataReceived 会被诊断日志淹没延迟。
-                    // Tracker 按 task+type 5 秒节流，其余诊断 3 秒。
+                    // Peer/Tracker 按 task+type 30 秒节流：真机 Peer 每约
+                    // 3 秒 connect/reset 一轮，3 秒节流等于全量刷屏且挤占
+                    // alert 队列；DHT 诊断 3 秒。
                     val diagnosticKind = when (snapshot.type) {
                         AlertType.PEER_CONNECT -> "Peer 连接"
                         AlertType.PEER_DISCONNECTED -> "Peer 断开"
@@ -355,10 +357,16 @@ object MagnetTorrentEngine : MagnetEnginePort {
                         !shouldLogTaskDiagnostic(
                             snapshot.infoHash,
                             diagnosticKind,
-                            intervalMs = if (snapshot.type == AlertType.TRACKER_ERROR ||
+                            intervalMs = if (snapshot.type == AlertType.DHT_OUTGOING_GET_PEERS ||
+                                snapshot.type == AlertType.DHT_GET_PEERS_REPLY
+                            ) {
+                                3_000L
+                            } else if (snapshot.type == AlertType.PEER_CONNECT ||
+                                snapshot.type == AlertType.PEER_DISCONNECTED ||
+                                snapshot.type == AlertType.TRACKER_ERROR ||
                                 snapshot.type == AlertType.TRACKER_REPLY
                             ) {
-                                5_000L
+                                30_000L
                             } else {
                                 3_000L
                             },
@@ -374,10 +382,11 @@ object MagnetTorrentEngine : MagnetEnginePort {
             try {
                 // LibreTorrent 机制移植（commit 223f12a，见
                 // docs/third-party/libretorrent-mechanism-notice.md）：
-                // DHT/LSD/UPnP/NAT-PMP/uTP 全开，tracker 只 announce
-                // 首选 tier（announce_to_all_*=false，避免 8 个公共
-                // tracker 同时打爆连接与日志），alert 队列与 active/
-                // 连接上限给移动端合理值。active_seeds 不得为 0：
+                // DHT/LSD/UPnP/NAT-PMP/uTP 全开。announce_to_all_* 必须
+                // 为 true（与 LibreTorrent/libtorrent 默认一致）：8 个公共
+                // tracker 同属 tier 0，false 时每 tier 只 announce 一个，
+                // 其余 tracker 形同虚设，peers 明显偏少、速度上不去；
+                // tracker 日志已节流，不会因此洪水。active_seeds 不得为 0：
                 // 即使 torrent 已非 auto-managed，0 也会在任何遗留
                 // auto-managed torrent 上重演“等待元数据被按 seed
                 // 暂停、peers 掉到 0”。不覆盖 dht_bootstrap_nodes，
@@ -405,17 +414,19 @@ object MagnetTorrentEngine : MagnetEnginePort {
                     )
                     setBoolean(
                         settings_pack.bool_types.announce_to_all_trackers.swigValue(),
-                        false,
+                        true,
                     )
                     setBoolean(
                         settings_pack.bool_types.announce_to_all_tiers.swigValue(),
-                        false,
+                        true,
                     )
                     alertQueueSize(1_000)
                     activeDownloads(10)
                     activeSeeds(5)
                     activeLimit(20)
                     connectionsLimit(200)
+                    maxPeerlistSize(200)
+                    inactivityTimeout(60)
                 }
                 manager.start(SessionParams(settings))
                 AppLog.putDebug("[磁力网络诊断] BT 会话已启动（LibreTorrent 机制设置，非 auto-managed）")

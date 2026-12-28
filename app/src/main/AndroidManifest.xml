@@ -130,6 +130,7 @@
         <!-- 磁力中心：资源 / 下载 / 记录 -->
         <activity
             android:name=".ui.video.magnet.MagnetCenterActivity"
+            android:configChanges="locale|keyboardHidden|orientation|screenSize|smallestScreenSize|screenLayout|uiMode|fontScale"
             android:exported="true"
             android:launchMode="standard"
             android:label="@string/magnet_center">

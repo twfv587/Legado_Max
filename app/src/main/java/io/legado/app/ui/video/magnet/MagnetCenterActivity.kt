@@ -1,5 +1,6 @@
 package io.legado.app.ui.video.magnet
 
+import android.app.ActivityManager
 import android.content.ClipData
 import android.content.ClipboardManager
 import android.content.Context
@@ -8,7 +9,9 @@ import androidx.core.content.FileProvider
 import io.legado.app.R
 import io.legado.app.constant.AppConst
 import java.io.File
+import android.os.Build
 import android.os.Bundle
+import android.os.Process
 import androidx.activity.viewModels
 import androidx.compose.runtime.Composable
 import androidx.lifecycle.Lifecycle
@@ -34,6 +37,14 @@ class MagnetCenterActivity : BaseComposeActivity() {
     }
 
     override fun onActivityCreated(savedInstanceState: Bundle?) {
+        // 任务开始时偶发弹回首页的定位诊断：记录进程与恢复状态，并读取
+        // 上一进程退出原因（API 30+），区分进程被杀/崩溃与 Activity finish。
+        AppLog.putDebug(
+            "[磁力中心诊断] Activity onCreate：pid=${Process.myPid()}, " +
+                "restored=${savedInstanceState != null}, action=${intent?.action}, " +
+                "taskId=$taskId"
+        )
+        logLastProcessExit()
         lifecycleScope.launch {
             repeatOnLifecycle(Lifecycle.State.STARTED) {
                 viewModel.events.collect { event ->
@@ -93,7 +104,8 @@ class MagnetCenterActivity : BaseComposeActivity() {
         // 区分用户返回、配置重建与进程/Activity 被系统回收；偶尔退回首页时
         // 可结合 isFinishing 判断是 finish 还是任务栈/进程问题。
         AppLog.putDebug(
-            "[磁力中心诊断] Activity onDestroy：isFinishing=$isFinishing, " +
+            "[磁力中心诊断] Activity onDestroy：pid=${Process.myPid()}, " +
+                "isFinishing=$isFinishing, " +
                 "isChangingConfigurations=$isChangingConfigurations, taskId=$taskId"
         )
         super.onDestroy()
@@ -111,6 +123,23 @@ class MagnetCenterActivity : BaseComposeActivity() {
             viewModel = viewModel,
             onBackClick = { finish() },
         )
+    }
+
+    private fun logLastProcessExit() {
+        if (Build.VERSION.SDK_INT < Build.VERSION_CODES.R) return
+        runCatching {
+            val manager = getSystemService(ActivityManager::class.java) ?: return
+            val exit = manager
+                .getHistoricalProcessExitReasons(packageName, 0, 1)
+                .firstOrNull() ?: return
+            AppLog.putDebug(
+                "[磁力中心诊断] 上一进程退出：reason=${exit.reason}, " +
+                    "status=${exit.status}, timestamp=${exit.timestamp}, " +
+                    "description=${exit.description}"
+            )
+        }.onFailure { error ->
+            AppLog.putDebug("[磁力中心诊断] 读取进程退出原因失败: ${error.localizedMessage}")
+        }
     }
 
     private fun openDownloadDirectory(path: String) {
