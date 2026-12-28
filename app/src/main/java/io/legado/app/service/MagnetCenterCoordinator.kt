@@ -16,6 +16,7 @@ import io.legado.app.domain.model.MagnetMetadataState
 import io.legado.app.domain.model.MagnetResourceModel
 import io.legado.app.help.CacheManager
 import io.legado.app.torrent.MagnetCenterPolicy
+import io.legado.app.torrent.MagnetEnginePort
 import io.legado.app.torrent.MagnetFileSelection
 import io.legado.app.torrent.MagnetLink
 import io.legado.app.torrent.MagnetStreamIdentity
@@ -49,6 +50,13 @@ import java.util.concurrent.atomic.AtomicBoolean
  * - 清理全部缓存才删除磁力专属目录。
  */
 object MagnetCenterCoordinator {
+
+    /**
+     * 引擎端口：同步路径（syncEngineFromStore/runtimeSnapshots）经此
+     * 接口访问引擎，后续 resume data/preview 与其余调用点逐步迁移；
+     * 当前实现仍是 [MagnetTorrentEngine] 单例。
+     */
+    private val engine: MagnetEnginePort = MagnetTorrentEngine
 
     data class AddResult(
         val resource: MagnetResourceModel,
@@ -609,12 +617,12 @@ object MagnetCenterCoordinator {
     ): MagnetCenterData {
         ensureLegacyImported(context)
         val data = gateway.getData()
-        if (!MagnetTorrentEngine.isSupportedDevice()) return data
-        if (!MagnetTorrentEngine.isStarted()) {
-            MagnetTorrentEngine.start()
+        if (!engine.isSupportedDevice()) return data
+        if (!engine.isStarted()) {
+            engine.start()
         }
-        if (clearSuspend) MagnetTorrentEngine.resumeFromSuspend()
-        val generationCutoff = MagnetTorrentEngine.taskGenerationSnapshot()
+        if (clearSuspend) engine.resumeFromSuspend()
+        val generationCutoff = engine.taskGenerationSnapshot()
         val allowedAliases = mutableSetOf<String>()
         val filesById = data.files.associateBy { it.id }
         data.resources.forEach { resource ->
@@ -669,7 +677,7 @@ object MagnetCenterCoordinator {
                 if (effectiveResource.magnetUri != resource.magnetUri) {
                     gateway.upsertResource(effectiveResource)
                 }
-                MagnetTorrentEngine.addMagnet(
+                engine.addMagnet(
                     magnetUri = effectiveResource.magnetUri,
                     saveDirectory = saveDirectory(context, resource),
                     paused = downloads.isNotEmpty() && downloads.all {
@@ -684,16 +692,16 @@ object MagnetCenterCoordinator {
                 )
                 val needsMetadata = resource.metadataState == MagnetMetadataState.WAITING ||
                     (resource.metadataState == MagnetMetadataState.READY &&
-                        MagnetTorrentEngine.cachedMetadata(resource.taskKey) == null &&
+                        engine.cachedMetadata(resource.taskKey) == null &&
                         (downloads.isEmpty() || downloads.any { it.hasActiveIntent }))
                 if (needsMetadata) {
                     // 前台页面/后台宿主周期同步都恢复该任务并节流重新 announce；
                     // 旧 UIDT Job 误挂起后不必等用户重新添加链接。
-                    MagnetTorrentEngine.resumeAndNudgeMetadata(resource.taskKey)
+                    engine.resumeAndNudgeMetadata(resource.taskKey)
                 }
                 // 元数据可能在 UI/宿主启动前已到达；同步查询补写目录，避免等下一次事件。
                 if (resource.metadataState != MagnetMetadataState.READY) {
-                    MagnetTorrentEngine.cachedMetadata(resource.taskKey)?.let { metadata ->
+                    engine.cachedMetadata(resource.taskKey)?.let { metadata ->
                         handleEngineEvent(context, metadata)
                     }
                 }
@@ -706,13 +714,13 @@ object MagnetCenterCoordinator {
             }
         }
         // 删除/同步竞态产生的引擎孤儿任务在此回收，不再永久占连接。
-        MagnetTorrentEngine.retainTasks(allowedAliases, generationCutoff)
+        engine.retainTasks(allowedAliases, generationCutoff)
         return gateway.getData()
     }
 
     fun runtimeSnapshots(): List<MagnetTorrentEngine.RuntimeSnapshot> =
-        if (MagnetTorrentEngine.isStarted()) {
-            MagnetTorrentEngine.runtimeSnapshots()
+        if (engine.isStarted()) {
+            engine.runtimeSnapshots()
         } else {
             emptyList()
         }

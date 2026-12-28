@@ -88,7 +88,8 @@ internal object MagnetCenterPolicy {
 
     data class TorrentModeDecision(
         val shouldPause: Boolean,
-        val ensureAutoManaged: Boolean,
+        /** LibreTorrent 机制：torrent 永不交给 auto-manage 队列，恒为 true。 */
+        val clearAutoManaged: Boolean,
         val clearUploadMode: Boolean,
         val resumePaused: Boolean,
     )
@@ -115,17 +116,21 @@ internal object MagnetCenterPolicy {
     ): Boolean = taskGeneration <= generationCutoff && !allowed && !activeStream
 
     /**
-     * libtorrent torrent 模式决策。
+     * libtorrent torrent 模式决策（LibreTorrent 机制移植，见
+     * docs/third-party/libretorrent-mechanism-notice.md）。
      *
-     * 等待元数据或有活跃下载意图时必须 auto-managed 且退出 upload mode：
-     * upload mode 不发 piece/metadata 请求，连接会被 libtorrent 以
-     * NOT_INTERESTED_UPLOAD_ONLY / upload-to-upload 主动断开，表现为 Peers
-     * 很多、做种为 0、元数据永不到达。auto-managed 还保证磁盘错误等原因
-     * 进入 upload mode 后会被周期性带出。
+     * 核心变化：torrent 永不进入 auto-managed 队列（默认 autoManaged=false）。
+     * 此前等待元数据/活跃下载靠 auto-managed 保活，但队列会把无 wanted
+     * pieces 的等待元数据 torrent 按 seed/finished 分类暂停（active_seeds
+     * 上限），表现为 RESUMED 后数秒 PAUSED、peers 掉到 0；周期同步再
+     * resume 与队列互搏。改为应用层两层暂停（手动暂停 desiredPaused +
+     * 系统挂起 backgroundSuspended）直接控制 PAUSED flag：活跃时清
+     * AUTO_MANAGED 与 PAUSED、且不设 UPLOAD_MODE；暂停时同样先清
+     * AUTO_MANAGED 再 pause。UPLOAD_MODE 不发 piece/metadata 请求，
+     * 连接会被以 NOT_INTERESTED_UPLOAD_ONLY 主动断开，活跃时必须退出。
      *
-     * 用户暂停、宿主挂起、全部完成/暂停或终态失败时则相反：先解除
-     * auto-managed 再 pause，否则 auto-managed 队列可能自动 resume，
-     * 破坏用户暂停与完成停止做种语义。活跃本地流豁免宿主挂起。
+     * READY 但没有活跃 wanted 的空闲资源必须暂停：否则全部文件 IGNORE
+     * 仍以 upload-only 形态占连接预算。活跃本地流豁免宿主挂起。
      */
     fun torrentMode(
         hasMetadata: Boolean,
@@ -139,30 +144,54 @@ internal object MagnetCenterPolicy {
         explicitResume: Boolean = false,
     ): TorrentModeDecision {
         val hostSuspended = backgroundSuspended && !activeStream
-        // READY 但没有活跃 wanted 的空闲资源必须暂停：否则全部文件 IGNORE
-        // 仍以 upload-only 形态占 active download/seed 槽位与连接预算，
-        // 把真正等待元数据的任务挤进 auto-manage 队列反复 pause/resume。
         val idleReady = hasMetadata && !hasActiveWanted && !activeStream
         val shouldPause = hostSuspended || desiredPaused || terminalFailed || idleReady ||
             (hasMetadata && (completed || allWantedPausedOrCompleted))
         return TorrentModeDecision(
             shouldPause = shouldPause,
-            ensureAutoManaged = !shouldPause,
+            // 永不 auto-managed：活跃与暂停两种状态都清该 flag，
+            // 队列无权再自动 pause/resume 本应用的 torrent。
+            clearAutoManaged = true,
             clearUploadMode = !shouldPause && (!hasMetadata || hasActiveWanted),
-            // 等待元数据的 torrent 没有 wanted pieces，容易被 auto-manage
-            // 队列按 seed/finished 分类暂停（active_seeds 上限）；周期同步
-            // 必须能恢复它，否则 peers 会掉到 0 且永不到达。实际 resume
-            // 由引擎按 shouldResumeMetadata 做节流，避免每 2 秒互搏。
-            // 已有元数据的下载仍只在显式恢复时 resume，不与队列互搏。
-            resumePaused = !shouldPause && (explicitResume || !hasMetadata),
+            // 非 auto-managed 后 PAUSED 只来自应用层两层暂停或
+            // parse_magnet_uri 默认 flags；活跃决策下见到 PAUSED 必须
+            // resume，不能再等显式恢复。explicitResume 保留给引擎
+            // 节流判定（显式恢复不受元数据恢复节流限制）。
+            resumePaused = !shouldPause,
         )
     }
 
     /**
-     * 等待元数据被队列暂停后的恢复节流。
+     * wanted 校验保护：incoming 非空但校验后全被过滤、且已有 wanted 时，
+     * 不得把已有下载意图清空。校验失败多为元数据 path/size 与持久化
+     * 快照暂时不一致（重加/合并竞态），清空会让下载任务无声消失；
+     * 保留旧 wanted 并打日志，待协调器按最新元数据重新同步。
+     */
+    fun shouldKeepExistingWanted(
+        incomingCount: Int,
+        validatedCount: Int,
+        existingCount: Int,
+    ): Boolean = incomingCount > 0 && validatedCount == 0 && existingCount > 0
+
+    /**
+     * 诊断 alert 入队前节流判定（peer/DHT/tracker 共用）。
+     * [lastLoggedAtMs] 为 0 表示从未记录；时钟回拨（now < last）时
+     * 视为已过间隔，避免节流表把日志永久堵死。
+     */
+    fun shouldLogDiagnostic(
+        lastLoggedAtMs: Long,
+        nowMs: Long,
+        intervalMs: Long,
+    ): Boolean = lastLoggedAtMs == 0L || nowMs < lastLoggedAtMs ||
+        nowMs - lastLoggedAtMs >= intervalMs
+
+    /**
+     * 等待元数据时 resume 调用的节流。
      *
-     * 首次发现暂停立即恢复；若队列反复暂停，最多每 [intervalMs] 恢复一次，
-     * 避免后台 2 秒周期同步与 auto-manage 队列互搏。显式恢复不受节流。
+     * 非 auto-managed 后队列不再暂停 torrent，但 parse_magnet_uri 默认
+     * PAUSED、旧版本遗留 flags 或宿主挂起恢复仍可能让活跃任务带 PAUSED。
+     * 首次发现立即恢复；重复发现最多每 [intervalMs] 调一次 native
+     * resume，避免后台 2 秒周期同步高频调用。显式恢复不受节流。
      */
     fun shouldResumeMetadata(
         hasMetadata: Boolean,

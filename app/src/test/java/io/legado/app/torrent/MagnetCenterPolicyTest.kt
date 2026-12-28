@@ -147,7 +147,7 @@ class MagnetCenterPolicyTest {
     }
 
     @Test
-    fun waitingMetadataClearsUploadModeAndStaysAutoManaged() {
+    fun waitingMetadataClearsUploadModeAndNeverAutoManaged() {
         val decision = MagnetCenterPolicy.torrentMode(
             hasMetadata = false,
             desiredPaused = false,
@@ -159,8 +159,11 @@ class MagnetCenterPolicyTest {
             hasActiveWanted = false,
         )
         assertFalse(decision.shouldPause)
-        assertTrue(decision.ensureAutoManaged)
+        // LibreTorrent 机制：等待元数据也永不 auto-managed，
+        // 否则队列会按 seed 分类暂停它、peers 掉到 0。
+        assertTrue(decision.clearAutoManaged)
         assertTrue(decision.clearUploadMode)
+        assertTrue(decision.resumePaused)
     }
 
     @Test
@@ -188,8 +191,10 @@ class MagnetCenterPolicyTest {
             ),
         ).forEach { decision ->
             assertTrue(decision.shouldPause)
-            assertFalse(decision.ensureAutoManaged)
+            // 暂停时同样清 auto-managed，队列无权自动 resume。
+            assertTrue(decision.clearAutoManaged)
             assertFalse(decision.clearUploadMode)
+            assertFalse(decision.resumePaused)
         }
         // 活跃本地流豁免宿主挂起，播放期间继续下载后续分块。
         val playing = MagnetCenterPolicy.torrentMode(
@@ -203,7 +208,7 @@ class MagnetCenterPolicyTest {
     }
 
     @Test
-    fun idleReadyPausesAndPeriodicSyncDoesNotFightAutoManageQueue() {
+    fun idleReadyPausesAndActiveDownloadAlwaysResumes() {
         // READY 但无活跃 wanted：暂停，不以 upload-only 占 active 槽位。
         val idle = MagnetCenterPolicy.torrentMode(
             hasMetadata = true, desiredPaused = false,
@@ -213,8 +218,8 @@ class MagnetCenterPolicyTest {
         )
         assertTrue(idle.shouldPause)
         assertFalse(idle.resumePaused)
-        // 等待元数据：无 wanted pieces 易被队列按 seed 暂停，周期同步
-        // 必须能恢复（引擎侧节流），否则 peers 掉到 0 永不到达。
+        // 等待元数据：非 auto-managed 后 PAUSED 只来自默认 flags/
+        // 两层暂停，活跃决策必须 resume（引擎侧节流 native 调用）。
         val periodic = MagnetCenterPolicy.torrentMode(
             hasMetadata = false, desiredPaused = false,
             allWantedPausedOrCompleted = false, completed = false,
@@ -440,5 +445,58 @@ class MagnetCenterPolicyTest {
         )
         assertEquals(own, privateMerged)
         assertFalse(MagnetCenterPolicy.hasPublicTrackers(privateMerged))
+    }
+
+    @Test
+    fun activeDownloadClearsAutoManagedAndResumesWithoutExplicitFlag() {
+        // 已有元数据的活跃下载：周期同步也要能清默认/遗留 PAUSED，
+        // 不能再等显式恢复（非 auto-managed 后没人替它 resume）。
+        val decision = MagnetCenterPolicy.torrentMode(
+            hasMetadata = true, desiredPaused = false,
+            allWantedPausedOrCompleted = false, completed = false,
+            terminalFailed = false, backgroundSuspended = false,
+            activeStream = false, hasActiveWanted = true,
+        )
+        assertFalse(decision.shouldPause)
+        assertTrue(decision.clearAutoManaged)
+        assertTrue(decision.clearUploadMode)
+        assertTrue(decision.resumePaused)
+    }
+
+    @Test
+    fun wantedValidationNeverClearsExistingIntentWhenAllFiltered() {
+        // incoming 非空、全被校验过滤、已有 wanted：保留旧意图。
+        assertTrue(
+            MagnetCenterPolicy.shouldKeepExistingWanted(
+                incomingCount = 2, validatedCount = 0, existingCount = 1,
+            )
+        )
+        // 部分通过：按校验结果替换。
+        assertFalse(
+            MagnetCenterPolicy.shouldKeepExistingWanted(
+                incomingCount = 2, validatedCount = 1, existingCount = 1,
+            )
+        )
+        // incoming 本来为空（用户清空）或无已有 wanted：允许清空。
+        assertFalse(
+            MagnetCenterPolicy.shouldKeepExistingWanted(
+                incomingCount = 0, validatedCount = 0, existingCount = 1,
+            )
+        )
+        assertFalse(
+            MagnetCenterPolicy.shouldKeepExistingWanted(
+                incomingCount = 2, validatedCount = 0, existingCount = 0,
+            )
+        )
+    }
+
+    @Test
+    fun diagnosticThrottleCoversTrackerIntervalAndClockRollback() {
+        // 首次记录放行；5 秒 tracker 节流内拦截，到期放行。
+        assertTrue(MagnetCenterPolicy.shouldLogDiagnostic(0L, 1_000L, 5_000L))
+        assertFalse(MagnetCenterPolicy.shouldLogDiagnostic(1_000L, 5_999L, 5_000L))
+        assertTrue(MagnetCenterPolicy.shouldLogDiagnostic(1_000L, 6_000L, 5_000L))
+        // 时钟回拨不永久堵死日志。
+        assertTrue(MagnetCenterPolicy.shouldLogDiagnostic(10_000L, 1_000L, 5_000L))
     }
 }

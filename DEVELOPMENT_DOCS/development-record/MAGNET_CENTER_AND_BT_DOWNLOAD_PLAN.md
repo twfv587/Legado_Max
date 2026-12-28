@@ -45,6 +45,42 @@
 - 2026-12-28 upload-only 元数据修复（待真机验证）：真机 fab952b 包无 Tracker 资源 trackers=8 后仍 Peer 0.12s reset；Ubuntu 官方磁力对照 Peers 17-20、已知节点 314-387、做种始终 0、仍等待元数据，日志大量 NOT_INTERESTED_UPLOAD_ONLY / upload-to-upload / PROTOCOL_BLOCKED。核对 libtorrent4j 2.1.0-38 源码：SessionManager.download(magnet, dir, flags) 对 parse_magnet_uri 默认 flags（auto_managed|paused|update_subscribe|apply_ip_filter|need_save_resume）做 OR，空 flags 不清默认；但引擎此前只靠 resume() 且去重跳过重复应用，torrent 一旦进入 upload mode（不发 piece/metadata 请求）无人退出，连接被主动断开。修复：添加/恢复显式传 AUTO_MANAGED；每次同步按纯逻辑决策校正 flags——等待元数据/活跃下载确保 auto-managed 并 unset UPLOAD_MODE，用户暂停/宿主挂起/全部完成/失败先 unset AUTO_MANAGED 再 pause（防队列自动 resume 破坏暂停与停止做种），活跃流豁免宿主挂起；已有任务周期同步/nudge 时自动校正。监听端口改随机高位 37000-57010（UPnP/NAT-PMP 已开启）；nudge 诊断补 state/paused/uploadMode/autoManaged/hasMetadata。待真机验证 Ubuntu 与无 Tracker 资源元数据到达、暂停不自动恢复、完成停止做种。
 - 其余事项保持待核查/待修复状态，不得提前标记完成。
 
+## 0.2 LibreTorrent 机制移植第一阶段（2026-12-28，待真机验证）
+
+参考 LibreTorrent commit `223f12a` 的已确认机制（来源与许可证见
+`docs/third-party/libretorrent-mechanism-notice.md`，GPL-3.0，未复制 UI/源码）：
+
+- [x] Policy `torrentMode` 改为永不 auto-managed（`clearAutoManaged` 恒 true）：
+  等待元数据/活跃下载清 AUTO_MANAGED+PAUSED 且不设 UPLOAD_MODE；手动暂停与
+  系统挂起两层任一要求暂停时清 AUTO_MANAGED 再 pause。活跃决策恒 resume，
+  不再等显式恢复。
+- [x] Engine add/recover 传空 `torrent_flags_t`（不传 AUTO_MANAGED）；
+  因 `SessionManager.download` 对 parse_magnet_uri 默认 flags 做 OR，
+  handle 到达（ADD_TORRENT alert 新增校正）/周期同步/元数据到达时
+  `applyPauseStateLocked` 校正 flags。session 设置：DHT/LSD/UPnP/NAT-PMP/
+  uTP/TCP 开，`announce_to_all_trackers=false`、`announce_to_all_tiers=false`，
+  `alert_queue_size=1000`、`active_downloads=10`、`active_seeds=5`（非 0）、
+  `active_limit=20`、`connections_limit=200`（SettingsPack API 已按
+  libtorrent4j 2.1.0-38 jar/源码核对）。
+- [x] Tracker error/reply alert 入队前按 task+type 5 秒节流（peer/DHT 3 秒）；
+  `diagnosticLogTimes` 超阈值清理过期/最旧项防无界增长。
+- [x] wanted 校验保护：addMagnet 中 incoming 非空但校验全过滤且已有 wanted
+  时不清空并打日志；元数据 publish 的 `validateWantedLocked` 同样保护。
+- [x] 新增 `MagnetEnginePort` 接口，`MagnetTorrentEngine` 实现；
+  Coordinator 同步路径（syncEngineFromStore/runtimeSnapshots）已走接口，
+  其余调用点（选文件/Range/暂停/删除）后续逐步迁移。
+- [ ] **resume data 未完成（第二阶段）**：Room v107（实体/DAO/迁移/迁移测试）
+  与引擎 `save_resume_data` alert 捕获、添加时以 resume bytes 恢复均未做，
+  不得标记完成。已核对 libtorrent4j API 可行路径：
+  `TorrentHandle.saveResumeData(SAVE_INFO_DICT)` → `SaveResumeDataAlert.params()`
+  → `AddTorrentParams.writeResumeDataBuf(params)` 得 bytes 落 Room；
+  恢复需 `libtorrent.read_resume_data_ex` + `SessionHandle(manager.swig())
+  .addTorrent(params, ec)`（SessionManager 无 magnet+resume 公开入口），
+  且要与 wanted/暂停意图对齐，故单列第二阶段并配迁移测试与真机校验。
+  preview（播放优先分块）沿用现有 deadline/sequential range，后续再对齐。
+- 待真机验证：无 Tracker 资源与 Ubuntu 对照磁力元数据到达、暂停不自动
+  恢复、完成停止做种、后台挂起/恢复、边下边播。未验证前不标记已验证。
+
 ## 0. 当前阶段与状态（2026-12-28 整理）
 
 ### 已完成（有构建或真机证据）
