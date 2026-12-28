@@ -307,15 +307,19 @@ class MagnetCenterViewModel(
         }
     }
 
-    fun enablePublicTrackers(item: MagnetResourceItem) {
+    fun setPublicTrackers(item: MagnetResourceItem, enabled: Boolean) {
         launchBusy("public-tracker-${item.id}") {
             val result = withContext(Dispatchers.IO) {
-                MagnetCenterCoordinator.enablePublicTrackers(appContext, item.id)
+                MagnetCenterCoordinator.setPublicTrackersEnabled(appContext, item.id, enabled)
             }
             _events.trySend(
                 MagnetCenterEvent.Toast(
                     if (result.scheduled) {
-                        R.string.magnet_public_tracker_enabled
+                        if (enabled) {
+                            R.string.magnet_public_tracker_enabled
+                        } else {
+                            R.string.magnet_public_tracker_disabled
+                        }
                     } else {
                         R.string.magnet_schedule_failed_center
                     }
@@ -597,10 +601,19 @@ class MagnetCenterViewModel(
                 knownPeers = snapshot?.knownPeers ?: 0,
                 dhtNodes = snapshot?.dhtNodes ?: 0L,
                 trackerCount = snapshot?.trackerCount ?: 0,
-                publicTrackersEnabled = MagnetCenterPolicy.hasPublicTrackers(
-                    io.legado.app.torrent.MagnetLink.parse(resource.magnetUri)
-                        ?.trackers.orEmpty()
-                ),
+                publicTrackersEnabled = run {
+                    val parsed = io.legado.app.torrent.MagnetLink
+                        .parse(resource.magnetUri)
+                    val optOut = parsed?.extraParams?.any {
+                        it.first == MagnetCenterPolicy.PUBLIC_TRACKER_OPT_OUT_KEY &&
+                            it.second == MagnetCenterPolicy.PUBLIC_TRACKER_OPT_OUT_VALUE
+                    } == true
+                    !optOut && MagnetCenterPolicy.shouldUsePublicTrackers(
+                        parsed?.trackers.orEmpty(),
+                        optOut,
+                        isPrivate = false,
+                    )
+                },
                 linkTrackerCount = io.legado.app.torrent.MagnetLink
                     .parse(resource.magnetUri)?.trackers?.size ?: 0,
                 downloadRateBytesPerSecond = snapshot?.downloadRateBytesPerSecond ?: 0,
