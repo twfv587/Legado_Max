@@ -561,6 +561,7 @@ BT 任务仅处理用户主动添加且有权访问的资源。下载行为应�
 - 复核真机日志与 feat/magnet-center 当前代码，确认 syncEngineFromStore() 每 2 秒调用 resumeAndNudgeMetadata()，而该方法此前以 explicitResume=true 调用暂停状态应用逻辑，绕过原定 10 秒 shouldResumeMetadata 节流；同时每次周期 nudge 都清除全局及任务级 backgroundSuspended，导致普通同步可能擅自唤醒已挂起任务。
 - 修正：周期 nudge 不再清除宿主/任务挂起标记；检测到挂起即退出；不再以显式恢复方式调用暂停状态应用，等待元数据被队列暂停时按 10 秒间隔恢复；移除每 2 秒无条件 queuePositionTop()，只在真正执行恢复时置顶，减少队列扰动。用户主动继续、添加/选中文件、播放恢复等显式入口仍保留即时恢复语义。
 - 进一步核查发现 UIDT Job 每 2 秒调用 syncEngineFromStore(clearSuspend=true)，其内部 resumeFromSuspend() 原先每轮都以 explicitResume=true 处理所有任务，仍会绕过节流。现改为仅在全局/任务确实处于挂起状态时，首轮恢复才按显式恢复处理；后续重复同步走普通节流。
+- native resume 调用现在区分成功/失败：失败仍记录尝试时间以遵守节流，但不会误报“已恢复”，而是输出恢复调用失败诊断，避免把 JNI/handle 异常伪装成成功恢复。
 - DHT 配置与此前记录对齐：仅显式启用 DHT/LSD，不再覆盖 libtorrent4j 默认 bootstrap 节点列表，避免遗漏依赖默认注入的引导节点。
 - 已增加单元测试覆盖宿主挂起时禁止 metadata nudge；后续必须以本次提交对应的 Unit Test、Quick Lint/Compile 和 Release S Universal 结果为准。真机仍需验证同一磁力链接元数据是否到达、Peers 是否稳定，以及宿主挂起/恢复和用户暂停语义是否保持。
 
