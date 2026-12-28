@@ -66,6 +66,7 @@ data class MagnetResourceItem(
     val downloadRateBytesPerSecond: Int,
     val handleValid: Boolean,
     val recoveryError: String?,
+    val backgroundSuspended: Boolean,
     val expanded: Boolean,
     val files: List<MagnetResourceFileItem>,
 )
@@ -512,6 +513,7 @@ class MagnetCenterViewModel(
                 downloadRateBytesPerSecond = snapshot?.downloadRateBytesPerSecond ?: 0,
                 handleValid = snapshot?.handleValid == true,
                 recoveryError = snapshot?.recoveryError,
+                backgroundSuspended = snapshot?.backgroundSuspended == true,
                 expanded = resource.id in expandedResourceIds,
                 files = resourceFiles.map { file ->
                     val download = downloadsByFileId[file.id]

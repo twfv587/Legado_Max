@@ -140,6 +140,8 @@ object MagnetTorrentEngine {
         val playbackFileIndex: Int?,
         val failedMessage: String? = null,
         val recoveryError: String? = null,
+        /** 后台宿主已停止、torrent 被挂起：此时 Peers 为 0 不代表资源无做种。 */
+        val backgroundSuspended: Boolean = false,
     )
 
     /** 元数据等待页的只读诊断快照；数值来自 libtorrent 当前状态，不做估算。 */
@@ -159,6 +161,7 @@ object MagnetTorrentEngine {
         val announcingToDht: Boolean,
         val announcingToTrackers: Boolean,
         val recoveryError: String? = null,
+        val backgroundSuspended: Boolean = false,
     )
 
     private class WantedState(
@@ -601,6 +604,7 @@ object MagnetTorrentEngine {
                 handle = task.handle?.takeIf { it.isValid() },
                 trackerCount = task.parsed.trackers.size,
                 recoveryError = task.lastHandleRecoveryError,
+                backgroundSuspended = task.backgroundSuspended,
             )
         }
         val status = snapshot.handle
@@ -623,6 +627,7 @@ object MagnetTorrentEngine {
             announcingToDht = status?.announcingToDht() ?: false,
             announcingToTrackers = status?.announcingToTrackers() ?: false,
             recoveryError = snapshot.recoveryError,
+            backgroundSuspended = snapshot.backgroundSuspended,
         )
     }
 
@@ -632,6 +637,7 @@ object MagnetTorrentEngine {
         val handle: TorrentHandle?,
         val trackerCount: Int,
         val recoveryError: String?,
+        val backgroundSuspended: Boolean,
     )
 
     private fun cachedFileLocked(task: TaskState, fileIndex: Int): TorrentFile? =
@@ -677,6 +683,7 @@ object MagnetTorrentEngine {
         val playbackFileIndex: Int?,
         val failedMessage: String?,
         val recoveryError: String?,
+        val backgroundSuspended: Boolean,
     )
 
     private data class WantedStateSnapshot(
@@ -713,6 +720,7 @@ object MagnetTorrentEngine {
                     playbackFileIndex = task.playbackFileIndex,
                     failedMessage = task.failedMessage,
                     recoveryError = task.lastHandleRecoveryError,
+                    backgroundSuspended = task.backgroundSuspended,
                 )
             }
         }
@@ -775,6 +783,7 @@ object MagnetTorrentEngine {
                 playbackFileIndex = capture.playbackFileIndex,
                 failedMessage = capture.failedMessage,
                 recoveryError = capture.recoveryError,
+                backgroundSuspended = capture.backgroundSuspended,
             )
         }
     }

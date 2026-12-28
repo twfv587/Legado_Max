@@ -121,6 +121,19 @@ fun MagnetResourceCard(
                     style = MaterialTheme.typography.bodySmall,
                     color = MaterialTheme.colorScheme.onSurfaceVariant,
                 )
+                if (item.backgroundSuspended) {
+                    Text(
+                        text = stringResource(R.string.magnet_background_suspended_hint),
+                        style = MaterialTheme.typography.bodySmall,
+                        color = MaterialTheme.colorScheme.error,
+                    )
+                } else if (item.trackerCount == 0) {
+                    Text(
+                        text = stringResource(R.string.magnet_no_tracker_hint),
+                        style = MaterialTheme.typography.bodySmall,
+                        color = MaterialTheme.colorScheme.onSurfaceVariant,
+                    )
+                }
                 item.recoveryError?.let { error ->
                     Text(
                         text = error,
