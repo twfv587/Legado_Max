@@ -20,6 +20,7 @@ import androidx.lifecycle.lifecycleScope
 import androidx.lifecycle.repeatOnLifecycle
 import io.legado.app.base.BaseComposeActivity
 import io.legado.app.constant.AppLog
+import io.legado.app.torrent.MagnetBreadcrumb
 import io.legado.app.ui.video.VideoPlayerActivity
 import io.legado.app.utils.toastOnUi
 import kotlinx.coroutines.Dispatchers
@@ -144,6 +145,9 @@ class MagnetCenterActivity : BaseComposeActivity() {
                 )
                 // 历史记录包含 WebView isolated 等子进程；只取第一条会把
                 // isolated not needed 误报成主进程退出。主进程优先并保留多条。
+                MagnetBreadcrumb.readTail().forEach { line ->
+                    AppLog.putDebug("[磁力中心诊断] 启动面包屑：$line")
+                }
                 val exits = manager.getHistoricalProcessExitReasons(packageName, 0, 8)
                 val ordered = exits.sortedWith(
                     compareByDescending<ApplicationExitInfo> {

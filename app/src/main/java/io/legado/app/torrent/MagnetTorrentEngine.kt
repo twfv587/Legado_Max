@@ -307,7 +307,9 @@ object MagnetTorrentEngine : MagnetEnginePort {
             if (sessionManager != null) return@synchronized
 
             val generation = ++sessionGeneration
+            MagnetBreadcrumb.mark("engine.start.beforeSessionManager")
             val manager = SessionManager()
+            MagnetBreadcrumb.mark("engine.start.afterSessionManager")
             val listener = object : AlertListener {
                 override fun types(): IntArray = intArrayOf(
                     AlertType.METADATA_RECEIVED.swig(),
@@ -392,6 +394,7 @@ object MagnetTorrentEngine : MagnetEnginePort {
                 // auto-managed torrent 上重演“等待元数据被按 seed
                 // 暂停、peers 掉到 0”。不覆盖 dht_bootstrap_nodes，
                 // 保留 libtorrent4j 默认引导节点。
+                val listenPort = (37_000..57_010).random()
                 val settings = SettingsPack().apply {
                     setEnableDht(true)
                     setEnableLsd(true)
@@ -439,7 +442,6 @@ object MagnetTorrentEngine : MagnetEnginePort {
                     maxPeerlistSize(200)
                     inactivityTimeout(60)
                     tickInterval(1_000)
-                    val listenPort = (37_000..57_010).random()
                     listenInterfaces("0.0.0.0:$listenPort,[::]:$listenPort")
                     swig().set_int(
                         settings_pack.int_types.max_retry_port_bind.swigValue(),
@@ -463,7 +465,9 @@ object MagnetTorrentEngine : MagnetEnginePort {
                         false,
                     )
                 }
+                MagnetBreadcrumb.mark("engine.start.beforeManagerStart")
                 manager.start(SessionParams(settings))
+                MagnetBreadcrumb.mark("engine.start.afterManagerStart")
                 AppLog.putDebug(
                     "[磁力网络诊断] BT 会话已启动（LibreTorrent 机制设置，非 auto-managed）" +
                         "pid=${Process.myPid()}, listenPort=$listenPort, " +
@@ -642,7 +646,9 @@ object MagnetTorrentEngine : MagnetEnginePort {
             tasksByKey[task.taskKey] = task
             registerAliasesLocked(task)
             try {
+                MagnetBreadcrumb.mark("engine.addMagnet.beforeDownload")
                 manager.download(task.magnetUri, saveDirectory, torrent_flags_t())
+                MagnetBreadcrumb.mark("engine.addMagnet.afterDownload")
             } catch (error: Throwable) {
                 removeTaskLocked(task)
                 throw error
@@ -739,7 +745,9 @@ object MagnetTorrentEngine : MagnetEnginePort {
                 manager.find(Sha1Hash.parseHex(task.parsed.bestHash))
             }.getOrNull()?.takeIf { it.isValid() }
             if (handle == null) {
+                MagnetBreadcrumb.mark("engine.recover.beforeDownload")
                 manager.download(task.magnetUri, task.saveDirectory, torrent_flags_t())
+                MagnetBreadcrumb.mark("engine.recover.afterDownload")
                 handle = runCatching {
                     manager.find(Sha1Hash.parseHex(task.parsed.bestHash))
                 }.getOrNull()?.takeIf { it.isValid() }
@@ -1325,7 +1333,7 @@ object MagnetTorrentEngine : MagnetEnginePort {
             // 这是协调器的周期性维护入口，不代表用户显式恢复。
             // 宿主/任务挂起必须由 resumeFromSuspend 或用户操作清除，
             // 周期同步不能借由元数据 nudge 擅自唤醒后台任务。
-            if (task.metadata != null || task.desiredPaused ||
+            if (task.nativeMetadataReady || task.desiredPaused ||
                 task.failedMessage != null || backgroundHostSuspended ||
                 task.backgroundSuspended
             ) {

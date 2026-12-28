@@ -17,6 +17,7 @@ import io.legado.app.domain.model.MagnetResourceModel
 import io.legado.app.help.CacheManager
 import io.legado.app.torrent.MagnetCenterPolicy
 import io.legado.app.torrent.MagnetEnginePort
+import io.legado.app.torrent.MagnetBreadcrumb
 import io.legado.app.torrent.MagnetFileSelection
 import io.legado.app.torrent.MagnetLink
 import io.legado.app.torrent.MagnetStreamIdentity
@@ -97,6 +98,8 @@ object MagnetCenterCoordinator {
     }
 
     private val importMutex = Mutex()
+    private val syncMutex = Mutex()
+    private val migratedResourceIds = mutableSetOf<String>()
     private val eventCollectorStarted = AtomicBoolean(false)
 
     /**
@@ -483,6 +486,7 @@ object MagnetCenterCoordinator {
         magnetUri: String,
         resumeResource: Boolean = true,
     ): AddResult {
+        MagnetBreadcrumb.mark("coordinator.addMagnet.start")
         ensureLegacyImported(context)
         val parsed = MagnetLink.parseOrThrow(magnetUri)
         val now = System.currentTimeMillis()
@@ -508,11 +512,13 @@ object MagnetCenterCoordinator {
                     !resumeResource -> existing.metadataState
                     existing.metadataState == MagnetMetadataState.FAILED ->
                         MagnetMetadataState.WAITING
-                    // Room 记录 READY 不等于当前引擎会话已有元数据；进程重启后
-                    // 重新添加时必须回到 WAITING，否则 active work 判断会误判
-                    // 无工作，宿主立即结束并挂起元数据获取。
+                    // Room READY 且文件目录已落库时保留 READY：同步会把
+                    // 目录恢复到引擎缓存，native 未就绪由 nativeHasMetadata
+                    // 单独判断并继续 nudge。降级 WAITING 会让恢复失效、
+                    // 反复等待元数据。无文件目录的 READY 是不一致状态，
+                    // 才回到 WAITING 重新获取。
                     existing.metadataState == MagnetMetadataState.READY &&
-                        MagnetTorrentEngine.cachedMetadata(existing.taskKey) == null ->
+                        data.files.none { it.resourceId == existing.id } ->
                         MagnetMetadataState.WAITING
                     else -> existing.metadataState
                 },
@@ -522,7 +528,9 @@ object MagnetCenterCoordinator {
         }
         gateway.upsertResource(resource)
         if (resumeResource) markHostWorkDesired()
+        MagnetBreadcrumb.mark("coordinator.addMagnet.beforeSchedule")
         val scheduled = MagnetHostScheduler.schedule(context)
+        MagnetBreadcrumb.mark("coordinator.addMagnet.afterSchedule scheduled=$scheduled")
         // 无论调度是否成功、引擎是否已启动，都在前台同步一次：确保新任务已
         // 注册到引擎，且不依赖 Job 循环首轮同步（同 ID 调度可能与旧 Job
         // 结束竞态合并）。同步后只清该任务的后台挂起，已暂停下载不连带恢复。
@@ -620,7 +628,19 @@ object MagnetCenterCoordinator {
     suspend fun syncEngineFromStore(
         context: Context,
         clearSuspend: Boolean,
+        includeResourceId: String? = null,
+    ): MagnetCenterData = syncMutex.withLock {
+        // 三路同步（ViewModel init/add/宿主循环）串行化，避免启动瞬间
+        // 三份全表读取与 native add 并发放大内存/CPU 峰值。
+        syncEngineFromStoreLocked(context, clearSuspend, includeResourceId)
+    }
+
+    private suspend fun syncEngineFromStoreLocked(
+        context: Context,
+        clearSuspend: Boolean,
+        includeResourceId: String?,
     ): MagnetCenterData {
+        MagnetBreadcrumb.mark("coordinator.sync.start clearSuspend=$clearSuspend")
         ensureLegacyImported(context)
         val data = gateway.getData()
         if (!engine.isSupportedDevice()) return data
@@ -644,6 +664,15 @@ object MagnetCenterCoordinator {
                         allDownloadsPendingDelete = allDownloads.isNotEmpty() &&
                             allDownloads.all { it.pendingDelete },
                     )
+                ) {
+                    return@runCatching
+                }
+                // 启动削峰：已完成/全暂停/READY 待选历史资源不进 session，
+                // 避免无 resume data 时全量重拿元数据与 piece 校验。
+                val hasActive = allDownloads.any { it.hasActiveIntent }
+                val waiting = resource.metadataState == MagnetMetadataState.WAITING
+                if (!waiting && !hasActive && resource.id != includeResourceId &&
+                    TorrentStreamServer.activeIdentity()?.taskKey !in resource.identityAliases
                 ) {
                     return@runCatching
                 }
@@ -671,13 +700,18 @@ object MagnetCenterCoordinator {
                         it.intent == MagnetDownloadIntent.PLAYBACK_DOWNLOAD &&
                             !it.isCompleted
                     }?.fileIndex
-                withContext(Dispatchers.IO) {
-                    migrateLegacyFiles(
-                        context,
-                        resource,
-                        data.files.filter { it.resourceId == resource.id },
-                        data.files,
-                    )
+                if (synchronized(migratedResourceIds) {
+                        migratedResourceIds.add(resource.id)
+                    }
+                ) {
+                    withContext(Dispatchers.IO) {
+                        migrateLegacyFiles(
+                            context,
+                            resource,
+                            data.files.filter { it.resourceId == resource.id },
+                            data.files,
+                        )
+                    }
                 }
                 val effectiveResource = withDefaultPublicTrackers(resource)
                 if (effectiveResource.magnetUri != resource.magnetUri) {
@@ -977,7 +1011,19 @@ object MagnetCenterCoordinator {
         markHostWorkDesired()
         val scheduled = MagnetHostScheduler.schedule(context)
         // 前台操作立即同步引擎：调度失败时进程内 session 也能开始下载/播放。
-        syncEngineFromStore(context, clearSuspend = false)
+        runCatching {
+            syncEngineFromStore(
+                context,
+                clearSuspend = false,
+                includeResourceId = resource.id,
+            )
+        }.onFailure { error ->
+            AppLog.put(
+                "准备下载同步引擎失败: ${error.localizedMessage}",
+                error,
+                true,
+            )
+        }
         MagnetTorrentEngine.setWantedFile(
             taskKey = resource.taskKey,
             wanted = MagnetTorrentEngine.WantedFile(
