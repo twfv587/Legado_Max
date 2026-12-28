@@ -65,6 +65,8 @@ data class MagnetResourceItem(
     val knownPeers: Int,
     val dhtNodes: Long,
     val trackerCount: Int,
+    val publicTrackersEnabled: Boolean,
+    val linkTrackerCount: Int,
     val downloadRateBytesPerSecond: Int,
     val handleValid: Boolean,
     val recoveryError: String?,
@@ -296,6 +298,24 @@ class MagnetCenterViewModel(
                 MagnetCenterEvent.Toast(
                     if (result.scheduled) {
                         R.string.magnet_added
+                    } else {
+                        R.string.magnet_schedule_failed_center
+                    }
+                )
+            )
+            refreshRuntime()
+        }
+    }
+
+    fun enablePublicTrackers(item: MagnetResourceItem) {
+        launchBusy("public-tracker-${item.id}") {
+            val result = withContext(Dispatchers.IO) {
+                MagnetCenterCoordinator.enablePublicTrackers(appContext, item.id)
+            }
+            _events.trySend(
+                MagnetCenterEvent.Toast(
+                    if (result.scheduled) {
+                        R.string.magnet_public_tracker_enabled
                     } else {
                         R.string.magnet_schedule_failed_center
                     }
@@ -577,6 +597,12 @@ class MagnetCenterViewModel(
                 knownPeers = snapshot?.knownPeers ?: 0,
                 dhtNodes = snapshot?.dhtNodes ?: 0L,
                 trackerCount = snapshot?.trackerCount ?: 0,
+                publicTrackersEnabled = MagnetCenterPolicy.hasPublicTrackers(
+                    io.legado.app.torrent.MagnetLink.parse(resource.magnetUri)
+                        ?.trackers.orEmpty()
+                ),
+                linkTrackerCount = io.legado.app.torrent.MagnetLink
+                    .parse(resource.magnetUri)?.trackers?.size ?: 0,
                 downloadRateBytesPerSecond = snapshot?.downloadRateBytesPerSecond ?: 0,
                 handleValid = snapshot?.handleValid == true,
                 recoveryError = snapshot?.recoveryError,
