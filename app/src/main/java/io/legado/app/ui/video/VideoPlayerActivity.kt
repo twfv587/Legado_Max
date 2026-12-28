@@ -124,6 +124,8 @@ import kotlinx.coroutines.CancellationException
 import kotlinx.coroutines.Dispatchers.IO
 import kotlinx.coroutines.Dispatchers.Main
 import kotlinx.coroutines.flow.collect
+import kotlinx.coroutines.delay
+import kotlinx.coroutines.isActive
 import kotlinx.coroutines.launch
 import kotlinx.coroutines.withContext
 
@@ -135,6 +137,7 @@ class VideoPlayerActivity :
     companion object {
         const val EXTRA_MAGNET_STREAM_GENERATION = "magnetStreamGeneration"
         const val EXTRA_MAGNET_STREAM_OWNER = "magnetStreamOwner"
+        const val EXTRA_MAGNET_START_POSITION = "magnetStartPositionMs"
         private const val STATE_MAGNET_STREAM_OWNER = "state_magnet_stream_owner"
 
         @Volatile
@@ -282,6 +285,15 @@ class VideoPlayerActivity :
             binding.titleBar.title = VideoPlay.videoTitle
         }
         setupPlayerView()
+        // 磁力观看记录周期保存：进程被杀时最多丢最近一段进度，而不是整段观看位置。
+        lifecycleScope.launch {
+            while (isActive) {
+                delay(10_000L)
+                if (MagnetStreamIdentityParser.parse(VideoPlay.videoUrl) != null) {
+                    VideoPlay.saveRead()
+                }
+            }
+        }
         // 切集统一从普通播放器根实例发起；VideoPlay 会在主线程解析当前 GSY 活动实例。
         VideoPlay.onVideoCompleted = { currentPlayer -> handleVideoCompleted(currentPlayer) }
         playerView.onPlaylistSwipe =
@@ -408,7 +420,22 @@ class VideoPlayerActivity :
             return
         }
         AppLog.putDebug("[磁力播放诊断] initSource 通过，调用 VideoPlay.startPlay")
-        VideoPlay.startPlay(activePlayer, forcePlay = forcePlay)
+        val magnetStartPosition = if (
+            MagnetStreamIdentityParser.parse(VideoPlay.videoUrl) != null &&
+            intent.hasExtra(EXTRA_MAGNET_START_POSITION)
+        ) {
+            intent.getLongExtra(EXTRA_MAGNET_START_POSITION, 0L).coerceAtLeast(0L)
+        } else {
+            null
+        }
+        if (magnetStartPosition != null) {
+            VideoPlay.durChapterPos = magnetStartPosition.toInt()
+        }
+        VideoPlay.startPlay(
+            activePlayer,
+            startPosition = magnetStartPosition,
+            forcePlay = forcePlay,
+        )
         VideoPlay.saveRead()
         // Activity 已经处于 resumed 状态时不会再触发一次 onResume，不能留下待清除标记。
         if (inPlaceSwitch) {

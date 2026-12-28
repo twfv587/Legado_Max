@@ -1,0 +1,108 @@
+package io.legado.app.torrent
+
+/**
+ * 磁力中心多文件下载的纯逻辑决策。
+ *
+ * 引擎负责把这里的优先级映射到 libtorrent；协调器负责把状态落到 Room。
+ * 把决策抽成纯函数是为了在没有 Android/libtorrent 运行时的 JVM 单测里覆盖
+ * “播放不取消其他下载、单文件暂停、文件级完成、删除文件安全条件”等核心语义。
+ */
+internal object MagnetCenterPolicy {
+
+    enum class FilePriority {
+        IGNORE,
+        DEFAULT,
+        TOP,
+    }
+
+    data class WantedFileState(
+        val fileIndex: Int,
+        val desiredPaused: Boolean,
+        val completed: Boolean,
+    )
+
+    /**
+     * 计算每个 wanted 文件的 libtorrent 文件优先级。
+     *
+     * - 正在播放且未暂停/未完成的文件最高优先级；
+     * - 其他未暂停下载保持 DEFAULT，不因播放被取消；
+     * - 用户暂停或已完成文件 IGNORE，避免继续占用带宽/做种；
+     * - 未在 wanted set 中的文件由调用方统一 IGNORE。
+     */
+    fun priorities(
+        wantedFiles: Collection<WantedFileState>,
+        playbackFileIndex: Int?,
+    ): Map<Int, FilePriority> = wantedFiles.associate { file ->
+        file.fileIndex to when {
+            file.desiredPaused || file.completed -> FilePriority.IGNORE
+            file.fileIndex == playbackFileIndex -> FilePriority.TOP
+            else -> FilePriority.DEFAULT
+        }
+    }
+
+    /** torrent 是否还有需要后台宿主保持运行的下载意图。 */
+    fun hasActiveDownload(
+        wantedFiles: Collection<WantedFileState>,
+        metadataReady: Boolean,
+        terminalFailed: Boolean,
+    ): Boolean {
+        if (terminalFailed) return false
+        if (!metadataReady) return wantedFiles.any { !it.desiredPaused && !it.completed } ||
+            wantedFiles.isEmpty()
+        return wantedFiles.any { !it.desiredPaused && !it.completed }
+    }
+
+    /** 全部 wanted 文件完成时才允许暂停整个 torrent 停止做种。 */
+    fun allWantedCompleted(wantedFiles: Collection<WantedFileState>): Boolean =
+        wantedFiles.isNotEmpty() && wantedFiles.all { it.completed }
+
+    /**
+     * 文件级完成判定。fileProgress 可能因共享 piece 略超文件大小，钳制后比较；
+     * 零字节文件在元数据就绪后视为完成，避免永远下载中。
+     */
+    fun isFileCompleted(downloadedBytes: Long, totalBytes: Long): Boolean {
+        if (totalBytes <= 0L) return true
+        return downloadedBytes.coerceIn(0L, totalBytes) >= totalBytes
+    }
+
+    fun progressFraction(downloadedBytes: Long, totalBytes: Long): Float {
+        if (totalBytes <= 0L) return 1f
+        return (downloadedBytes.coerceIn(0L, totalBytes).toDouble() / totalBytes.toDouble())
+            .toFloat()
+            .coerceIn(0f, 1f)
+    }
+
+    /** 只有速度为正且剩余字节明确时才给 ETA，避免 UI 显示不可靠估算。 */
+    fun etaSeconds(
+        downloadedBytes: Long,
+        totalBytes: Long,
+        downloadRateBytesPerSecond: Long,
+    ): Long? {
+        if (downloadRateBytesPerSecond <= 0L || totalBytes <= 0L) return null
+        val remaining = totalBytes - downloadedBytes.coerceIn(0L, totalBytes)
+        if (remaining <= 0L) return 0L
+        return (remaining + downloadRateBytesPerSecond - 1L) / downloadRateBytesPerSecond
+    }
+
+    enum class DeleteFileAction {
+        DELETE_NOW,
+        MARK_PENDING_DELETE,
+        BLOCK_ACTIVE_STREAM,
+    }
+
+    /**
+     * 删除本地文件的安全判定。
+     *
+     * 正在播放的文件必须先停流；同 torrent 还有其他活跃下载时直接删物理文件
+     * 不安全（libtorrent 可能重建文件、共享 piece 会让进度不一致），先标记
+     * 待清理并移出 wanted set，等 torrent 空闲后再删。
+     */
+    fun deleteFileAction(
+        activeStreamMatchesFile: Boolean,
+        otherActiveDownloadsInTorrent: Boolean,
+    ): DeleteFileAction = when {
+        activeStreamMatchesFile -> DeleteFileAction.BLOCK_ACTIVE_STREAM
+        otherActiveDownloadsInTorrent -> DeleteFileAction.MARK_PENDING_DELETE
+        else -> DeleteFileAction.DELETE_NOW
+    }
+}

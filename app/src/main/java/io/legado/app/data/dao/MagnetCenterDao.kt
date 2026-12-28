@@ -1,0 +1,129 @@
+package io.legado.app.data.dao
+
+import androidx.room.Dao
+import androidx.room.Insert
+import androidx.room.OnConflictStrategy
+import androidx.room.Query
+import androidx.room.Transaction
+import io.legado.app.data.entities.MagnetDownloadEntity
+import io.legado.app.data.entities.MagnetFileEntity
+import io.legado.app.data.entities.MagnetHistoryEntity
+import io.legado.app.data.entities.MagnetResourceEntity
+import kotlinx.coroutines.flow.Flow
+
+@Dao
+abstract class MagnetCenterDao {
+
+    @Query("SELECT * FROM magnet_resources ORDER BY lastActiveAtMs DESC, createdAtMs DESC")
+    abstract fun flowResources(): Flow<List<MagnetResourceEntity>>
+
+    @Query("SELECT * FROM magnet_files ORDER BY resourceId ASC, fileIndex ASC")
+    abstract fun flowFiles(): Flow<List<MagnetFileEntity>>
+
+    @Query("SELECT * FROM magnet_downloads ORDER BY updatedAtMs DESC, createdAtMs DESC")
+    abstract fun flowDownloads(): Flow<List<MagnetDownloadEntity>>
+
+    @Query("SELECT * FROM magnet_histories ORDER BY lastPlayedAtMs DESC")
+    abstract fun flowHistories(): Flow<List<MagnetHistoryEntity>>
+
+    @Query("SELECT * FROM magnet_resources ORDER BY lastActiveAtMs DESC, createdAtMs DESC")
+    abstract suspend fun getResources(): List<MagnetResourceEntity>
+
+    @Query("SELECT * FROM magnet_files ORDER BY resourceId ASC, fileIndex ASC")
+    abstract suspend fun getFiles(): List<MagnetFileEntity>
+
+    @Query("SELECT * FROM magnet_downloads ORDER BY updatedAtMs DESC, createdAtMs DESC")
+    abstract suspend fun getDownloads(): List<MagnetDownloadEntity>
+
+    @Query("SELECT * FROM magnet_histories ORDER BY lastPlayedAtMs DESC")
+    abstract suspend fun getHistories(): List<MagnetHistoryEntity>
+
+    @Insert(onConflict = OnConflictStrategy.REPLACE)
+    abstract suspend fun upsertResource(resource: MagnetResourceEntity)
+
+    @Insert(onConflict = OnConflictStrategy.REPLACE)
+    abstract suspend fun upsertFiles(files: List<MagnetFileEntity>)
+
+    @Insert(onConflict = OnConflictStrategy.REPLACE)
+    abstract suspend fun upsertDownload(download: MagnetDownloadEntity)
+
+    @Insert(onConflict = OnConflictStrategy.REPLACE)
+    abstract suspend fun upsertHistory(history: MagnetHistoryEntity)
+
+    @Query("DELETE FROM magnet_downloads WHERE id = :downloadId")
+    abstract suspend fun deleteDownload(downloadId: String)
+
+    @Query("DELETE FROM magnet_histories WHERE id = :historyId")
+    abstract suspend fun deleteHistory(historyId: String)
+
+    @Query("DELETE FROM magnet_histories")
+    abstract suspend fun clearHistories()
+
+    @Query("DELETE FROM magnet_resources WHERE id = :resourceId")
+    abstract suspend fun deleteResourceRow(resourceId: String)
+
+    @Query("DELETE FROM magnet_resources")
+    abstract suspend fun clearResourceRows()
+
+    @Query(
+        """
+        UPDATE magnet_histories
+        SET availability = 'RESOURCE_DELETED'
+        WHERE resourceId = :resourceId
+        """,
+    )
+    abstract suspend fun markHistoriesResourceDeleted(resourceId: String)
+
+    @Query("UPDATE magnet_histories SET availability = 'RESOURCE_DELETED'")
+    abstract suspend fun markAllHistoriesResourceDeleted()
+
+    @Query(
+        """
+        DELETE FROM magnet_files
+        WHERE resourceId = :resourceId
+          AND fileIndex NOT IN (:fileIndexes)
+          AND id NOT IN (SELECT fileId FROM magnet_downloads)
+        """,
+    )
+    abstract suspend fun deleteStaleFilesWithoutDownloads(
+        resourceId: String,
+        fileIndexes: List<Int>,
+    )
+
+    @Query(
+        """
+        DELETE FROM magnet_files
+        WHERE resourceId = :resourceId
+          AND id NOT IN (SELECT fileId FROM magnet_downloads)
+        """,
+    )
+    abstract suspend fun deleteAllFilesWithoutDownloads(resourceId: String)
+
+    /**
+     * 元数据目录刷新：先 upsert 新目录，再清掉没有下载意图的旧目录行。
+     * 已有下载任务的文件行不因一次异常元数据刷新被级联删除；协调器会校验
+     * path/size 后再决定任务是否失效。
+     */
+    @Transaction
+    open suspend fun replaceResourceFiles(resourceId: String, files: List<MagnetFileEntity>) {
+        if (files.isNotEmpty()) upsertFiles(files)
+        if (files.isEmpty()) {
+            deleteAllFilesWithoutDownloads(resourceId)
+        } else {
+            deleteStaleFilesWithoutDownloads(resourceId, files.map { it.fileIndex })
+        }
+    }
+
+    @Transaction
+    open suspend fun deleteResource(resourceId: String) {
+        // 先标记历史，再删资源；外键 SET_NULL 会保留历史快照行。
+        markHistoriesResourceDeleted(resourceId)
+        deleteResourceRow(resourceId)
+    }
+
+    @Transaction
+    open suspend fun clearResourcesKeepHistories() {
+        markAllHistoriesResourceDeleted()
+        clearResourceRows()
+    }
+}

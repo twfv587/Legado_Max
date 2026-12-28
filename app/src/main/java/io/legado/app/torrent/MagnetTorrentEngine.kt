@@ -74,6 +74,7 @@ object MagnetTorrentEngine {
         data class Completed(
             override val taskKey: String,
             override val magnetUri: String,
+            val fileIndexes: List<Int> = emptyList(),
         ) : Event
     }
 
@@ -92,6 +93,53 @@ object MagnetTorrentEngine {
         val selectedFileIndex: Int?,
         val hasMetadata: Boolean,
         val failedMessage: String? = null,
+        val wantedFileIndexes: List<Int> = emptyList(),
+        val playbackFileIndex: Int? = null,
+        val completedFileIndexes: List<Int> = emptyList(),
+    )
+
+    /** 协调器同步到引擎的单个 wanted 文件状态。 */
+    data class WantedFile(
+        val selection: MagnetFileSelection,
+        val desiredPaused: Boolean = false,
+        val completed: Boolean = false,
+        val playbackIntent: Boolean = false,
+    )
+
+    data class FileRuntime(
+        val fileIndex: Int,
+        val downloadedBytes: Long,
+        val totalBytes: Long,
+        val desiredPaused: Boolean,
+        val completed: Boolean,
+        val playbackIntent: Boolean,
+    )
+
+    /**
+     * 批量运行时快照。列表页和后台宿主只读这一份数据，不直接接触 TorrentHandle；
+     * peers/速度/fileProgress 都是 libtorrent 当前值，持久化进度由协调器节流落库。
+     */
+    data class RuntimeSnapshot(
+        val taskKey: String,
+        val phase: Phase,
+        val hasMetadata: Boolean,
+        val handleValid: Boolean,
+        val sessionStarted: Boolean,
+        val trackerCount: Int,
+        val peers: Int,
+        val seeds: Int,
+        val connections: Int,
+        val knownPeers: Int,
+        val knownSeeds: Int,
+        val dhtNodes: Long,
+        val downloadRateBytesPerSecond: Int,
+        val uploadRateBytesPerSecond: Int,
+        val totalWantedDoneBytes: Long,
+        val totalWantedBytes: Long,
+        val files: List<FileRuntime>,
+        val playbackFileIndex: Int?,
+        val failedMessage: String? = null,
+        val recoveryError: String? = null,
     )
 
     /** 元数据等待页的只读诊断快照；数值来自 libtorrent 当前状态，不做估算。 */
@@ -107,9 +155,17 @@ object MagnetTorrentEngine {
         val knownSeeds: Int,
         val dhtNodes: Long,
         val downloadRateBytesPerSecond: Int,
+        val uploadRateBytesPerSecond: Int = 0,
         val announcingToDht: Boolean,
         val announcingToTrackers: Boolean,
         val recoveryError: String? = null,
+    )
+
+    private class WantedState(
+        var selection: MagnetFileSelection,
+        var desiredPaused: Boolean,
+        var completed: Boolean,
+        var playbackIntent: Boolean,
     )
 
     private class TaskState(
@@ -117,15 +173,27 @@ object MagnetTorrentEngine {
         val generation: Long,
         var sessionGeneration: Long,
         var saveDirectory: File,
-        var selectedFile: MagnetFileSelection?,
-        var selectionUpdatedAtMs: Long,
+        initialWantedFiles: Collection<WantedFile>,
+        var wantedUpdatedAtMs: Long,
         var desiredPaused: Boolean,
         var desiredPausedUpdatedAtMs: Long,
+        var playbackFileIndex: Int?,
     ) {
+        val wantedFiles: LinkedHashMap<Int, WantedState> = linkedMapOf<Int, WantedState>().apply {
+            initialWantedFiles.forEach { wanted ->
+                put(
+                    wanted.selection.fileIndex,
+                    WantedState(
+                        selection = wanted.selection,
+                        desiredPaused = wanted.desiredPaused,
+                        completed = wanted.completed,
+                        playbackIntent = wanted.playbackIntent,
+                    ),
+                )
+            }
+        }
         var handle: TorrentHandle? = null
         var metadata: Event.MetadataReady? = null
-        var completed: Boolean = false
-        var completedUpdatedAtMs: Long = 0L
         var failedMessage: String? = null
         var lastAppliedPauseState: Boolean? = null
         var lastPauseHandle: TorrentHandle? = null
@@ -139,12 +207,21 @@ object MagnetTorrentEngine {
         val taskKey: String get() = parsed.taskKey
         val magnetUri: String get() = parsed.toMagnetUri()
 
+        /** 兼容旧单文件语义：当前播放文件优先，其次第一个 wanted 文件。 */
+        val selectedFile: MagnetFileSelection?
+            get() = playbackFileIndex?.let { wantedFiles[it]?.selection }
+                ?: wantedFiles.values.firstOrNull()?.selection
+
+        val completed: Boolean
+            get() = wantedFiles.isNotEmpty() && wantedFiles.values.all { it.completed }
+
         fun phase(): Phase = when {
             failedMessage != null -> Phase.FAILED
-            completed -> Phase.COMPLETED
-            desiredPaused -> Phase.PAUSED
             metadata == null -> Phase.WAITING_METADATA
-            selectedFile == null -> Phase.READY
+            wantedFiles.isEmpty() -> Phase.READY
+            completed -> Phase.COMPLETED
+            desiredPaused || wantedFiles.values.all { it.desiredPaused || it.completed } ->
+                Phase.PAUSED
             else -> Phase.DOWNLOADING
         }
     }
@@ -250,7 +327,9 @@ object MagnetTorrentEngine {
      * 添加或合并磁力任务，并返回稳定 taskKey。
      *
      * 重复添加同一 info-hash 不会重复交给 libtorrent；新链接的 tracker 会合并到已有任务。
-     * [selectedFile] 来自持久化记录时，只有其更新时间更新才覆盖内存中的选择状态。
+     * [wantedFiles] 是磁力中心的多文件下载意图：非 null 时按 [stateUpdatedAtMs]
+     * 与内存状态比较后整体替换 wanted set；null 表示本次只合并链接/暂停状态，
+     * 不覆盖已有下载意图。[selectedFile] 仅保留给旧单文件调用兼容。
      */
     fun addMagnet(
         magnetUri: String,
@@ -260,10 +339,27 @@ object MagnetTorrentEngine {
         paused: Boolean = false,
         completed: Boolean = false,
         stateUpdatedAtMs: Long = 0L,
+        wantedFiles: List<WantedFile>? = null,
+        playbackFileIndex: Int? = null,
     ): String {
         val incoming = MagnetLink.parseOrThrow(magnetUri)
         if (!saveDirectory.exists() && !saveDirectory.mkdirs()) {
             error("无法创建磁力下载目录")
+        }
+        val incomingWanted = wantedFiles ?: selectedFile?.let { selection ->
+            listOf(
+                WantedFile(
+                    selection = selection,
+                    desiredPaused = paused,
+                    completed = completed,
+                    playbackIntent = true,
+                )
+            )
+        }
+        val incomingWantedUpdatedAtMs = if (wantedFiles != null) {
+            stateUpdatedAtMs
+        } else {
+            selectionUpdatedAtMs
         }
 
         synchronized(lock) {
@@ -290,38 +386,30 @@ object MagnetTorrentEngine {
                 }
                 registerAliasesLocked(existing)
 
-                var selectionChanged = false
-                if (selectionUpdatedAtMs > existing.selectionUpdatedAtMs) {
-                    val validatedSelection = selectedFile?.takeIf { selection ->
+                var wantedChanged = false
+                if (incomingWanted != null &&
+                    incomingWantedUpdatedAtMs >= existing.wantedUpdatedAtMs
+                ) {
+                    val validated = incomingWanted.filter { wanted ->
                         existing.metadata?.files?.any { file ->
-                            file.index == selection.fileIndex &&
-                                file.path == selection.path &&
-                                file.sizeBytes == selection.sizeBytes
+                            file.index == wanted.selection.fileIndex &&
+                                file.path == wanted.selection.path &&
+                                file.sizeBytes == wanted.selection.sizeBytes
                         } ?: true
                     }
-                    val sameFile = validatedSelection?.isSameFile(existing.selectedFile) == true
-                    selectionChanged = !sameFile ||
-                        (validatedSelection == null && existing.selectedFile != null)
-                    existing.selectedFile = validatedSelection
-                    existing.selectionUpdatedAtMs = if (selectedFile != null &&
-                        validatedSelection == null
-                    ) {
-                        maxOf(selectionUpdatedAtMs, System.currentTimeMillis())
-                    } else {
-                        selectionUpdatedAtMs
+                    wantedChanged = !sameWanted(existing, validated)
+                    replaceWantedLocked(existing, validated)
+                    existing.wantedUpdatedAtMs = maxOf(
+                        incomingWantedUpdatedAtMs,
+                        existing.wantedUpdatedAtMs,
+                    )
+                    if (existing.playbackFileIndex !in existing.wantedFiles) {
+                        existing.playbackFileIndex = null
                     }
-                    existing.completed = sameFile && (existing.completed ||
-                        (completed && stateUpdatedAtMs >= existing.completedUpdatedAtMs))
-                    if (existing.completed) {
-                        existing.completedUpdatedAtMs =
-                            maxOf(existing.completedUpdatedAtMs, stateUpdatedAtMs)
-                    }
-                } else if (completed &&
-                    stateUpdatedAtMs >= existing.completedUpdatedAtMs &&
-                    selectedFile?.isSameFile(existing.selectedFile) == true
-                ) {
-                    existing.completed = true
-                    existing.completedUpdatedAtMs = stateUpdatedAtMs
+                }
+                if (playbackFileIndex != null && playbackFileIndex in existing.wantedFiles) {
+                    if (existing.playbackFileIndex != playbackFileIndex) wantedChanged = true
+                    existing.playbackFileIndex = playbackFileIndex
                 }
 
                 // 周期同步只能应用不旧于引擎期望状态的暂停值，且不能清终态失败；
@@ -342,28 +430,32 @@ object MagnetTorrentEngine {
                     newTrackers.forEach { tracker ->
                         runCatching { validHandle.addTracker(AnnounceEntry(tracker)) }
                     }
-                    if (selectionChanged || handleWasInvalid || newTrackers.isNotEmpty()) {
+                    if (wantedChanged || handleWasInvalid || newTrackers.isNotEmpty()) {
                         applyFilePrioritiesLocked(existing, validHandle)
                     }
                     applyPauseStateLocked(existing, validHandle)
                 }
+                existing.metadata = existing.metadata?.copy(
+                    selectedFileIndex = existing.selectedFile?.fileIndex,
+                )
                 return existing.taskKey
             }
 
+            val initialWanted = incomingWanted.orEmpty()
             val task = TaskState(
                 parsed = incoming,
                 generation = ++nextTaskGeneration,
                 sessionGeneration = sessionGeneration,
                 saveDirectory = saveDirectory,
-                selectedFile = selectedFile,
-                selectionUpdatedAtMs = selectionUpdatedAtMs,
+                initialWantedFiles = initialWanted,
+                wantedUpdatedAtMs = incomingWantedUpdatedAtMs,
                 desiredPaused = paused,
                 desiredPausedUpdatedAtMs = stateUpdatedAtMs,
+                playbackFileIndex = playbackFileIndex
+                    ?.takeIf { index -> initialWanted.any { it.selection.fileIndex == index } }
+                    ?: initialWanted.firstOrNull { it.playbackIntent }?.selection?.fileIndex,
             ).apply {
                 this.backgroundSuspended = backgroundHostSuspended
-                // 完成状态只对已选文件有意义；无选择时不能暂停元数据获取。
-                this.completed = completed && selectedFile != null
-                this.completedUpdatedAtMs = if (this.completed) stateUpdatedAtMs else 0L
             }
             // 先登记任务再交给 libtorrent，元数据 alert 即使立刻到达也能匹配到代次。
             tasksByKey[task.taskKey] = task
@@ -379,9 +471,37 @@ object MagnetTorrentEngine {
                 manager.find(Sha1Hash.parseHex(task.parsed.bestHash))
             }.getOrNull()?.takeIf { it.isValid() }?.let { handle ->
                 task.handle = handle
+                applyFilePrioritiesLocked(task, handle)
                 applyPauseStateLocked(task, handle)
             }
             return task.taskKey
+        }
+    }
+
+    private fun sameWanted(task: TaskState, incoming: List<WantedFile>): Boolean {
+        if (task.wantedFiles.size != incoming.size) return false
+        return incoming.all { wanted ->
+            val current = task.wantedFiles[wanted.selection.fileIndex] ?: return@all false
+            current.selection.isSameFile(wanted.selection) &&
+                current.desiredPaused == wanted.desiredPaused &&
+                current.completed == wanted.completed &&
+                current.playbackIntent == wanted.playbackIntent
+        }
+    }
+
+    private fun replaceWantedLocked(task: TaskState, incoming: List<WantedFile>) {
+        task.wantedFiles.clear()
+        incoming.forEach { wanted ->
+            task.wantedFiles[wanted.selection.fileIndex] = WantedState(
+                selection = wanted.selection,
+                desiredPaused = wanted.desiredPaused,
+                completed = wanted.completed,
+                playbackIntent = wanted.playbackIntent,
+            )
+        }
+        if (task.playbackFileIndex !in task.wantedFiles) {
+            task.playbackFileIndex =
+                incoming.firstOrNull { it.playbackIntent }?.selection?.fileIndex
         }
     }
 
@@ -499,6 +619,7 @@ object MagnetTorrentEngine {
             dhtNodes = snapshot.manager
                 ?.let { runCatching { it.dhtNodes() }.getOrDefault(0L) } ?: 0L,
             downloadRateBytesPerSecond = status?.downloadRate() ?: 0,
+            uploadRateBytesPerSecond = status?.uploadRate() ?: 0,
             announcingToDht = status?.announcingToDht() ?: false,
             announcingToTrackers = status?.announcingToTrackers() ?: false,
             recoveryError = snapshot.recoveryError,
@@ -524,27 +645,145 @@ object MagnetTorrentEngine {
 
     fun taskSnapshot(magnetUriOrTaskKey: String): TaskSnapshot? =
         synchronized(lock) {
-            findTaskLocked(magnetUriOrTaskKey)?.let { task ->
-                TaskSnapshot(
-                    task.taskKey,
-                    task.phase(),
-                    task.selectedFile?.fileIndex,
-                    hasMetadata = task.metadata != null,
-                    failedMessage = task.failedMessage,
-                )
-            }
+            findTaskLocked(magnetUriOrTaskKey)?.let { task -> task.toSnapshotLocked() }
         }
 
     fun taskSnapshots(): List<TaskSnapshot> = synchronized(lock) {
-        tasksByKey.values.map { task ->
-            TaskSnapshot(
-                task.taskKey,
-                task.phase(),
-                task.selectedFile?.fileIndex,
-                hasMetadata = task.metadata != null,
-                failedMessage = task.failedMessage,
+        tasksByKey.values.map { task -> task.toSnapshotLocked() }
+    }
+
+    private fun TaskState.toSnapshotLocked(): TaskSnapshot = TaskSnapshot(
+        taskKey = taskKey,
+        phase = phase(),
+        selectedFileIndex = selectedFile?.fileIndex,
+        hasMetadata = metadata != null,
+        failedMessage = failedMessage,
+        wantedFileIndexes = wantedFiles.keys.toList(),
+        playbackFileIndex = playbackFileIndex,
+        completedFileIndexes = wantedFiles.values
+            .filter { it.completed }
+            .map { it.selection.fileIndex },
+    )
+
+    private data class RuntimeCapture(
+        val task: TaskState,
+        val taskKey: String,
+        val phase: Phase,
+        val hasMetadata: Boolean,
+        val manager: SessionManager?,
+        val handle: TorrentHandle?,
+        val trackerCount: Int,
+        val wanted: List<WantedStateSnapshot>,
+        val playbackFileIndex: Int?,
+        val failedMessage: String?,
+        val recoveryError: String?,
+    )
+
+    private data class WantedStateSnapshot(
+        val selection: MagnetFileSelection,
+        val desiredPaused: Boolean,
+        val completed: Boolean,
+        val playbackIntent: Boolean,
+    )
+
+    /**
+     * 批量读取运行时进度。native status/fileProgress 在锁外执行，避免列表刷新
+     * 阻塞选文件、alert 和本地流 Range 调度；读回后再把文件级完成状态写回内存。
+     * 调用方应在 IO 线程调用并节流（列表 1 秒、后台宿主 2 秒）。
+     */
+    fun runtimeSnapshots(): List<RuntimeSnapshot> {
+        val captures = synchronized(lock) {
+            tasksByKey.values.map { task ->
+                RuntimeCapture(
+                    task = task,
+                    taskKey = task.taskKey,
+                    phase = task.phase(),
+                    hasMetadata = task.metadata != null,
+                    manager = sessionManager,
+                    handle = task.handle?.takeIf { it.isValid() },
+                    trackerCount = task.parsed.trackers.size,
+                    wanted = task.wantedFiles.values.map { wanted ->
+                        WantedStateSnapshot(
+                            selection = wanted.selection,
+                            desiredPaused = wanted.desiredPaused,
+                            completed = wanted.completed,
+                            playbackIntent = wanted.playbackIntent,
+                        )
+                    },
+                    playbackFileIndex = task.playbackFileIndex,
+                    failedMessage = task.failedMessage,
+                    recoveryError = task.lastHandleRecoveryError,
+                )
+            }
+        }
+        return captures.map { capture ->
+            val handle = capture.handle?.takeIf { it.isValid() }
+            val status = handle?.let { runCatching { it.status() }.getOrNull() }
+            val fileProgress = handle
+                ?.takeIf { capture.hasMetadata }
+                ?.let { runCatching { it.fileProgress() }.getOrNull() }
+            val files = capture.wanted.map { wanted ->
+                val total = wanted.selection.sizeBytes
+                val downloaded = fileProgress
+                    ?.getOrNull(wanted.selection.fileIndex)
+                    ?.coerceIn(0L, total.coerceAtLeast(0L))
+                    ?: if (wanted.completed) total else 0L
+                FileRuntime(
+                    fileIndex = wanted.selection.fileIndex,
+                    downloadedBytes = downloaded,
+                    totalBytes = total,
+                    desiredPaused = wanted.desiredPaused,
+                    completed = wanted.completed ||
+                        MagnetCenterPolicy.isFileCompleted(downloaded, total),
+                    playbackIntent = wanted.playbackIntent,
+                )
+            }
+            if (files.any { it.completed }) {
+                synchronized(lock) {
+                    if (tasksByKey[capture.taskKey] === capture.task) {
+                        files.filter { it.completed }.forEach { file ->
+                            capture.task.wantedFiles[file.fileIndex]?.completed = true
+                        }
+                        if (capture.task.completed) {
+                            capture.handle?.takeIf { it.isValid() }
+                                ?.let { applyPauseStateLocked(capture.task, it) }
+                        }
+                    }
+                }
+            }
+            RuntimeSnapshot(
+                taskKey = capture.taskKey,
+                phase = capture.phase,
+                hasMetadata = capture.hasMetadata,
+                handleValid = handle?.isValid() == true,
+                sessionStarted = capture.manager != null,
+                trackerCount = capture.trackerCount,
+                peers = status?.numPeers() ?: 0,
+                seeds = status?.numSeeds() ?: 0,
+                connections = status?.numConnections() ?: 0,
+                knownPeers = status?.listPeers() ?: 0,
+                knownSeeds = status?.listSeeds() ?: 0,
+                dhtNodes = capture.manager
+                    ?.let { runCatching { it.dhtNodes() }.getOrDefault(0L) } ?: 0L,
+                downloadRateBytesPerSecond = status?.downloadRate() ?: 0,
+                uploadRateBytesPerSecond = status?.uploadRate() ?: 0,
+                totalWantedDoneBytes = status?.totalWantedDone() ?: files.sumOf {
+                    it.downloadedBytes
+                },
+                totalWantedBytes = status?.totalWanted() ?: files.sumOf { it.totalBytes },
+                files = files,
+                playbackFileIndex = capture.playbackFileIndex,
+                failedMessage = capture.failedMessage,
+                recoveryError = capture.recoveryError,
             )
         }
+    }
+
+    fun runtimeSnapshot(magnetUriOrTaskKey: String): RuntimeSnapshot? {
+        val taskKey = synchronized(lock) {
+            findTaskLocked(magnetUriOrTaskKey)?.taskKey
+        } ?: return null
+        return runtimeSnapshots().firstOrNull { it.taskKey == taskKey }
     }
 
     private suspend fun handleAlert(alert: Alert<*>, generation: Long) {
@@ -614,7 +853,7 @@ object MagnetTorrentEngine {
                 managerForRemoval = sessionManager
             } else {
                 task.handle = handle
-                validateSelectionLocked(task, files)
+                validateWantedLocked(task, files)
                 val metadata = Event.MetadataReady(
                     taskKey = task.taskKey,
                     magnetUri = task.magnetUri,
@@ -637,16 +876,21 @@ object MagnetTorrentEngine {
         event?.let { _events.tryEmit(it) }
     }
 
-    private fun validateSelectionLocked(task: TaskState, files: List<TorrentFile>) {
-        val selection = task.selectedFile ?: return
-        val file = files.firstOrNull { it.index == selection.fileIndex }
-        if (file == null || file.path != selection.path || file.sizeBytes != selection.sizeBytes) {
-            task.selectedFile = null
-            task.completed = false
-            // bump 时间戳，Job 周期同步不能把持久化中的无效选择反复写回。
-            task.selectionUpdatedAtMs =
-                maxOf(task.selectionUpdatedAtMs, System.currentTimeMillis())
-        }
+    private fun validateWantedLocked(task: TaskState, files: List<TorrentFile>) {
+        val filesByIndex = files.associateBy { it.index }
+        val invalidIndexes = task.wantedFiles.values
+            .filter { wanted ->
+                val file = filesByIndex[wanted.selection.fileIndex]
+                file == null || file.path != wanted.selection.path ||
+                    file.sizeBytes != wanted.selection.sizeBytes
+            }
+            .map { it.selection.fileIndex }
+        if (invalidIndexes.isEmpty()) return
+        invalidIndexes.forEach { task.wantedFiles.remove(it) }
+        if (task.playbackFileIndex in invalidIndexes) task.playbackFileIndex = null
+        // bump 时间戳，Job 周期同步不能把持久化中的无效选择反复写回；
+        // 协调器收到元数据后会按 path/size 校验并更新下载任务状态。
+        task.wantedUpdatedAtMs = maxOf(task.wantedUpdatedAtMs, System.currentTimeMillis())
     }
 
     private fun markCompleted(handle: TorrentHandle, generation: Long) {
@@ -655,15 +899,22 @@ object MagnetTorrentEngine {
             if (generation != sessionGeneration) return
             val task = findTaskByHandleLocked(handle) ?: return
             task.handle = handle
-            // 未选文件时全部 IGNORE 也可能触发 finished，不能误标完成。
-            if (task.selectedFile == null) return
-            task.completed = true
-            task.completedUpdatedAtMs = System.currentTimeMillis()
+            // 未选文件或全部暂停时全部 IGNORE 也可能触发 finished，不能误标完成。
+            val activeWanted = task.wantedFiles.values.filter {
+                !it.desiredPaused && !it.completed
+            }
+            if (activeWanted.isEmpty()) return
+            activeWanted.forEach { it.completed = true }
             task.failedMessage = null
             task.lastHandleRecoveryError = null
-            // 选中文件完成后停止做种，避免后台无限上传；本地文件仍可播放。
-            runCatching { handle.pause() }
-            event = Event.Completed(task.taskKey, task.magnetUri)
+            // 只有全部 wanted 文件完成才暂停整个 torrent；还有暂停文件时保留任务，
+            // 用户恢复该文件后继续下载。全部完成时停止做种，本地文件仍可播放。
+            applyPauseStateLocked(task, handle)
+            event = Event.Completed(
+                task.taskKey,
+                task.magnetUri,
+                activeWanted.map { it.selection.fileIndex },
+            )
         }
         event?.let { _events.tryEmit(it) }
     }
@@ -691,8 +942,9 @@ object MagnetTorrentEngine {
 
 
     /**
-     * 选择要下载/播放的文件。未选择的文件保持 IGNORE，不会被整包下载。
-     * 用户主动播放时默认恢复该任务；已完成任务保持暂停，只读本地文件。
+     * 选择要播放的文件并确保它进入 wanted set。其他 wanted 下载不被取消；
+     * 播放文件获得最高文件优先级和 piece deadline。用户主动播放时默认恢复
+     * 该文件；已完成文件保持完成状态，只读本地文件。
      */
     fun selectFile(
         taskKey: String,
@@ -722,10 +974,8 @@ object MagnetTorrentEngine {
                     )
                 }
                 task.failedMessage = null
-                if (!task.completed) {
-                    task.desiredPaused = false
-                    task.desiredPausedUpdatedAtMs = now
-                }
+                task.desiredPaused = false
+                task.desiredPausedUpdatedAtMs = now
             }
             val handle = recoverHandleLocked(
                 task,
@@ -757,13 +1007,16 @@ object MagnetTorrentEngine {
                         ?: "种子元数据尚未就绪，请稍后重试"
                 )
             }
-            val sameFile = selection.isSameFile(task.selectedFile)
-            task.selectedFile = selection
-            task.selectionUpdatedAtMs = now
-            if (!sameFile) {
-                task.completed = false
-                task.completedUpdatedAtMs = now
-            }
+            val existing = task.wantedFiles[fileIndex]
+            val sameFile = selection.isSameFile(existing?.selection)
+            task.wantedFiles[fileIndex] = WantedState(
+                selection = selection,
+                desiredPaused = if (resumeTask) false else existing?.desiredPaused ?: false,
+                completed = sameFile && existing?.completed == true,
+                playbackIntent = true,
+            )
+            task.playbackFileIndex = fileIndex
+            task.wantedUpdatedAtMs = now
             if (resumeTask) task.failedMessage = null
             task.deadlineRequests = emptyList()
             task.lastDeadlineMap = emptyMap()
@@ -778,17 +1031,99 @@ object MagnetTorrentEngine {
         }
     }
 
+    /** 直接下载/恢复单个文件，不打开播放器，也不改变当前播放文件。 */
+    fun setWantedFile(
+        taskKey: String,
+        wanted: WantedFile,
+        explicitResume: Boolean = true,
+    ) {
+        synchronized(lock) {
+            val task = requireTaskLocked(taskKey)
+            val now = System.currentTimeMillis()
+            if (explicitResume && !wanted.desiredPaused && !wanted.completed) {
+                task.failedMessage = null
+                task.backgroundSuspended = false
+                task.desiredPaused = false
+                task.desiredPausedUpdatedAtMs = now
+            }
+            task.wantedFiles[wanted.selection.fileIndex] = WantedState(
+                selection = wanted.selection,
+                desiredPaused = wanted.desiredPaused,
+                completed = wanted.completed,
+                playbackIntent = wanted.playbackIntent ||
+                    task.wantedFiles[wanted.selection.fileIndex]?.playbackIntent == true,
+            )
+            if (wanted.playbackIntent) task.playbackFileIndex = wanted.selection.fileIndex
+            task.wantedUpdatedAtMs = now
+            val handle = recoverHandleLocked(
+                task,
+                explicitResume = explicitResume,
+                forceAttempt = explicitResume,
+            )
+            handle?.let { validHandle ->
+                applyFilePrioritiesLocked(task, validHandle)
+                applyPauseStateLocked(task, validHandle)
+            }
+        }
+    }
+
+    /** 删除下载任务时移出 wanted set；不删本地字节，也不影响同种子其他文件。 */
+    fun removeWantedFile(taskKey: String, fileIndex: Int) {
+        synchronized(lock) {
+            val task = findTaskLocked(taskKey) ?: return
+            task.wantedFiles.remove(fileIndex)
+            if (task.playbackFileIndex == fileIndex) task.playbackFileIndex = null
+            task.wantedUpdatedAtMs = System.currentTimeMillis()
+            task.handle?.takeIf { it.isValid() }?.let { handle ->
+                applyFilePrioritiesLocked(task, handle)
+                applyPauseStateLocked(task, handle)
+            }
+            task.metadata = task.metadata?.copy(
+                selectedFileIndex = task.selectedFile?.fileIndex,
+            )
+        }
+    }
+
+    /** 单文件暂停/继续。暂停靠 IGNORE 实现，其他文件继续下载。 */
+    fun setFilePaused(taskKey: String, fileIndex: Int, paused: Boolean) {
+        synchronized(lock) {
+            val task = findTaskLocked(taskKey) ?: return
+            val wanted = task.wantedFiles[fileIndex] ?: return
+            val now = System.currentTimeMillis()
+            wanted.desiredPaused = paused
+            task.wantedUpdatedAtMs = now
+            if (!paused) {
+                task.failedMessage = null
+                task.backgroundSuspended = false
+                task.desiredPaused = false
+                task.desiredPausedUpdatedAtMs = now
+                recoverHandleLocked(task, explicitResume = true, forceAttempt = true)
+                    ?.let { handle ->
+                        applyFilePrioritiesLocked(task, handle)
+                        applyPauseStateLocked(task, handle)
+                    }
+            } else {
+                task.handle?.takeIf { it.isValid() }?.let { handle ->
+                    applyFilePrioritiesLocked(task, handle)
+                    applyPauseStateLocked(task, handle)
+                }
+            }
+        }
+    }
+
     fun clearSelection(taskKey: String) {
         synchronized(lock) {
             val task = findTaskLocked(taskKey) ?: return
-            task.selectedFile = null
-            task.selectionUpdatedAtMs = System.currentTimeMillis()
-            task.completed = false
-            task.completedUpdatedAtMs = task.selectionUpdatedAtMs
+            // 只清当前播放标记，不取消下载意图；删除下载走 removeWantedFile。
+            task.playbackFileIndex = null
+            task.wantedUpdatedAtMs = System.currentTimeMillis()
             task.handle?.takeIf { it.isValid() }?.let { handle ->
                 applyFilePrioritiesLocked(task, handle)
+                applyPauseStateLocked(task, handle)
             }
-            task.metadata = task.metadata?.copy(selectedFileIndex = null)
+            task.metadata = task.metadata?.copy(
+                selectedFileIndex = task.selectedFile?.fileIndex,
+            )
         }
     }
 
@@ -796,26 +1131,44 @@ object MagnetTorrentEngine {
         val info = handle.torrentFile() ?: return
         val storage = info.files()
         val priorities = Priority.array(Priority.IGNORE, storage.numFiles())
-        val selectedIndex = task.selectedFile?.fileIndex
-        if (selectedIndex != null && selectedIndex in 0 until storage.numFiles() &&
-            !storage.padFileAt(selectedIndex)
-        ) {
-            priorities[selectedIndex] = Priority.DEFAULT
+        val policyPriorities = MagnetCenterPolicy.priorities(
+            wantedFiles = task.wantedFiles.values.map { wanted ->
+                MagnetCenterPolicy.WantedFileState(
+                    fileIndex = wanted.selection.fileIndex,
+                    desiredPaused = wanted.desiredPaused,
+                    completed = wanted.completed,
+                )
+            },
+            playbackFileIndex = task.playbackFileIndex,
+        )
+        policyPriorities.forEach { (fileIndex, priority) ->
+            if (fileIndex in 0 until storage.numFiles() && !storage.padFileAt(fileIndex)) {
+                priorities[fileIndex] = when (priority) {
+                    MagnetCenterPolicy.FilePriority.IGNORE -> Priority.IGNORE
+                    MagnetCenterPolicy.FilePriority.DEFAULT -> Priority.DEFAULT
+                    MagnetCenterPolicy.FilePriority.TOP -> Priority.TOP_PRIORITY
+                }
+            }
         }
         handle.prioritizeFiles(priorities)
 
-        if (selectedIndex != null && selectedIndex in 0 until storage.numFiles()) {
-            val firstPiece = storage.pieceIndexAtFile(selectedIndex)
-            val lastPiece = lastPieceOfFile(handle, selectedIndex)
+        val playbackIndex = task.playbackFileIndex
+        val playbackWanted = playbackIndex?.let { task.wantedFiles[it] }
+        if (playbackIndex != null && playbackWanted != null &&
+            !playbackWanted.desiredPaused && !playbackWanted.completed &&
+            playbackIndex in 0 until storage.numFiles()
+        ) {
+            val firstPiece = storage.pieceIndexAtFile(playbackIndex)
+            val lastPiece = lastPieceOfFile(handle, playbackIndex)
             if (firstPiece in 0 until info.numPieces() && lastPiece >= firstPiece) {
                 runCatching { handle.setSequentialRange(firstPiece, lastPiece) }
                 // 头部正文与尾部容器元数据同时保留优先级。
                 prioritizeRangeLocked(
                     task = task,
                     handle = handle,
-                    fileIndex = selectedIndex,
+                    fileIndex = playbackIndex,
                     start = 0L,
-                    length = minOf(storage.fileSize(selectedIndex), 64L * 1024L),
+                    length = minOf(storage.fileSize(playbackIndex), 64L * 1024L),
                 )
             }
         }
@@ -827,8 +1180,8 @@ object MagnetTorrentEngine {
     fun streamFile(taskKey: String, fileIndex: Int): File {
         synchronized(lock) {
             val task = requireTaskLocked(taskKey)
-            val selection = task.selectedFile
-            require(selection?.fileIndex == fileIndex) { "请先选择视频文件" }
+            val selection = task.wantedFiles[fileIndex]?.selection
+            require(selection != null) { "请先选择视频文件" }
             val handle = recoverHandleLocked(task)
             val storage = handle?.torrentFile()?.files()
             if (handle != null && storage != null &&
@@ -854,8 +1207,8 @@ object MagnetTorrentEngine {
     fun prioritizeRange(taskKey: String, fileIndex: Int, start: Long, length: Long) {
         synchronized(lock) {
             val task = requireTaskLocked(taskKey)
-            require(task.selectedFile?.fileIndex == fileIndex) {
-                "请求的不是当前选中的视频文件"
+            require(fileIndex in task.wantedFiles) {
+                "请求的不是已加入下载的视频文件"
             }
             task.failedMessage?.let { error("磁力任务失败：$it") }
             // handle 恢复中时先保留选择与请求语义，不让本地流一请求就死；
@@ -949,9 +1302,9 @@ object MagnetTorrentEngine {
             val info = handle?.torrentFile()
             if (handle == null || info == null) {
                 // 已完成文件在 handle 恢复期间仍可按落盘长度判断，避免本地播放被卡住。
-                val selection = task.selectedFile?.takeIf { it.fileIndex == fileIndex }
-                    ?: return false
-                if (!task.completed || start < 0L || length <= 0L ||
+                val wanted = task.wantedFiles[fileIndex] ?: return false
+                val selection = wanted.selection
+                if (!wanted.completed || start < 0L || length <= 0L ||
                     start >= selection.sizeBytes
                 ) {
                     return false
@@ -991,7 +1344,7 @@ object MagnetTorrentEngine {
                 return storage.fileSize(fileIndex)
             }
             return cachedFileLocked(task, fileIndex)?.sizeBytes
-                ?: task.selectedFile?.takeIf { it.fileIndex == fileIndex }?.sizeBytes
+                ?: task.wantedFiles[fileIndex]?.selection?.sizeBytes
                 ?: error(
                     task.lastHandleRecoveryError
                         ?: task.failedMessage
@@ -1025,7 +1378,8 @@ object MagnetTorrentEngine {
                 val action = MagnetSuspendPolicy.onAwaitRange(
                     MagnetSuspendPolicy.AwaitInput(
                         taskExists = task != null,
-                        desiredPaused = task?.desiredPaused == true,
+                        desiredPaused = task?.desiredPaused == true ||
+                            task?.wantedFiles?.get(fileIndex)?.desiredPaused == true,
                         backgroundSuspended = task?.backgroundSuspended == true,
                         activeStreamMatches = task != null &&
                             isActiveStreamLocked(task, fileIndex),
@@ -1059,11 +1413,12 @@ object MagnetTorrentEngine {
                     MagnetSuspendPolicy.AwaitAction.CONTINUE -> Unit
                 }
                 val currentTask = requireNotNull(task)
-                if (currentTask.completed) {
-                    // 已完成但本地 piece 缺失（缓存被外部删除等）：清完成状态重新下载，
-                    // 而不是永久报错只能删任务。
-                    currentTask.completed = false
-                    currentTask.completedUpdatedAtMs = System.currentTimeMillis()
+                val currentWanted = currentTask.wantedFiles[fileIndex]
+                if (currentWanted?.completed == true) {
+                    // 已完成但本地 piece 缺失（缓存被外部删除等）：只清该文件完成状态
+                    // 重新下载，而不是永久报错只能删任务；其他文件完成状态不受影响。
+                    currentWanted.completed = false
+                    currentTask.wantedUpdatedAtMs = System.currentTimeMillis()
                     recoverHandleLocked(currentTask)?.let { handle ->
                         applyFilePrioritiesLocked(currentTask, handle)
                         applyPauseStateLocked(currentTask, handle)
@@ -1100,6 +1455,8 @@ object MagnetTorrentEngine {
             val task = findTaskLocked(taskKey) ?: return
             task.desiredPaused = paused
             task.desiredPausedUpdatedAtMs = System.currentTimeMillis()
+            task.wantedFiles.values.forEach { it.desiredPaused = paused }
+            task.wantedUpdatedAtMs = task.desiredPausedUpdatedAtMs
             if (!paused) {
                 task.failedMessage = null
                 // 只清该任务的后台挂起；调度失败时前台播放仍可继续，
@@ -1107,10 +1464,15 @@ object MagnetTorrentEngine {
                 task.backgroundSuspended = false
                 // 用户显式恢复时立即尝试找回失效 handle，不等 Job 周期同步。
                 recoverHandleLocked(task, explicitResume = true, forceAttempt = true)
-                    ?.let { applyPauseStateLocked(task, it) }
+                    ?.let { handle ->
+                        applyFilePrioritiesLocked(task, handle)
+                        applyPauseStateLocked(task, handle)
+                    }
             } else {
-                task.handle?.takeIf { it.isValid() }
-                    ?.let { applyPauseStateLocked(task, it) }
+                task.handle?.takeIf { it.isValid() }?.let { handle ->
+                    applyFilePrioritiesLocked(task, handle)
+                    applyPauseStateLocked(task, handle)
+                }
             }
         }
     }
@@ -1126,7 +1488,12 @@ object MagnetTorrentEngine {
             tasksByKey.values.forEach { task ->
                 task.desiredPaused = true
                 task.desiredPausedUpdatedAtMs = now
-                task.handle?.takeIf { it.isValid() }?.let { applyPauseStateLocked(task, it) }
+                task.wantedFiles.values.forEach { it.desiredPaused = true }
+                task.wantedUpdatedAtMs = now
+                task.handle?.takeIf { it.isValid() }?.let { handle ->
+                    applyFilePrioritiesLocked(task, handle)
+                    applyPauseStateLocked(task, handle)
+                }
             }
         }
     }
@@ -1140,9 +1507,14 @@ object MagnetTorrentEngine {
                 task.backgroundSuspended = false
                 task.desiredPaused = false
                 task.desiredPausedUpdatedAtMs = now
+                task.wantedFiles.values.forEach { it.desiredPaused = false }
+                task.wantedUpdatedAtMs = now
                 task.failedMessage = null
                 recoverHandleLocked(task, explicitResume = true, forceAttempt = true)
-                    ?.let { applyPauseStateLocked(task, it) }
+                    ?.let { handle ->
+                        applyFilePrioritiesLocked(task, handle)
+                        applyPauseStateLocked(task, handle)
+                    }
             }
         }
     }
@@ -1222,7 +1594,7 @@ object MagnetTorrentEngine {
 
     private fun isActiveStreamLocked(
         task: TaskState,
-        fileIndex: Int? = task.selectedFile?.fileIndex,
+        fileIndex: Int? = null,
     ): Boolean {
         val identity = TorrentStreamServer.activeIdentity() ?: return false
         val sameTask = identity.taskKey == task.taskKey ||
@@ -1232,10 +1604,14 @@ object MagnetTorrentEngine {
 
     private fun applyPauseStateLocked(task: TaskState, handle: TorrentHandle) {
         // 已完成任务重启后仍需先拿回元数据才能展示/播放本地文件；元数据到达后再暂停做种。
+        // 全部 wanted 文件完成/暂停时才暂停整个 torrent；单文件完成只靠 IGNORE 停该文件。
         val completedWithMetadata = task.completed && task.metadata != null
+        val allWantedPausedOrCompleted = task.wantedFiles.isNotEmpty() &&
+            task.metadata != null &&
+            task.wantedFiles.values.all { it.desiredPaused || it.completed }
         val hostSuspended = task.backgroundSuspended && !isActiveStreamLocked(task)
         val shouldPause = hostSuspended || task.desiredPaused || completedWithMetadata ||
-            task.failedMessage != null
+            allWantedPausedOrCompleted || task.failedMessage != null
         if (task.lastAppliedPauseState == shouldPause && task.lastPauseHandle === handle) {
             return
         }

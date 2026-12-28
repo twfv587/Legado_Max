@@ -56,6 +56,7 @@ import io.legado.app.ui.video.player.VideoPlayer
 import io.legado.app.model.analyzeRule.AnalyzeUrl
 import io.legado.app.model.rss.Rss
 import io.legado.app.model.webBook.WebBook
+import io.legado.app.service.MagnetCenterCoordinator
 import io.legado.app.service.TempVideoCacheCleanupWorker
 import io.legado.app.torrent.MagnetStreamIdentityParser
 import io.legado.app.utils.FileUtils
@@ -814,7 +815,12 @@ object VideoPlay : CoroutineScope by MainScope() {
             }
             Coroutine.async(loadScope, IO) {
                 if (!isCurrentPlaybackRequest(requestId)) return@async
-                val cachedPosition = CacheManager.getLong(
+                val magnetIdentity = MagnetStreamIdentityParser.parse(mUrl)
+                val cachedPosition = magnetIdentity?.let { identity ->
+                    runCatching {
+                        MagnetCenterCoordinator.playbackPosition(identity)
+                    }.getOrNull()
+                } ?: CacheManager.getLong(
                     VIDEO_POS_NAME + MagnetStreamIdentityParser.playbackPositionKey(mUrl)
                 )
                 val analyzeUrl = sourceForSingleUrl?.let { source ->
@@ -1504,6 +1510,25 @@ object VideoPlay : CoroutineScope by MainScope() {
         durChapterPos = durPos
         if (book == null && rssStar == null && rssRecord == null) {
             videoUrl?.let { videoUrl ->
+                val magnetIdentity = MagnetStreamIdentityParser.parse(videoUrl)
+                if (magnetIdentity != null) {
+                    val durationMs = runCatching { videoManager.duration }
+                        .getOrDefault(0L)
+                        .coerceAtLeast(0L)
+                    // 播放器刚启动时 saveRead() 可能在时长/位置就绪前以 0 调用，
+                    // 不能把 Room 中的续播位置覆盖掉；用户真的回到开头时时长已就绪。
+                    if (durPos > 0 || durationMs > 0L) {
+                        MagnetCenterCoordinator.savePlaybackHistoryAsync(
+                            identity = magnetIdentity,
+                            positionMs = durPos.toLong().coerceAtLeast(0L),
+                            durationMs = durationMs,
+                            title = videoTitle,
+                            finished = durationMs > 0L &&
+                                durPos.toLong() >= durationMs - 1_000L,
+                        )
+                    }
+                }
+                // 保留旧 CacheManager 位置一个版本周期，作为 Room 历史的兜底/回滚。
                 CacheManager.put(
                     VIDEO_POS_NAME + MagnetStreamIdentityParser.playbackPositionKey(videoUrl),
                     durPos,

@@ -24,6 +24,7 @@ import io.legado.app.data.dao.HomepageCustomSetDao
 import io.legado.app.data.dao.HomepageModuleDao
 import io.legado.app.data.dao.HttpTTSDao
 import io.legado.app.data.dao.KeyboardAssistsDao
+import io.legado.app.data.dao.MagnetCenterDao
 import io.legado.app.data.dao.ReadRecordDao
 import io.legado.app.data.dao.ReplaceRuleDao
 import io.legado.app.data.dao.RssArticleDao
@@ -56,6 +57,10 @@ import io.legado.app.data.entities.HomepageCustomSet
 import io.legado.app.data.entities.HomepageModule
 import io.legado.app.data.entities.HttpTTS
 import io.legado.app.data.entities.KeyboardAssist
+import io.legado.app.data.entities.MagnetDownloadEntity
+import io.legado.app.data.entities.MagnetFileEntity
+import io.legado.app.data.entities.MagnetHistoryEntity
+import io.legado.app.data.entities.MagnetResourceEntity
 import io.legado.app.data.entities.ReplaceRule
 import io.legado.app.data.entities.readRecord.ReadRecord
 import io.legado.app.data.entities.readRecord.ReadRecordDetail
@@ -87,7 +92,7 @@ val appDb by lazy {
 }
 
 @Database(
-    version = 105,
+    version = 106,
     exportSchema = true,
     entities = [
         Book::class, BookGroup::class, BookSource::class, BookChapter::class, ChapterIdentity::class,
@@ -99,7 +104,8 @@ val appDb by lazy {
         UrlRecord::class, DirectLinkUploadRule::class, UploadHistory::class,
         CoverGalleryGroup::class, CoverGalleryImage::class, SourceRecycleBin::class,
         HomepageModule::class, HomepageCustomSet::class,
-        AutoTaskRule::class,
+        AutoTaskRule::class, MagnetResourceEntity::class, MagnetFileEntity::class,
+        MagnetDownloadEntity::class, MagnetHistoryEntity::class,
     ],
     views = [BookSourcePart::class],
     autoMigrations = [
@@ -159,7 +165,8 @@ val appDb by lazy {
         AutoMigration(from = 100, to = 101),
         // 103：auto_task_rules 定时任务规则表，自动迁移
         AutoMigration(from = 102, to = 103),
-        // 103 -> 104 使用 DatabaseMigrations 中的显式迁移，避免依赖缺失的 104.json。
+        // 103 -> 104、104 -> 105、105 -> 106 使用 DatabaseMigrations 中的显式迁移，
+        // 避免依赖仓库未提交的 104.json / 105.json。
     ],
 )
 abstract class AppDatabase : RoomDatabase() {
@@ -194,6 +201,7 @@ abstract class AppDatabase : RoomDatabase() {
     abstract val homepageModuleDao: HomepageModuleDao
     abstract val homepageCustomSetDao: HomepageCustomSetDao
     abstract val autoTaskRuleDao: AutoTaskRuleDao
+    abstract val magnetCenterDao: MagnetCenterDao
 
     companion object {
 

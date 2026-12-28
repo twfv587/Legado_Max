@@ -1,0 +1,101 @@
+package io.legado.app.ui.video.magnet
+
+import android.content.Intent
+import android.os.Bundle
+import androidx.activity.viewModels
+import androidx.compose.runtime.Composable
+import androidx.lifecycle.Lifecycle
+import androidx.lifecycle.lifecycleScope
+import androidx.lifecycle.repeatOnLifecycle
+import io.legado.app.base.BaseComposeActivity
+import io.legado.app.ui.video.VideoPlayerActivity
+import io.legado.app.utils.toastOnUi
+import kotlinx.coroutines.launch
+
+/**
+ * 磁力中心入口：资源 / 下载 / 记录三页签。
+ *
+ * “我的”菜单、magnet scheme VIEW 和文本 SEND 都落到这里；外部链接只在
+ * 首次创建或 onNewIntent 时交给 ViewModel 添加一次，退出页面后资源、下载
+ * 任务和观看记录仍可从列表找回。
+ */
+class MagnetCenterActivity : BaseComposeActivity() {
+
+    private val viewModel: MagnetCenterViewModel by viewModels {
+        MagnetCenterViewModel.Factory
+    }
+
+    override fun onActivityCreated(savedInstanceState: Bundle?) {
+        lifecycleScope.launch {
+            repeatOnLifecycle(Lifecycle.State.STARTED) {
+                viewModel.events.collect { event ->
+                    when (event) {
+                        is MagnetCenterEvent.Toast -> {
+                            if (event.args.isEmpty()) {
+                                toastOnUi(event.resId)
+                            } else {
+                                toastOnUi(
+                                    getString(event.resId, *event.args.toTypedArray())
+                                )
+                            }
+                        }
+
+                        is MagnetCenterEvent.Play -> {
+                            startActivity(
+                                Intent(
+                                    this@MagnetCenterActivity,
+                                    VideoPlayerActivity::class.java,
+                                ).apply {
+                                    putExtra("videoUrl", event.request.url)
+                                    putExtra("videoTitle", event.request.title)
+                                    putExtra(
+                                        VideoPlayerActivity.EXTRA_MAGNET_STREAM_GENERATION,
+                                        event.request.generation,
+                                    )
+                                    putExtra(
+                                        VideoPlayerActivity.EXTRA_MAGNET_START_POSITION,
+                                        event.request.startPositionMs,
+                                    )
+                                }
+                            )
+                        }
+                    }
+                }
+            }
+        }
+        if (savedInstanceState == null) {
+            viewModel.handleExternalLink(extractMagnetLink(intent))
+        }
+    }
+
+    override fun onNewIntent(intent: Intent) {
+        super.onNewIntent(intent)
+        setIntent(intent)
+        viewModel.handleExternalLink(extractMagnetLink(intent))
+    }
+
+    @Composable
+    override fun ComposeContent() {
+        MagnetCenterScreen(
+            viewModel = viewModel,
+            onBackClick = { finish() },
+        )
+    }
+
+    private fun extractMagnetLink(intent: Intent?): String? {
+        if (intent == null) return null
+        val candidates = listOfNotNull(
+            intent.dataString,
+            intent.getStringExtra(Intent.EXTRA_TEXT),
+        )
+        return candidates.firstNotNullOfOrNull { text ->
+            val trimmed = text.trim()
+            val start = trimmed.indexOf("magnet:?", ignoreCase = true)
+            if (start < 0) {
+                null
+            } else {
+                trimmed.substring(start).substringBefore('\n').substringBefore(' ').trim()
+            }
+        }
+    }
+}

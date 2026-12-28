@@ -127,12 +127,12 @@
         <activity
             android:name="io.legado.app.ui.book.audio.AudioPlayActivity"
             android:launchMode="singleTask" />
-        <!-- 磁力链接解析与视频文件选择 -->
+        <!-- 磁力中心：资源 / 下载 / 记录 -->
         <activity
-            android:name=".ui.video.magnet.MagnetPlaybackActivity"
+            android:name=".ui.video.magnet.MagnetCenterActivity"
             android:exported="true"
             android:launchMode="singleTop"
-            android:label="@string/magnet_playback">
+            android:label="@string/magnet_center">
             <intent-filter>
                 <action android:name="android.intent.action.VIEW" />
                 <category android:name="android.intent.category.DEFAULT" />

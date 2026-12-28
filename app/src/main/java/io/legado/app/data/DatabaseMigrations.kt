@@ -21,7 +21,8 @@ object DatabaseMigrations {
             migration_35_36, migration_36_37, migration_37_38, migration_38_39,
             migration_39_40, migration_40_41, migration_41_42, migration_42_43,
             migration_95_96, migration_96_97, migration_97_98, migration_98_99,
-            migration_99_100, migration_101_102, migration_103_104, migration_104_105
+            migration_99_100, migration_101_102, migration_103_104, migration_104_105,
+            migration_105_106
         )
     }
 
@@ -744,6 +745,137 @@ object DatabaseMigrations {
     (instr(ifnull(mainJs, ''), 'getExploreCategories') > 0) hasDynamicExplore,
     eventListener, bookSourceType
     from book_sources"""
+            )
+        }
+    }
+
+
+    /**
+     * 105 -> 106: 新增磁力中心四张表（资源、文件目录、下载任务、观看记录）。
+     *
+     * 旧 MagnetTaskStore 的 SharedPreferences 记录不在 Room 迁移里读取：迁移只建表，
+     * 业务层首次进入磁力中心/后台宿主启动时做一次性导入，失败可重试且不阻塞开库。
+     * SQL 必须与 MagnetCenterEntities 的字段、索引和外键保持一致。
+     */
+    private val migration_105_106 = object : Migration(105, 106) {
+        override fun migrate(db: SupportSQLiteDatabase) {
+            db.execSQL(
+                """CREATE TABLE IF NOT EXISTS `magnet_resources` (
+                    `id` TEXT NOT NULL,
+                    `v1Hash` TEXT,
+                    `v2Hash` TEXT,
+                    `magnetUri` TEXT NOT NULL,
+                    `displayName` TEXT,
+                    `totalSizeBytes` INTEGER NOT NULL,
+                    `fileCount` INTEGER NOT NULL,
+                    `metadataState` TEXT NOT NULL,
+                    `metadataError` TEXT,
+                    `createdAtMs` INTEGER NOT NULL,
+                    `updatedAtMs` INTEGER NOT NULL,
+                    `lastActiveAtMs` INTEGER NOT NULL,
+                    PRIMARY KEY(`id`)
+                )""".trimIndent()
+            )
+            db.execSQL(
+                "CREATE UNIQUE INDEX IF NOT EXISTS `index_magnet_resources_v1Hash` ON `magnet_resources` (`v1Hash`)"
+            )
+            db.execSQL(
+                "CREATE UNIQUE INDEX IF NOT EXISTS `index_magnet_resources_v2Hash` ON `magnet_resources` (`v2Hash`)"
+            )
+            db.execSQL(
+                "CREATE INDEX IF NOT EXISTS `index_magnet_resources_lastActiveAtMs` ON `magnet_resources` (`lastActiveAtMs`)"
+            )
+            db.execSQL(
+                """CREATE TABLE IF NOT EXISTS `magnet_files` (
+                    `id` TEXT NOT NULL,
+                    `resourceId` TEXT NOT NULL,
+                    `fileIndex` INTEGER NOT NULL,
+                    `relativePath` TEXT NOT NULL,
+                    `displayName` TEXT NOT NULL,
+                    `sizeBytes` INTEGER NOT NULL,
+                    `isVideo` INTEGER NOT NULL,
+                    `metadataUpdatedAtMs` INTEGER NOT NULL,
+                    PRIMARY KEY(`id`),
+                    FOREIGN KEY(`resourceId`) REFERENCES `magnet_resources`(`id`)
+                        ON UPDATE NO ACTION ON DELETE CASCADE
+                )""".trimIndent()
+            )
+            db.execSQL(
+                "CREATE UNIQUE INDEX IF NOT EXISTS `index_magnet_files_resourceId_fileIndex` ON `magnet_files` (`resourceId`, `fileIndex`)"
+            )
+            db.execSQL(
+                "CREATE INDEX IF NOT EXISTS `index_magnet_files_resourceId` ON `magnet_files` (`resourceId`)"
+            )
+            db.execSQL(
+                """CREATE TABLE IF NOT EXISTS `magnet_downloads` (
+                    `id` TEXT NOT NULL,
+                    `fileId` TEXT NOT NULL,
+                    `resourceId` TEXT NOT NULL,
+                    `fileIndex` INTEGER NOT NULL,
+                    `intent` TEXT NOT NULL,
+                    `status` TEXT NOT NULL,
+                    `desiredPaused` INTEGER NOT NULL,
+                    `downloadedBytes` INTEGER NOT NULL,
+                    `totalBytes` INTEGER NOT NULL,
+                    `lastError` TEXT,
+                    `pendingDelete` INTEGER NOT NULL,
+                    `createdAtMs` INTEGER NOT NULL,
+                    `updatedAtMs` INTEGER NOT NULL,
+                    `completedAtMs` INTEGER,
+                    `lastProgressAtMs` INTEGER NOT NULL,
+                    PRIMARY KEY(`id`),
+                    FOREIGN KEY(`fileId`) REFERENCES `magnet_files`(`id`)
+                        ON UPDATE NO ACTION ON DELETE CASCADE,
+                    FOREIGN KEY(`resourceId`) REFERENCES `magnet_resources`(`id`)
+                        ON UPDATE NO ACTION ON DELETE CASCADE
+                )""".trimIndent()
+            )
+            db.execSQL(
+                "CREATE UNIQUE INDEX IF NOT EXISTS `index_magnet_downloads_fileId` ON `magnet_downloads` (`fileId`)"
+            )
+            db.execSQL(
+                "CREATE INDEX IF NOT EXISTS `index_magnet_downloads_resourceId` ON `magnet_downloads` (`resourceId`)"
+            )
+            db.execSQL(
+                "CREATE INDEX IF NOT EXISTS `index_magnet_downloads_status_desiredPaused` ON `magnet_downloads` (`status`, `desiredPaused`)"
+            )
+            db.execSQL(
+                "CREATE INDEX IF NOT EXISTS `index_magnet_downloads_updatedAtMs` ON `magnet_downloads` (`updatedAtMs`)"
+            )
+            db.execSQL(
+                """CREATE TABLE IF NOT EXISTS `magnet_histories` (
+                    `id` TEXT NOT NULL,
+                    `stableKey` TEXT NOT NULL,
+                    `fileId` TEXT,
+                    `resourceId` TEXT,
+                    `taskKeySnapshot` TEXT NOT NULL,
+                    `fileIndexSnapshot` INTEGER NOT NULL,
+                    `displayNameSnapshot` TEXT NOT NULL,
+                    `relativePathSnapshot` TEXT NOT NULL,
+                    `fileSizeBytesSnapshot` INTEGER NOT NULL,
+                    `positionMs` INTEGER NOT NULL,
+                    `durationMs` INTEGER NOT NULL,
+                    `lastPlayedAtMs` INTEGER NOT NULL,
+                    `finished` INTEGER NOT NULL,
+                    `availability` TEXT NOT NULL,
+                    PRIMARY KEY(`id`),
+                    FOREIGN KEY(`fileId`) REFERENCES `magnet_files`(`id`)
+                        ON UPDATE NO ACTION ON DELETE SET NULL,
+                    FOREIGN KEY(`resourceId`) REFERENCES `magnet_resources`(`id`)
+                        ON UPDATE NO ACTION ON DELETE SET NULL
+                )""".trimIndent()
+            )
+            db.execSQL(
+                "CREATE UNIQUE INDEX IF NOT EXISTS `index_magnet_histories_stableKey` ON `magnet_histories` (`stableKey`)"
+            )
+            db.execSQL(
+                "CREATE UNIQUE INDEX IF NOT EXISTS `index_magnet_histories_fileId` ON `magnet_histories` (`fileId`)"
+            )
+            db.execSQL(
+                "CREATE INDEX IF NOT EXISTS `index_magnet_histories_resourceId` ON `magnet_histories` (`resourceId`)"
+            )
+            db.execSQL(
+                "CREATE INDEX IF NOT EXISTS `index_magnet_histories_lastPlayedAtMs` ON `magnet_histories` (`lastPlayedAtMs`)"
             )
         }
     }

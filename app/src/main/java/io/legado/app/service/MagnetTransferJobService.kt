@@ -17,7 +17,7 @@ import io.legado.app.constant.AppLog
 import io.legado.app.constant.NotificationId
 import io.legado.app.torrent.MagnetTorrentEngine
 import io.legado.app.torrent.TorrentStreamServer
-import io.legado.app.ui.video.magnet.MagnetPlaybackActivity
+import io.legado.app.ui.video.magnet.MagnetCenterActivity
 import kotlinx.coroutines.CancellationException
 import kotlinx.coroutines.CoroutineScope
 import kotlinx.coroutines.Dispatchers
@@ -28,14 +28,14 @@ import kotlinx.coroutines.delay
 import kotlinx.coroutines.isActive
 import kotlinx.coroutines.launch
 import kotlinx.coroutines.withContext
-import java.io.File
 
 /**
  * Android 14+ 的用户主动数据传输任务。
  *
  * 相比 dataSync 前台服务，它不受 Android 15 的 6 小时 dataSync 配额限制。
- * Job 循环以 [MagnetTaskStore] 的逐任务记录为准：暂停、选中文件和完成状态都按任务应用，
- * 单条坏任务只记录失败并跳过，不毒化其他任务；全部任务进入终态/待选状态后主动结束 Job。
+ * Job 循环以 Room 中的资源/下载意图为准，经 [MagnetCenterCoordinator] 同步
+ * wanted set 并节流落盘进度；全部任务进入终态/待选状态后主动结束 Job。
+ * 播放流活跃时后台宿主停止不挂起正在播放的任务（引擎侧豁免）。
  */
 class MagnetTransferJobService : JobService() {
 
@@ -60,79 +60,16 @@ class MagnetTransferJobService : JobService() {
                     AppLog.put("磁力后台任务不受当前设备支持", null, true)
                     return@launch
                 }
-                if (!MagnetTorrentEngine.isStarted()) {
-                    MagnetTorrentEngine.start()
-                }
-                MagnetTorrentEngine.resumeFromSuspend()
-
-                val failedTaskKeys = mutableSetOf<String>()
                 while (isActive) {
-                    val records = MagnetTaskStore.getAllRecords(this@MagnetTransferJobService)
-                    if (records.isEmpty()) break
-                    val snapshotByKey = MagnetTorrentEngine.taskSnapshots()
-                        .associateBy { it.taskKey }
-
-                    records.forEach { record ->
-                        if (record.taskKey in failedTaskKeys) return@forEach
-                        // 终态失败不靠周期同步自动重试，用户显式恢复后 phase 才会变化。
-                        if (snapshotByKey[record.taskKey]?.phase ==
-                            MagnetTorrentEngine.Phase.FAILED
-                        ) {
-                            return@forEach
-                        }
-                        try {
-                            MagnetTorrentEngine.addMagnet(
-                                magnetUri = record.magnetUri,
-                                saveDirectory = File(filesDir, "magnet_torrents"),
-                                selectedFile = record.selectedFile,
-                                selectionUpdatedAtMs = record.selectionUpdatedAtMs,
-                                paused = record.paused,
-                                completed = record.completed,
-                                stateUpdatedAtMs = record.updatedAtMs,
-                            )
-                        } catch (error: Throwable) {
-                            if (error is CancellationException) throw error
-                            failedTaskKeys += record.taskKey
-                            AppLog.put(
-                                "磁力任务启动失败，已跳过该任务: ${error.localizedMessage}",
-                                error,
-                                true,
-                            )
-                        }
-                    }
-
-                    // 同步引擎终态到持久化记录，重启后不重复做种/不误判完成。
-                    val recordsByKey = records.associateBy { it.taskKey }
-                    MagnetTorrentEngine.taskSnapshots().forEach { snapshot ->
-                        if (snapshot.phase == MagnetTorrentEngine.Phase.COMPLETED &&
-                            recordsByKey[snapshot.taskKey]?.completed != true
-                        ) {
-                            MagnetTaskStore.setTaskCompleted(
-                                this@MagnetTransferJobService,
-                                snapshot.taskKey,
-                                completed = true,
-                            )
-                        }
-                    }
-
-                    val snapshots = MagnetTorrentEngine.taskSnapshots()
-                    val hasActiveWork = records.any { record ->
-                        if (record.paused) return@any false
-                        if (record.taskKey in failedTaskKeys) return@any false
-                        val snapshot = snapshots.firstOrNull { it.taskKey == record.taskKey }
-                        when (snapshot?.phase) {
-                            MagnetTorrentEngine.Phase.WAITING_METADATA,
-                            MagnetTorrentEngine.Phase.DOWNLOADING,
-                            null -> true
-                            // 已完成任务重启后仍需拿回元数据才能展示/播放。
-                            MagnetTorrentEngine.Phase.COMPLETED -> !snapshot.hasMetadata
-                            else -> false
-                        }
-                    }
-                    if (!hasActiveWork) {
-                        // 添加失败可能是瞬时错误，请求系统退避重调度而非永久停摆。
-                        needsReschedule = failedTaskKeys.isNotEmpty() &&
-                            records.any { !it.paused && !it.completed }
+                    MagnetCenterCoordinator.syncEngineFromStore(
+                        this@MagnetTransferJobService,
+                        clearSuspend = true,
+                    )
+                    MagnetCenterCoordinator.persistRuntime(this@MagnetTransferJobService)
+                    if (!MagnetCenterCoordinator.hasActiveWork(
+                            this@MagnetTransferJobService
+                        )
+                    ) {
                         break
                     }
                     delay(2_000L)
@@ -159,7 +96,7 @@ class MagnetTransferJobService : JobService() {
             -1
         }
         // 用户从系统任务管理器停止 UIDT 后不能擅自重新调度；把期望状态落为暂停，
-        // 活跃本地流也不享受播放豁免。用户下次主动播放单个任务时只恢复该任务。
+        // 活跃本地流也不享受播放豁免。用户下次主动播放单个文件时只恢复该文件。
         val stoppedByUser = stopReason == JobParameters.STOP_REASON_USER
         AppLog.putDebug(
             "[磁力后台诊断] UIDT Job onStopJob：stopReason=$stopReason, " +
@@ -167,17 +104,23 @@ class MagnetTransferJobService : JobService() {
                 "hasActiveStream=${TorrentStreamServer.hasActiveStream()}"
         )
         if (stoppedByUser) {
-            MagnetTaskStore.setAllPaused(this, paused = true)
+            serviceScope.launch {
+                runCatching {
+                    MagnetCenterCoordinator.pauseAll(this@MagnetTransferJobService)
+                }
+            }
             MagnetTorrentEngine.pauseAll()
             MagnetTorrentEngine.suspendAll("uidt_user_stop")
             return false
         }
         // 系统约束停止不等于用户暂停：非播放任务挂起，活跃流继续等待分块。
         MagnetTorrentEngine.suspendAll("uidt_stop_$stopReason")
-        val hasUnfinished = MagnetTaskStore.getAllRecords(this).any {
-            !it.paused && !it.completed
+        // 是否重调度由 Room 意图决定；这里同步读引擎快照做快速判断，
+        // 避免在 onStopJob 主线程阻塞读库。无引擎任务时不重调度。
+        return MagnetTorrentEngine.taskSnapshots().any {
+            it.phase == MagnetTorrentEngine.Phase.WAITING_METADATA ||
+                it.phase == MagnetTorrentEngine.Phase.DOWNLOADING
         }
-        return hasUnfinished
     }
 
     override fun onDestroy() {
@@ -201,7 +144,7 @@ class MagnetTransferJobService : JobService() {
             PendingIntent.getActivity(
                 this,
                 NotificationId.MagnetDownloadService,
-                Intent(this, MagnetPlaybackActivity::class.java),
+                Intent(this, MagnetCenterActivity::class.java),
                 PendingIntent.FLAG_UPDATE_CURRENT or PendingIntent.FLAG_IMMUTABLE,
             ),
         )
