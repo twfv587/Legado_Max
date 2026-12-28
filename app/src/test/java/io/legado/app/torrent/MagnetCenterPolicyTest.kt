@@ -170,9 +170,19 @@ class MagnetCenterPolicyTest {
     }
 
     @Test
-    fun publicTrackersOnlyWhenUserEnabledAndNotPrivate() {
+    fun publicTrackersDefaultOnOptOutAndPrivate() {
         val own = listOf("udp://tracker.example.com:6969/announce")
-        // 默认关闭：不加入公共 tracker
+        // 默认开启：无自带 tracker 且未关闭时使用
+        assertTrue(
+            MagnetCenterPolicy.shouldUsePublicTrackers(emptyList(), optOut = false, isPrivate = false)
+        )
+        assertFalse(
+            MagnetCenterPolicy.shouldUsePublicTrackers(emptyList(), optOut = true, isPrivate = false)
+        )
+        assertFalse(
+            MagnetCenterPolicy.shouldUsePublicTrackers(own, optOut = false, isPrivate = false)
+        )
+        // 关闭后不加入公共 tracker
         assertEquals(
             own,
             MagnetCenterPolicy.mergeTrackers(own, publicTrackerEnabled = false, isPrivate = false),
