@@ -57,6 +57,7 @@ fun MagnetResourceCard(
     onDownloadFile: (MagnetResourceFileItem) -> Unit,
     onDeleteResource: () -> Unit,
     onRetryResource: () -> Unit,
+    onEnablePublicTrackers: () -> Unit,
 ) {
     Card(
         modifier = Modifier.fillMaxWidth(),
@@ -160,6 +161,29 @@ fun MagnetResourceCard(
                     modifier = Modifier.heightIn(min = AppDimens.magnetActionMinHeight),
                 ) {
                     Text(stringResource(R.string.magnet_retry_metadata))
+                }
+                if (item.linkTrackerCount == 0 && !item.publicTrackersEnabled) {
+                    OutlinedButton(
+                        onClick = onEnablePublicTrackers,
+                        enabled = supportedDevice &&
+                            "public-tracker-${item.id}" !in busyKeys,
+                        modifier = Modifier.heightIn(
+                            min = AppDimens.magnetActionMinHeight
+                        ),
+                    ) {
+                        Text(stringResource(R.string.magnet_public_tracker_enable))
+                    }
+                    Text(
+                        text = stringResource(R.string.magnet_public_tracker_hint),
+                        style = MaterialTheme.typography.bodySmall,
+                        color = MaterialTheme.colorScheme.onSurfaceVariant,
+                    )
+                } else if (item.publicTrackersEnabled) {
+                    Text(
+                        text = stringResource(R.string.magnet_public_tracker_enabled),
+                        style = MaterialTheme.typography.bodySmall,
+                        color = MaterialTheme.colorScheme.onSurfaceVariant,
+                    )
                 }
             }
             if (item.metadataState == MagnetMetadataState.READY) {
