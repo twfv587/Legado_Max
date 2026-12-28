@@ -97,7 +97,7 @@ abstract class MagnetCenterDao {
         UPDATE magnet_downloads
         SET desiredPaused = 1,
             status = 'PAUSED',
-            updatedAtMs = :now
+            updatedAtMs = MAX(:now, updatedAtMs + 1)
         WHERE pendingDelete = 0
           AND status != 'COMPLETED'
         """,

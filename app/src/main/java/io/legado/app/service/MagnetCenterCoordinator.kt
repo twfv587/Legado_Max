@@ -735,6 +735,16 @@ object MagnetCenterCoordinator {
         require(file.resourceId == resource.id) { "文件不属于该磁力资源" }
         val now = System.currentTimeMillis()
         val existing = data.downloadByFileId(file.id)
+        // 在检查完成文件前先迁移旧共享目录中可明确归属的文件，避免把旧版已完成文件
+        // 误判为缺失并将已保存进度重置为 0。
+        withContext(Dispatchers.IO) {
+            migrateLegacyFiles(
+                context,
+                resource,
+                data.files.filter { it.resourceId == resource.id },
+                data.files,
+            )
+        }
         val physicalFile = physicalFile(context, resource, file.relativePath)
         val completedStillPresent = existing?.isCompleted == true &&
             physicalFile.isFile && physicalFile.length() >= file.sizeBytes
