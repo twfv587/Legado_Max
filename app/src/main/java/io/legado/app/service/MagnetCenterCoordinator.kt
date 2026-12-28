@@ -197,7 +197,18 @@ object MagnetCenterCoordinator {
                             v2Hash = record.parsed.v2Hash,
                             magnetUri = record.magnetUri,
                             displayName = record.parsed.displayName,
-                            metadataState = MagnetMetadataState.WAITING,
+                            // 旧任务若明确处于暂停且没有选中文件，不能在导入后
+                            // 被“无文件任务的 WAITING 资源”逻辑自动重新激活。
+                            metadataState = if (record.paused && record.selectedFile == null) {
+                                MagnetMetadataState.FAILED
+                            } else {
+                                MagnetMetadataState.WAITING
+                            },
+                            metadataError = if (record.paused && record.selectedFile == null) {
+                                "旧任务已暂停，需要用户手动恢复"
+                            } else {
+                                null
+                            },
                             createdAtMs = record.updatedAtMs.takeIf { it > 0L } ?: now,
                             updatedAtMs = record.updatedAtMs.takeIf { it > 0L } ?: now,
                             lastActiveAtMs = record.updatedAtMs.takeIf { it > 0L } ?: now,
