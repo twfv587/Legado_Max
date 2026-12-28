@@ -56,6 +56,7 @@ fun MagnetResourceCard(
     onPlayFile: (MagnetResourceFileItem) -> Unit,
     onDownloadFile: (MagnetResourceFileItem) -> Unit,
     onDeleteResource: () -> Unit,
+    onRetryResource: () -> Unit,
 ) {
     Card(
         modifier = Modifier.fillMaxWidth(),
@@ -149,6 +150,17 @@ fun MagnetResourceCard(
                     style = MaterialTheme.typography.bodySmall,
                     color = MaterialTheme.colorScheme.error,
                 )
+            }
+            if (item.metadataState == MagnetMetadataState.WAITING ||
+                item.metadataState == MagnetMetadataState.FAILED
+            ) {
+                OutlinedButton(
+                    onClick = onRetryResource,
+                    enabled = supportedDevice && "retry-${item.id}" !in busyKeys,
+                    modifier = Modifier.heightIn(min = AppDimens.magnetActionMinHeight),
+                ) {
+                    Text(stringResource(R.string.magnet_retry_metadata))
+                }
             }
             if (item.metadataState == MagnetMetadataState.READY) {
                 Text(

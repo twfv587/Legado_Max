@@ -33,6 +33,7 @@ import org.libtorrent4j.alerts.PeerConnectAlert
 import org.libtorrent4j.alerts.PeerDisconnectedAlert
 import org.libtorrent4j.alerts.TorrentErrorAlert
 import org.libtorrent4j.alerts.TorrentFinishedAlert
+import org.libtorrent4j.swig.settings_pack
 import org.libtorrent4j.swig.torrent_flags_t
 import java.io.File
 import java.util.Locale
@@ -212,6 +213,7 @@ object MagnetTorrentEngine {
         var lastHandleRecoveryAttemptAtMs: Long = 0L
         var lastHandleRecoveryError: String? = null
         var backgroundSuspended: Boolean = false
+        var lastMetadataNudgeAtMs: Long = 0L
 
         val taskKey: String get() = parsed.taskKey
         val magnetUri: String get() = parsed.toMagnetUri()
@@ -308,7 +310,19 @@ object MagnetTorrentEngine {
                 )
 
                 override fun alert(alert: Alert<*>) {
-                    ioScope.launch { handleAlert(alert, generation) }
+                    // libtorrent alert 指针只在下一次 pop_alerts 前有效，回调返回后
+                    // 不能把 Alert 对象留到协程里再读。必须在回调线程同步提取
+                    // 类型/info-hash/message/handle，再把不可变快照交给串行队列。
+                    val snapshot = runCatching { extractAlert(alert) }
+                        .onFailure { error ->
+                            AppLog.put(
+                                "提取磁力引擎事件失败: ${error.localizedMessage}",
+                                error,
+                                true,
+                            )
+                        }
+                        .getOrNull() ?: return
+                    ioScope.launch { handleAlert(snapshot, generation) }
                 }
             }
 
@@ -321,6 +335,26 @@ object MagnetTorrentEngine {
                 val settings = SettingsPack().apply {
                     setEnableDht(true)
                     setEnableLsd(true)
+                    // 显式开启 TCP/uTP 双向连接，避免默认设置或 SessionParams
+                    // 覆盖后只剩一种传输；无 Tracker 时元数据只能靠 DHT/PEX
+                    // 找到的 peer，连接方式越完整越容易连上可交换元数据的节点。
+                    setBoolean(
+                        settings_pack.bool_types.enable_incoming_tcp.swigValue(),
+                        true,
+                    )
+                    setBoolean(
+                        settings_pack.bool_types.enable_outgoing_tcp.swigValue(),
+                        true,
+                    )
+                    setBoolean(
+                        settings_pack.bool_types.enable_incoming_utp.swigValue(),
+                        true,
+                    )
+                    setBoolean(
+                        settings_pack.bool_types.enable_outgoing_utp.swigValue(),
+                        true,
+                    )
+                    connectionsLimit(200)
                 }
                 manager.start(SessionParams(settings))
                 sessionManager = manager
@@ -615,25 +649,33 @@ object MagnetTorrentEngine {
                 backgroundSuspended = task.backgroundSuspended,
             )
         }
+        val handleValid = snapshot.handle
+            ?.let { runCatching { it.isValid() }.getOrDefault(false) } == true
         val status = snapshot.handle
-            ?.takeIf { it.isValid() }
+            ?.takeIf { handleValid }
             ?.let { runCatching { it.status() }.getOrNull() }
+        fun <T> statusValue(block: () -> T, fallback: T): T =
+            runCatching(block).getOrDefault(fallback)
         return Diagnostics(
             phase = snapshot.phase,
-            handleValid = snapshot.handle?.isValid() == true,
+            handleValid = handleValid,
             sessionStarted = snapshot.manager != null,
             trackerCount = snapshot.trackerCount,
-            peers = status?.numPeers() ?: 0,
-            seeds = status?.numSeeds() ?: 0,
-            connections = status?.numConnections() ?: 0,
-            knownPeers = status?.listPeers() ?: 0,
-            knownSeeds = status?.listSeeds() ?: 0,
+            peers = status?.let { statusValue({ it.numPeers() }, 0) } ?: 0,
+            seeds = status?.let { statusValue({ it.numSeeds() }, 0) } ?: 0,
+            connections = status?.let { statusValue({ it.numConnections() }, 0) } ?: 0,
+            knownPeers = status?.let { statusValue({ it.listPeers() }, 0) } ?: 0,
+            knownSeeds = status?.let { statusValue({ it.listSeeds() }, 0) } ?: 0,
             dhtNodes = snapshot.manager
                 ?.let { runCatching { it.dhtNodes() }.getOrDefault(0L) } ?: 0L,
-            downloadRateBytesPerSecond = status?.downloadRate() ?: 0,
-            uploadRateBytesPerSecond = status?.uploadRate() ?: 0,
-            announcingToDht = status?.announcingToDht() ?: false,
-            announcingToTrackers = status?.announcingToTrackers() ?: false,
+            downloadRateBytesPerSecond =
+                status?.let { statusValue({ it.downloadRate() }, 0) } ?: 0,
+            uploadRateBytesPerSecond =
+                status?.let { statusValue({ it.uploadRate() }, 0) } ?: 0,
+            announcingToDht =
+                status?.let { statusValue({ it.announcingToDht() }, false) } ?: false,
+            announcingToTrackers =
+                status?.let { statusValue({ it.announcingToTrackers() }, false) } ?: false,
             recoveryError = snapshot.recoveryError,
             backgroundSuspended = snapshot.backgroundSuspended,
         )
@@ -733,10 +775,28 @@ object MagnetTorrentEngine {
             }
         }
         return captures.map { capture ->
-            val handle = capture.handle?.takeIf { it.isValid() }
+            val handle = capture.handle
+                ?.takeIf { runCatching { it.isValid() }.getOrDefault(false) }
             val status = handle?.let { runCatching { it.status() }.getOrNull() }
+            val nativeHasMetadata = status
+                ?.let { runCatching { it.hasMetadata() }.getOrDefault(false) } == true
+            if (handle != null && nativeHasMetadata && !capture.hasMetadata) {
+                // MetadataReceived alert 可能迟到/丢失；native 已有元数据时直接补发布，
+                // 不能让页面永久停在等待元数据。
+                runCatching { publishMetadata(handle, sessionGeneration) }
+                    .onFailure { error ->
+                        AppLog.put(
+                            "补发布磁力元数据失败: ${error.localizedMessage}",
+                            error,
+                            true,
+                        )
+                    }
+            }
+            val hasMetadata = capture.hasMetadata || nativeHasMetadata
+            fun <T> statusValue(block: () -> T, fallback: T): T =
+                runCatching(block).getOrDefault(fallback)
             val fileProgress = handle
-                ?.takeIf { capture.hasMetadata }
+                ?.takeIf { hasMetadata }
                 ?.let { runCatching { it.fileProgress() }.getOrNull() }
             val files = capture.wanted.map { wanted ->
                 val total = wanted.selection.sizeBytes
@@ -769,24 +829,33 @@ object MagnetTorrentEngine {
             }
             RuntimeSnapshot(
                 taskKey = capture.taskKey,
-                phase = capture.phase,
-                hasMetadata = capture.hasMetadata,
-                handleValid = handle?.isValid() == true,
+                phase = if (hasMetadata && capture.phase == Phase.WAITING_METADATA) {
+                    Phase.READY
+                } else {
+                    capture.phase
+                },
+                hasMetadata = hasMetadata,
+                handleValid = handle
+                    ?.let { runCatching { it.isValid() }.getOrDefault(false) } == true,
                 sessionStarted = capture.manager != null,
                 trackerCount = capture.trackerCount,
-                peers = status?.numPeers() ?: 0,
-                seeds = status?.numSeeds() ?: 0,
-                connections = status?.numConnections() ?: 0,
-                knownPeers = status?.listPeers() ?: 0,
-                knownSeeds = status?.listSeeds() ?: 0,
+                peers = status?.let { statusValue({ it.numPeers() }, 0) } ?: 0,
+                seeds = status?.let { statusValue({ it.numSeeds() }, 0) } ?: 0,
+                connections = status?.let { statusValue({ it.numConnections() }, 0) } ?: 0,
+                knownPeers = status?.let { statusValue({ it.listPeers() }, 0) } ?: 0,
+                knownSeeds = status?.let { statusValue({ it.listSeeds() }, 0) } ?: 0,
                 dhtNodes = capture.manager
                     ?.let { runCatching { it.dhtNodes() }.getOrDefault(0L) } ?: 0L,
-                downloadRateBytesPerSecond = status?.downloadRate() ?: 0,
-                uploadRateBytesPerSecond = status?.uploadRate() ?: 0,
-                totalWantedDoneBytes = status?.totalWantedDone() ?: files.sumOf {
-                    it.downloadedBytes
-                },
-                totalWantedBytes = status?.totalWanted() ?: files.sumOf { it.totalBytes },
+                downloadRateBytesPerSecond =
+                    status?.let { statusValue({ it.downloadRate() }, 0) } ?: 0,
+                uploadRateBytesPerSecond =
+                    status?.let { statusValue({ it.uploadRate() }, 0) } ?: 0,
+                totalWantedDoneBytes =
+                    status?.let { statusValue({ it.totalWantedDone() }, -1L) }
+                        ?.takeIf { it >= 0L } ?: files.sumOf { it.downloadedBytes },
+                totalWantedBytes =
+                    status?.let { statusValue({ it.totalWanted() }, -1L) }
+                        ?.takeIf { it >= 0L } ?: files.sumOf { it.totalBytes },
                 files = files,
                 playbackFileIndex = capture.playbackFileIndex,
                 failedMessage = capture.failedMessage,
@@ -803,63 +872,201 @@ object MagnetTorrentEngine {
         return runtimeSnapshots().firstOrNull { it.taskKey == taskKey }
     }
 
-    private suspend fun handleAlert(alert: Alert<*>, generation: Long) {
-        try {
-            when (alert) {
-                is DhtBootstrapAlert -> AppLog.putDebug(
-                    "[磁力网络诊断] DHT 引导完成：${alert.message()}"
+    private data class AlertSnapshot(
+        val type: AlertType,
+        val infoHash: String = "",
+        val message: String = "",
+        val numPeers: Int = 0,
+        val handle: TorrentHandle? = null,
+    )
+
+    /** 在 libtorrent 回调线程同步提取；返回后不再持有 Alert 原生对象。 */
+    private fun extractAlert(alert: Alert<*>): AlertSnapshot {
+        fun handleHash(handle: TorrentHandle): String =
+            runCatching { handle.infoHash().toHex().lowercase(Locale.ROOT) }
+                .getOrDefault("")
+        return when (alert) {
+            is DhtBootstrapAlert -> AlertSnapshot(alert.type(), message = alert.message())
+            is DhtOutgoingGetPeersAlert -> AlertSnapshot(
+                alert.type(),
+                infoHash = alert.infoHash().toHex().lowercase(Locale.ROOT),
+            )
+            is DhtGetPeersReplyAlert -> AlertSnapshot(
+                alert.type(),
+                infoHash = alert.infoHash().toHex().lowercase(Locale.ROOT),
+                numPeers = alert.numPeers(),
+            )
+            is DhtErrorAlert -> AlertSnapshot(alert.type(), message = alert.message())
+            is PeerConnectAlert -> {
+                val handle = alert.handle()
+                AlertSnapshot(alert.type(), infoHash = handleHash(handle), handle = handle)
+            }
+            is PeerDisconnectedAlert -> {
+                val handle = alert.handle()
+                // 不保存 alert.message()：其中包含 Peer IP，且任务诊断不需要它。
+                AlertSnapshot(alert.type(), infoHash = handleHash(handle), handle = handle)
+            }
+            is MetadataReceivedAlert -> {
+                val handle = alert.handle()
+                AlertSnapshot(alert.type(), infoHash = handleHash(handle), handle = handle)
+            }
+            is TorrentFinishedAlert -> {
+                val handle = alert.handle()
+                AlertSnapshot(alert.type(), infoHash = handleHash(handle), handle = handle)
+            }
+            is TorrentErrorAlert -> {
+                val handle = alert.handle()
+                AlertSnapshot(
+                    alert.type(),
+                    infoHash = handleHash(handle),
+                    message = alert.message(),
+                    handle = handle,
                 )
-                is DhtOutgoingGetPeersAlert -> logTaskNetworkDiagnostic(
-                    infoHash = alert.infoHash().toHex().lowercase(Locale.ROOT),
+            }
+            is FileErrorAlert -> {
+                val handle = alert.handle()
+                AlertSnapshot(
+                    alert.type(),
+                    infoHash = handleHash(handle),
+                    message = alert.message(),
+                    handle = handle,
+                )
+            }
+            is MetadataFailedAlert -> {
+                val handle = alert.handle()
+                AlertSnapshot(
+                    alert.type(),
+                    infoHash = handleHash(handle),
+                    message = alert.message(),
+                    handle = handle,
+                )
+            }
+            else -> AlertSnapshot(
+                alert.type(),
+                message = runCatching { alert.message() }.getOrDefault(""),
+            )
+        }
+    }
+
+    private suspend fun handleAlert(snapshot: AlertSnapshot, generation: Long) {
+        try {
+            when (snapshot.type) {
+                AlertType.DHT_BOOTSTRAP -> AppLog.putDebug(
+                    "[磁力网络诊断] DHT 引导完成：${snapshot.message}"
+                )
+                AlertType.DHT_OUTGOING_GET_PEERS -> logTaskNetworkDiagnostic(
+                    infoHash = snapshot.infoHash,
                     kind = "DHT 查询",
                     detail = "已向 DHT 节点发出 get_peers 请求",
                 )
-                is DhtGetPeersReplyAlert -> logTaskNetworkDiagnostic(
-                    infoHash = alert.infoHash().toHex().lowercase(Locale.ROOT),
+                AlertType.DHT_GET_PEERS_REPLY -> logTaskNetworkDiagnostic(
+                    infoHash = snapshot.infoHash,
                     kind = "DHT 回复",
-                    detail = "收到候选 Peer=${alert.numPeers()}",
+                    detail = "收到候选 Peer=${snapshot.numPeers}",
                 )
-                is DhtErrorAlert -> AppLog.putDebug(
-                    "[磁力网络诊断] DHT 错误/警告：${alert.message()}"
+                AlertType.DHT_ERROR -> AppLog.putDebug(
+                    "[磁力网络诊断] DHT 错误/警告：${snapshot.message}"
                 )
-                is PeerConnectAlert -> logTaskNetworkDiagnostic(
-                    infoHash = runCatching { alert.handle().infoHash().toHex().lowercase(Locale.ROOT) }
-                        .getOrNull().orEmpty(),
+                AlertType.PEER_CONNECT -> logTaskNetworkDiagnostic(
+                    infoHash = snapshot.infoHash,
                     kind = "Peer 连接",
                     detail = "成功建立 Peer 连接",
                 )
-                is PeerDisconnectedAlert -> logTaskNetworkDiagnostic(
-                    infoHash = runCatching { alert.handle().infoHash().toHex().lowercase(Locale.ROOT) }
-                        .getOrNull().orEmpty(),
+                AlertType.PEER_DISCONNECTED -> logTaskNetworkDiagnostic(
+                    infoHash = snapshot.infoHash,
                     kind = "Peer 断开",
-                    detail = alert.message(),
+                    detail = "Peer 连接已断开",
                 )
-                is MetadataReceivedAlert -> publishMetadata(alert.handle(), generation)
-                is TorrentFinishedAlert -> markCompleted(alert.handle(), generation)
-                is TorrentErrorAlert -> markFailed(
-                    alert.handle(),
-                    generation,
-                    alert.message(),
-                    recoverable = false,
-                )
-                is FileErrorAlert -> markFailed(
-                    alert.handle(),
-                    generation,
-                    alert.message(),
-                    recoverable = false,
-                )
-                is MetadataFailedAlert -> markFailed(
-                    alert.handle(),
-                    generation,
-                    alert.message(),
-                    recoverable = true,
-                )
+                AlertType.METADATA_RECEIVED ->
+                    snapshot.handle?.let { publishMetadata(it, generation) }
+                AlertType.TORRENT_FINISHED ->
+                    snapshot.handle?.let { markCompleted(it, generation) }
+                AlertType.TORRENT_ERROR, AlertType.FILE_ERROR ->
+                    snapshot.handle?.let {
+                        markFailed(it, generation, snapshot.message, recoverable = false)
+                    }
+                AlertType.METADATA_FAILED ->
+                    snapshot.handle?.let {
+                        markFailed(it, generation, snapshot.message, recoverable = true)
+                    }
                 else -> Unit
             }
         } catch (error: Throwable) {
             if (error is CancellationException) throw error
-            // alert 处理失败不能拖垮引擎；任务身份不明时不向 UI 发无归属事件。
+            AppLog.put(
+                "处理磁力引擎事件失败: ${error.localizedMessage}",
+                error,
+                true,
+            )
         }
+    }
+
+    /**
+     * 前台/宿主周期同步时恢复等待元数据的任务，并节流重新 announce。
+     *
+     * 只清该任务的后台挂起与宿主级标记，不批量唤醒其他任务；用户暂停、
+     * 终态失败或已完成文件任务不被擅自恢复。native 已有元数据但事件丢失时
+     * 直接补发布。无 Tracker 时只走 DHT/LSD/PEX，不注入公共 tracker。
+     */
+    fun resumeAndNudgeMetadata(taskKey: String) {
+        val handleToPublish: TorrentHandle?
+        val generation: Long
+        synchronized(lock) {
+            val task = findTaskLocked(taskKey) ?: return
+            if (task.metadata != null || task.desiredPaused ||
+                task.failedMessage != null
+            ) {
+                return
+            }
+            val allWantedPausedOrCompleted = task.wantedFiles.isNotEmpty() &&
+                task.wantedFiles.values.all { it.desiredPaused || it.completed }
+            if (allWantedPausedOrCompleted) return
+            backgroundHostSuspended = false
+            task.backgroundSuspended = false
+            val handle = recoverHandleLocked(task) ?: return
+            applyPauseStateLocked(task, handle)
+            val now = SystemClock.elapsedRealtime()
+            val millisSinceLast = if (task.lastMetadataNudgeAtMs == 0L) {
+                Long.MAX_VALUE
+            } else {
+                now - task.lastMetadataNudgeAtMs
+            }
+            if (!MagnetCenterPolicy.shouldNudgeMetadata(
+                    hasMetadata = false,
+                    desiredPaused = task.desiredPaused,
+                    terminalFailed = task.failedMessage != null,
+                    backgroundSuspended = task.backgroundSuspended,
+                    millisSinceLastNudge = millisSinceLast,
+                )
+            ) {
+                return
+            }
+            task.lastMetadataNudgeAtMs = now
+            generation = sessionGeneration
+            val status = runCatching { handle.status() }.getOrNull()
+            val nativeHasMetadata = status
+                ?.let { runCatching { it.hasMetadata() }.getOrDefault(false) } == true
+            handleToPublish = if (nativeHasMetadata) handle else null
+            if (!nativeHasMetadata) {
+                runCatching { handle.resume() }
+                runCatching { handle.forceDHTAnnounce() }
+                runCatching { handle.forceLSDAnnounce() }
+                if (task.parsed.trackers.isNotEmpty()) {
+                    runCatching { handle.forceReannounce() }
+                }
+                val peers = status?.let { runCatching { it.numPeers() }.getOrDefault(0) } ?: 0
+                val knownPeers =
+                    status?.let { runCatching { it.listPeers() }.getOrDefault(0) } ?: 0
+                val paused = status?.let { runCatching { it.isPaused() }.getOrDefault(false) }
+                    ?: false
+                AppLog.putDebug(
+                    "[磁力网络诊断] 元数据等待重新 announce：task=${task.taskKey}, " +
+                        "peers=$peers, knownPeers=$knownPeers, " +
+                        "trackers=${task.parsed.trackers.size}, paused=$paused"
+                )
+            }
+        }
+        handleToPublish?.let { publishMetadata(it, generation) }
     }
 
     /**
@@ -1125,6 +1332,7 @@ object MagnetTorrentEngine {
             val now = System.currentTimeMillis()
             if (explicitResume && !wanted.desiredPaused && !wanted.completed) {
                 task.failedMessage = null
+                backgroundHostSuspended = false
                 task.backgroundSuspended = false
                 task.desiredPaused = false
                 task.desiredPausedUpdatedAtMs = now
@@ -1177,6 +1385,7 @@ object MagnetTorrentEngine {
             task.wantedUpdatedAtMs = now
             if (!paused) {
                 task.failedMessage = null
+                backgroundHostSuspended = false
                 task.backgroundSuspended = false
                 task.desiredPaused = false
                 task.desiredPausedUpdatedAtMs = now
@@ -1542,6 +1751,7 @@ object MagnetTorrentEngine {
             task.wantedUpdatedAtMs = task.desiredPausedUpdatedAtMs
             if (!paused) {
                 task.failedMessage = null
+                backgroundHostSuspended = false
                 // 只清该任务的后台挂起；调度失败时前台播放仍可继续，
                 // 其他任务不因单任务恢复而被擅自唤醒。
                 task.backgroundSuspended = false

@@ -119,6 +119,17 @@ class MagnetTransferJobService : JobService() {
             MagnetTorrentEngine.suspendAll("uidt_user_stop")
             return false
         }
+        if (!MagnetCenterPolicy.shouldSuspendOnUidtStop(
+                stopReason,
+                MagnetCenterCoordinator.isHostWorkDesired(),
+            )
+        ) {
+            // 同 JOB_ID 重新调度取消旧 Job：新 Job 已接管，不能误挂起元数据任务。
+            AppLog.putDebug(
+                "[磁力后台诊断] UIDT 旧 Job 被新调度取消，跳过挂起等待新宿主接管"
+            )
+            return false
+        }
         // 系统约束停止不等于用户暂停：非播放任务挂起，活跃流继续等待分块。
         MagnetTorrentEngine.suspendAll("uidt_stop_$stopReason")
         // 是否重调度由 Room 意图决定；这里同步读引擎快照做快速判断，
@@ -189,6 +200,9 @@ class MagnetTransferJobService : JobService() {
             return try {
                 val scheduler = context.getSystemService(JobScheduler::class.java)
                     ?: return false
+                // 同 ID 重复 schedule 会取消正在运行的旧 Job 并触发 onStopJob；
+                // 已有 pending/running Job 时直接复用，避免元数据任务被反复挂起。
+                if (scheduler.getPendingJob(JOB_ID) != null) return true
                 val jobInfo = JobInfo.Builder(
                     JOB_ID,
                     ComponentName(context, MagnetTransferJobService::class.java),

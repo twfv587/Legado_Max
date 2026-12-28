@@ -78,6 +78,16 @@ class MagnetCenterActivity : BaseComposeActivity() {
         }
     }
 
+    override fun onDestroy() {
+        // 区分用户返回、配置重建与进程/Activity 被系统回收；偶尔退回首页时
+        // 可结合 isFinishing 判断是 finish 还是任务栈/进程问题。
+        AppLog.putDebug(
+            "[磁力中心诊断] Activity onDestroy：isFinishing=$isFinishing, " +
+                "isChangingConfigurations=$isChangingConfigurations, taskId=$taskId"
+        )
+        super.onDestroy()
+    }
+
     override fun onNewIntent(intent: Intent) {
         super.onNewIntent(intent)
         setIntent(intent)

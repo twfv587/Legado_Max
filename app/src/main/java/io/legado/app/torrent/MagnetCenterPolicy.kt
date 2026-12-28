@@ -78,6 +78,25 @@ internal object MagnetCenterPolicy {
     fun shouldSuspendOnHostDestroy(hostWorkDesired: Boolean): Boolean =
         !hostWorkDesired
 
+    /**
+     * UIDT 同 JOB_ID 重新调度会先以 STOP_REASON_CANCELLED_BY_APP(1) 停止旧 Job。
+     * 这不是系统约束停止，也不是用户停止；若此时仍有工作意图，不能 suspendAll，
+     * 否则刚添加的元数据任务会被旧 Job 误暂停。用户停止走单独的暂停落库路径。
+     */
+    fun shouldSuspendOnUidtStop(stopReason: Int, hostWorkDesired: Boolean): Boolean =
+        !(stopReason == 1 && hostWorkDesired)
+
+    /** 等待元数据时是否应重新 announce；节流避免周期同步高频打扰 DHT/Tracker。 */
+    fun shouldNudgeMetadata(
+        hasMetadata: Boolean,
+        desiredPaused: Boolean,
+        terminalFailed: Boolean,
+        backgroundSuspended: Boolean,
+        millisSinceLastNudge: Long,
+        intervalMs: Long = 30_000L,
+    ): Boolean = !hasMetadata && !desiredPaused && !terminalFailed &&
+        !backgroundSuspended && millisSinceLastNudge >= intervalMs
+
     /** 全部 wanted 文件完成时才允许暂停整个 torrent 停止做种。 */
     fun allWantedCompleted(wantedFiles: Collection<WantedFileState>): Boolean =
         wantedFiles.isNotEmpty() && wantedFiles.all { it.completed }

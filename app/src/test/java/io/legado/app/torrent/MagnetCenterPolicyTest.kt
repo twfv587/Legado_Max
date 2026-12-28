@@ -89,6 +89,54 @@ class MagnetCenterPolicyTest {
     }
 
     @Test
+    fun uidtReplacementDoesNotSuspendActiveMetadataWork() {
+        // STOP_REASON_CANCELLED_BY_APP = 1：同 JOB_ID 重新调度取消旧 Job。
+        assertFalse(MagnetCenterPolicy.shouldSuspendOnUidtStop(1, true))
+        assertTrue(MagnetCenterPolicy.shouldSuspendOnUidtStop(1, false))
+        assertTrue(MagnetCenterPolicy.shouldSuspendOnUidtStop(6, true))
+    }
+
+    @Test
+    fun metadataNudgeIsThrottledAndRespectsPauseAndFailure() {
+        assertTrue(
+            MagnetCenterPolicy.shouldNudgeMetadata(
+                hasMetadata = false,
+                desiredPaused = false,
+                terminalFailed = false,
+                backgroundSuspended = false,
+                millisSinceLastNudge = 30_000L,
+            )
+        )
+        assertFalse(
+            MagnetCenterPolicy.shouldNudgeMetadata(
+                hasMetadata = false,
+                desiredPaused = false,
+                terminalFailed = false,
+                backgroundSuspended = false,
+                millisSinceLastNudge = 1_000L,
+            )
+        )
+        assertFalse(
+            MagnetCenterPolicy.shouldNudgeMetadata(
+                hasMetadata = false,
+                desiredPaused = true,
+                terminalFailed = false,
+                backgroundSuspended = false,
+                millisSinceLastNudge = Long.MAX_VALUE,
+            )
+        )
+        assertFalse(
+            MagnetCenterPolicy.shouldNudgeMetadata(
+                hasMetadata = true,
+                desiredPaused = false,
+                terminalFailed = false,
+                backgroundSuspended = false,
+                millisSinceLastNudge = Long.MAX_VALUE,
+            )
+        )
+    }
+
+    @Test
     fun etaOnlyWhenRateAndRemainingAreReliable() {
         assertEquals(10L, MagnetCenterPolicy.etaSeconds(0L, 100L, 10L))
         assertEquals(0L, MagnetCenterPolicy.etaSeconds(100L, 100L, 10L))

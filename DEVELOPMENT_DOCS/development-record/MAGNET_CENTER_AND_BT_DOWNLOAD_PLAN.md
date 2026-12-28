@@ -1,6 +1,6 @@
 # 磁力中心与 BT 下载管理功能规划
 
-> 文档状态：磁力中心第一版已实现并构建成功，真机发现“等待元数据”回归后已修复，待重新构建与真机复测（未验证前不标记为已验证）
+> 文档状态：磁力中心第一版已实现；新包真机仍出现无 Tracker 资源等待元数据、偶尔退回首页，已做第二轮稳定性修复，待 CI/构建与真机复测（未验证前不标记为已验证）
 > 目标分支：`feat/magnet-center`（磁力中心独立分支；未经用户明确要求不得合并到 `main` 或 `bookshelf-new-work-cards-dev`）
 > 最后整理：2026-12-28
 > 本文是后续磁力播放、BT 下载、观看记录和本地文件管理的统一需求依据。聊天中的补充需求应先同步到本文，再进入实现。
@@ -26,6 +26,8 @@
 - [ ] 普通视频、后台音频、书架阅读与缓存隔离回归。
 
 ### 本轮执行记录
+- 2026-12-28 真机新包证据：无 Tracker 资源 Peers 1、已知节点 147、DHT 60、速度 2.19 kb/s 仍等待元数据；日志出现 UIDT `onStopJob stopReason=1` 后 DHT get_peers/Peer 连接，偶尔退回 App 首页。补充日志出现 AutoTask `BOOT_COMPLETED` 恢复与两次 DHT bootstrap complete，无崩溃堆栈。代码核对：AutoTask 只重排闹钟、不 finish Activity；BOOT_COMPLETED 不能直接等同手机重启，DHT bootstrap 两次也不能证明 session 重建。
+- 2026-12-28 第二轮修复（待 CI/真机验证）：libtorrent alert 在回调线程同步提取快照，不再跨协程持有原生 Alert；UIDT 同 JOB_ID 已有 pending/running Job 时复用不重调度，旧 Job 被新调度取消时不挂起活跃元数据任务；周期同步恢复等待元数据任务并每 30 秒节流 force DHT/LSD/Tracker announce，native 已有元数据但事件丢失时补发布；显式 TCP/uTP 双向连接；ViewModel 数据订阅/ticker/状态合并异常兜底，Activity onDestroy 记录 isFinishing/配置重建/taskId；资源卡增加“重新获取种子信息”。不注入公共 tracker。
 - 2026-12-28：重新核对分支 HEAD 为 `cae4ed3edf189fbb9271d0ceb2a77d101f26e946`，PR #7 仍为 open，目标分支为 `feat/magnet-center`。
 - 2026-12-28：启动 DAO 防级联删除修复与关联数据保留测试；待 CI 编译/测试验证。
 - 2026-12-28：增加 Room 原子批量暂停入口；UIDT 用户停止时同步等待暂停意图写入 Room，避免 Service 销毁取消异步写库。

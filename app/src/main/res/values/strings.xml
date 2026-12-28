@@ -2952,8 +2952,9 @@ Night: %5$s / %6$s / %7$s / %8$s</string>
     <string name="magnet_resource_summary">%1$d 个文件 · %2$s</string>
     <string name="magnet_file_count_video">%1$d 个视频文件</string>
     <string name="magnet_diagnostics">Peers %1$d（做种 %2$d）· 已知节点 %3$d · DHT %4$d · Tracker %5$d · 速度 %6$s</string>
-    <string name="magnet_background_suspended_hint">后台任务已停止，种子信息获取已挂起，此时 Peers 为 0 不代表资源无做种；重新添加该链接可恢复获取</string>
+    <string name="magnet_background_suspended_hint">后台任务已停止，种子信息获取已挂起，此时 Peers 为 0 不代表资源无做种；点“重新获取种子信息”可恢复获取</string>
     <string name="magnet_no_tracker_hint">该链接没有 Tracker，只能靠 DHT 查找节点，获取种子信息可能较慢</string>
+    <string name="magnet_retry_metadata">重新获取种子信息</string>
     <string name="magnet_download_progress">%1$s / %2$s · %3$d%%</string>
     <string name="magnet_download_meta">速度 %1$s · Peers %2$d · 预计剩余 %3$s</string>
     <string name="magnet_download_meta_no_eta">速度 %1$s · Peers %2$d</string>

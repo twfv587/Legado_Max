@@ -580,6 +580,15 @@ object MagnetCenterCoordinator {
                     wantedFiles = wanted,
                     playbackFileIndex = playbackIndex,
                 )
+                val needsMetadata = resource.metadataState == MagnetMetadataState.WAITING ||
+                    (resource.metadataState == MagnetMetadataState.READY &&
+                        MagnetTorrentEngine.cachedMetadata(resource.taskKey) == null &&
+                        (downloads.isEmpty() || downloads.any { it.hasActiveIntent }))
+                if (needsMetadata) {
+                    // 前台页面/后台宿主周期同步都恢复该任务并节流重新 announce；
+                    // 旧 UIDT Job 误挂起后不必等用户重新添加链接。
+                    MagnetTorrentEngine.resumeAndNudgeMetadata(resource.taskKey)
+                }
                 // 元数据可能在 UI/宿主启动前已到达；同步查询补写目录，避免等下一次事件。
                 if (resource.metadataState != MagnetMetadataState.READY) {
                     MagnetTorrentEngine.cachedMetadata(resource.taskKey)?.let { metadata ->

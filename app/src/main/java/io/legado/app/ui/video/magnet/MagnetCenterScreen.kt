@@ -178,6 +178,9 @@ fun MagnetCenterScreen(
                                             MagnetCenterDialog.DeleteResource(resource)
                                         )
                                     },
+                                    onRetryResource = {
+                                        viewModel.retryResource(resource)
+                                    },
                                 )
                             }
                         }

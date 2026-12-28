@@ -6,6 +6,7 @@ import androidx.lifecycle.ViewModel
 import androidx.lifecycle.ViewModelProvider
 import androidx.lifecycle.viewModelScope
 import io.legado.app.R
+import io.legado.app.constant.AppLog
 import io.legado.app.domain.model.MagnetCenterData
 import io.legado.app.domain.model.MagnetDownloadIntent
 import io.legado.app.domain.model.MagnetDownloadStatus
@@ -52,6 +53,7 @@ data class MagnetResourceFileItem(
 @Immutable
 data class MagnetResourceItem(
     val id: String,
+    val magnetUri: String,
     val title: String,
     val metadataState: MagnetMetadataState,
     val metadataError: String?,
@@ -174,31 +176,51 @@ class MagnetCenterViewModel(
                 toastError(error)
             }
             launch {
-                MagnetCenterCoordinator.observe().collect { data ->
-                    latestData = data
-                    if (!expandedInitialized && data.resources.isNotEmpty()) {
-                        expandedInitialized = true
-                        data.resources.firstOrNull {
-                            it.metadataState == MagnetMetadataState.READY
-                        }?.let { expandedResourceIds += it.id }
+                // Room Flow 异常不能穿透 viewModelScope 导致进程退出回首页；
+                // 记录并提示后结束订阅，页面保留当前状态供用户重试/返回。
+                runCatching {
+                    MagnetCenterCoordinator.observe().collect { data ->
+                        latestData = data
+                        if (!expandedInitialized && data.resources.isNotEmpty()) {
+                            expandedInitialized = true
+                            data.resources.firstOrNull {
+                                it.metadataState == MagnetMetadataState.READY
+                            }?.let { expandedResourceIds += it.id }
+                        }
+                        publishState(loading = false)
                     }
-                    publishState(loading = false)
+                }.onFailure { error ->
+                    if (error is CancellationException) throw error
+                    AppLog.put(
+                        "磁力中心数据订阅失败: ${error.localizedMessage}",
+                        error,
+                        true,
+                    )
+                    toastError(error)
                 }
             }
             launch {
                 var tick = 0
                 while (isActive) {
-                    latestRuntime = withContext(Dispatchers.IO) {
-                        MagnetCenterCoordinator.runtimeSnapshots()
-                    }
-                    publishState(loading = false)
-                    tick += 1
-                    if (tick % 5 == 0) {
-                        withContext(Dispatchers.IO) {
-                            runCatching {
+                    // native 快照/状态合并单次失败只跳过本 tick，不能杀死页面协程。
+                    runCatching {
+                        latestRuntime = withContext(Dispatchers.IO) {
+                            MagnetCenterCoordinator.runtimeSnapshots()
+                        }
+                        publishState(loading = false)
+                        tick += 1
+                        if (tick % 5 == 0) {
+                            withContext(Dispatchers.IO) {
                                 MagnetCenterCoordinator.persistRuntime(appContext)
                             }
                         }
+                    }.onFailure { error ->
+                        if (error is CancellationException) throw error
+                        AppLog.put(
+                            "磁力中心运行时刷新失败: ${error.localizedMessage}",
+                            error,
+                            true,
+                        )
                     }
                     delay(1_000L)
                 }
@@ -248,6 +270,28 @@ class MagnetCenterViewModel(
             }
             expandedResourceIds += result.resource.id
             if (clearInput) _uiState.update { it.copy(linkInput = "") }
+            _events.trySend(
+                MagnetCenterEvent.Toast(
+                    if (result.scheduled) {
+                        R.string.magnet_added
+                    } else {
+                        R.string.magnet_schedule_failed_center
+                    }
+                )
+            )
+            refreshRuntime()
+        }
+    }
+
+    fun retryResource(item: MagnetResourceItem) {
+        launchBusy("retry-${item.id}") {
+            val result = withContext(Dispatchers.IO) {
+                MagnetCenterCoordinator.addMagnet(
+                    appContext,
+                    item.magnetUri,
+                    resumeResource = true,
+                )
+            }
             _events.trySend(
                 MagnetCenterEvent.Toast(
                     if (result.scheduled) {
@@ -445,10 +489,19 @@ class MagnetCenterViewModel(
     }
 
     private suspend fun refreshRuntime() {
-        latestRuntime = withContext(Dispatchers.IO) {
-            MagnetCenterCoordinator.runtimeSnapshots()
+        runCatching {
+            latestRuntime = withContext(Dispatchers.IO) {
+                MagnetCenterCoordinator.runtimeSnapshots()
+            }
+            publishState(loading = false)
+        }.onFailure { error ->
+            if (error is CancellationException) throw error
+            AppLog.put(
+                "磁力中心运行时刷新失败: ${error.localizedMessage}",
+                error,
+                true,
+            )
         }
-        publishState(loading = false)
     }
 
     private fun launchBusy(key: String, block: suspend () -> Unit) {
@@ -483,6 +536,19 @@ class MagnetCenterViewModel(
     }
 
     private fun publishState(loading: Boolean = _uiState.value.loading) {
+        try {
+            publishStateInternal(loading)
+        } catch (error: Throwable) {
+            if (error is CancellationException) throw error
+            AppLog.put(
+                "磁力中心状态合并失败: ${error.localizedMessage}",
+                error,
+                true,
+            )
+        }
+    }
+
+    private fun publishStateInternal(loading: Boolean) {
         val data = latestData
         val runtimeByTaskKey = latestRuntime.associateBy { it.taskKey }
         val downloadsByFileId = data.downloads.associateBy { it.fileId }
@@ -498,6 +564,7 @@ class MagnetCenterViewModel(
             val runtimeFiles = snapshot?.files?.associateBy { it.fileIndex }.orEmpty()
             MagnetResourceItem(
                 id = resource.id,
+                magnetUri = resource.magnetUri,
                 title = resource.displayName?.takeIf { it.isNotBlank() }
                     ?: resource.taskKey,
                 metadataState = resource.metadataState,
