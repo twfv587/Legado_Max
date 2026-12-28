@@ -992,11 +992,11 @@ object MagnetTorrentEngine {
             is DhtBootstrapAlert -> AlertSnapshot(alert.type(), message = alert.message())
             is DhtOutgoingGetPeersAlert -> AlertSnapshot(
                 alert.type(),
-                infoHash = alert.infoHash().toHex().lowercase(Locale.ROOT),
+                infoHash = alert.infoHashes.best.toHex().lowercase(Locale.ROOT),
             )
             is DhtGetPeersReplyAlert -> AlertSnapshot(
                 alert.type(),
-                infoHash = alert.infoHash().toHex().lowercase(Locale.ROOT),
+                infoHash = alert.infoHashes.best.toHex().lowercase(Locale.ROOT),
                 numPeers = alert.numPeers(),
             )
             is DhtErrorAlert -> AlertSnapshot(alert.type(), message = alert.message())
@@ -1074,7 +1074,7 @@ object MagnetTorrentEngine {
                 alert.type(),
                 // handle 已失效，removed alert 自带 info-hash。
                 infoHash = runCatching {
-                    alert.infoHash().toHex().lowercase(Locale.ROOT)
+                    alert.infoHashes.best.toHex().lowercase(Locale.ROOT)
                 }.getOrDefault(""),
             )
             is TorrentPausedAlert, is TorrentResumedAlert,
