@@ -135,6 +135,7 @@ data class MagnetCenterUiState(
 sealed interface MagnetCenterEvent {
     data class Toast(val resId: Int, val args: List<Any> = emptyList()) : MagnetCenterEvent
     data class Play(val request: MagnetCenterCoordinator.PlaybackRequest) : MagnetCenterEvent
+    data class OpenDownloadDirectory(val path: String) : MagnetCenterEvent
 }
 
 /**
@@ -327,6 +328,12 @@ class MagnetCenterViewModel(
             )
             refreshRuntime()
         }
+    }
+
+    fun openDownloadDirectory() {
+        val dir = MagnetCenterCoordinator.saveDirectory(appContext)
+        runCatching { if (!dir.exists()) dir.mkdirs() }
+        _events.trySend(MagnetCenterEvent.OpenDownloadDirectory(dir.absolutePath))
     }
 
     fun downloadFile(resourceId: String, fileId: String) {
