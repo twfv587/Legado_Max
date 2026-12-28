@@ -565,3 +565,8 @@ BT 任务仅处理用户主动添加且有权访问的资源。下载行为应�
 - DHT 配置与此前记录对齐：仅显式启用 DHT/LSD，不再覆盖 libtorrent4j 默认 bootstrap 节点列表，避免遗漏依赖默认注入的引导节点。
 - 已增加单元测试覆盖宿主挂起时禁止 metadata nudge；后续必须以本次提交对应的 Unit Test、Quick Lint/Compile 和 Release S Universal 结果为准。真机仍需验证同一磁力链接元数据是否到达、Peers 是否稳定，以及宿主挂起/恢复和用户暂停语义是否保持。
 
+
+
+### 2026-12-28：补充 torrent 自动暂停诊断
+
+真机日志出现任务添加后短时间内收到 `TORRENT_PAUSED`，但旧日志没有记录暂停发生时的任务意图和 libtorrent flags，无法区分应用主动暂停与 auto-manage 自动暂停。现已在 `TORRENT_PAUSED` alert 处补充状态快照：记录用户暂停意图、宿主/任务挂起标记、元数据状态、wanted/active wanted 数量，以及 AUTO_MANAGED、UPLOAD_MODE、PAUSED flags 和 Peer/连接数。该改动仅增加脱敏诊断，不改变暂停/恢复策略；下一轮真机日志可据此定位暂停来源。
