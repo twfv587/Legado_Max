@@ -74,6 +74,19 @@ fun MagnetCenterScreen(
                             onDismissRequest = { menuExpanded = false },
                         ) {
                             DropdownMenuItem(
+                                text = {
+                                    Text(
+                                        stringResource(
+                                            R.string.magnet_open_download_directory
+                                        )
+                                    )
+                                },
+                                onClick = {
+                                    menuExpanded = false
+                                    viewModel.openDownloadDirectory()
+                                },
+                            )
+                            DropdownMenuItem(
                                 text = { Text(stringResource(R.string.magnet_pause_all)) },
                                 onClick = {
                                     menuExpanded = false
