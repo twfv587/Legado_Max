@@ -2,6 +2,7 @@ package io.legado.app.torrent
 
 import android.os.Build
 import android.os.SystemClock
+import io.legado.app.constant.AppLog
 import kotlinx.coroutines.CancellationException
 import kotlinx.coroutines.CoroutineScope
 import kotlinx.coroutines.Dispatchers
@@ -16,6 +17,7 @@ import org.libtorrent4j.AnnounceEntry
 import org.libtorrent4j.Priority
 import org.libtorrent4j.SessionManager
 import org.libtorrent4j.SessionParams
+import org.libtorrent4j.SettingsPack
 import org.libtorrent4j.Sha1Hash
 import org.libtorrent4j.TorrentHandle
 import org.libtorrent4j.alerts.Alert
@@ -92,6 +94,24 @@ object MagnetTorrentEngine {
         val failedMessage: String? = null,
     )
 
+    /** 元数据等待页的只读诊断快照；数值来自 libtorrent 当前状态，不做估算。 */
+    data class Diagnostics(
+        val phase: Phase,
+        val handleValid: Boolean,
+        val sessionStarted: Boolean,
+        val trackerCount: Int,
+        val peers: Int,
+        val seeds: Int,
+        val connections: Int,
+        val knownPeers: Int,
+        val knownSeeds: Int,
+        val dhtNodes: Long,
+        val downloadRateBytesPerSecond: Int,
+        val announcingToDht: Boolean,
+        val announcingToTrackers: Boolean,
+        val recoveryError: String? = null,
+    )
+
     private class TaskState(
         var parsed: ParsedMagnet,
         val generation: Long,
@@ -112,6 +132,9 @@ object MagnetTorrentEngine {
         var deadlineRequests: List<PieceDeadlinePlanner.Request> = emptyList()
         var lastDeadlineMap: Map<Int, Int> = emptyMap()
         var lastDeadlineAppliedAtMs: Long = 0L
+        var lastHandleRecoveryAttemptAtMs: Long = 0L
+        var lastHandleRecoveryError: String? = null
+        var backgroundSuspended: Boolean = false
 
         val taskKey: String get() = parsed.taskKey
         val magnetUri: String get() = parsed.toMagnetUri()
@@ -146,9 +169,15 @@ object MagnetTorrentEngine {
 
     private var sessionGeneration: Long = 0L
     private var nextTaskGeneration: Long = 0L
-    private var suspended: Boolean = false
+    // 后台宿主（UIDT Job / 前台 Service）是否已停止；逐任务挂起见 TaskState。
+    private var backgroundHostSuspended: Boolean = false
     private val tasksByKey = linkedMapOf<String, TaskState>()
     private val aliasToTaskKey = mutableMapOf<String, String>()
+
+    private const val DHT_BOOTSTRAP_NODES =
+        "router.bittorrent.com:6881,router.utorrent.com:6881," +
+            "dht.transmissionbt.com:6881,router.bitcomet.com:6881," +
+            "dht.aelitis.com:6881,router.silotis.us:6881"
 
     private val videoExtensions = setOf(
         "mp4", "m4v", "mkv", "mov", "webm", "avi", "ts", "m2ts",
@@ -196,10 +225,19 @@ object MagnetTorrentEngine {
 
             manager.addListener(listener)
             try {
-                manager.start(SessionParams())
+                // SessionParams 默认已启用 DHT/UPnP/NAT-PMP；显式写清并补一组
+                // 公共 DHT bootstrap，避免默认节点不可达时元数据长期无进展。
+                // 不自动注入公共 tracker：元数据到达前无法判断 private torrent，
+                // 擅自向第三方 tracker 宣告 info-hash 会改变任务的隐私边界。
+                val settings = SettingsPack().apply {
+                    setEnableDht(true)
+                    setEnableLsd(true)
+                    setDhtBootstrapNodes(DHT_BOOTSTRAP_NODES)
+                }
+                manager.start(SessionParams(settings))
                 sessionManager = manager
                 alertListener = listener
-                suspended = false
+                backgroundHostSuspended = false
             } catch (error: Throwable) {
                 manager.removeListener(listener)
                 runCatching { manager.stop() }
@@ -296,6 +334,7 @@ object MagnetTorrentEngine {
                     if (wasPaused && !paused) existing.failedMessage = null
                 }
 
+                if (backgroundHostSuspended) existing.backgroundSuspended = true
                 val handleWasInvalid = existing.handle?.isValid() != true
                 val handle = ensureHandleLocked(existing, manager)
                 handle?.let { validHandle ->
@@ -321,6 +360,7 @@ object MagnetTorrentEngine {
                 desiredPaused = paused,
                 desiredPausedUpdatedAtMs = stateUpdatedAtMs,
             ).apply {
+                this.backgroundSuspended = backgroundHostSuspended
                 // 完成状态只对已选文件有意义；无选择时不能暂停元数据获取。
                 this.completed = completed && selectedFile != null
                 this.completedUpdatedAtMs = if (this.completed) stateUpdatedAtMs else 0L
@@ -345,31 +385,136 @@ object MagnetTorrentEngine {
         }
     }
 
-    /** handle 失效（引擎侧移除等）时重新交给 libtorrent；终态失败不自动重试。 */
-    private fun ensureHandleLocked(
+    /**
+     * handle 缺失/失效时在现有 session 内恢复。
+     *
+     * 真机日志证明：元数据已到达、用户已能选文件时，旧 handle 仍可能因 torrent
+     * 被 session 移除（未知/迟到元数据清理、Job/Service 生命周期竞态等）而失效。
+     * 此时任务记录和缓存元数据并未删除，不能直接报“任务已失效”；应先按 bestHash
+     * 在 session 中找回，找不到再重新 download。终态失败只允许用户显式恢复时重试，
+     * 已删除任务在调用方已由 requireTaskLocked 拦截，不会被这里复活。
+     *
+     * 重新加入后 torrentFile 可能暂时为空（元数据需再次从 peers 获取）；调用方
+     * 应结合缓存元数据完成选择，publishMetadata 到达时再应用优先级与暂停状态。
+     */
+    private fun recoverHandleLocked(
         task: TaskState,
-        manager: SessionManager,
+        explicitResume: Boolean = false,
+        forceAttempt: Boolean = false,
     ): TorrentHandle? {
         task.handle?.takeIf { it.isValid() }?.let { return it }
+        val manager = sessionManager
+        val now = SystemClock.elapsedRealtime()
+        val action = MagnetHandleRecovery.decide(
+            MagnetHandleRecovery.Input(
+                taskExists = tasksByKey[task.taskKey] === task,
+                handleValid = false,
+                sessionStarted = manager != null,
+                terminalFailed = task.failedMessage != null,
+                hasCachedMetadata = task.metadata != null,
+                explicitResume = explicitResume,
+                forceAttempt = forceAttempt,
+                millisSinceLastAttempt = if (task.lastHandleRecoveryAttemptAtMs == 0L) {
+                    Long.MAX_VALUE
+                } else {
+                    now - task.lastHandleRecoveryAttemptAtMs
+                },
+            )
+        )
+        if (action != MagnetHandleRecovery.Action.READD_TORRENT || manager == null) {
+            return null
+        }
+
         task.handle = null
         task.lastAppliedPauseState = null
         task.lastPauseHandle = null
-        if (task.failedMessage != null) return null
+        task.lastHandleRecoveryAttemptAtMs = now
         return try {
             if (!task.saveDirectory.exists() && !task.saveDirectory.mkdirs()) {
                 error("无法创建磁力下载目录")
             }
-            manager.download(task.magnetUri, task.saveDirectory, torrent_flags_t())
-            val handle = runCatching {
+            // torrent 可能还在 session 中，只是我们保存的 handle 对象已失效。
+            var handle = runCatching {
                 manager.find(Sha1Hash.parseHex(task.parsed.bestHash))
             }.getOrNull()?.takeIf { it.isValid() }
+            if (handle == null) {
+                manager.download(task.magnetUri, task.saveDirectory, torrent_flags_t())
+                handle = runCatching {
+                    manager.find(Sha1Hash.parseHex(task.parsed.bestHash))
+                }.getOrNull()?.takeIf { it.isValid() }
+            }
             task.handle = handle
+            task.lastHandleRecoveryError = if (handle == null) {
+                "磁力任务正在重新加入下载引擎，请稍后重试"
+            } else {
+                null
+            }
+            handle?.let { validHandle ->
+                applyFilePrioritiesLocked(task, validHandle)
+                applyPauseStateLocked(task, validHandle)
+            }
             handle
         } catch (error: Throwable) {
-            task.failedMessage = error.localizedMessage ?: "磁力任务启动失败"
+            // 恢复失败不写成终态 failedMessage：缓存元数据仍可用于选文件，
+            // Job 周期同步或用户再次点击播放时还能重试。
+            task.lastHandleRecoveryError =
+                error.localizedMessage ?: "磁力任务恢复失败，请稍后重试"
             null
         }
     }
+
+    /** 周期同步使用的恢复入口；终态失败不自动重试。 */
+    private fun ensureHandleLocked(
+        task: TaskState,
+        @Suppress("UNUSED_PARAMETER") manager: SessionManager,
+    ): TorrentHandle? = recoverHandleLocked(task)
+
+    /** 当前任务的连接诊断；handle 失效时仍返回任务/Tracker/DHT 层面的真实状态。 */
+    fun diagnostics(magnetUriOrTaskKey: String): Diagnostics? {
+        // status()/dhtNodes() 是同步 native 查询，先在锁内取快照引用，
+        // 再到锁外查询，避免诊断刷新阻塞选文件与 alert 处理。
+        val snapshot = synchronized(lock) {
+            val task = findTaskLocked(magnetUriOrTaskKey) ?: return null
+            DiagnosticsSnapshot(
+                phase = task.phase(),
+                manager = sessionManager,
+                handle = task.handle?.takeIf { it.isValid() },
+                trackerCount = task.parsed.trackers.size,
+                recoveryError = task.lastHandleRecoveryError,
+            )
+        }
+        val status = snapshot.handle
+            ?.takeIf { it.isValid() }
+            ?.let { runCatching { it.status() }.getOrNull() }
+        return Diagnostics(
+            phase = snapshot.phase,
+            handleValid = snapshot.handle?.isValid() == true,
+            sessionStarted = snapshot.manager != null,
+            trackerCount = snapshot.trackerCount,
+            peers = status?.numPeers() ?: 0,
+            seeds = status?.numSeeds() ?: 0,
+            connections = status?.numConnections() ?: 0,
+            knownPeers = status?.listPeers() ?: 0,
+            knownSeeds = status?.listSeeds() ?: 0,
+            dhtNodes = snapshot.manager
+                ?.let { runCatching { it.dhtNodes() }.getOrDefault(0L) } ?: 0L,
+            downloadRateBytesPerSecond = status?.downloadRate() ?: 0,
+            announcingToDht = status?.announcingToDht() ?: false,
+            announcingToTrackers = status?.announcingToTrackers() ?: false,
+            recoveryError = snapshot.recoveryError,
+        )
+    }
+
+    private data class DiagnosticsSnapshot(
+        val phase: Phase,
+        val manager: SessionManager?,
+        val handle: TorrentHandle?,
+        val trackerCount: Int,
+        val recoveryError: String?,
+    )
+
+    private fun cachedFileLocked(task: TaskState, fileIndex: Int): TorrentFile? =
+        task.metadata?.files?.firstOrNull { it.index == fileIndex }
 
     /** 同步查询已缓存元数据；重复点击或页面重进时可立即展示文件列表。 */
     fun cachedMetadata(magnetUriOrTaskKey: String): Event.MetadataReady? =
@@ -479,6 +624,7 @@ object MagnetTorrentEngine {
                 )
                 task.metadata = metadata
                 task.failedMessage = null
+                task.lastHandleRecoveryError = null
                 // 重复元数据事件按当前选择重新应用优先级，绝不把已选文件重置为 IGNORE。
                 applyFilePrioritiesLocked(task, handle)
                 applyPauseStateLocked(task, handle)
@@ -514,6 +660,7 @@ object MagnetTorrentEngine {
             task.completed = true
             task.completedUpdatedAtMs = System.currentTimeMillis()
             task.failedMessage = null
+            task.lastHandleRecoveryError = null
             // 选中文件完成后停止做种，避免后台无限上传；本地文件仍可播放。
             runCatching { handle.pause() }
             event = Event.Completed(task.taskKey, task.magnetUri)
@@ -554,19 +701,62 @@ object MagnetTorrentEngine {
     ): MagnetFileSelection {
         synchronized(lock) {
             val task = requireTaskLocked(taskKey)
-            val handle = requireHandleLocked(task)
-            val info = handle.torrentFile() ?: error("种子元数据尚未就绪")
-            val storage = info.files()
-            require(fileIndex in 0 until storage.numFiles()) { "视频文件索引无效" }
-            require(!storage.padFileAt(fileIndex)) { "不能选择填充文件" }
-
             val now = System.currentTimeMillis()
-            val selection = MagnetFileSelection(
-                fileIndex = fileIndex,
-                path = storage.filePath(fileIndex),
-                sizeBytes = storage.fileSize(fileIndex),
-                updatedAtMs = now,
+            if (resumeTask) {
+                // 用户点选文件是显式恢复：只清该任务的终态失败与后台挂起，
+                // 再尝试找回 handle。READY 待选时 Job 已正常结束并挂起任务，
+                // resumeTask 调度也可能失败；前台播放不能因此被旧挂起状态卡死，
+                // 但其他任务仍保持挂起，等待后台宿主真正恢复。
+                val selectAction = MagnetSuspendPolicy.onSelectFile(
+                    taskExists = true,
+                    backgroundSuspended = task.backgroundSuspended,
+                    explicitResume = true,
+                )
+                if (selectAction ==
+                    MagnetSuspendPolicy.SelectAction.CLEAR_SUSPEND_AND_CONTINUE
+                ) {
+                    task.backgroundSuspended = false
+                    AppLog.putDebug(
+                        "[磁力播放诊断] 点选文件清除后台挂起：fileIndex=$fileIndex, " +
+                            "hostSuspended=$backgroundHostSuspended"
+                    )
+                }
+                task.failedMessage = null
+                if (!task.completed) {
+                    task.desiredPaused = false
+                    task.desiredPausedUpdatedAtMs = now
+                }
+            }
+            val handle = recoverHandleLocked(
+                task,
+                explicitResume = resumeTask,
+                forceAttempt = true,
             )
+            val storage = handle?.torrentFile()?.files()
+            val cachedFile = cachedFileLocked(task, fileIndex)
+            val selection = when {
+                storage != null -> {
+                    require(fileIndex in 0 until storage.numFiles()) { "视频文件索引无效" }
+                    require(!storage.padFileAt(fileIndex)) { "不能选择填充文件" }
+                    MagnetFileSelection(
+                        fileIndex = fileIndex,
+                        path = storage.filePath(fileIndex),
+                        sizeBytes = storage.fileSize(fileIndex),
+                        updatedAtMs = now,
+                    )
+                }
+                cachedFile != null -> MagnetFileSelection(
+                    fileIndex = cachedFile.index,
+                    path = cachedFile.path,
+                    sizeBytes = cachedFile.sizeBytes,
+                    updatedAtMs = now,
+                )
+                else -> error(
+                    task.lastHandleRecoveryError
+                        ?: task.failedMessage
+                        ?: "种子元数据尚未就绪，请稍后重试"
+                )
+            }
             val sameFile = selection.isSameFile(task.selectedFile)
             task.selectedFile = selection
             task.selectionUpdatedAtMs = now
@@ -574,15 +764,15 @@ object MagnetTorrentEngine {
                 task.completed = false
                 task.completedUpdatedAtMs = now
             }
-            task.failedMessage = null
-            if (resumeTask && !task.completed) {
-                task.desiredPaused = false
-                task.desiredPausedUpdatedAtMs = now
-            }
+            if (resumeTask) task.failedMessage = null
             task.deadlineRequests = emptyList()
             task.lastDeadlineMap = emptyMap()
-            applyFilePrioritiesLocked(task, handle)
-            applyPauseStateLocked(task, handle)
+            // handle 刚恢复但 torrentFile 暂时为空时这里会安全跳过；
+            // 元数据再次到达的 publishMetadata 会按已保存选择重新应用。
+            handle?.let { validHandle ->
+                applyFilePrioritiesLocked(task, validHandle)
+                applyPauseStateLocked(task, validHandle)
+            }
             task.metadata = task.metadata?.copy(selectedFileIndex = fileIndex)
             return selection
         }
@@ -637,10 +827,23 @@ object MagnetTorrentEngine {
     fun streamFile(taskKey: String, fileIndex: Int): File {
         synchronized(lock) {
             val task = requireTaskLocked(taskKey)
-            require(task.selectedFile?.fileIndex == fileIndex) { "请先选择视频文件" }
-            val handle = requireHandleLocked(task)
-            val storage = handle.torrentFile()?.files() ?: error("种子元数据已失效")
-            return File(storage.filePath(fileIndex, handle.savePath()))
+            val selection = task.selectedFile
+            require(selection?.fileIndex == fileIndex) { "请先选择视频文件" }
+            val handle = recoverHandleLocked(task)
+            val storage = handle?.torrentFile()?.files()
+            if (handle != null && storage != null &&
+                fileIndex in 0 until storage.numFiles()
+            ) {
+                return File(storage.filePath(fileIndex, handle.savePath()))
+            }
+            // handle 恢复中但元数据尚未再次到达时，已选文件的落盘路径仍可由
+            // 缓存选择确定；awaitRangeDownloaded 会等 piece 就绪后再真正读取。
+            val base = task.saveDirectory.canonicalFile
+            val file = File(base, selection.path).canonicalFile
+            require(file.path == base.path || file.path.startsWith(base.path + File.separator)) {
+                "磁力文件路径无效"
+            }
+            return file
         }
     }
 
@@ -654,7 +857,11 @@ object MagnetTorrentEngine {
             require(task.selectedFile?.fileIndex == fileIndex) {
                 "请求的不是当前选中的视频文件"
             }
-            val handle = requireHandleLocked(task)
+            task.failedMessage?.let { error("磁力任务失败：$it") }
+            // handle 恢复中时先保留选择与请求语义，不让本地流一请求就死；
+            // 元数据再次到达后 publishMetadata 会应用文件优先级，
+            // 后续 Range 请求也会再次进入这里设置 piece deadline。
+            val handle = recoverHandleLocked(task) ?: return
             prioritizeRangeLocked(task, handle, fileIndex, start, length)
         }
     }
@@ -738,8 +945,21 @@ object MagnetTorrentEngine {
     ): Boolean {
         synchronized(lock) {
             val task = requireTaskLocked(taskKey)
-            val handle = requireHandleLocked(task)
-            val info = handle.torrentFile() ?: return false
+            val handle = recoverHandleLocked(task)
+            val info = handle?.torrentFile()
+            if (handle == null || info == null) {
+                // 已完成文件在 handle 恢复期间仍可按落盘长度判断，避免本地播放被卡住。
+                val selection = task.selectedFile?.takeIf { it.fileIndex == fileIndex }
+                    ?: return false
+                if (!task.completed || start < 0L || length <= 0L ||
+                    start >= selection.sizeBytes
+                ) {
+                    return false
+                }
+                val file = runCatching { streamFile(taskKey, fileIndex) }.getOrNull()
+                    ?: return false
+                return file.isFile && file.length() >= selection.sizeBytes
+            }
             val storage = info.files()
             if (fileIndex !in 0 until storage.numFiles()) return false
             val fileSize = storage.fileSize(fileIndex)
@@ -764,16 +984,29 @@ object MagnetTorrentEngine {
     fun fileSize(taskKey: String, fileIndex: Int): Long {
         synchronized(lock) {
             val task = requireTaskLocked(taskKey)
-            val handle = requireHandleLocked(task)
-            val storage = handle.torrentFile()?.files() ?: error("种子元数据已失效")
-            require(fileIndex in 0 until storage.numFiles()) { "文件索引无效" }
-            return storage.fileSize(fileIndex)
+            val handle = recoverHandleLocked(task)
+            val storage = handle?.torrentFile()?.files()
+            if (storage != null) {
+                require(fileIndex in 0 until storage.numFiles()) { "文件索引无效" }
+                return storage.fileSize(fileIndex)
+            }
+            return cachedFileLocked(task, fileIndex)?.sizeBytes
+                ?: task.selectedFile?.takeIf { it.fileIndex == fileIndex }?.sizeBytes
+                ?: error(
+                    task.lastHandleRecoveryError
+                        ?: task.failedMessage
+                        ?: "种子元数据尚未就绪，请稍后重试"
+                )
         }
     }
 
     /**
      * 在 HTTP 流读取线程中等待当前字节范围涉及的 piece 下载完成。
-     * 任务暂停/失败时立即抛错，避免播放器无提示等满超时。
+     *
+     * 后台宿主在播放期间被系统停止时，只要本地流租约仍活跃且用户没有
+     * 暂停/删除任务，就恢复该任务并继续等待；进程内 session 仍可继续下载后续分块。
+     * 用户暂停、系统任务管理器停止 UIDT（落 desiredPaused）、删除/清缓存
+     * 或终态失败时立即抛错，避免播放器无提示等满超时或擅自复活任务。
      */
     fun awaitRangeDownloaded(
         taskKey: String,
@@ -785,20 +1018,55 @@ object MagnetTorrentEngine {
         if (isRangeDownloaded(taskKey, fileIndex, start, length)) return true
         prioritizeRange(taskKey, fileIndex, start, length)
         val deadline = SystemClock.elapsedRealtime() + timeoutMs
+        var loggedSuspendRecovery = false
         while (SystemClock.elapsedRealtime() < deadline) {
             synchronized(lock) {
-                val task = requireTaskLocked(taskKey)
-                task.failedMessage?.let { error("磁力任务失败：$it") }
-                if (suspended) error("磁力后台任务已被系统停止")
-                if (task.desiredPaused) error("磁力任务已暂停")
-                if (task.completed) {
+                val task = findTaskLocked(taskKey)
+                val action = MagnetSuspendPolicy.onAwaitRange(
+                    MagnetSuspendPolicy.AwaitInput(
+                        taskExists = task != null,
+                        desiredPaused = task?.desiredPaused == true,
+                        backgroundSuspended = task?.backgroundSuspended == true,
+                        activeStreamMatches = task != null &&
+                            isActiveStreamLocked(task, fileIndex),
+                        terminalFailed = task?.failedMessage != null,
+                    )
+                )
+                when (action) {
+                    MagnetSuspendPolicy.AwaitAction.FAIL_TASK_GONE ->
+                        error("找不到磁力任务")
+                    MagnetSuspendPolicy.AwaitAction.FAIL_PAUSED ->
+                        error("磁力任务已暂停")
+                    MagnetSuspendPolicy.AwaitAction.FAIL_TERMINAL ->
+                        error("磁力任务失败：${task?.failedMessage}")
+                    MagnetSuspendPolicy.AwaitAction.FAIL_SUSPENDED ->
+                        error("磁力后台任务已被系统停止")
+                    MagnetSuspendPolicy.AwaitAction.RECOVER_AND_CONTINUE -> {
+                        val activeTask = requireNotNull(task)
+                        activeTask.backgroundSuspended = false
+                        recoverHandleLocked(activeTask)?.let { handle ->
+                            applyFilePrioritiesLocked(activeTask, handle)
+                            applyPauseStateLocked(activeTask, handle)
+                        }
+                        if (!loggedSuspendRecovery) {
+                            loggedSuspendRecovery = true
+                            AppLog.putDebug(
+                                "[磁力播放诊断] 后台宿主停止但本地流活跃，恢复等待分块：" +
+                                    "fileIndex=$fileIndex, offset=$start"
+                            )
+                        }
+                    }
+                    MagnetSuspendPolicy.AwaitAction.CONTINUE -> Unit
+                }
+                val currentTask = requireNotNull(task)
+                if (currentTask.completed) {
                     // 已完成但本地 piece 缺失（缓存被外部删除等）：清完成状态重新下载，
                     // 而不是永久报错只能删任务。
-                    task.completed = false
-                    task.completedUpdatedAtMs = System.currentTimeMillis()
-                    task.handle?.takeIf { it.isValid() }?.let { handle ->
-                        applyFilePrioritiesLocked(task, handle)
-                        applyPauseStateLocked(task, handle)
+                    currentTask.completed = false
+                    currentTask.completedUpdatedAtMs = System.currentTimeMillis()
+                    recoverHandleLocked(currentTask)?.let { handle ->
+                        applyFilePrioritiesLocked(currentTask, handle)
+                        applyPauseStateLocked(currentTask, handle)
                     }
                 }
             }
@@ -832,8 +1100,18 @@ object MagnetTorrentEngine {
             val task = findTaskLocked(taskKey) ?: return
             task.desiredPaused = paused
             task.desiredPausedUpdatedAtMs = System.currentTimeMillis()
-            if (!paused) task.failedMessage = null
-            task.handle?.takeIf { it.isValid() }?.let { applyPauseStateLocked(task, it) }
+            if (!paused) {
+                task.failedMessage = null
+                // 只清该任务的后台挂起；调度失败时前台播放仍可继续，
+                // 其他任务不因单任务恢复而被擅自唤醒。
+                task.backgroundSuspended = false
+                // 用户显式恢复时立即尝试找回失效 handle，不等 Job 周期同步。
+                recoverHandleLocked(task, explicitResume = true, forceAttempt = true)
+                    ?.let { applyPauseStateLocked(task, it) }
+            } else {
+                task.handle?.takeIf { it.isValid() }
+                    ?.let { applyPauseStateLocked(task, it) }
+            }
         }
     }
 
@@ -856,40 +1134,107 @@ object MagnetTorrentEngine {
     /** 恢复全部任务；已完成任务仍保持暂停以停止做种。 */
     fun resumeAll() {
         synchronized(lock) {
-            suspended = false
+            backgroundHostSuspended = false
             val now = System.currentTimeMillis()
             tasksByKey.values.forEach { task ->
+                task.backgroundSuspended = false
                 task.desiredPaused = false
                 task.desiredPausedUpdatedAtMs = now
                 task.failedMessage = null
-                task.handle?.takeIf { it.isValid() }?.let { applyPauseStateLocked(task, it) }
+                recoverHandleLocked(task, explicitResume = true, forceAttempt = true)
+                    ?.let { applyPauseStateLocked(task, it) }
             }
         }
     }
 
-    /** Job/Service 被系统停止时的临时挂起，不改用户期望的暂停状态。 */
-    fun suspendAll() {
+    /**
+     * Job/Service 宿主停止时的临时挂起，不改用户期望的暂停状态。
+     *
+     * 正在播放的任务保留逐任务挂起标记但豁免实际暂停：本地流租约活跃时
+     * 继续下载，租约释放后由 [onPlaybackStreamStopped] 重新挂起。
+     * 用户明确暂停的任务不享受豁免。
+     */
+    fun suspendAll(reason: String = "background_host_stopped") {
         synchronized(lock) {
-            suspended = true
+            backgroundHostSuspended = true
+            var keptPlayback = false
             tasksByKey.values.forEach { task ->
-                task.handle?.takeIf { it.isValid() }?.let { applyPauseStateLocked(task, it) }
+                task.backgroundSuspended = true
+                val action = MagnetSuspendPolicy.onHostStopped(
+                    taskExists = true,
+                    desiredPaused = task.desiredPaused,
+                    activeStreamMatches = isActiveStreamLocked(task),
+                )
+                if (action ==
+                    MagnetSuspendPolicy.HostStopAction.KEEP_ACTIVE_PLAYBACK
+                ) {
+                    keptPlayback = true
+                }
+                task.handle?.takeIf { it.isValid() }
+                    ?.let { applyPauseStateLocked(task, it) }
             }
+            AppLog.putDebug(
+                "[磁力后台诊断] 宿主停止挂起：reason=$reason, " +
+                    "tasks=${tasksByKey.size}, keptActivePlayback=$keptPlayback"
+            )
         }
     }
 
+    /** 后台宿主重新启动后清全部逐任务挂起；用户暂停状态仍由 desiredPaused 决定。 */
     fun resumeFromSuspend() {
         synchronized(lock) {
-            suspended = false
+            backgroundHostSuspended = false
             tasksByKey.values.forEach { task ->
-                task.handle?.takeIf { it.isValid() }?.let { applyPauseStateLocked(task, it) }
+                task.backgroundSuspended = false
+                task.handle?.takeIf { it.isValid() }
+                    ?.let { applyPauseStateLocked(task, it) }
             }
         }
+    }
+
+    /**
+     * 本地流租约释放后的收尾。后台宿主仍停止时重新挂起播放任务，
+     * 避免播放豁免变成无宿主的无限后台下载；任务已删除时不复活。
+     */
+    fun onPlaybackStreamStopped(identity: MagnetStreamIdentity) {
+        synchronized(lock) {
+            val task = findTaskLocked(identity.taskKey)
+            val action = MagnetSuspendPolicy.onStreamStopped(
+                taskExists = task != null,
+                backgroundHostSuspended = backgroundHostSuspended,
+                desiredPaused = task?.desiredPaused == true,
+                activeStreamForTask = task != null && isActiveStreamLocked(task),
+            )
+            if (action ==
+                MagnetSuspendPolicy.StreamStoppedAction.SUSPEND_AFTER_PLAYBACK &&
+                task != null
+            ) {
+                task.backgroundSuspended = true
+                task.handle?.takeIf { it.isValid() }
+                    ?.let { applyPauseStateLocked(task, it) }
+                AppLog.putDebug(
+                    "[磁力后台诊断] 本地流结束且宿主仍停止，重新挂起播放任务：" +
+                        "fileIndex=${identity.fileIndex}"
+                )
+            }
+        }
+    }
+
+    private fun isActiveStreamLocked(
+        task: TaskState,
+        fileIndex: Int? = task.selectedFile?.fileIndex,
+    ): Boolean {
+        val identity = TorrentStreamServer.activeIdentity() ?: return false
+        val sameTask = identity.taskKey == task.taskKey ||
+            identity.taskKey in task.parsed.identityAliases
+        return sameTask && (fileIndex == null || identity.fileIndex == fileIndex)
     }
 
     private fun applyPauseStateLocked(task: TaskState, handle: TorrentHandle) {
         // 已完成任务重启后仍需先拿回元数据才能展示/播放本地文件；元数据到达后再暂停做种。
         val completedWithMetadata = task.completed && task.metadata != null
-        val shouldPause = suspended || task.desiredPaused || completedWithMetadata ||
+        val hostSuspended = task.backgroundSuspended && !isActiveStreamLocked(task)
+        val shouldPause = hostSuspended || task.desiredPaused || completedWithMetadata ||
             task.failedMessage != null
         if (task.lastAppliedPauseState == shouldPause && task.lastPauseHandle === handle) {
             return
@@ -910,8 +1255,13 @@ object MagnetTorrentEngine {
         synchronized(lock) {
             val task = findTaskLocked(magnetUriOrTaskKey)
             if (task != null) {
-                handleToRemove = task.handle
                 manager = sessionManager
+                handleToRemove = task.handle?.takeIf { it.isValid() }
+                    ?: manager?.let { current ->
+                        runCatching {
+                            current.find(Sha1Hash.parseHex(task.parsed.bestHash))
+                        }.getOrNull()?.takeIf { it.isValid() }
+                    }
                 removeTaskLocked(task)
             }
         }
@@ -979,11 +1329,6 @@ object MagnetTorrentEngine {
     private fun requireTaskLocked(taskKey: String): TaskState =
         findTaskLocked(taskKey) ?: error("找不到磁力任务")
 
-    private fun requireHandleLocked(task: TaskState): TorrentHandle {
-        val handle = task.handle ?: error("磁力任务元数据尚未就绪")
-        check(handle.isValid()) { "磁力任务已失效" }
-        return handle
-    }
 
     /**
      * 释放 BT 会话。正常后台下载期间不要调用。
@@ -996,7 +1341,7 @@ object MagnetTorrentEngine {
             sessionManager = null
             alertListener = null
             sessionGeneration += 1L
-            suspended = false
+            backgroundHostSuspended = false
             tasksByKey.clear()
             aliasToTaskKey.clear()
             current

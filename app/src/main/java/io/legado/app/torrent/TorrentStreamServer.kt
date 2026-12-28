@@ -27,6 +27,13 @@ object TorrentStreamServer {
     @Volatile
     private var activeServer: StreamServer? = null
 
+    /**
+     * 活跃流身份的无锁快照。引擎在自身锁内判断播放豁免时只读这里，
+     * 不反向获取本对象锁，避免与租约释放/停服形成锁顺序环。
+     */
+    @Volatile
+    private var activeIdentitySnapshot: MagnetStreamIdentity? = null
+
     private val leases = StreamLeaseManager()
 
     @Synchronized
@@ -37,21 +44,32 @@ object TorrentStreamServer {
         fileName: String,
     ): Session {
         require(fileSize > 0L) { "视频文件大小无效" }
+        val previousIdentity = activeIdentitySnapshot
         activeServer?.stop()
         val server = StreamServer(infoHash, fileIndex, fileSize, fileName)
         server.start(NanoHTTPD.SOCKET_READ_TIMEOUT, false)
         activeServer = server
+        val identity = MagnetStreamIdentity(infoHash, fileIndex)
+        activeIdentitySnapshot = identity
         val generation = leases.beginGeneration()
+        if (previousIdentity != null && previousIdentity != identity) {
+            MagnetTorrentEngine.onPlaybackStreamStopped(previousIdentity)
+        }
         return Session(
             url = server.streamUrl,
-            identity = MagnetStreamIdentity(infoHash, fileIndex),
+            identity = identity,
             generation = generation,
         )
     }
 
-    @Synchronized
-    fun activeIdentity(): MagnetStreamIdentity? =
-        activeServer?.let { MagnetStreamIdentity(it.infoHash, it.fileIndex) }
+    fun activeIdentity(): MagnetStreamIdentity? = activeIdentitySnapshot
+
+    fun isActiveStream(taskKey: String, fileIndex: Int): Boolean =
+        activeIdentitySnapshot?.let {
+            it.taskKey == taskKey && it.fileIndex == fileIndex
+        } == true
+
+    fun hasActiveStream(): Boolean = activeIdentitySnapshot != null
 
     @Synchronized
     fun currentGeneration(): Long = leases.currentGeneration()
@@ -71,23 +89,30 @@ object TorrentStreamServer {
     @Synchronized
     fun releaseLease(ownerId: String) {
         if (leases.release(ownerId)) {
-            activeServer?.stop()
-            activeServer = null
-            leases.invalidate()
+            stopLocked()
         }
     }
 
     @Synchronized
     fun stopIfMatches(identity: MagnetStreamIdentity?) {
         if (identity == null || activeIdentity() != identity) return
-        stop()
+        stopLocked()
     }
 
     @Synchronized
     fun stop() {
+        stopLocked()
+    }
+
+    private fun stopLocked() {
+        val stoppedIdentity = activeIdentitySnapshot
         activeServer?.stop()
         activeServer = null
+        activeIdentitySnapshot = null
         leases.invalidate()
+        // 播放豁免只持续到租约释放；后台宿主仍停止时由引擎重新挂起该任务。
+        // 删除/清缓存后任务已不存在，引擎侧会按 TASK_GONE 处理，不会复活。
+        stoppedIdentity?.let { MagnetTorrentEngine.onPlaybackStreamStopped(it) }
     }
 
     private class StreamServer(

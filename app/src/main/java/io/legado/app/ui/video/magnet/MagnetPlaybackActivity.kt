@@ -25,6 +25,7 @@ import kotlinx.coroutines.Job
 import kotlinx.coroutines.delay
 import kotlinx.coroutines.launch
 import kotlinx.coroutines.withContext
+import java.util.Locale
 
 class MagnetPlaybackActivity : BaseActivity<ActivityMagnetPlaybackBinding>(
     fullScreen = false,
@@ -40,6 +41,7 @@ class MagnetPlaybackActivity : BaseActivity<ActivityMagnetPlaybackBinding>(
     private var activeMagnetUri: String? = null
     private var activeParsed: ParsedMagnet? = null
     private var metadataTimeoutJob: Job? = null
+    private var metadataDiagnosticsJob: Job? = null
     private var isPreparingPlayback: Boolean = false
 
     /** 请求代次：切换链接/删除/清理后，旧异步结果不得覆盖当前页面或复活任务。 */
@@ -186,6 +188,7 @@ class MagnetPlaybackActivity : BaseActivity<ActivityMagnetPlaybackBinding>(
         activeTaskKey = parsed.taskKey
         activeParsed = parsed
         metadataTimeoutJob?.cancel()
+        metadataDiagnosticsJob?.cancel()
         fileAdapter.submitList(emptyList())
         binding.btnFetch.isEnabled = false
         binding.progressBar.isVisible = true
@@ -226,12 +229,14 @@ class MagnetPlaybackActivity : BaseActivity<ActivityMagnetPlaybackBinding>(
                 }
                 binding.tvStatus.text = getString(R.string.magnet_waiting_metadata)
                 val waitingTaskKey = result.record.taskKey
+                startMetadataDiagnostics(generation, waitingTaskKey)
                 metadataTimeoutJob = lifecycleScope.launch {
                     delay(120_000L)
                     if (generation == requestGeneration &&
                         activeTaskKey == waitingTaskKey &&
                         MagnetTorrentEngine.cachedMetadata(waitingTaskKey) == null
                     ) {
+                        metadataDiagnosticsJob?.cancel()
                         binding.progressBar.isVisible = false
                         binding.btnFetch.isEnabled = true
                         binding.tvStatus.text = getString(R.string.magnet_metadata_timeout)
@@ -266,6 +271,7 @@ class MagnetPlaybackActivity : BaseActivity<ActivityMagnetPlaybackBinding>(
             is MagnetTorrentEngine.Event.Failed -> {
                 if (!event.recoverable) {
                     metadataTimeoutJob?.cancel()
+                    metadataDiagnosticsJob?.cancel()
                     binding.progressBar.isVisible = false
                     binding.btnFetch.isEnabled = true
                 }
@@ -283,6 +289,7 @@ class MagnetPlaybackActivity : BaseActivity<ActivityMagnetPlaybackBinding>(
         activeParsed = MagnetLink.parse(event.magnetUri) ?: activeParsed
         activeMagnetUri = event.magnetUri
         metadataTimeoutJob?.cancel()
+        metadataDiagnosticsJob?.cancel()
         binding.progressBar.isVisible = false
         binding.btnFetch.isEnabled = true
         fileAdapter.submitList(event.files)
@@ -291,6 +298,57 @@ class MagnetPlaybackActivity : BaseActivity<ActivityMagnetPlaybackBinding>(
             getString(R.string.magnet_metadata_ready, event.name, videoCount)
         } else {
             getString(R.string.magnet_no_video_files)
+        }
+    }
+
+    /**
+     * 等待元数据时每 2 秒刷新一次连接诊断，避免页面只剩转圈无法判断卡点。
+     * 数值全部来自 libtorrent 当前状态；任务切换/删除后用代次拦截迟到刷新。
+     */
+    private fun startMetadataDiagnostics(generation: Long, taskKey: String) {
+        metadataDiagnosticsJob?.cancel()
+        metadataDiagnosticsJob = lifecycleScope.launch {
+            while (true) {
+                val diagnostics = withContext(Dispatchers.IO) {
+                    MagnetTorrentEngine.diagnostics(taskKey)
+                }
+                if (generation != requestGeneration || activeTaskKey != taskKey) return@launch
+                if (MagnetTorrentEngine.cachedMetadata(taskKey) != null) return@launch
+                if (diagnostics != null) {
+                    val rate = when {
+                        diagnostics.downloadRateBytesPerSecond >= 1024 * 1024 ->
+                            String.format(
+                                Locale.getDefault(),
+                                "%.1f MB/s",
+                                diagnostics.downloadRateBytesPerSecond / 1024.0 / 1024.0,
+                            )
+                        diagnostics.downloadRateBytesPerSecond >= 1024 ->
+                            String.format(
+                                Locale.getDefault(),
+                                "%.1f KB/s",
+                                diagnostics.downloadRateBytesPerSecond / 1024.0,
+                            )
+                        else -> "${diagnostics.downloadRateBytesPerSecond} B/s"
+                    }
+                    val detail = getString(
+                        R.string.magnet_waiting_metadata_diagnostics,
+                        diagnostics.peers,
+                        diagnostics.seeds,
+                        diagnostics.knownPeers,
+                        diagnostics.dhtNodes,
+                        diagnostics.trackerCount,
+                        rate,
+                    )
+                    binding.tvStatus.text = when {
+                        !diagnostics.sessionStarted ->
+                            getString(R.string.magnet_waiting_metadata_engine_starting, detail)
+                        !diagnostics.handleValid ->
+                            getString(R.string.magnet_waiting_metadata_recovering, detail)
+                        else -> detail
+                    }
+                }
+                delay(2_000L)
+            }
         }
     }
 
@@ -323,6 +381,7 @@ class MagnetPlaybackActivity : BaseActivity<ActivityMagnetPlaybackBinding>(
                         activeTaskKey = null
                         activeParsed = null
                         metadataTimeoutJob?.cancel()
+                        metadataDiagnosticsJob?.cancel()
                         fileAdapter.submitList(emptyList())
                         binding.tvStatus.text = if (scheduled) {
                             getString(R.string.magnet_task_deleted)
@@ -363,6 +422,7 @@ class MagnetPlaybackActivity : BaseActivity<ActivityMagnetPlaybackBinding>(
                         activeTaskKey = null
                         activeParsed = null
                         metadataTimeoutJob?.cancel()
+                        metadataDiagnosticsJob?.cancel()
                         fileAdapter.submitList(emptyList())
                         binding.tvStatus.text = if (result.cacheDeleted) {
                             getString(R.string.magnet_cache_cleared)
@@ -410,7 +470,23 @@ class MagnetPlaybackActivity : BaseActivity<ActivityMagnetPlaybackBinding>(
                             updatedAtMs = System.currentTimeMillis(),
                         ),
                     )
-                    MagnetDownloadService.resumeTask(this@MagnetPlaybackActivity, taskKey)
+                    val hostScheduled = MagnetDownloadService.resumeTask(
+                        this@MagnetPlaybackActivity,
+                        taskKey,
+                    )
+                    // 调度失败不等于前台播放失败：进程内 session 仍可下载首块，
+                    // 本地流租约活跃期间引擎会豁免后台宿主挂起。
+                    val engineReady = MagnetDownloadService.ensurePlaybackEngine(
+                        this@MagnetPlaybackActivity,
+                        taskKey,
+                    )
+                    if (!hostScheduled) {
+                        AppLog.putDebug(
+                            "[磁力播放诊断] 后台调度失败，前台播放使用进程内引擎：" +
+                                "engineReady=$engineReady"
+                        )
+                    }
+                    hostScheduled && engineReady
                 }
                 if (generation != requestGeneration || activeTaskKey != taskKey) {
                     return@launch

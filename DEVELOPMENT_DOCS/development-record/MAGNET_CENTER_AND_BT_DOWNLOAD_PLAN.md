@@ -428,3 +428,15 @@ BT 任务仅处理用户主动添加且有权访问的资源。下载行为应�
 - 本地 Range 服务引入租约所有权：播放器正常退出时停止，悬浮窗/后台音频转交时转移租约，最后一个持有者释放才停止；日志与播放进度只使用稳定任务身份，不保存随机端口/token。
 - 磁力本地流绕过 ExoPlayer 磁盘二次缓存；piece deadline 保留头/尾/当前位置窗口并向前预取，文件错误/任务错误/完成 alert 已接入。
 - 本次修复仍需 CI 编译、单元测试与目标设备真机验证后才能标记为已验证；完整下载管理、真实进度/速度、字幕文件下载和 resume data 仍属后续阶段。
+
+### 2026-12-28：真机 handle 失效恢复与元数据等待诊断
+- 真机日志显示元数据/文件列表已到达后，点击文件播放仍可能因旧 `TorrentHandle` 失效抛 `IllegalStateException: 磁力任务已失效`。根因是播放路径先调度 Job/Service 再立即 `selectFile()`，而 select/stream/prioritize 等调用只校验旧 handle、不做恢复；torrent 被 session 移除或 Job/Service 生命周期竞态后，任务记录与缓存元数据仍在，旧 handle 却永久失效。
+- 修复为统一 handle 恢复：用户显式选文件/恢复任务时，在引擎锁内先按 bestHash 从现有 session 找回，找不到再重新 `download` 加入；重新加入后 `torrentFile` 暂时为空时，用缓存元数据完成文件选择，元数据再次到达时重新应用文件优先级与暂停状态。播放期 `streamFile`/`prioritizeRange`/`fileSize`/`isRangeDownloaded` 同样走恢复或缓存回退，恢复尝试做节流，避免本地流请求高频重复加入。已删除/清缓存任务仍由任务存在性检查拦截，终态失败只允许用户显式恢复时重试，不被迟到播放调用复活。
+- 元数据等待页新增只读诊断刷新：Peers/做种、已知节点、DHT 节点、Tracker 数量与当前速度均来自 libtorrent 状态，不做估算；引擎未启动或 handle 恢复中会明确提示。Session 显式启用 DHT/LSD 并补公共 DHT bootstrap 节点；不自动注入公共 tracker，因为元数据到达前无法判断 private torrent，擅自宣告 info-hash 会改变隐私边界。
+- 仍需真机验证：同一磁力链接元数据等待诊断数值是否变化、文件列表出现后点击播放不再报任务失效、拖动/跳尾、暂停恢复、删除重加、杀进程恢复与后台 Job 生命周期。
+
+### 2026-12-28：播放期间后台宿主停止误杀修复
+- 真机已确认元数据、选文件与边下边播起播成功：5.8GB MP4 已开始播放且用户未退出播放页面，但播放期间后续分块请求在 08:08:38 抛 `IllegalStateException: 磁力后台任务已被系统停止`。剩余问题不是起播失败，而是后台宿主挂起可能中断后续缓冲。根因是全局 `suspended` 把 UIDT Job / 前台 Service 宿主停止等同于所有任务停止：READY 待选时 Job 正常结束、已起播后 Job/Service 被系统停止或销毁，都会无条件 `suspendAll()`，`awaitRangeDownloaded()` 随即杀死仍在前台的本地流请求。
+- 修复为逐任务 `backgroundSuspended` + 后台宿主状态分离：宿主停止只挂起非播放任务；本地流租约活跃且用户未暂停时，正在播放的任务豁免实际暂停，`awaitRangeDownloaded()` 遇到挂起会恢复 handle 并继续等待。READY 后用户点选文件只清该任务挂起；UIDT/FGS 调度失败时，前台播放可启动/复用进程内 libtorrent session 继续下载首块。
+- 播放豁免不等于无限后台下载：最后一个本地流租约释放后，若后台宿主仍停止，引擎重新挂起该任务。用户暂停全部、从系统任务管理器停止 UIDT（落 `desiredPaused`）、删除/清缓存（任务不存在）仍优先于播放豁免，迟到 Range 请求不会复活任务。Job `onStopJob` 记录 `stopReason` 与活跃流状态，宿主停止/流结束/等待恢复均有低频诊断日志。
+- 仍需真机验证：同一资源首块等待期间不再报后台任务停止、READY 后点播放、播放中系统停止 Job、用户暂停/系统停止 UIDT 后不复活、退出播放器后任务重新挂起。

@@ -2880,6 +2880,9 @@ Night: %5$s / %6$s / %7$s / %8$s</string>
     <string name="magnet_fetch">获取种子信息</string>
     <string name="magnet_connecting">正在启动 BT 引擎…</string>
     <string name="magnet_waiting_metadata">任务已提交，正在等待种子元数据…</string>
+    <string name="magnet_waiting_metadata_diagnostics">任务已提交，正在等待种子元数据…\nPeers %1$d（做种 %2$d）· 已知节点 %3$d · DHT 节点 %4$d · Tracker %5$d · 速度 %6$s</string>
+    <string name="magnet_waiting_metadata_engine_starting">BT 引擎启动中…\n%1$s</string>
+    <string name="magnet_waiting_metadata_recovering">磁力任务连接恢复中…\n%1$s</string>
     <string name="magnet_metadata_ready">已获取「%1$s」，发现 %2$d 个视频文件</string>
     <string name="magnet_metadata_timeout">暂时未获取到种子信息。请确认磁力链接有效，并检查 DHT / Tracker 网络连接。</string>
     <string name="magnet_no_video_files">种子中没有识别到视频文件。</string>

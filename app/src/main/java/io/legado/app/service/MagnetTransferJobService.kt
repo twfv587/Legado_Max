@@ -16,6 +16,7 @@ import io.legado.app.constant.AppConst
 import io.legado.app.constant.AppLog
 import io.legado.app.constant.NotificationId
 import io.legado.app.torrent.MagnetTorrentEngine
+import io.legado.app.torrent.TorrentStreamServer
 import io.legado.app.ui.video.magnet.MagnetPlaybackActivity
 import kotlinx.coroutines.CancellationException
 import kotlinx.coroutines.CoroutineScope
@@ -152,15 +153,27 @@ class MagnetTransferJobService : JobService() {
     override fun onStopJob(params: JobParameters): Boolean {
         transferJob?.cancel()
         transferJob = null
-        MagnetTorrentEngine.suspendAll()
+        val stopReason = if (Build.VERSION.SDK_INT >= Build.VERSION_CODES.S) {
+            params.stopReason
+        } else {
+            -1
+        }
         // 用户从系统任务管理器停止 UIDT 后不能擅自重新调度；把期望状态落为暂停，
-        // 用户下次主动获取/播放单个任务时只恢复该任务。
-        val stoppedByUser = Build.VERSION.SDK_INT >= Build.VERSION_CODES.S &&
-            params.stopReason == JobParameters.STOP_REASON_USER
+        // 活跃本地流也不享受播放豁免。用户下次主动播放单个任务时只恢复该任务。
+        val stoppedByUser = stopReason == JobParameters.STOP_REASON_USER
+        AppLog.putDebug(
+            "[磁力后台诊断] UIDT Job onStopJob：stopReason=$stopReason, " +
+                "stoppedByUser=$stoppedByUser, " +
+                "hasActiveStream=${TorrentStreamServer.hasActiveStream()}"
+        )
         if (stoppedByUser) {
             MagnetTaskStore.setAllPaused(this, paused = true)
+            MagnetTorrentEngine.pauseAll()
+            MagnetTorrentEngine.suspendAll("uidt_user_stop")
             return false
         }
+        // 系统约束停止不等于用户暂停：非播放任务挂起，活跃流继续等待分块。
+        MagnetTorrentEngine.suspendAll("uidt_stop_$stopReason")
         val hasUnfinished = MagnetTaskStore.getAllRecords(this).any {
             !it.paused && !it.completed
         }
@@ -170,7 +183,13 @@ class MagnetTransferJobService : JobService() {
     override fun onDestroy() {
         transferJob?.cancel()
         serviceScope.cancel()
-        MagnetTorrentEngine.suspendAll()
+        // READY 待选时 Job 正常结束也会走到这里；引擎会豁免活跃本地流，
+        // 用户随后点选文件时 selectFile 只清该任务的挂起状态。
+        AppLog.putDebug(
+            "[磁力后台诊断] UIDT Job onDestroy：" +
+                "hasActiveStream=${TorrentStreamServer.hasActiveStream()}"
+        )
+        MagnetTorrentEngine.suspendAll("uidt_destroy")
         super.onDestroy()
     }
 

@@ -155,7 +155,11 @@ class MagnetDownloadService : BaseService() {
 
     override fun onDestroy() {
         monitorJob?.cancel()
-        MagnetTorrentEngine.suspendAll()
+        AppLog.putDebug(
+            "[磁力后台诊断] 前台 Service onDestroy：" +
+                "hasActiveStream=${TorrentStreamServer.hasActiveStream()}"
+        )
+        MagnetTorrentEngine.suspendAll("foreground_service_destroy")
         super.onDestroy()
     }
 
@@ -180,7 +184,7 @@ class MagnetDownloadService : BaseService() {
         ): StartResult {
             val record = MagnetTaskStore.add(context, magnetUri, resumeTask = resumeTask)
             if (resumeTask) {
-                MagnetTorrentEngine.resumeFromSuspend()
+                // 只恢复用户刚操作的任务；后台宿主真正启动时再清全部挂起。
                 MagnetTorrentEngine.setTaskPaused(record.taskKey, paused = false)
             }
             return StartResult(record, scheduleOrStartService(context, record))
@@ -203,9 +207,33 @@ class MagnetDownloadService : BaseService() {
         fun resumeTask(context: Context, taskKey: String): Boolean {
             val record = MagnetTaskStore.setTaskPaused(context, taskKey, paused = false)
                 ?: return false
-            MagnetTorrentEngine.resumeFromSuspend()
             MagnetTorrentEngine.setTaskPaused(record.taskKey, paused = false)
             return scheduleOrStartService(context, record)
+        }
+
+        /**
+         * 前台播放的进程内兜底：UIDT/FGS 调度失败时，只要进程和播放器还在，
+         * 就启动/复用现有 libtorrent session 并只恢复当前任务下载首块。
+         * 已删除任务在记录层已不存在，不会被这里复活。
+         */
+        suspend fun ensurePlaybackEngine(context: Context, taskKey: String): Boolean {
+            val record = MagnetTaskStore.find(context, taskKey) ?: return false
+            if (!MagnetTorrentEngine.isSupportedDevice()) return false
+            if (!MagnetTorrentEngine.isStarted()) {
+                MagnetTorrentEngine.start()
+            }
+            val latest = MagnetTaskStore.find(context, taskKey) ?: return false
+            MagnetTorrentEngine.addMagnet(
+                magnetUri = latest.magnetUri,
+                saveDirectory = File(context.filesDir, "magnet_torrents"),
+                selectedFile = latest.selectedFile,
+                selectionUpdatedAtMs = latest.selectionUpdatedAtMs,
+                paused = false,
+                completed = latest.completed,
+                stateUpdatedAtMs = latest.updatedAtMs,
+            )
+            MagnetTorrentEngine.setTaskPaused(record.taskKey, paused = false)
+            return true
         }
 
         fun persistSelection(
