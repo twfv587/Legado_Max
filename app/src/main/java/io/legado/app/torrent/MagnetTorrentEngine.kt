@@ -2427,7 +2427,7 @@ object MagnetTorrentEngine : MagnetEnginePort {
      * 释放 BT 会话。正常后台下载期间不要调用。
      * 代次递增后，旧会话迟到的 alert 不会复活已清理任务。
      */
-    override suspend fun shutdown() = withContext(Dispatchers.IO) {
+    override suspend fun shutdown(): Unit = withContext(Dispatchers.IO) {
         val manager = synchronized(lock) {
             val current = sessionManager
             alertListener?.let { current?.removeListener(it) }
