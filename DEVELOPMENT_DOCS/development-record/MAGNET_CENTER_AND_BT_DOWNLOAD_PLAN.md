@@ -529,3 +529,10 @@ BT 任务仅处理用户主动添加且有权访问的资源。下载行为应�
 - 日志不记录 Peer IP，并按任务/事件类型 3 秒节流；DHT bootstrap 与 DHT 错误作为 session 级事件记录。Alert 回调只投递到串行诊断处理器，不在 native alert 回调内执行 Room/文件 IO。
 - 这组日志用于区分：DHT 未完成引导、没有发起目标 info-hash 查询、DHT 回复 0 peers、DHT 返回 peers 但连接失败、成功连接但 metadata 仍失败。DHT 路由表节点数不再被误当成目标 torrent 的 Peer 数。
 - 待当前 Release S 构建结束后，需对新增诊断代码再跑 Quick Lint/Compile、Unit Test 和 Release S Universal 构建；日志出现与否及真实网络行为仍需目标设备同一 magnet 真机验证。
+
+### 2026-12-28：修复解析期间磁力中心意外返回首页
+
+- 根据用户真机反馈确认：解析磁力链接后不是整个 App 崩溃，而是磁力中心 Activity 结束并返回主界面。
+- 找到明确的 Activity 生命周期冲突：磁力中心在 Manifest 中声明 `launchMode="singleTop"`，但其基类 `BaseComposeActivity.recreate()` 的实现是启动同类 Activity 新实例后再 `finish()` 旧实例。singleTop 会把这次启动路由回当前栈顶实例（触发 `onNewIntent()`），随后旧实例被 finish，结果就是磁力中心被关闭并返回主界面。
+- 已将 `MagnetCenterActivity` 的 launchMode 改为 `standard`，使基类“启动新实例再结束旧实例”的重建策略真正创建新 Activity，避免解析期间发生主题/配置重建时退出磁力中心。
+- 此修复针对页面退出，不代表 DHT/metadata 解析回归已解决。需通过 Release S Universal、单元测试和 Quick Lint/Compile；随后在目标设备用同一磁力链接验证页面保持打开、metadata/Peers 变化及是否开始下载/播放。
