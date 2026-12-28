@@ -137,6 +137,78 @@ class MagnetCenterPolicyTest {
     }
 
     @Test
+    fun waitingMetadataClearsUploadModeAndStaysAutoManaged() {
+        val decision = MagnetCenterPolicy.torrentMode(
+            hasMetadata = false,
+            desiredPaused = false,
+            allWantedPausedOrCompleted = false,
+            completed = false,
+            terminalFailed = false,
+            backgroundSuspended = false,
+            activeStream = false,
+            hasActiveWanted = false,
+        )
+        assertFalse(decision.shouldPause)
+        assertTrue(decision.ensureAutoManaged)
+        assertTrue(decision.clearUploadMode)
+    }
+
+    @Test
+    fun pausedCompletedAndSuspendedAreNotAutoResumed() {
+        // 用户暂停 / 全部完成 / 宿主挂起：pause 且不保持 auto-managed，
+        // 否则 libtorrent 队列可能自动 resume 破坏暂停与停止做种。
+        listOf(
+            MagnetCenterPolicy.torrentMode(
+                hasMetadata = true, desiredPaused = true,
+                allWantedPausedOrCompleted = false, completed = false,
+                terminalFailed = false, backgroundSuspended = false,
+                activeStream = false, hasActiveWanted = true,
+            ),
+            MagnetCenterPolicy.torrentMode(
+                hasMetadata = true, desiredPaused = false,
+                allWantedPausedOrCompleted = true, completed = true,
+                terminalFailed = false, backgroundSuspended = false,
+                activeStream = false, hasActiveWanted = false,
+            ),
+            MagnetCenterPolicy.torrentMode(
+                hasMetadata = false, desiredPaused = false,
+                allWantedPausedOrCompleted = false, completed = false,
+                terminalFailed = false, backgroundSuspended = true,
+                activeStream = false, hasActiveWanted = false,
+            ),
+        ).forEach { decision ->
+            assertTrue(decision.shouldPause)
+            assertFalse(decision.ensureAutoManaged)
+            assertFalse(decision.clearUploadMode)
+        }
+        // 活跃本地流豁免宿主挂起，播放期间继续下载后续分块。
+        val playing = MagnetCenterPolicy.torrentMode(
+            hasMetadata = true, desiredPaused = false,
+            allWantedPausedOrCompleted = false, completed = false,
+            terminalFailed = false, backgroundSuspended = true,
+            activeStream = true, hasActiveWanted = true,
+        )
+        assertFalse(playing.shouldPause)
+        assertTrue(playing.clearUploadMode)
+    }
+
+    @Test
+    fun listenPortStaysInHighRange() {
+        assertEquals(
+            MagnetCenterPolicy.LISTEN_PORT_MIN,
+            MagnetCenterPolicy.listenPort(0),
+        )
+        assertTrue(
+            MagnetCenterPolicy.listenPort(-1) in
+                MagnetCenterPolicy.LISTEN_PORT_MIN..MagnetCenterPolicy.LISTEN_PORT_MAX
+        )
+        assertTrue(
+            MagnetCenterPolicy.listenPort(Int.MAX_VALUE) in
+                MagnetCenterPolicy.LISTEN_PORT_MIN..MagnetCenterPolicy.LISTEN_PORT_MAX
+        )
+    }
+
+    @Test
     fun etaOnlyWhenRateAndRemainingAreReliable() {
         assertEquals(10L, MagnetCenterPolicy.etaSeconds(0L, 100L, 10L))
         assertEquals(0L, MagnetCenterPolicy.etaSeconds(100L, 100L, 10L))

@@ -86,6 +86,54 @@ internal object MagnetCenterPolicy {
     fun shouldSuspendOnUidtStop(stopReason: Int, hostWorkDesired: Boolean): Boolean =
         !(stopReason == 1 && hostWorkDesired)
 
+    data class TorrentModeDecision(
+        val shouldPause: Boolean,
+        val ensureAutoManaged: Boolean,
+        val clearUploadMode: Boolean,
+    )
+
+    /**
+     * libtorrent torrent 模式决策。
+     *
+     * 等待元数据或有活跃下载意图时必须 auto-managed 且退出 upload mode：
+     * upload mode 不发 piece/metadata 请求，连接会被 libtorrent 以
+     * NOT_INTERESTED_UPLOAD_ONLY / upload-to-upload 主动断开，表现为 Peers
+     * 很多、做种为 0、元数据永不到达。auto-managed 还保证磁盘错误等原因
+     * 进入 upload mode 后会被周期性带出。
+     *
+     * 用户暂停、宿主挂起、全部完成/暂停或终态失败时则相反：先解除
+     * auto-managed 再 pause，否则 auto-managed 队列可能自动 resume，
+     * 破坏用户暂停与完成停止做种语义。活跃本地流豁免宿主挂起。
+     */
+    fun torrentMode(
+        hasMetadata: Boolean,
+        desiredPaused: Boolean,
+        allWantedPausedOrCompleted: Boolean,
+        completed: Boolean,
+        terminalFailed: Boolean,
+        backgroundSuspended: Boolean,
+        activeStream: Boolean,
+        hasActiveWanted: Boolean,
+    ): TorrentModeDecision {
+        val hostSuspended = backgroundSuspended && !activeStream
+        val shouldPause = hostSuspended || desiredPaused || terminalFailed ||
+            (hasMetadata && (completed || allWantedPausedOrCompleted))
+        return TorrentModeDecision(
+            shouldPause = shouldPause,
+            ensureAutoManaged = !shouldPause,
+            clearUploadMode = !shouldPause && (!hasMetadata || hasActiveWanted),
+        )
+    }
+
+    /** 随机高位监听端口范围（避开知名 BT 端口 6881 的 DPI 识别）。 */
+    const val LISTEN_PORT_MIN = 37000
+    const val LISTEN_PORT_MAX = 57010
+
+    fun listenPort(randomValue: Int): Int {
+        val span = LISTEN_PORT_MAX - LISTEN_PORT_MIN + 1
+        return LISTEN_PORT_MIN + Math.floorMod(randomValue, span)
+    }
+
     /** 等待元数据时是否应重新 announce；节流避免周期同步高频打扰 DHT/Tracker。 */
     fun shouldNudgeMetadata(
         hasMetadata: Boolean,

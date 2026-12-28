@@ -39,6 +39,7 @@ import org.libtorrent4j.swig.torrent_flags_t
 import java.io.File
 import java.util.Locale
 import java.util.concurrent.Executors
+import kotlin.random.Random
 
 /**
  * BT 引擎门面。下载会话与 UI、GSY 播放器分离，本地 Range 服务通过此类调度分块。
@@ -333,7 +334,12 @@ object MagnetTorrentEngine {
                 // 不覆盖 dht_bootstrap_nodes，让 libtorrent4j SessionManager
                 // 注入其默认节点（包含 dht.libtorrent.org:25401）。
                 // 显式保持 DHT/LSD 开启；不自动注入公共 tracker，避免泄露私有种子 info-hash。
+                val listenPort = MagnetCenterPolicy.listenPort(Random.nextInt())
                 val settings = SettingsPack().apply {
+                    // 随机高位监听端口：默认 6881 是知名 BT 端口，更容易被
+                    // 运营商 DPI 识别并 reset 握手。UPnP/NAT-PMP 已在下方开启，
+                    // 让入站连接能映射到该端口。
+                    listenInterfaces("0.0.0.0:$listenPort,[::]:$listenPort")
                     setEnableDht(true)
                     setEnableLsd(true)
                     // 显式开启 TCP/uTP 双向连接，避免默认设置或 SessionParams
@@ -416,6 +422,7 @@ object MagnetTorrentEngine {
                     activeDhtLimit(128)
                 }
                 manager.start(SessionParams(settings))
+                AppLog.putDebug("[磁力网络诊断] BT 会话已启动 listenPort=$listenPort")
                 sessionManager = manager
                 alertListener = listener
                 backgroundHostSuspended = false
@@ -565,7 +572,7 @@ object MagnetTorrentEngine {
             tasksByKey[task.taskKey] = task
             registerAliasesLocked(task)
             try {
-                manager.download(task.magnetUri, saveDirectory, torrent_flags_t())
+                manager.download(task.magnetUri, saveDirectory, TorrentFlags.AUTO_MANAGED)
             } catch (error: Throwable) {
                 removeTaskLocked(task)
                 throw error
@@ -662,7 +669,7 @@ object MagnetTorrentEngine {
                 manager.find(Sha1Hash.parseHex(task.parsed.bestHash))
             }.getOrNull()?.takeIf { it.isValid() }
             if (handle == null) {
-                manager.download(task.magnetUri, task.saveDirectory, torrent_flags_t())
+                manager.download(task.magnetUri, task.saveDirectory, TorrentFlags.AUTO_MANAGED)
                 handle = runCatching {
                     manager.find(Sha1Hash.parseHex(task.parsed.bestHash))
                 }.getOrNull()?.takeIf { it.isValid() }
@@ -1149,15 +1156,19 @@ object MagnetTorrentEngine {
                 val peers = status?.let { runCatching { it.numPeers() }.getOrDefault(0) } ?: 0
                 val knownPeers =
                     status?.let { runCatching { it.listPeers() }.getOrDefault(0) } ?: 0
-                val paused = status?.let {
-                    runCatching {
-                        it.flags().and_(TorrentFlags.PAUSED).non_zero()
-                    }.getOrDefault(false)
+                fun flag(flag: torrent_flags_t): Boolean = status?.let {
+                    runCatching { it.flags().and_(flag).non_zero() }
+                        .getOrDefault(false)
                 } ?: false
                 AppLog.putDebug(
                     "[磁力网络诊断] 元数据等待重新 announce：task=${task.taskKey}, " +
+                        "state=${status?.let { runCatching { it.state() }.getOrNull() }}, " +
                         "peers=$peers, knownPeers=$knownPeers, " +
-                        "trackers=${task.parsed.trackers.size}, paused=$paused"
+                        "trackers=${task.parsed.trackers.size}, " +
+                        "paused=${flag(TorrentFlags.PAUSED)}, " +
+                        "uploadMode=${flag(TorrentFlags.UPLOAD_MODE)}, " +
+                        "autoManaged=${flag(TorrentFlags.AUTO_MANAGED)}, " +
+                        "hasMetadata=$nativeHasMetadata"
                 )
             }
         }
@@ -2006,22 +2017,52 @@ object MagnetTorrentEngine {
     private fun applyPauseStateLocked(task: TaskState, handle: TorrentHandle) {
         // 已完成任务重启后仍需先拿回元数据才能展示/播放本地文件；元数据到达后再暂停做种。
         // 全部 wanted 文件完成/暂停时才暂停整个 torrent；单文件完成只靠 IGNORE 停该文件。
-        val completedWithMetadata = task.completed && task.metadata != null
-        val allWantedPausedOrCompleted = task.wantedFiles.isNotEmpty() &&
-            task.metadata != null &&
-            task.wantedFiles.values.all { it.desiredPaused || it.completed }
-        val hostSuspended = task.backgroundSuspended && !isActiveStreamLocked(task)
-        val shouldPause = hostSuspended || task.desiredPaused || completedWithMetadata ||
-            allWantedPausedOrCompleted || task.failedMessage != null
-        if (task.lastAppliedPauseState == shouldPause && task.lastPauseHandle === handle) {
-            return
-        }
-        task.lastAppliedPauseState = shouldPause
+        val decision = MagnetCenterPolicy.torrentMode(
+            hasMetadata = task.metadata != null,
+            desiredPaused = task.desiredPaused,
+            allWantedPausedOrCompleted = task.wantedFiles.isNotEmpty() &&
+                task.wantedFiles.values.all { it.desiredPaused || it.completed },
+            completed = task.completed,
+            terminalFailed = task.failedMessage != null,
+            backgroundSuspended = task.backgroundSuspended,
+            activeStream = isActiveStreamLocked(task),
+            hasActiveWanted = task.wantedFiles.values.any {
+                !it.desiredPaused && !it.completed
+            },
+        )
+        task.lastAppliedPauseState = decision.shouldPause
         task.lastPauseHandle = handle
-        if (shouldPause) {
-            runCatching { handle.pause() }
+        // 每次同步都按当前 flags 校正（已有任务升级后也能恢复），但只在
+        // flags 与决策不一致时才调用 native，避免周期同步反复 pause/resume。
+        fun hasFlag(flag: torrent_flags_t): Boolean =
+            runCatching { handle.getFlags().and_(flag).non_zero() }
+                .getOrDefault(false)
+        if (decision.shouldPause) {
+            // 先解除 auto-managed 再 pause：auto-managed torrent 可能被
+            // libtorrent 队列自动 resume，破坏用户暂停/完成停止做种。
+            if (hasFlag(TorrentFlags.AUTO_MANAGED)) {
+                runCatching { handle.unsetFlags(TorrentFlags.AUTO_MANAGED) }
+            }
+            if (!hasFlag(TorrentFlags.PAUSED)) {
+                runCatching { handle.pause() }
+            }
         } else {
-            runCatching { handle.resume() }
+            if (decision.ensureAutoManaged && !hasFlag(TorrentFlags.AUTO_MANAGED)) {
+                runCatching { handle.setFlags(TorrentFlags.AUTO_MANAGED) }
+            }
+            // upload mode 不发 piece/metadata 请求，连接会被主动断开
+            // （NOT_INTERESTED_UPLOAD_ONLY），元数据永不到达；等待元数据
+            // 与活跃下载时必须明确退出。
+            if (decision.clearUploadMode && hasFlag(TorrentFlags.UPLOAD_MODE)) {
+                runCatching { handle.unsetFlags(TorrentFlags.UPLOAD_MODE) }
+                AppLog.putDebug(
+                    "[磁力网络诊断] 已退出 upload mode：task=${task.taskKey}, " +
+                        "hasMetadata=${task.metadata != null}"
+                )
+            }
+            if (hasFlag(TorrentFlags.PAUSED)) {
+                runCatching { handle.resume() }
+            }
         }
     }
 
