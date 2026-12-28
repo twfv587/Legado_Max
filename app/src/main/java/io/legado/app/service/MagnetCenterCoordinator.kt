@@ -614,13 +614,25 @@ object MagnetCenterCoordinator {
         val data = getData(context)
         val snapshots = runtimeSnapshots().associateBy { it.taskKey }
         val active = MagnetCenterPolicy.hasActiveWork(
-            waitingMetadata = data.resources.any {
-                it.metadataState == MagnetMetadataState.WAITING
+            waitingMetadata = data.resources.any { resource ->
+                if (resource.metadataState != MagnetMetadataState.WAITING) {
+                    false
+                } else {
+                    val resourceDownloads = data.downloads.filter {
+                        it.resourceId == resource.id
+                    }
+                    // 没有文件任务的 WAITING 资源代表用户刚添加、正在获取元数据；
+                    // 一旦已有文件任务全部暂停/完成/失败/待删，就不再保持后台宿主。
+                    resourceDownloads.isEmpty() ||
+                        resourceDownloads.any { it.hasActiveIntent }
+                }
             },
             // READY 只是 Room 历史状态；引擎会话尚未拿回元数据时仍在获取中，
             // 宿主不能结束。终态失败已由 persistRuntime 落为 FAILED，不在此列。
             restoringMetadata = data.resources.any { resource ->
-                if (resource.metadataState != MagnetMetadataState.READY) {
+                if (resource.metadataState != MagnetMetadataState.READY ||
+                    data.downloads.none { it.resourceId == resource.id && it.hasActiveIntent }
+                ) {
                     false
                 } else {
                     val snapshot = snapshots[resource.taskKey]
@@ -844,17 +856,7 @@ object MagnetCenterCoordinator {
     suspend fun pauseAll(context: Context) {
         ensureLegacyImported(context)
         val now = System.currentTimeMillis()
-        gateway.getData().downloads.forEach { download ->
-            if (!download.isCompleted && !download.pendingDelete) {
-                gateway.upsertDownload(
-                    download.copy(
-                        desiredPaused = true,
-                        status = MagnetDownloadStatus.PAUSED,
-                        updatedAtMs = now,
-                    )
-                )
-            }
-        }
+        gateway.pauseAllActiveDownloads(now)
         MagnetTorrentEngine.pauseAll()
         hostWorkDesired.set(false)
     }

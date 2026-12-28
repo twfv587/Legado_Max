@@ -49,6 +49,18 @@ abstract class MagnetCenterDao {
     @Upsert
     abstract suspend fun upsertHistory(history: MagnetHistoryEntity)
 
+    @Query(
+        """
+        UPDATE magnet_downloads
+        SET desiredPaused = 1,
+            status = 'PAUSED',
+            updatedAtMs = :now
+        WHERE pendingDelete = 0
+          AND status != 'COMPLETED'
+        """,
+    )
+    abstract suspend fun pauseAllActiveDownloads(now: Long): Int
+
     @Query("DELETE FROM magnet_downloads WHERE id = :downloadId")
     abstract suspend fun deleteDownload(downloadId: String)
 

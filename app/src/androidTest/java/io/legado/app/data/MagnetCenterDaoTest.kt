@@ -85,6 +85,32 @@ class MagnetCenterDaoTest {
     }
 
     @Test
+    fun pauseAllActiveDownloadsPersistsUserIntentAndKeepsCompletedRows() = runBlocking {
+        val dao = db.magnetCenterDao
+        dao.upsertResource(resource())
+        dao.upsertFiles(listOf(file(), file(id = "file-2", index = 1, name = "done.mp4")))
+        dao.upsertDownload(download())
+        dao.upsertDownload(
+            download().copy(
+                id = "download-2",
+                fileId = "file-2",
+                fileIndex = 1,
+                status = "COMPLETED",
+                desiredPaused = false,
+            ),
+        )
+
+        dao.pauseAllActiveDownloads(99L)
+
+        val rows = dao.getDownloads().associateBy { it.id }
+        assertEquals("PAUSED", rows.getValue("download-1").status)
+        assertTrue(rows.getValue("download-1").desiredPaused)
+        assertEquals(99L, rows.getValue("download-1").updatedAtMs)
+        assertEquals("COMPLETED", rows.getValue("download-2").status)
+        assertTrue(!rows.getValue("download-2").desiredPaused)
+    }
+
+    @Test
     fun replaceResourceFilesKeepsExistingDownloadFileRow() = runBlocking {
         val dao = db.magnetCenterDao
         dao.upsertResource(resource())

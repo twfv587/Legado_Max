@@ -28,6 +28,7 @@ import kotlinx.coroutines.cancel
 import kotlinx.coroutines.delay
 import kotlinx.coroutines.isActive
 import kotlinx.coroutines.launch
+import kotlinx.coroutines.runBlocking
 import kotlinx.coroutines.withContext
 
 /**
@@ -105,10 +106,14 @@ class MagnetTransferJobService : JobService() {
                 "hasActiveStream=${TorrentStreamServer.hasActiveStream()}"
         )
         if (stoppedByUser) {
-            serviceScope.launch {
-                runCatching {
+            // onStopJob 返回后系统可能立即销毁 Service；必须等待 Room 暂停意图提交，
+            // 不能把持久化工作放进随后会被 onDestroy 取消的 serviceScope。
+            runCatching {
+                runBlocking(Dispatchers.IO) {
                     MagnetCenterCoordinator.pauseAll(this@MagnetTransferJobService)
                 }
+            }.onFailure { error ->
+                AppLog.put("UIDT 用户停止后保存暂停状态失败: ${error.localizedMessage}", error, true)
             }
             MagnetTorrentEngine.pauseAll()
             MagnetTorrentEngine.suspendAll("uidt_user_stop")

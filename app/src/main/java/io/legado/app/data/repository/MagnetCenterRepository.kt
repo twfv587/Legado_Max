@@ -58,6 +58,9 @@ class MagnetCenterRepository(
     override suspend fun upsertDownload(download: MagnetDownloadModel) =
         dao.upsertDownload(download.toEntity())
 
+    override suspend fun pauseAllActiveDownloads(now: Long): Int =
+        dao.pauseAllActiveDownloads(now)
+
     override suspend fun deleteDownload(downloadId: String) = dao.deleteDownload(downloadId)
 
     override suspend fun upsertHistory(history: MagnetHistoryModel) =

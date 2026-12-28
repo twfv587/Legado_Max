@@ -22,6 +22,7 @@ interface MagnetCenterGateway {
     suspend fun upsertFiles(files: List<MagnetFileModel>)
     suspend fun replaceResourceFiles(resourceId: String, files: List<MagnetFileModel>)
     suspend fun upsertDownload(download: MagnetDownloadModel)
+    suspend fun pauseAllActiveDownloads(now: Long): Int
     suspend fun deleteDownload(downloadId: String)
     suspend fun upsertHistory(history: MagnetHistoryModel)
     suspend fun deleteHistory(historyId: String)
