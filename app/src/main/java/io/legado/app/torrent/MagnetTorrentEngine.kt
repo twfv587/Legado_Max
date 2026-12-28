@@ -356,6 +356,41 @@ object MagnetTorrentEngine {
                         true,
                     )
                     connectionsLimit(200)
+                    // 无 Tracker 时元数据只能靠 DHT 候选 peer 的 ut_metadata 交换。
+                    // 候选列表里大量是失效/NAT 后地址，连接尝试速度与超时直接决定
+                    // 多久能碰到真正持有元数据的 peer；同时显式开启端口映射，
+                    // 让入站连接也能进来。以上均不改变隐私边界（不注入公共 tracker）。
+                    setBoolean(
+                        settings_pack.bool_types.enable_upnp.swigValue(),
+                        true,
+                    )
+                    setBoolean(
+                        settings_pack.bool_types.enable_natpmp.swigValue(),
+                        true,
+                    )
+                    setBoolean(
+                        settings_pack.bool_types.dht_aggressive_lookups.swigValue(),
+                        true,
+                    )
+                    setInteger(
+                        settings_pack.int_types.connection_speed.swigValue(),
+                        60,
+                    )
+                    setInteger(
+                        settings_pack.int_types.peer_connect_timeout.swigValue(),
+                        10,
+                    )
+                    setInteger(
+                        settings_pack.int_types.torrent_connect_boost.swigValue(),
+                        50,
+                    )
+                    setInteger(
+                        settings_pack.int_types.max_pex_peers.swigValue(),
+                        100,
+                    )
+                    // 多个资源同时等待元数据时不被 auto-manage 队列饿死。
+                    activeDownloads(10)
+                    activeDhtLimit(128)
                 }
                 manager.start(SessionParams(settings))
                 sessionManager = manager
