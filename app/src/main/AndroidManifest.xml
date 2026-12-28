@@ -131,7 +131,7 @@
         <activity
             android:name=".ui.video.magnet.MagnetCenterActivity"
             android:exported="true"
-            android:launchMode="singleTop"
+            android:launchMode="standard"
             android:label="@string/magnet_center">
             <intent-filter>
                 <action android:name="android.intent.action.VIEW" />
