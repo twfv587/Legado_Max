@@ -4,6 +4,7 @@ on:
   push:
     branches:
       - bookshelf-new-work-cards-dev
+      - feat/magnet-center
   workflow_dispatch:
 
 permissions:
