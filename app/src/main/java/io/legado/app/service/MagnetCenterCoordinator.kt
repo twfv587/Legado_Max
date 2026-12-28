@@ -115,7 +115,15 @@ object MagnetCenterCoordinator {
         return gateway.getData()
     }
 
-    fun saveDirectory(context: Context): File = File(context.filesDir, "magnet_torrents")
+    /**
+     * 下载目录放在应用专属外部目录，系统文件管理器可直接打开；
+     * 外部存储不可用时回退内部目录。旧内部目录文件在同步时迁移。
+     */
+    fun saveDirectory(context: Context): File =
+        File(context.getExternalFilesDir(null) ?: context.filesDir, "magnet_torrents")
+
+    private fun legacyInternalDirectory(context: Context): File =
+        File(context.filesDir, "magnet_torrents")
 
     /**
      * 每个 Room 资源使用独立目录。目录身份基于不可变 resource.id，而不是 taskKey：
@@ -138,26 +146,42 @@ object MagnetCenterCoordinator {
         files: List<MagnetFileModel>,
         allFiles: List<MagnetFileModel>,
     ) {
-        val legacyRoot = saveDirectory(context).canonicalFile
+        val legacyRoot = legacyInternalDirectory(context).canonicalFile
         val resourceRoot = saveDirectory(context, resource).canonicalFile
+        if (legacyRoot == saveDirectory(context).canonicalFile) return
+        val stableName = resourceRoot.name
+        val legacyResourceRoot = File(legacyRoot, stableName).canonicalFile
         files.forEach { file ->
             val sharedByOtherResource = allFiles.any {
                 it.resourceId != resource.id && it.relativePath == file.relativePath
             }
-            if (sharedByOtherResource) return@forEach
-            val legacy = safeChild(legacyRoot, file.relativePath)
             val target = safeChild(resourceRoot, file.relativePath)
-            if (!legacy.isFile || target.exists()) return@forEach
+            if (target.exists()) return@forEach
+            // 优先旧版按资源目录，其次更早的共享目录（共享时需防同名碰撞）。
+            val legacy = safeChild(legacyResourceRoot, file.relativePath)
+                .takeIf { it.isFile }
+                ?: if (!sharedByOtherResource) {
+                    safeChild(legacyRoot, file.relativePath).takeIf { it.isFile }
+                } else {
+                    null
+                }
+                ?: return@forEach
             target.parentFile?.let { parent ->
                 if (!parent.exists() && !parent.mkdirs()) return@forEach
             }
-            runCatching { legacy.renameTo(target) }
-                .onFailure { error ->
-                    AppLog.putDebug(
-                        "[磁力存储迁移] 文件迁移失败：resource=${resource.id}, " +
-                            "file=${file.relativePath}, error=${error.localizedMessage}"
-                    )
+            runCatching {
+                if (!legacy.renameTo(target)) {
+                    legacy.copyTo(target, overwrite = false)
+                    legacy.delete()
                 }
+            }.onFailure { error ->
+                AppLog.put(
+                    "磁力文件迁移到外部目录失败: ${file.relativePath} " +
+                        "${error.localizedMessage}",
+                    error,
+                    true,
+                )
+            }
         }
     }
 
@@ -1220,9 +1244,10 @@ object MagnetCenterCoordinator {
             .edit()
             .putBoolean(KEY_CENTER_IMPORTED, true)
             .commit()
-        val cacheDir = saveDirectory(context)
+        val cacheDirs = listOf(saveDirectory(context), legacyInternalDirectory(context))
+            .distinctBy { it.canonicalPath }
         val deleted = withContext(Dispatchers.IO) {
-            !cacheDir.exists() || cacheDir.deleteRecursively()
+            cacheDirs.all { !it.exists() || it.deleteRecursively() }
         }
         if (!deleted) AppLog.put("清理磁力缓存目录失败", null, true)
         return ClearResult(cacheDeleted = deleted)
