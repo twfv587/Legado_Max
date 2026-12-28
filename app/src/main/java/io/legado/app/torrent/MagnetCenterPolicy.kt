@@ -52,6 +52,32 @@ internal object MagnetCenterPolicy {
         return wantedFiles.any { !it.desiredPaused && !it.completed }
     }
 
+    /**
+     * 后台宿主是否还有必须保持运行的工作。
+     *
+     * [restoringMetadata] 指 Room 已记录元数据就绪、但当前引擎会话尚未拿回
+     * 元数据（进程重启/handle 失效后重新获取中）。这类资源尚无下载任务时
+     * 也不能让宿主结束，否则 onDestroy 挂起会暂停元数据获取本身。
+     */
+    fun hasActiveWork(
+        waitingMetadata: Boolean,
+        restoringMetadata: Boolean,
+        activeDownload: Boolean,
+        pendingDelete: Boolean,
+        activeStream: Boolean,
+    ): Boolean = waitingMetadata || restoringMetadata || activeDownload ||
+        pendingDelete || activeStream
+
+    /**
+     * 宿主销毁时是否应挂起引擎。
+     *
+     * 旧宿主刚判定无工作并结束时，用户可能已添加新资源并重新调度；此时
+     * [hostWorkDesired] 已被添加路径置位，旧宿主的 onDestroy 不能再无条件
+     * suspendAll 误杀新任务，应等待新宿主接管。
+     */
+    fun shouldSuspendOnHostDestroy(hostWorkDesired: Boolean): Boolean =
+        !hostWorkDesired
+
     /** 全部 wanted 文件完成时才允许暂停整个 torrent 停止做种。 */
     fun allWantedCompleted(wantedFiles: Collection<WantedFileState>): Boolean =
         wantedFiles.isNotEmpty() && wantedFiles.all { it.completed }

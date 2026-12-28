@@ -9,6 +9,7 @@ import io.legado.app.base.BaseService
 import io.legado.app.constant.AppConst
 import io.legado.app.constant.AppLog
 import io.legado.app.constant.NotificationId
+import io.legado.app.torrent.MagnetCenterPolicy
 import io.legado.app.torrent.MagnetTorrentEngine
 import io.legado.app.torrent.TorrentStreamServer
 import io.legado.app.ui.video.magnet.MagnetCenterActivity
@@ -106,11 +107,21 @@ class MagnetDownloadService : BaseService() {
 
     override fun onDestroy() {
         monitorJob?.cancel()
+        // 与 UIDT Job 相同：旧宿主结束与用户添加新资源竞态时，协调器已置位
+        // 宿主工作意图，不能无条件挂起刚添加的元数据任务。
+        val hostWorkDesired = MagnetCenterCoordinator.isHostWorkDesired()
         AppLog.putDebug(
             "[磁力后台诊断] 前台 Service onDestroy：" +
-                "hasActiveStream=${TorrentStreamServer.hasActiveStream()}"
+                "hasActiveStream=${TorrentStreamServer.hasActiveStream()}, " +
+                "hostWorkDesired=$hostWorkDesired"
         )
-        MagnetTorrentEngine.suspendAll("foreground_service_destroy")
+        if (MagnetCenterPolicy.shouldSuspendOnHostDestroy(hostWorkDesired)) {
+            MagnetTorrentEngine.suspendAll("foreground_service_destroy")
+        } else {
+            AppLog.putDebug(
+                "[磁力后台诊断] 宿主销毁但仍有活跃工作，跳过挂起等待新宿主接管"
+            )
+        }
         super.onDestroy()
     }
 }

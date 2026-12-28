@@ -15,6 +15,7 @@ import io.legado.app.R
 import io.legado.app.constant.AppConst
 import io.legado.app.constant.AppLog
 import io.legado.app.constant.NotificationId
+import io.legado.app.torrent.MagnetCenterPolicy
 import io.legado.app.torrent.MagnetTorrentEngine
 import io.legado.app.torrent.TorrentStreamServer
 import io.legado.app.ui.video.magnet.MagnetCenterActivity
@@ -128,11 +129,22 @@ class MagnetTransferJobService : JobService() {
         serviceScope.cancel()
         // READY 待选时 Job 正常结束也会走到这里；引擎会豁免活跃本地流，
         // 用户随后点选文件时 selectFile 只清该任务的挂起状态。
+        // 但旧 Job 结束与用户添加新资源竞态时，协调器已置位宿主工作意图，
+        // 此时无条件 suspendAll 会误挂起刚添加的元数据任务，必须跳过，
+        // 等待新调度的宿主接管（添加路径已前台同步引擎，任务不会丢）。
+        val hostWorkDesired = MagnetCenterCoordinator.isHostWorkDesired()
         AppLog.putDebug(
             "[磁力后台诊断] UIDT Job onDestroy：" +
-                "hasActiveStream=${TorrentStreamServer.hasActiveStream()}"
+                "hasActiveStream=${TorrentStreamServer.hasActiveStream()}, " +
+                "hostWorkDesired=$hostWorkDesired"
         )
-        MagnetTorrentEngine.suspendAll("uidt_destroy")
+        if (MagnetCenterPolicy.shouldSuspendOnHostDestroy(hostWorkDesired)) {
+            MagnetTorrentEngine.suspendAll("uidt_destroy")
+        } else {
+            AppLog.putDebug(
+                "[磁力后台诊断] 宿主销毁但仍有活跃工作，跳过挂起等待新宿主接管"
+            )
+        }
         super.onDestroy()
     }
 

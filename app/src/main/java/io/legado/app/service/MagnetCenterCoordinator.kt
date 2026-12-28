@@ -90,6 +90,22 @@ object MagnetCenterCoordinator {
 
     private val importMutex = Mutex()
     private val eventCollectorStarted = AtomicBoolean(false)
+
+    /**
+     * 最近一次确认的后台宿主工作意图。
+     *
+     * 旧 Job 判定无工作并走向销毁时，用户添加新资源会先把这里置位再调度；
+     * 旧宿主 onDestroy 据此跳过 suspendAll，避免误挂起刚添加的元数据任务。
+     * [hasActiveWork] 每次复核都会刷新它，全部终态/待选后自然落回 false。
+     */
+    private val hostWorkDesired = AtomicBoolean(false)
+
+    fun isHostWorkDesired(): Boolean = hostWorkDesired.get()
+
+    private fun markHostWorkDesired() {
+        hostWorkDesired.set(true)
+    }
+
     private val coordinatorScope = CoroutineScope(SupervisorJob() + Dispatchers.IO)
 
     fun observe(): Flow<MagnetCenterData> = gateway.observe()
@@ -383,20 +399,37 @@ object MagnetCenterCoordinator {
             )
         } else {
             mergeResource(existing, parsed, now).copy(
-                metadataState = if (existing.metadataState == MagnetMetadataState.FAILED &&
-                    resumeResource
-                ) {
-                    MagnetMetadataState.WAITING
-                } else {
-                    existing.metadataState
+                metadataState = when {
+                    !resumeResource -> existing.metadataState
+                    existing.metadataState == MagnetMetadataState.FAILED ->
+                        MagnetMetadataState.WAITING
+                    // Room 记录 READY 不等于当前引擎会话已有元数据；进程重启后
+                    // 重新添加时必须回到 WAITING，否则 active work 判断会误判
+                    // 无工作，宿主立即结束并挂起元数据获取。
+                    existing.metadataState == MagnetMetadataState.READY &&
+                        MagnetTorrentEngine.cachedMetadata(existing.taskKey) == null ->
+                        MagnetMetadataState.WAITING
+                    else -> existing.metadataState
                 },
                 metadataError = if (resumeResource) null else existing.metadataError,
                 lastActiveAtMs = now,
             )
         }
         gateway.upsertResource(resource)
+        if (resumeResource) markHostWorkDesired()
+        val scheduled = MagnetHostScheduler.schedule(context)
+        // 无论调度是否成功、引擎是否已启动，都在前台同步一次：确保新任务已
+        // 注册到引擎，且不依赖 Job 循环首轮同步（同 ID 调度可能与旧 Job
+        // 结束竞态合并）。同步后只清该任务的后台挂起，已暂停下载不连带恢复。
+        runCatching { syncEngineFromStore(context, clearSuspend = false) }
+            .onFailure { error ->
+                AppLog.put(
+                    "添加磁力资源后同步引擎失败: ${error.localizedMessage}",
+                    error,
+                    true,
+                )
+            }
         if (resumeResource) {
-            // 用户重新添加同一资源是显式恢复元数据获取；已暂停的单个下载不连带恢复。
             MagnetTorrentEngine.setTaskPaused(resource.taskKey, paused = false)
             gateway.getData().downloads
                 .filter { it.resourceId == resource.id && it.desiredPaused }
@@ -408,11 +441,11 @@ object MagnetCenterCoordinator {
                     )
                 }
         }
-        val scheduled = MagnetHostScheduler.schedule(context)
-        if (!scheduled || !MagnetTorrentEngine.isStarted()) {
-            // 调度失败时前台进程内引擎仍可获取元数据；后台宿主恢复后再接管。
-            runCatching { syncEngineFromStore(context, clearSuspend = false) }
-        }
+        AppLog.putDebug(
+            "[磁力后台诊断] 已添加资源并同步引擎：" +
+                "metadataState=${resource.metadataState}, scheduled=$scheduled, " +
+                "engineStarted=${MagnetTorrentEngine.isStarted()}"
+        )
         return AddResult(resource, scheduled)
     }
 
@@ -579,15 +612,31 @@ object MagnetCenterCoordinator {
 
     suspend fun hasActiveWork(context: Context): Boolean {
         val data = getData(context)
-        if (data.resources.any {
+        val snapshots = runtimeSnapshots().associateBy { it.taskKey }
+        val active = MagnetCenterPolicy.hasActiveWork(
+            waitingMetadata = data.resources.any {
                 it.metadataState == MagnetMetadataState.WAITING
-            }
-        ) {
-            return true
-        }
-        if (data.downloads.any { it.hasActiveIntent }) return true
-        if (data.downloads.any { it.pendingDelete }) return true
-        return TorrentStreamServer.hasActiveStream()
+            },
+            // READY 只是 Room 历史状态；引擎会话尚未拿回元数据时仍在获取中，
+            // 宿主不能结束。终态失败已由 persistRuntime 落为 FAILED，不在此列。
+            restoringMetadata = data.resources.any { resource ->
+                if (resource.metadataState != MagnetMetadataState.READY) {
+                    false
+                } else {
+                    val snapshot = snapshots[resource.taskKey]
+                        ?: resource.identityAliases.firstNotNullOfOrNull {
+                            snapshots[it]
+                        }
+                    snapshot == null ||
+                        (!snapshot.hasMetadata && snapshot.failedMessage == null)
+                }
+            },
+            activeDownload = data.downloads.any { it.hasActiveIntent },
+            pendingDelete = data.downloads.any { it.pendingDelete },
+            activeStream = TorrentStreamServer.hasActiveStream(),
+        )
+        hostWorkDesired.set(active)
+        return active
     }
 
     /** 进入磁力中心时恢复后台宿主；无 active work 时不调度，避免常驻通知。 */
@@ -669,6 +718,7 @@ object MagnetCenterCoordinator {
                 lastActiveAtMs = now,
             )
         )
+        markHostWorkDesired()
         val scheduled = MagnetHostScheduler.schedule(context)
         // 前台操作立即同步引擎：调度失败时进程内 session 也能开始下载/播放。
         syncEngineFromStore(context, clearSuspend = false)
@@ -783,6 +833,7 @@ object MagnetCenterCoordinator {
             )
         )
         if (!paused) {
+            markHostWorkDesired()
             MagnetHostScheduler.schedule(context)
             syncEngineFromStore(context, clearSuspend = false)
         }
@@ -805,6 +856,7 @@ object MagnetCenterCoordinator {
             }
         }
         MagnetTorrentEngine.pauseAll()
+        hostWorkDesired.set(false)
     }
 
     suspend fun resumeAll(context: Context): Boolean {
@@ -823,6 +875,7 @@ object MagnetCenterCoordinator {
                 )
             }
         }
+        markHostWorkDesired()
         val scheduled = MagnetHostScheduler.schedule(context)
         syncEngineFromStore(context, clearSuspend = false)
         MagnetTorrentEngine.resumeAll()
@@ -985,6 +1038,7 @@ object MagnetCenterCoordinator {
 
     suspend fun clearAllAndCache(context: Context): ClearResult {
         ensureLegacyImported(context)
+        hostWorkDesired.set(false)
         MagnetHostScheduler.cancelAndStop(context)
         TorrentStreamServer.stop()
         MagnetTorrentEngine.shutdown()

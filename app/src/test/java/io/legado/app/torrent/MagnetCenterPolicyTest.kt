@@ -47,6 +47,48 @@ class MagnetCenterPolicyTest {
     }
 
     @Test
+    fun metadataFetchingKeepsHostAliveWithoutDownloads() {
+        // 新资源仅获取元数据、尚无下载任务时，宿主不能结束。
+        assertTrue(
+            MagnetCenterPolicy.hasActiveWork(
+                waitingMetadata = true,
+                restoringMetadata = false,
+                activeDownload = false,
+                pendingDelete = false,
+                activeStream = false,
+            )
+        )
+        // Room 已 READY 但引擎会话尚未拿回元数据，同样不能结束宿主，
+        // 否则 onDestroy 挂起会暂停元数据获取本身。
+        assertTrue(
+            MagnetCenterPolicy.hasActiveWork(
+                waitingMetadata = false,
+                restoringMetadata = true,
+                activeDownload = false,
+                pendingDelete = false,
+                activeStream = false,
+            )
+        )
+        // 元数据就绪待选、无下载无播放时宿主可以结束。
+        assertFalse(
+            MagnetCenterPolicy.hasActiveWork(
+                waitingMetadata = false,
+                restoringMetadata = false,
+                activeDownload = false,
+                pendingDelete = false,
+                activeStream = false,
+            )
+        )
+    }
+
+    @Test
+    fun hostDestroyDoesNotSuspendWhenNewWorkWasJustAdded() {
+        // 旧宿主结束与添加新资源竞态：已置位工作意图时跳过挂起。
+        assertFalse(MagnetCenterPolicy.shouldSuspendOnHostDestroy(true))
+        assertTrue(MagnetCenterPolicy.shouldSuspendOnHostDestroy(false))
+    }
+
+    @Test
     fun etaOnlyWhenRateAndRemainingAreReliable() {
         assertEquals(10L, MagnetCenterPolicy.etaSeconds(0L, 100L, 10L))
         assertEquals(0L, MagnetCenterPolicy.etaSeconds(100L, 100L, 10L))
