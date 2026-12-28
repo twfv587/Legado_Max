@@ -1612,6 +1612,7 @@ object MagnetTorrentEngine : MagnetEnginePort {
             handle?.let { validHandle ->
                 applyFilePrioritiesLocked(task, validHandle)
                 applyPauseStateLocked(task, validHandle, explicitResume = resumeTask)
+                if (resumeTask) kickActiveDownloadLocked(task, validHandle, "selectFile")
             }
             task.metadata = task.metadata?.copy(selectedFileIndex = fileIndex)
             return selection
@@ -1651,6 +1652,7 @@ object MagnetTorrentEngine : MagnetEnginePort {
             handle?.let { validHandle ->
                 applyFilePrioritiesLocked(task, validHandle)
                 applyPauseStateLocked(task, validHandle, explicitResume = explicitResume)
+                if (explicitResume) kickActiveDownloadLocked(task, validHandle, "setWantedFile")
             }
         }
     }
@@ -1714,6 +1716,40 @@ object MagnetTorrentEngine : MagnetEnginePort {
                 selectedFileIndex = task.selectedFile?.fileIndex,
             )
         }
+    }
+
+    /**
+     * 用户显式播放/下载后的强制启动：清 auto/upload、resume、重新
+     * announce，并打快照日志。真机曾出现元数据已到、播放器已开但
+     * wanted/nativePaused 状态不明、peer 反复 reset 无 piece 的情况；
+     * 显式操作不能只依赖周期同步的 flag 校正。
+     */
+    private fun kickActiveDownloadLocked(task: TaskState, handle: TorrentHandle, reason: String) {
+        val active = task.wantedFiles.values.any { !it.desiredPaused && !it.completed }
+        if (!active || task.desiredPaused || task.failedMessage != null) return
+        task.backgroundSuspended = false
+        backgroundHostSuspended = false
+        runCatching { handle.unsetFlags(TorrentFlags.AUTO_MANAGED) }
+        runCatching { handle.unsetFlags(TorrentFlags.UPLOAD_MODE) }
+        runCatching { handle.resume() }
+        runCatching { handle.forceReannounce() }
+        runCatching { handle.forceDHTAnnounce() }
+        val status = runCatching { handle.status() }.getOrNull()
+        fun flag(f: torrent_flags_t): Boolean = status?.let {
+            runCatching { it.flags().and_(f).non_zero() }.getOrDefault(false)
+        } ?: false
+        AppLog.putDebug(
+            "[磁力播放诊断] 显式启动下载 kick：reason=$reason, " +
+                "wanted=${task.wantedFiles.size}, " +
+                "activeWanted=${task.wantedFiles.values.count { !it.desiredPaused && !it.completed }}, " +
+                "playback=${task.playbackFileIndex}, " +
+                "hasMetadata=${task.metadata != null}, " +
+                "nativePaused=${flag(TorrentFlags.PAUSED)}, " +
+                "autoManaged=${flag(TorrentFlags.AUTO_MANAGED)}, " +
+                "uploadMode=${flag(TorrentFlags.UPLOAD_MODE)}, " +
+                "peers=${status?.let { runCatching { it.numPeers() }.getOrDefault(-1) } ?: -1}, " +
+                "seeds=${status?.let { runCatching { it.numSeeds() }.getOrDefault(-1) } ?: -1}"
+        )
     }
 
     private fun applyFilePrioritiesLocked(task: TaskState, handle: TorrentHandle) {
