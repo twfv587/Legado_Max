@@ -19,6 +19,7 @@ import org.libtorrent4j.SessionManager
 import org.libtorrent4j.SessionParams
 import org.libtorrent4j.SettingsPack
 import org.libtorrent4j.Sha1Hash
+import org.libtorrent4j.TorrentFlags
 import org.libtorrent4j.TorrentHandle
 import org.libtorrent4j.alerts.Alert
 import org.libtorrent4j.alerts.AlertType
@@ -1057,8 +1058,11 @@ object MagnetTorrentEngine {
                 val peers = status?.let { runCatching { it.numPeers() }.getOrDefault(0) } ?: 0
                 val knownPeers =
                     status?.let { runCatching { it.listPeers() }.getOrDefault(0) } ?: 0
-                val paused = status?.let { runCatching { it.isPaused() }.getOrDefault(false) }
-                    ?: false
+                val paused = status?.let {
+                    runCatching {
+                        it.flags().and_(TorrentFlags.PAUSED).non_zero()
+                    }.getOrDefault(false)
+                } ?: false
                 AppLog.putDebug(
                     "[磁力网络诊断] 元数据等待重新 announce：task=${task.taskKey}, " +
                         "peers=$peers, knownPeers=$knownPeers, " +
