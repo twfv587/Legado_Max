@@ -2120,14 +2120,24 @@ object MagnetTorrentEngine {
                         millisSinceLastResume = millisSinceLastResume,
                     ) || task.metadata != null
                 ) {
-                    runCatching { handle.resume() }
+                    val resumeResult = runCatching { handle.resume() }
                     if (task.metadata == null) {
+                        // 记录最近一次恢复尝试时间，失败也要节流，避免每 2 秒重复调用 native；
+                        // 但只有 native 调用成功才报告已恢复。
                         task.lastMetadataResumeAtMs = now
-                        runCatching { handle.queuePositionTop() }
-                        AppLog.putDebug(
-                            "[磁力网络诊断] 等待元数据被暂停，已恢复并置顶队列：" +
-                                "task=${task.taskKey}, explicit=$explicitResume"
-                        )
+                        if (resumeResult.isSuccess) {
+                            runCatching { handle.queuePositionTop() }
+                            AppLog.putDebug(
+                                "[磁力网络诊断] 等待元数据被暂停，已恢复并置顶队列：" +
+                                    "task=${task.taskKey}, explicit=${explicitResume}"
+                            )
+                        } else {
+                            AppLog.putDebug(
+                                "[磁力网络诊断] 等待元数据恢复调用失败：" +
+                                    "task=${task.taskKey}, " +
+                                    "error=${resumeResult.exceptionOrNull()?.localizedMessage}"
+                            )
+                        }
                     }
                 }
             }
