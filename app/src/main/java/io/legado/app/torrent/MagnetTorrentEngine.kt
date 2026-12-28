@@ -421,13 +421,43 @@ object MagnetTorrentEngine : MagnetEnginePort {
                         settings_pack.bool_types.announce_to_all_tiers.swigValue(),
                         true,
                     )
-                    alertQueueSize(1_000)
+                    // 与 LibreTorrent SessionSettings/TorrentSessionImpl
+                    // 默认对齐（同链接其他 App 3-5 MB/s、本 App 10 KB/s
+                    // 量级时逐项核对）：alert 队列 5000 防关键 alert 被
+                    // 诊断洪水挤掉；随机监听端口避开 6881 被运营商/DPI
+                    // 限速或拦截导致只有 OUT 连接；DHT bootstrap 四节点；
+                    // tick 1s；HTTPS tracker 不校验书（公共 tracker 证书
+                    // 参差，校验失败等于少 peers）；关 ip_notifier。
+                    // fingerprint/user_agent/encryption/插件/request queue/
+                    // peer timeout/unchoke/cache 均保持 libtorrent 默认，
+                    // 与 LibreTorrent 一致（其仅改 fingerprint 标识）。
+                    alertQueueSize(5_000)
                     activeDownloads(10)
                     activeSeeds(5)
                     activeLimit(20)
                     connectionsLimit(200)
                     maxPeerlistSize(200)
                     inactivityTimeout(60)
+                    tickInterval(1_000)
+                    val listenPort = (37_000..57_010).random()
+                    listenInterfaces("0.0.0.0:$listenPort,[::]:$listenPort")
+                    swig().set_int(
+                        settings_pack.int_types.max_retry_port_bind.swigValue(),
+                        57_010 - 37_000,
+                    )
+                    swig().set_str(
+                        settings_pack.string_types.dht_bootstrap_nodes.swigValue(),
+                        "dht.libtorrent.org:25401,router.bittorrent.com:6881," +
+                            "dht.transmissionbt.com:6881,outer.silotis.us:6881",
+                    )
+                    swig().set_bool(
+                        settings_pack.bool_types.validate_https_trackers.swigValue(),
+                        false,
+                    )
+                    swig().set_bool(
+                        settings_pack.bool_types.enable_ip_notifier.swigValue(),
+                        false,
+                    )
                 }
                 manager.start(SessionParams(settings))
                 AppLog.putDebug("[磁力网络诊断] BT 会话已启动（LibreTorrent 机制设置，非 auto-managed）pid=${Process.myPid()}")
@@ -2282,6 +2312,12 @@ object MagnetTorrentEngine : MagnetEnginePort {
         )
         task.lastAppliedPauseState = decision.shouldPause
         task.lastPauseHandle = handle
+        // LibreTorrent per-torrent 默认：连接 40、上传槽 4。无限连接
+        // 会让 churn peer 挤占请求队列，上传槽过多摊薄上传导致被 choke。
+        runCatching {
+            handle.swig().set_max_connections(40)
+            handle.swig().set_max_uploads(4)
+        }
         fun hasFlag(flag: torrent_flags_t): Boolean =
             runCatching { handle.getFlags().and_(flag).non_zero() }
                 .getOrDefault(false)
