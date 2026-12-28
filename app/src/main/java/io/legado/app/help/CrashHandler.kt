@@ -77,6 +77,11 @@ class CrashHandler(val context: Context) : Thread.UncaughtExceptionHandler {
     private fun handleException(ex: Throwable?) {
         if (ex == null) return
         LocalConfig.appCrash = true
+        // 同步落调试日志：进程重建后导出日志能直接看到崩溃堆栈，
+        // 不必再找 crash 文件（磁力随机闪退定位）。
+        runCatching {
+            AppLog.put("未捕获异常导致进程退出: ${ex.localizedMessage}", ex, true)
+        }
         //保存日志文件
         saveCrashInfo2File(ex)
         //复制到剪贴板

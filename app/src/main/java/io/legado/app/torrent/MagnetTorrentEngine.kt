@@ -1,6 +1,7 @@
 package io.legado.app.torrent
 
 import android.os.Build
+import android.os.Process
 import android.os.SystemClock
 import io.legado.app.constant.AppLog
 import kotlinx.coroutines.CancellationException
@@ -429,7 +430,7 @@ object MagnetTorrentEngine : MagnetEnginePort {
                     inactivityTimeout(60)
                 }
                 manager.start(SessionParams(settings))
-                AppLog.putDebug("[磁力网络诊断] BT 会话已启动（LibreTorrent 机制设置，非 auto-managed）")
+                AppLog.putDebug("[磁力网络诊断] BT 会话已启动（LibreTorrent 机制设置，非 auto-managed）pid=${Process.myPid()}")
                 sessionManager = manager
                 alertListener = listener
                 backgroundHostSuspended = false
