@@ -1995,14 +1995,24 @@ object MagnetTorrentEngine {
         }
     }
 
-    /** 后台宿主重新启动后清全部逐任务挂起；用户暂停状态仍由 desiredPaused 决定。 */
+    /** 后台宿主重新启动后清逐任务挂起；重复周期调用不能反复绕过元数据恢复节流。 */
     fun resumeFromSuspend() {
         synchronized(lock) {
+            val hostWasSuspended = backgroundHostSuspended
             backgroundHostSuspended = false
             tasksByKey.values.forEach { task ->
+                val taskWasSuspended = hostWasSuspended || task.backgroundSuspended
                 task.backgroundSuspended = false
                 task.handle?.takeIf { it.isValid() }
-                    ?.let { applyPauseStateLocked(task, it, explicitResume = true) }
+                    ?.let { handle ->
+                        // 只有从真实挂起状态恢复的首轮调用属于显式宿主恢复；
+                        // Job 每 2 秒重复同步时必须走普通 10 秒元数据恢复节流。
+                        applyPauseStateLocked(
+                            task,
+                            handle,
+                            explicitResume = taskWasSuspended,
+                        )
+                    }
             }
         }
     }
