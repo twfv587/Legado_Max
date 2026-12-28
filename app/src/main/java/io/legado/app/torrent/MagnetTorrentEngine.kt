@@ -1158,6 +1158,19 @@ object MagnetTorrentEngine {
             }
         }
 
+        // private torrent 不能向公共 tracker announce：元数据确认后立即移除
+        // 用户加速时加入的公共 tracker，只保留链接自带 tracker。
+        if (runCatching { info.isPrivate() }.getOrDefault(false)) {
+            runCatching {
+                val kept = handle.trackers().filter {
+                    it.url() !in MagnetCenterPolicy.publicTrackers
+                }
+                if (kept.size != handle.trackers().size) {
+                    handle.replaceTrackers(kept)
+                    AppLog.putDebug("[磁力网络诊断] private torrent 已移除公共 Tracker")
+                }
+            }
+        }
         var event: Event.MetadataReady? = null
         var removeUnknownHandle = false
         var managerForRemoval: SessionManager? = null
