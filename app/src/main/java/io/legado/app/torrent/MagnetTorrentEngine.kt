@@ -272,11 +272,6 @@ object MagnetTorrentEngine {
     // 诊断日志按任务与事件类型节流，避免 DHT/Peer 高频事件撑爆调试日志。
     private val diagnosticLogTimes = mutableMapOf<String, Long>()
 
-    private const val DHT_BOOTSTRAP_NODES =
-        "router.bittorrent.com:6881,router.utorrent.com:6881," +
-            "dht.transmissionbt.com:6881,router.bitcomet.com:6881," +
-            "dht.aelitis.com:6881,router.silotis.us:6881"
-
     private val videoExtensions = setOf(
         "mp4", "m4v", "mkv", "mov", "webm", "avi", "ts", "m2ts",
         "mpg", "mpeg", "flv", "wmv", "3gp", "ogv", "vob",
@@ -361,8 +356,8 @@ object MagnetTorrentEngine {
 
             manager.addListener(listener)
             try {
-                // A/B 回退到旧可播放分支已验证的 Session 设置：仅 DHT/LSD
-                // + 显式 bootstrap，其余全部 libtorrent 默认（默认监听、
+                // A/B 回退到旧可播放分支已验证的 Session 设置：仅显式开启
+                // DHT/LSD，其余全部 libtorrent 默认（包含默认 bootstrap、
                 // 连接节奏与 auto-manage active 上限）。磁力中心后加的
                 // active_seeds=0 会把无 wanted pieces 的等待元数据 torrent
                 // 按 seed 队列暂停（真机 fe47b7b：RESUMED 后 1.3 秒 PAUSED、
@@ -372,7 +367,6 @@ object MagnetTorrentEngine {
                 val settings = SettingsPack().apply {
                     setEnableDht(true)
                     setEnableLsd(true)
-                    setDhtBootstrapNodes(DHT_BOOTSTRAP_NODES)
                 }
                 manager.start(SessionParams(settings))
                 AppLog.putDebug("[磁力网络诊断] BT 会话已启动（旧版已验证设置）")
@@ -1121,19 +1115,22 @@ object MagnetTorrentEngine {
         val generation: Long
         synchronized(lock) {
             val task = findTaskLocked(taskKey) ?: return
+            // 这是协调器的周期性维护入口，不代表用户显式恢复。
+            // 宿主/任务挂起必须由 resumeFromSuspend 或用户操作清除，
+            // 周期同步不能借由元数据 nudge 擅自唤醒后台任务。
             if (task.metadata != null || task.desiredPaused ||
-                task.failedMessage != null
+                task.failedMessage != null || backgroundHostSuspended ||
+                task.backgroundSuspended
             ) {
                 return
             }
             val allWantedPausedOrCompleted = task.wantedFiles.isNotEmpty() &&
                 task.wantedFiles.values.all { it.desiredPaused || it.completed }
             if (allWantedPausedOrCompleted) return
-            backgroundHostSuspended = false
-            task.backgroundSuspended = false
             val handle = recoverHandleLocked(task) ?: return
-            applyPauseStateLocked(task, handle, explicitResume = true)
-            runCatching { handle.queuePositionTop() }
+            // 非显式周期恢复必须经过 shouldResumeMetadata 的 10 秒节流。
+            // applyPauseStateLocked 仅在真正执行 resume 时才 queuePositionTop。
+            applyPauseStateLocked(task, handle)
             val now = SystemClock.elapsedRealtime()
             val millisSinceLast = if (task.lastMetadataNudgeAtMs == 0L) {
                 Long.MAX_VALUE
