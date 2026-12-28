@@ -99,6 +99,31 @@ class MagnetSuspendPolicyTest {
     }
 
     @Test
+    fun explicitPlaybackClearsHostSuspendWithoutResumingUnrelatedTasks() {
+        assertEquals(
+            true,
+            MagnetSuspendPolicy.shouldClearHostSuspendForPlayback(
+                taskExists = true,
+                explicitResume = true,
+            ),
+        )
+        assertEquals(
+            false,
+            MagnetSuspendPolicy.shouldClearHostSuspendForPlayback(
+                taskExists = true,
+                explicitResume = false,
+            ),
+        )
+        assertEquals(
+            false,
+            MagnetSuspendPolicy.shouldClearHostSuspendForPlayback(
+                taskExists = false,
+                explicitResume = true,
+            ),
+        )
+    }
+
+    @Test
     fun selectingFileAfterReadyClearsOnlyExplicitPlaybackSuspend() {
         assertEquals(
             MagnetSuspendPolicy.SelectAction.CLEAR_SUSPEND_AND_CONTINUE,
