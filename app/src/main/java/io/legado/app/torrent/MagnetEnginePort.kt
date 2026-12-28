@@ -1,7 +1,7 @@
 package io.legado.app.torrent
 
-import kotlinx.coroutines.flow.SharedFlow
 import java.io.File
+import kotlinx.coroutines.flow.SharedFlow
 
 /**
  * 磁力引擎端口（LibreTorrent 机制移植第一阶段）。

@@ -2363,7 +2363,7 @@ object MagnetTorrentEngine : MagnetEnginePort {
         }
     }
 
-    fun remove(taskKey: String) = removeMagnet(taskKey)
+    fun remove(taskKey: String) = removeMagnet(taskKey, reason = "explicit")
 
     /** 移除当前会话中的全部任务，但保留会话本身。 */
     fun removeAll() {
