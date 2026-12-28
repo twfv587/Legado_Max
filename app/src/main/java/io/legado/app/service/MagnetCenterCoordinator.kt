@@ -863,6 +863,17 @@ object MagnetCenterCoordinator {
         }
     }
 
+    /**
+     * 播放器退出、本地流租约释放后调用：边下边播的下载意图仍在，
+     * 必须清宿主挂起并重新调度后台宿主继续下载。此前只重新挂起
+     * 播放任务且无人调度，wanted=1 的任务 nativePaused=true 停滞，
+     * awaitRange 抛“磁力后台任务已被系统停止”。
+     */
+    suspend fun onPlaybackExited(context: Context) {
+        syncEngineFromStore(context, clearSuspend = true)
+        scheduleIfActive(context)
+    }
+
     suspend fun prepareDownload(
         context: Context,
         resourceId: String,

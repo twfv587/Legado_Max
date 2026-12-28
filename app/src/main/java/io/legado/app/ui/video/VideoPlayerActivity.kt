@@ -120,7 +120,9 @@ import io.noties.markwon.MarkwonConfiguration
 import io.noties.markwon.ext.tables.TablePlugin
 import io.noties.markwon.html.HtmlPlugin
 import io.noties.markwon.image.glide.GlideImagesPlugin
+import io.legado.app.service.MagnetCenterCoordinator
 import kotlinx.coroutines.CancellationException
+import kotlinx.coroutines.CoroutineScope
 import kotlinx.coroutines.Dispatchers.IO
 import kotlinx.coroutines.Dispatchers.Main
 import kotlinx.coroutines.flow.collect
@@ -348,6 +350,19 @@ class VideoPlayerActivity :
         if (isPlayerTransferredToService || isChangingConfigurations) return
         TorrentStreamServer.releaseLease(magnetStreamOwnerId)
         magnetStreamLeaseHeld = false
+        // 退出播放器后下载应继续：清挂起并重新调度后台宿主。
+        // Activity 即将销毁，用 applicationContext + 独立 scope。
+        val appContext = applicationContext
+        CoroutineScope(IO).launch {
+            runCatching { MagnetCenterCoordinator.onPlaybackExited(appContext) }
+                .onFailure { error ->
+                    AppLog.put(
+                        "播放器退出后恢复磁力下载失败: ${error.localizedMessage}",
+                        error,
+                        true,
+                    )
+                }
+        }
     }
 
     /** 切到普通视频会话时立即释放磁力租约，不等 Activity 销毁。 */
@@ -1664,7 +1679,11 @@ class VideoPlayerActivity :
     }
 
     override fun finish() {
-        AppLog.putDebug("[磁力播放诊断] VideoPlayerActivity.finish：replaced=$isFinishingDueToReplacement, hasBook=${VideoPlay.book != null}, isFinishing=$isFinishing")
+        AppLog.putDebug(
+            "[磁力播放诊断] VideoPlayerActivity.finish：replaced=$isFinishingDueToReplacement, " +
+                "hasBook=${VideoPlay.book != null}, isFinishing=$isFinishing, " +
+                "caller=${Throwable().stackTrace.drop(1).take(4).joinToString(" <- ") { it.methodName }}"
+        )
         if (isFinishingDueToReplacement) {
             // 被新实例替换时直接 finish，不弹窗、不回调
             super.finish()
