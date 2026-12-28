@@ -2895,6 +2895,8 @@ Night: %5$s / %6$s / %7$s / %8$s</string>
 
     <string name="magnet_download_running">磁力任务运行中</string>
     <string name="magnet_download_notification">离开页面后仍会继续接收已选择的视频数据</string>
+    <string name="magnet_open_download_directory">打开下载文件所在目录</string>
+    <string name="magnet_download_directory_copied">未找到文件管理器，目录路径已复制：%1$s</string>
     <string name="magnet_pause_all">暂停全部</string>
     <string name="magnet_resume_all">恢复全部</string>
     <string name="magnet_delete_task">删除当前任务</string>
