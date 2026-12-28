@@ -150,4 +150,41 @@ internal object MagnetCenterPolicy {
         otherActiveDownloadsInTorrent -> DeleteFileAction.MARK_PENDING_DELETE
         else -> DeleteFileAction.DELETE_NOW
     }
+
+    /**
+     * 用户主动点“使用公共 Tracker 加速”时才加入的公共 tracker。
+     * 默认不注入：向第三方 tracker 宣告 info-hash 会改变隐私边界，
+     * 必须由用户对单个资源明确选择。列表取长期知名 UDP 公共 tracker。
+     */
+    val publicTrackers: List<String> = listOf(
+        "udp://tracker.opentrackr.org:1337/announce",
+        "udp://open.stealth.si:80/announce",
+        "udp://tracker.torrent.eu.org:451/announce",
+        "udp://exodus.desync.com:6969/announce",
+        "udp://open.demonii.com:1337/announce",
+        "udp://tracker.openbittorrent.com:6969/announce",
+        "udp://open.tracker.cl:1337/announce",
+        "udp://tracker.cyberia.is:6969/announce",
+    )
+
+    /** 是否已启用公共 tracker 加速（以链接中含公共 tracker 为持久化标记）。 */
+    fun hasPublicTrackers(trackers: Collection<String>): Boolean =
+        trackers.any { it in publicTrackers }
+
+    /**
+     * 合并 tracker：未启用或 private torrent 时不加入公共 tracker；
+     * 启用时去重合并。private 判定在元数据到达后由引擎调用本函数过滤。
+     */
+    fun mergeTrackers(
+        existing: Collection<String>,
+        publicTrackerEnabled: Boolean,
+        isPrivate: Boolean,
+    ): List<String> {
+        val base = existing.filter { it !in publicTrackers }
+        return if (publicTrackerEnabled && !isPrivate) {
+            (base + publicTrackers).distinct()
+        } else {
+            base.distinct()
+        }
+    }
 }
