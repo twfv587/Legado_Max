@@ -19,16 +19,18 @@ interface MagnetCenterGateway {
     suspend fun getData(): MagnetCenterData
 
     suspend fun upsertResource(resource: MagnetResourceModel)
+    // expectedUpdatedAtMs 必须是调用方读取时的旧版本时间戳，不能用
+    // copy 后的新时间戳，否则 CAS 恒 0 行、元数据/进度永不落库。
     suspend fun updateResourceIfUnchanged(
         resource: MagnetResourceModel,
-        expectedUpdatedAtMs: Long = resource.updatedAtMs,
+        expectedUpdatedAtMs: Long,
     ): Int
     suspend fun upsertFiles(files: List<MagnetFileModel>)
     suspend fun replaceResourceFiles(resourceId: String, files: List<MagnetFileModel>)
     suspend fun upsertDownload(download: MagnetDownloadModel)
     suspend fun updateDownloadIfUnchanged(
         download: MagnetDownloadModel,
-        expectedUpdatedAtMs: Long = download.updatedAtMs,
+        expectedUpdatedAtMs: Long,
     ): Int
     suspend fun pauseAllActiveDownloads(now: Long): Int
     suspend fun deleteDownload(downloadId: String)

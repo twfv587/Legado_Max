@@ -377,7 +377,8 @@ object MagnetCenterCoordinator {
                         metadataError = null,
                         updatedAtMs = maxOf(now, resource.updatedAtMs + 1L),
                         lastActiveAtMs = maxOf(resource.lastActiveAtMs, now),
-                    )
+                    ),
+                    expectedUpdatedAtMs = resource.updatedAtMs,
                 )
                 // 资源已被用户删除时，迟到的 MetadataReady 事件不得重建资源或文件目录。
                 if (updatedResource == 0) return
@@ -396,7 +397,8 @@ object MagnetCenterCoordinator {
                                 desiredPaused = true,
                                 lastError = "种子文件目录已变化，请重新选择文件",
                                 updatedAtMs = maxOf(now, download.updatedAtMs + 1L),
-                            )
+                            ),
+                            expectedUpdatedAtMs = download.updatedAtMs,
                         )
                     } else if (download.status == MagnetDownloadStatus.WAITING_METADATA) {
                         gateway.updateDownloadIfUnchanged(
@@ -408,7 +410,8 @@ object MagnetCenterCoordinator {
                                 },
                                 totalBytes = file.sizeBytes,
                                 updatedAtMs = maxOf(now, download.updatedAtMs + 1L),
-                            )
+                            ),
+                            expectedUpdatedAtMs = download.updatedAtMs,
                         )
                     }
                 }
@@ -427,7 +430,8 @@ object MagnetCenterCoordinator {
                             },
                             metadataError = event.message,
                             updatedAtMs = maxOf(now, resource.updatedAtMs + 1L),
-                        )
+                        ),
+                        expectedUpdatedAtMs = resource.updatedAtMs,
                     )
                     if (updatedResource == 0) return
                     data.downloads
@@ -438,7 +442,8 @@ object MagnetCenterCoordinator {
                                     status = MagnetDownloadStatus.FAILED,
                                     lastError = event.message,
                                     updatedAtMs = maxOf(now, download.updatedAtMs + 1L),
-                                )
+                                ),
+                                expectedUpdatedAtMs = download.updatedAtMs,
                             )
                         }
                 }
@@ -460,7 +465,8 @@ object MagnetCenterCoordinator {
                                 updatedAtMs = maxOf(now, download.updatedAtMs + 1L),
                                 completedAtMs = download.completedAtMs ?: now,
                                 lastProgressAtMs = now,
-                            )
+                            ),
+                            expectedUpdatedAtMs = download.updatedAtMs,
                         )
                         updateHistoryAvailability(
                             data,
@@ -746,7 +752,8 @@ object MagnetCenterCoordinator {
                         metadataState = MagnetMetadataState.FAILED,
                         metadataError = snapshot.failedMessage,
                         updatedAtMs = maxOf(now, resource.updatedAtMs + 1L),
-                    )
+                    ),
+                    expectedUpdatedAtMs = resource.updatedAtMs,
                 )
             }
             val runtimeByIndex = snapshot.files.associateBy { it.fileIndex }
@@ -789,7 +796,8 @@ object MagnetCenterCoordinator {
                                 null
                             },
                             lastProgressAtMs = now,
-                        )
+                        ),
+                        expectedUpdatedAtMs = download.updatedAtMs,
                     )
                     if (completed) {
                         updateHistoryAvailability(
@@ -1046,7 +1054,8 @@ object MagnetCenterCoordinator {
                 },
                 lastError = if (paused) download.lastError else null,
                 updatedAtMs = maxOf(now, download.updatedAtMs + 1L),
-            )
+            ),
+            expectedUpdatedAtMs = download.updatedAtMs,
         )
         if (updated == 0) return false
         if (!paused) {
@@ -1078,7 +1087,8 @@ object MagnetCenterCoordinator {
                         status = MagnetDownloadStatus.DOWNLOADING,
                         lastError = null,
                         updatedAtMs = maxOf(now, download.updatedAtMs + 1L),
-                    )
+                    ),
+                    expectedUpdatedAtMs = download.updatedAtMs,
                 )
             }
         }
@@ -1147,7 +1157,8 @@ object MagnetCenterCoordinator {
                         status = MagnetDownloadStatus.PENDING_DELETE,
                         pendingDelete = true,
                         updatedAtMs = maxOf(now, download.updatedAtMs + 1L),
-                    )
+                    ),
+                    expectedUpdatedAtMs = download.updatedAtMs,
                 )
                 if (marked == 0) return DeleteFileResult.NOT_FOUND
                 MagnetTorrentEngine.removeWantedFile(resource.taskKey, download.fileIndex)
@@ -1166,7 +1177,8 @@ object MagnetCenterCoordinator {
                         status = MagnetDownloadStatus.PENDING_DELETE,
                         pendingDelete = true,
                         updatedAtMs = maxOf(now, download.updatedAtMs + 1L),
-                    )
+                    ),
+                    expectedUpdatedAtMs = download.updatedAtMs,
                 )
                 if (marked == 0) return DeleteFileResult.NOT_FOUND
                 withContext(Dispatchers.IO) {
