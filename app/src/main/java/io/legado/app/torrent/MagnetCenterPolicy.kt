@@ -152,10 +152,12 @@ internal object MagnetCenterPolicy {
     }
 
     /**
-     * 用户主动点“使用公共 Tracker 加速”时才加入的公共 tracker。
-     * 默认不注入：向第三方 tracker 宣告 info-hash 会改变隐私边界，
-     * 必须由用户对单个资源明确选择。列表取长期知名 UDP 公共 tracker。
+     * 公共 tracker（用户已选择默认开启，可对单个资源关闭）。
+     * 向第三方 tracker 宣告 info-hash 会改变隐私边界，UI 必须明确提示；
+     * 关闭选择以 magnetUri extra 参数持久化。列表取长期知名 UDP 公共 tracker。
      */
+    const val PUBLIC_TRACKER_OPT_OUT_KEY = "x.publictracker"
+    const val PUBLIC_TRACKER_OPT_OUT_VALUE = "off"
     val publicTrackers: List<String> = listOf(
         "udp://tracker.opentrackr.org:1337/announce",
         "udp://open.stealth.si:80/announce",
@@ -175,6 +177,14 @@ internal object MagnetCenterPolicy {
      * 合并 tracker：未启用或 private torrent 时不加入公共 tracker；
      * 启用时去重合并。private 判定在元数据到达后由引擎调用本函数过滤。
      */
+    /** 默认开启：无自带 tracker、未关闭、非 private 时使用公共 tracker。 */
+    fun shouldUsePublicTrackers(
+        linkTrackers: Collection<String>,
+        optOut: Boolean,
+        isPrivate: Boolean,
+    ): Boolean = !optOut && !isPrivate &&
+        linkTrackers.none { it !in publicTrackers }
+
     fun mergeTrackers(
         existing: Collection<String>,
         publicTrackerEnabled: Boolean,
