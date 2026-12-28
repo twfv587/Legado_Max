@@ -363,7 +363,7 @@ object MagnetCenterCoordinator {
                                 status = MagnetDownloadStatus.FAILED,
                                 desiredPaused = true,
                                 lastError = "种子文件目录已变化，请重新选择文件",
-                                updatedAtMs = now,
+                                updatedAtMs = maxOf(now, download.updatedAtMs + 1L),
                             )
                         )
                     } else if (download.status == MagnetDownloadStatus.WAITING_METADATA) {
@@ -375,7 +375,7 @@ object MagnetCenterCoordinator {
                                     MagnetDownloadStatus.DOWNLOADING
                                 },
                                 totalBytes = file.sizeBytes,
-                                updatedAtMs = now,
+                                updatedAtMs = maxOf(now, download.updatedAtMs + 1L),
                             )
                         )
                     }
@@ -405,7 +405,7 @@ object MagnetCenterCoordinator {
                                 download.copy(
                                     status = MagnetDownloadStatus.FAILED,
                                     lastError = event.message,
-                                    updatedAtMs = now,
+                                    updatedAtMs = maxOf(now, download.updatedAtMs + 1L),
                                 )
                             )
                         }
@@ -425,7 +425,7 @@ object MagnetCenterCoordinator {
                                 status = MagnetDownloadStatus.COMPLETED,
                                 downloadedBytes = download.totalBytes,
                                 lastError = null,
-                                updatedAtMs = now,
+                                updatedAtMs = maxOf(now, download.updatedAtMs + 1L),
                                 completedAtMs = download.completedAtMs ?: now,
                                 lastProgressAtMs = now,
                             )
@@ -661,9 +661,7 @@ object MagnetCenterCoordinator {
                             ).coerceAtMost(download.totalBytes),
                             lastError = snapshot.failedMessage ?: download.lastError
                                 .takeIf { status == MagnetDownloadStatus.FAILED },
-                            updatedAtMs = if (status != download.status) now else {
-                                download.updatedAtMs
-                            },
+                            updatedAtMs = maxOf(now, download.updatedAtMs + 1L),
                             completedAtMs = if (completed) {
                                 download.completedAtMs ?: now
                             } else {
