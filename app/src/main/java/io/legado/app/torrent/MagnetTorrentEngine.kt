@@ -964,6 +964,18 @@ object MagnetTorrentEngine {
             val task = requireTaskLocked(taskKey)
             val now = System.currentTimeMillis()
             if (resumeTask) {
+                // 旧播放链路在 resumeTask() 中会调用 resumeFromSuspend()，
+                // 同时清除宿主级挂起标记。磁力中心改为直接协调后，若只清
+                // 当前 task.backgroundSuspended 而保留全局标记，后续任务同步
+                // 仍会把任务重新标记为后台挂起。显式播放时恢复宿主级标记，
+                // 但不批量清除其他任务各自的挂起状态。
+                if (MagnetSuspendPolicy.shouldClearHostSuspendForPlayback(
+                        taskExists = tasksByKey[task.taskKey] === task,
+                        explicitResume = true,
+                    )
+                ) {
+                    backgroundHostSuspended = false
+                }
                 // 用户点选文件是显式恢复：只清该任务的终态失败与后台挂起，
                 // 再尝试找回 handle。READY 待选时 Job 已正常结束并挂起任务，
                 // resumeTask 调度也可能失败；前台播放不能因此被旧挂起状态卡死，
