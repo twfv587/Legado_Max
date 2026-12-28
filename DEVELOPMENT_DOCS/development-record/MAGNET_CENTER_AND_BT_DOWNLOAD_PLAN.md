@@ -522,3 +522,10 @@ BT 任务仅处理用户主动添加且有权访问的资源。下载行为应�
 - 对比可边下边播的历史提交 `9fe3708` 与磁力中心当前引擎，发现旧版使用 `SessionParams()` 默认 DHT 引导行为；新版显式设置 `dht_bootstrap_nodes`，覆盖了 libtorrent4j 自动注入的默认节点列表，并漏掉默认节点 `dht.libtorrent.org:25401`。
 - 修正为仅显式开启 DHT/LSD，不再覆盖 `dht_bootstrap_nodes`，由 libtorrent4j 注入默认引导节点。保留不自动注入公共 Tracker 的隐私边界。
 - 该差异与同一无 Tracker 磁力链接在新版 Peers 长期为 0 的现象相符，是优先修复的回归点；仍需 CI 构建和同一设备/同一磁力链接真机 A/B 验证，不能仅凭代码修改宣称已恢复。
+
+### 2026-12-28：DHT/Peer 任务级网络诊断补强
+- 对照 libtorrent4j 2.1.0-38 实际发布源码确认：DHT_OUTGOING_GET_PEERS、DHT_GET_PEERS_REPLY、DHT_BOOTSTRAP、DHT_ERROR、PEER_CONNECT、PEER_DISCONNECTED 均存在对应 AlertType 与 Java wrapper；不依赖 master 新 API。
+- 引擎已增加上述事件监听。Outgoing get_peers 与 reply 使用 alert 自带 info-hash 精确关联到磁力任务，分别记录“是否实际发出 DHT 查询”与“该 info-hash 收到多少候选 Peer”；Peer 连接/断开也按 torrent handle 关联。
+- 日志不记录 Peer IP，并按任务/事件类型 3 秒节流；DHT bootstrap 与 DHT 错误作为 session 级事件记录。Alert 回调只投递到串行诊断处理器，不在 native alert 回调内执行 Room/文件 IO。
+- 这组日志用于区分：DHT 未完成引导、没有发起目标 info-hash 查询、DHT 回复 0 peers、DHT 返回 peers 但连接失败、成功连接但 metadata 仍失败。DHT 路由表节点数不再被误当成目标 torrent 的 Peer 数。
+- 待当前 Release S 构建结束后，需对新增诊断代码再跑 Quick Lint/Compile、Unit Test 和 Release S Universal 构建；日志出现与否及真实网络行为仍需目标设备同一 magnet 真机验证。
