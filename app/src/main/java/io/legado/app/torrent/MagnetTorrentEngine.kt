@@ -254,11 +254,6 @@ object MagnetTorrentEngine {
     private val tasksByKey = linkedMapOf<String, TaskState>()
     private val aliasToTaskKey = mutableMapOf<String, String>()
 
-    private const val DHT_BOOTSTRAP_NODES =
-        "router.bittorrent.com:6881,router.utorrent.com:6881," +
-            "dht.transmissionbt.com:6881,router.bitcomet.com:6881," +
-            "dht.aelitis.com:6881,router.silotis.us:6881"
-
     private val videoExtensions = setOf(
         "mp4", "m4v", "mkv", "mov", "webm", "avi", "ts", "m2ts",
         "mpg", "mpeg", "flv", "wmv", "3gp", "ogv", "vob",
@@ -305,14 +300,13 @@ object MagnetTorrentEngine {
 
             manager.addListener(listener)
             try {
-                // SessionParams 默认已启用 DHT/UPnP/NAT-PMP；显式写清并补一组
-                // 公共 DHT bootstrap，避免默认节点不可达时元数据长期无进展。
-                // 不自动注入公共 tracker：元数据到达前无法判断 private torrent，
-                // 擅自向第三方 tracker 宣告 info-hash 会改变任务的隐私边界。
+                // 与已验证可边下边播的旧引擎保持相同 DHT 引导行为：
+                // 不覆盖 dht_bootstrap_nodes，让 libtorrent4j SessionManager
+                // 注入其默认节点（包含 dht.libtorrent.org:25401）。
+                // 显式保持 DHT/LSD 开启；不自动注入公共 tracker，避免泄露私有种子 info-hash。
                 val settings = SettingsPack().apply {
                     setEnableDht(true)
                     setEnableLsd(true)
-                    setDhtBootstrapNodes(DHT_BOOTSTRAP_NODES)
                 }
                 manager.start(SessionParams(settings))
                 sessionManager = manager
