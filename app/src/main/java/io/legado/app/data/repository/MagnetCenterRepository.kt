@@ -46,6 +46,28 @@ class MagnetCenterRepository(
     override suspend fun upsertResource(resource: MagnetResourceModel) =
         dao.upsertResource(resource.toEntity())
 
+    override suspend fun updateResourceIfUnchanged(
+        resource: MagnetResourceModel,
+        expectedUpdatedAtMs: Long,
+    ): Int {
+        val entity = resource.toEntity()
+        return dao.updateResourceIfUnchanged(
+            id = entity.id,
+            v1Hash = entity.v1Hash,
+            v2Hash = entity.v2Hash,
+            magnetUri = entity.magnetUri,
+            displayName = entity.displayName,
+            totalSizeBytes = entity.totalSizeBytes,
+            fileCount = entity.fileCount,
+            metadataState = entity.metadataState,
+            metadataError = entity.metadataError,
+            createdAtMs = entity.createdAtMs,
+            updatedAtMs = entity.updatedAtMs,
+            lastActiveAtMs = entity.lastActiveAtMs,
+            expectedUpdatedAtMs = expectedUpdatedAtMs,
+        )
+    }
+
     override suspend fun upsertFiles(files: List<MagnetFileModel>) {
         if (files.isNotEmpty()) dao.upsertFiles(files.map { it.toEntity() })
     }

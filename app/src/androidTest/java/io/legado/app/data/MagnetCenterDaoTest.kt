@@ -56,6 +56,32 @@ class MagnetCenterDaoTest {
     }
 
     @Test
+    fun staleMetadataUpdateCannotRecreateDeletedResource() = runBlocking {
+        val dao = db.magnetCenterDao
+        dao.upsertResource(resource())
+        dao.deleteResource("resource-1")
+
+        val updated = dao.updateResourceIfUnchanged(
+            id = "resource-1",
+            v1Hash = resource().v1Hash,
+            v2Hash = resource().v2Hash,
+            magnetUri = resource().magnetUri,
+            displayName = "Late metadata",
+            totalSizeBytes = 100L,
+            fileCount = 1,
+            metadataState = "READY",
+            metadataError = null,
+            createdAtMs = 1L,
+            updatedAtMs = 2L,
+            lastActiveAtMs = 2L,
+            expectedUpdatedAtMs = 1L,
+        )
+
+        assertEquals(0, updated)
+        assertTrue(dao.getResources().isEmpty())
+    }
+
+    @Test
     fun updatingResourceDoesNotCascadeDeleteFilesDownloadsOrHistory() = runBlocking {
         val dao = db.magnetCenterDao
         dao.upsertResource(resource())

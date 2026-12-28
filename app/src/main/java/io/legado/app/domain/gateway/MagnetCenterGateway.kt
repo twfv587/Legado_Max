@@ -19,6 +19,10 @@ interface MagnetCenterGateway {
     suspend fun getData(): MagnetCenterData
 
     suspend fun upsertResource(resource: MagnetResourceModel)
+    suspend fun updateResourceIfUnchanged(
+        resource: MagnetResourceModel,
+        expectedUpdatedAtMs: Long = resource.updatedAtMs,
+    ): Int
     suspend fun upsertFiles(files: List<MagnetFileModel>)
     suspend fun replaceResourceFiles(resourceId: String, files: List<MagnetFileModel>)
     suspend fun upsertDownload(download: MagnetDownloadModel)

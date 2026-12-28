@@ -324,8 +324,7 @@ object MagnetCenterCoordinator {
                         metadataUpdatedAtMs = now,
                     )
                 }
-                gateway.replaceResourceFiles(resource.id, files)
-                gateway.upsertResource(
+                val updatedResource = gateway.updateResourceIfUnchanged(
                     resource.copy(
                         displayName = event.name.takeIf { it.isNotBlank() }
                             ?: resource.displayName,
@@ -333,10 +332,13 @@ object MagnetCenterCoordinator {
                         fileCount = files.size,
                         metadataState = MagnetMetadataState.READY,
                         metadataError = null,
-                        updatedAtMs = now,
+                        updatedAtMs = maxOf(now, resource.updatedAtMs + 1L),
                         lastActiveAtMs = maxOf(resource.lastActiveAtMs, now),
                     )
                 )
+                // 资源已被用户删除时，迟到的 MetadataReady 事件不得重建资源或文件目录。
+                if (updatedResource == 0) return
+                gateway.replaceResourceFiles(resource.id, files)
                 val filesByIndex = files.associateBy { it.fileIndex }
                 data.downloads.filter { it.resourceId == resource.id }.forEach { download ->
                     val file = filesByIndex[download.fileIndex]
@@ -371,7 +373,7 @@ object MagnetCenterCoordinator {
 
             is MagnetTorrentEngine.Event.Failed -> {
                 if (!event.recoverable) {
-                    gateway.upsertResource(
+                    val updatedResource = gateway.updateResourceIfUnchanged(
                         resource.copy(
                             metadataState = if (resource.metadataState ==
                                 MagnetMetadataState.READY
@@ -381,9 +383,10 @@ object MagnetCenterCoordinator {
                                 MagnetMetadataState.FAILED
                             },
                             metadataError = event.message,
-                            updatedAtMs = now,
+                            updatedAtMs = maxOf(now, resource.updatedAtMs + 1L),
                         )
                     )
+                    if (updatedResource == 0) return
                     data.downloads
                         .filter { it.resourceId == resource.id && !it.isCompleted }
                         .forEach { download ->
@@ -606,11 +609,11 @@ object MagnetCenterCoordinator {
             if (snapshot.failedMessage != null &&
                 resource.metadataState != MagnetMetadataState.READY
             ) {
-                gateway.upsertResource(
+                gateway.updateResourceIfUnchanged(
                     resource.copy(
                         metadataState = MagnetMetadataState.FAILED,
                         metadataError = snapshot.failedMessage,
-                        updatedAtMs = now,
+                        updatedAtMs = maxOf(now, resource.updatedAtMs + 1L),
                     )
                 )
             }

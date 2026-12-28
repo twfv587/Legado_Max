@@ -40,6 +40,40 @@ abstract class MagnetCenterDao {
     @Upsert
     abstract suspend fun upsertResource(resource: MagnetResourceEntity)
 
+    /** 不允许迟到的元数据/运行时事件在资源删除后重新插入资源行。 */
+    @Query(
+        """
+        UPDATE magnet_resources SET
+            v1Hash = :v1Hash,
+            v2Hash = :v2Hash,
+            magnetUri = :magnetUri,
+            displayName = :displayName,
+            totalSizeBytes = :totalSizeBytes,
+            fileCount = :fileCount,
+            metadataState = :metadataState,
+            metadataError = :metadataError,
+            createdAtMs = :createdAtMs,
+            updatedAtMs = :updatedAtMs,
+            lastActiveAtMs = :lastActiveAtMs
+        WHERE id = :id AND updatedAtMs = :expectedUpdatedAtMs
+        """,
+    )
+    abstract suspend fun updateResourceIfUnchanged(
+        id: String,
+        v1Hash: String?,
+        v2Hash: String?,
+        magnetUri: String,
+        displayName: String?,
+        totalSizeBytes: Long,
+        fileCount: Int,
+        metadataState: String,
+        metadataError: String?,
+        createdAtMs: Long,
+        updatedAtMs: Long,
+        lastActiveAtMs: Long,
+        expectedUpdatedAtMs: Long,
+    ): Int
+
     @Upsert
     abstract suspend fun upsertFiles(files: List<MagnetFileEntity>)
 
