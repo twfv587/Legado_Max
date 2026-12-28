@@ -389,6 +389,29 @@ object MagnetTorrentEngine {
                         100,
                     )
                     // 多个资源同时等待元数据时不被 auto-manage 队列饿死。
+                    // 加密策略显式设为 enabled+both（libtorrent 默认），
+                    // 避免 SessionParams 覆盖成 forced/disabled 导致握手被拒；
+                    // ut_metadata/PeX 扩展默认开启，未设置 disable 标志。
+                    setInteger(
+                        settings_pack.int_types.out_enc_policy.swigValue(),
+                        settings_pack.enc_policy.pe_enabled.swigValue(),
+                    )
+                    setInteger(
+                        settings_pack.int_types.in_enc_policy.swigValue(),
+                        settings_pack.enc_policy.pe_enabled.swigValue(),
+                    )
+                    setInteger(
+                        settings_pack.int_types.allowed_enc_level.swigValue(),
+                        settings_pack.enc_level.pe_both.swigValue(),
+                    )
+                    setBoolean(
+                        settings_pack.bool_types.announce_crypto_support.swigValue(),
+                        true,
+                    )
+                    setInteger(
+                        settings_pack.int_types.handshake_timeout.swigValue(),
+                        15,
+                    )
                     activeDownloads(10)
                     activeDhtLimit(128)
                 }
