@@ -635,7 +635,7 @@ class MagnetCenterViewModel(
                     val downloaded = when {
                         download?.isCompleted == true -> file.sizeBytes
                         restoring -> download?.downloadedBytes ?: 0L
-                        snapshot?.handleValid == true && snapshot.hasMetadata &&
+                        snapshot?.handleValid == true && snapshot.nativeHasMetadata &&
                             runtime != null -> runtime.downloadedBytes
                         else -> download?.downloadedBytes ?: 0L
                     }.coerceIn(0L, file.sizeBytes.coerceAtLeast(0L))
@@ -674,7 +674,7 @@ class MagnetCenterViewModel(
             val downloaded = when {
                 download.isCompleted -> download.totalBytes
                 restoring -> download.downloadedBytes
-                snapshot?.handleValid == true && snapshot.hasMetadata && runtime != null ->
+                snapshot?.handleValid == true && snapshot.nativeHasMetadata && runtime != null ->
                     runtime.downloadedBytes
                 else -> download.downloadedBytes
             }.coerceIn(0L, download.totalBytes.coerceAtLeast(0L))
@@ -750,7 +750,7 @@ class MagnetCenterViewModel(
         if (snapshot == null) return true
         if (!snapshot.sessionStarted || !snapshot.handleValid) return true
         if (snapshot.recoveryError != null) return true
-        return metadataState == MagnetMetadataState.READY && !snapshot.hasMetadata
+        return metadataState == MagnetMetadataState.READY && !snapshot.nativeHasMetadata
     }
 
     companion object {

@@ -696,9 +696,30 @@ object MagnetCenterCoordinator {
                     wantedFiles = wanted,
                     playbackFileIndex = playbackIndex,
                 )
+                // Room 已有文件目录时先恢复引擎缓存，重启后可立即选文件/
+                // 播放，不必等 native 元数据再次从 peers 到达。
+                if (resource.metadataState == MagnetMetadataState.READY) {
+                    val roomFiles = data.files.filter { it.resourceId == resource.id }
+                    if (roomFiles.isNotEmpty()) {
+                        engine.restoreCachedMetadata(
+                            taskKey = resource.taskKey,
+                            name = resource.displayName,
+                            files = roomFiles.map { file ->
+                                MagnetTorrentEngine.TorrentFile(
+                                    index = file.fileIndex,
+                                    path = file.relativePath,
+                                    name = file.displayName,
+                                    sizeBytes = file.sizeBytes,
+                                    isVideo = file.isVideo,
+                                )
+                            },
+                        )
+                    }
+                }
+                val nativeMetadataReady = engine.hasNativeMetadata(resource.taskKey)
                 val needsMetadata = resource.metadataState == MagnetMetadataState.WAITING ||
                     (resource.metadataState == MagnetMetadataState.READY &&
-                        engine.cachedMetadata(resource.taskKey) == null &&
+                        !nativeMetadataReady &&
                         (downloads.isEmpty() || downloads.any { it.hasActiveIntent }))
                 if (needsMetadata) {
                     // 前台页面/后台宿主周期同步都恢复该任务并节流重新 announce；
@@ -771,7 +792,7 @@ object MagnetCenterCoordinator {
                     completed -> MagnetDownloadStatus.COMPLETED
                     snapshot.failedMessage != null -> MagnetDownloadStatus.FAILED
                     download.desiredPaused -> MagnetDownloadStatus.PAUSED
-                    !snapshot.hasMetadata -> MagnetDownloadStatus.WAITING_METADATA
+                    !snapshot.nativeHasMetadata -> MagnetDownloadStatus.WAITING_METADATA
                     else -> MagnetDownloadStatus.DOWNLOADING
                 }
                 val shouldPersist = force || status != download.status ||
@@ -842,7 +863,7 @@ object MagnetCenterCoordinator {
                             snapshots[it]
                         }
                     snapshot == null ||
-                        (!snapshot.hasMetadata && snapshot.failedMessage == null)
+                        (!snapshot.nativeHasMetadata && snapshot.failedMessage == null)
                 }
             },
             activeDownload = data.downloads.any { it.hasActiveIntent },

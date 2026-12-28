@@ -47,6 +47,14 @@ interface MagnetEnginePort {
 
     fun cachedMetadata(magnetUriOrTaskKey: String): MagnetTorrentEngine.Event.MetadataReady?
 
+    fun restoreCachedMetadata(
+        taskKey: String,
+        name: String?,
+        files: List<MagnetTorrentEngine.TorrentFile>,
+    ): Boolean
+
+    fun hasNativeMetadata(taskKey: String): Boolean
+
     fun taskGenerationSnapshot(): Long
 
     fun retainTasks(allowedAliases: Set<String>, generationCutoff: Long): Int

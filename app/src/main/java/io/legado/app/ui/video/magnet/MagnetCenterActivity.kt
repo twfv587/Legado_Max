@@ -1,6 +1,7 @@
 package io.legado.app.ui.video.magnet
 
 import android.app.ActivityManager
+import android.app.ApplicationExitInfo
 import android.content.ClipData
 import android.content.ClipboardManager
 import android.content.Context
@@ -21,7 +22,9 @@ import io.legado.app.base.BaseComposeActivity
 import io.legado.app.constant.AppLog
 import io.legado.app.ui.video.VideoPlayerActivity
 import io.legado.app.utils.toastOnUi
+import kotlinx.coroutines.Dispatchers
 import kotlinx.coroutines.launch
+import kotlinx.coroutines.withContext
 
 /**
  * 磁力中心入口：资源 / 下载 / 记录三页签。
@@ -44,7 +47,7 @@ class MagnetCenterActivity : BaseComposeActivity() {
                 "restored=${savedInstanceState != null}, action=${intent?.action}, " +
                 "taskId=$taskId"
         )
-        logLastProcessExit()
+        lifecycleScope.launch { logProcessExitHistory() }
         lifecycleScope.launch {
             repeatOnLifecycle(Lifecycle.State.STARTED) {
                 viewModel.events.collect { event ->
@@ -125,21 +128,60 @@ class MagnetCenterActivity : BaseComposeActivity() {
         )
     }
 
-    private fun logLastProcessExit() {
+    private suspend fun logProcessExitHistory() {
         if (Build.VERSION.SDK_INT < Build.VERSION_CODES.R) return
-        runCatching {
-            val manager = getSystemService(ActivityManager::class.java) ?: return
-            val exit = manager
-                .getHistoricalProcessExitReasons(packageName, 0, 1)
-                .firstOrNull() ?: return
-            AppLog.putDebug(
-                "[磁力中心诊断] 上一进程退出：reason=${exit.reason}, " +
-                    "status=${exit.status}, timestamp=${exit.timestamp}, " +
-                    "description=${exit.description}"
-            )
-        }.onFailure { error ->
-            AppLog.putDebug("[磁力中心诊断] 读取进程退出原因失败: ${error.localizedMessage}")
+        withContext(Dispatchers.IO) {
+            runCatching {
+                val manager = getSystemService(ActivityManager::class.java) ?: return@runCatching
+                val memory = ActivityManager.MemoryInfo().also(manager::getMemoryInfo)
+                val runtime = Runtime.getRuntime()
+                AppLog.putDebug(
+                    "[磁力中心诊断] 内存：availMB=${memory.availMem / 1048576}, " +
+                        "totalMB=${memory.totalMem / 1048576}, lowMemory=${memory.lowMemory}, " +
+                        "thresholdMB=${memory.threshold / 1048576}, " +
+                        "heapUsedMB=${(runtime.totalMemory() - runtime.freeMemory()) / 1048576}, " +
+                        "heapMaxMB=${runtime.maxMemory() / 1048576}"
+                )
+                // 历史记录包含 WebView isolated 等子进程；只取第一条会把
+                // isolated not needed 误报成主进程退出。主进程优先并保留多条。
+                val exits = manager.getHistoricalProcessExitReasons(packageName, 0, 8)
+                val ordered = exits.sortedWith(
+                    compareByDescending<ApplicationExitInfo> {
+                        it.processName == packageName
+                    }.thenByDescending { it.timestamp }
+                )
+                ordered.forEach { exit ->
+                    AppLog.putDebug(
+                        "[磁力中心诊断] 进程退出历史：process=${exit.processName}, " +
+                            "pid=${exit.pid}, reason=${exit.reason}(${exitReasonName(exit.reason)}), " +
+                            "status=${exit.status}, importance=${exit.importance}, " +
+                            "pssMB=${exit.pss / 1024}, rssMB=${exit.rss / 1024}, " +
+                            "timestamp=${exit.timestamp}, description=${exit.description}"
+                    )
+                }
+            }.onFailure { error ->
+                AppLog.putDebug("[磁力中心诊断] 读取进程退出原因失败: ${error.localizedMessage}")
+            }
         }
+    }
+
+    private fun exitReasonName(reason: Int): String = when (reason) {
+        ApplicationExitInfo.REASON_UNKNOWN -> "unknown"
+        ApplicationExitInfo.REASON_EXIT_SELF -> "exit_self"
+        ApplicationExitInfo.REASON_SIGNALED -> "signaled"
+        ApplicationExitInfo.REASON_LOW_MEMORY -> "low_memory"
+        ApplicationExitInfo.REASON_CRASH -> "crash"
+        ApplicationExitInfo.REASON_CRASH_NATIVE -> "crash_native"
+        ApplicationExitInfo.REASON_ANR -> "anr"
+        ApplicationExitInfo.REASON_INITIALIZATION_FAILURE -> "initialization_failure"
+        ApplicationExitInfo.REASON_PERMISSION_CHANGE -> "permission_change"
+        ApplicationExitInfo.REASON_EXCESSIVE_RESOURCE_USAGE -> "excessive_resource_usage"
+        ApplicationExitInfo.REASON_USER_REQUESTED -> "user_requested"
+        ApplicationExitInfo.REASON_USER_STOPPED -> "user_stopped"
+        ApplicationExitInfo.REASON_DEPENDENCY_DIED -> "dependency_died"
+        ApplicationExitInfo.REASON_OTHER -> "other"
+        ApplicationExitInfo.REASON_FREEZER -> "freezer"
+        else -> "reason_$reason"
     }
 
     private fun openDownloadDirectory(path: String) {

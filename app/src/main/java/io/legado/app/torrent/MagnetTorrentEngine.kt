@@ -157,6 +157,8 @@ object MagnetTorrentEngine : MagnetEnginePort {
         val playbackFileIndex: Int?,
         val failedMessage: String? = null,
         val recoveryError: String? = null,
+        /** Room 恢复的目录不等于 native 已拿回 torrentFile；后者决定优先级能否应用。 */
+        val nativeHasMetadata: Boolean = false,
         /** 后台宿主已停止、torrent 被挂起：此时 Peers 为 0 不代表资源无做种。 */
         val backgroundSuspended: Boolean = false,
     )
@@ -214,6 +216,7 @@ object MagnetTorrentEngine : MagnetEnginePort {
         }
         var handle: TorrentHandle? = null
         var metadata: Event.MetadataReady? = null
+        var nativeMetadataReady: Boolean = false
         var failedMessage: String? = null
         var lastAppliedPauseState: Boolean? = null
         var lastPauseHandle: TorrentHandle? = null
@@ -313,10 +316,7 @@ object MagnetTorrentEngine : MagnetEnginePort {
                     AlertType.TORRENT_ERROR.swig(),
                     AlertType.FILE_ERROR.swig(),
                     AlertType.DHT_BOOTSTRAP.swig(),
-                    AlertType.DHT_OUTGOING_GET_PEERS.swig(),
-                    AlertType.DHT_GET_PEERS_REPLY.swig(),
                     AlertType.DHT_ERROR.swig(),
-                    AlertType.PEER_CONNECT.swig(),
                     AlertType.PEER_DISCONNECTED.swig(),
                     AlertType.ADD_TORRENT.swig(),
                     AlertType.TORRENT_REMOVED.swig(),
@@ -447,7 +447,11 @@ object MagnetTorrentEngine : MagnetEnginePort {
                     )
                     swig().set_str(
                         settings_pack.string_types.dht_bootstrap_nodes.swigValue(),
-                        "dht.libtorrent.org:25401,router.bittorrent.com:6881," +
+                        // 主机名在真机出现 hostname_lookup Host not found；
+                        // IP 节点作兜底，主机名保留以便地址变更时仍可解析。
+                        "67.215.246.10:6881,87.98.162.88:6881," +
+                            "82.221.103.244:6881,dht.libtorrent.org:25401," +
+                            "router.bittorrent.com:6881," +
                             "dht.transmissionbt.com:6881,outer.silotis.us:6881",
                     )
                     swig().set_bool(
@@ -460,7 +464,12 @@ object MagnetTorrentEngine : MagnetEnginePort {
                     )
                 }
                 manager.start(SessionParams(settings))
-                AppLog.putDebug("[磁力网络诊断] BT 会话已启动（LibreTorrent 机制设置，非 auto-managed）pid=${Process.myPid()}")
+                AppLog.putDebug(
+                    "[磁力网络诊断] BT 会话已启动（LibreTorrent 机制设置，非 auto-managed）" +
+                        "pid=${Process.myPid()}, listenPort=$listenPort, " +
+                        "announceAllTrackers=true, announceAllTiers=true, " +
+                        "dhtBootstrap=ip+hostname, alertQueue=5000"
+                )
                 sessionManager = manager
                 alertListener = listener
                 backgroundHostSuspended = false
@@ -826,6 +835,39 @@ object MagnetTorrentEngine : MagnetEnginePort {
             findTaskLocked(magnetUriOrTaskKey)?.metadata
         }
 
+    /**
+     * 进程重启后用 Room 已落库文件目录恢复引擎缓存元数据。
+     * 只恢复 UI/选文件所需的目录，不冒充 native torrentFile：
+     * nativeMetadataReady 仍为 false，协调器继续 nudge，元数据
+     * 真正到达后 publishMetadata 再应用文件优先级。
+     */
+    override fun restoreCachedMetadata(
+        taskKey: String,
+        name: String?,
+        files: List<TorrentFile>,
+    ): Boolean = synchronized(lock) {
+        val task = findTaskLocked(taskKey) ?: return@synchronized false
+        if (files.isEmpty() || task.nativeMetadataReady) return@synchronized false
+        val restored = Event.MetadataReady(
+            taskKey = task.taskKey,
+            magnetUri = task.magnetUri,
+            name = name?.takeIf { it.isNotBlank() } ?: task.parsed.displayName ?: "",
+            files = files.sortedBy { it.index },
+            selectedFileIndex = task.selectedFile?.fileIndex,
+        )
+        if (task.metadata == restored) return@synchronized false
+        task.metadata = restored
+        AppLog.putDebug(
+            "[磁力网络诊断] 已从 Room 恢复文件目录：task=${task.taskKey.take(12)}, " +
+                "files=${files.size}, wanted=${task.wantedFiles.size}, nativeMetadata=false"
+        )
+        true
+    }
+
+    override fun hasNativeMetadata(taskKey: String): Boolean = synchronized(lock) {
+        findTaskLocked(taskKey)?.nativeMetadataReady == true
+    }
+
     fun taskSnapshot(magnetUriOrTaskKey: String): TaskSnapshot? =
         synchronized(lock) {
             findTaskLocked(magnetUriOrTaskKey)?.let { task -> task.toSnapshotLocked() }
@@ -861,6 +903,7 @@ object MagnetTorrentEngine : MagnetEnginePort {
         val failedMessage: String?,
         val recoveryError: String?,
         val backgroundSuspended: Boolean,
+        val nativeMetadataReady: Boolean,
     )
 
     private data class WantedStateSnapshot(
@@ -898,6 +941,7 @@ object MagnetTorrentEngine : MagnetEnginePort {
                     failedMessage = task.failedMessage,
                     recoveryError = task.lastHandleRecoveryError,
                     backgroundSuspended = task.backgroundSuspended,
+                    nativeMetadataReady = task.nativeMetadataReady,
                 )
             }
         }
@@ -907,7 +951,7 @@ object MagnetTorrentEngine : MagnetEnginePort {
             val status = handle?.let { runCatching { it.status() }.getOrNull() }
             val nativeHasMetadata = status
                 ?.let { runCatching { it.hasMetadata() }.getOrDefault(false) } == true
-            if (handle != null && nativeHasMetadata && !capture.hasMetadata) {
+            if (handle != null && nativeHasMetadata && !capture.nativeMetadataReady) {
                 // MetadataReceived alert 可能迟到/丢失；native 已有元数据时直接补发布，
                 // 不能让页面永久停在等待元数据。
                 runCatching { publishMetadata(handle, sessionGeneration) }
@@ -923,7 +967,7 @@ object MagnetTorrentEngine : MagnetEnginePort {
             fun <T> statusValue(block: () -> T, fallback: T): T =
                 runCatching(block).getOrDefault(fallback)
             val fileProgress = handle
-                ?.takeIf { hasMetadata }
+                ?.takeIf { nativeHasMetadata }
                 ?.let { runCatching { it.fileProgress() }.getOrNull() }
             val files = capture.wanted.map { wanted ->
                 val total = wanted.selection.sizeBytes
@@ -988,6 +1032,7 @@ object MagnetTorrentEngine : MagnetEnginePort {
                 failedMessage = capture.failedMessage,
                 recoveryError = capture.recoveryError,
                 backgroundSuspended = capture.backgroundSuspended,
+                nativeHasMetadata = capture.nativeMetadataReady || nativeHasMetadata,
             )
         }
     }
@@ -1461,6 +1506,7 @@ object MagnetTorrentEngine : MagnetEnginePort {
                     selectedFileIndex = task.selectedFile?.fileIndex,
                 )
                 task.metadata = metadata
+                task.nativeMetadataReady = true
                 task.failedMessage = null
                 task.lastHandleRecoveryError = null
                 // 重复元数据事件按当前选择重新应用优先级，绝不把已选文件重置为 IGNORE。
@@ -1786,6 +1832,7 @@ object MagnetTorrentEngine : MagnetEnginePort {
                 "activeWanted=${task.wantedFiles.values.count { !it.desiredPaused && !it.completed }}, " +
                 "playback=${task.playbackFileIndex}, " +
                 "hasMetadata=${task.metadata != null}, " +
+                "nativeMetadata=${task.nativeMetadataReady}, " +
                 "nativePaused=${flag(TorrentFlags.PAUSED)}, " +
                 "autoManaged=${flag(TorrentFlags.AUTO_MANAGED)}, " +
                 "uploadMode=${flag(TorrentFlags.UPLOAD_MODE)}, " +
