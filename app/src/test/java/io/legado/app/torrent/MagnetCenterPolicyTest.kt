@@ -134,6 +134,16 @@ class MagnetCenterPolicyTest {
                 millisSinceLastNudge = Long.MAX_VALUE,
             )
         )
+        // 周期同步不能清除宿主挂起并借 nudge 唤醒任务。
+        assertFalse(
+            MagnetCenterPolicy.shouldNudgeMetadata(
+                hasMetadata = false,
+                desiredPaused = false,
+                terminalFailed = false,
+                backgroundSuspended = true,
+                millisSinceLastNudge = Long.MAX_VALUE,
+            )
+        )
     }
 
     @Test
