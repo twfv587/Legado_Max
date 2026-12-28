@@ -549,3 +549,10 @@ BT 任务仅处理用户主动添加且有权访问的资源。下载行为应�
 - 诊断补强：监听 ADD_TORRENT/TORRENT_REMOVED/TORRENT_PAUSED/TORRENT_RESUMED/TRACKER_ERROR/TRACKER_REPLY（不记 tracker URL/Peer IP/token）；remove 记录原因；nudge 日志补 connections/seeds/knownSeeds/queue/generation/tasks/handle。
 - `DUPLICATE_PEER_ID` 是 libtorrent 对同一 peer-id 多连接的正常去重，不必然证明双 session；新诊断用于区分真实 remove、queue pause 与 tracker 失败。
 - 状态：代码与单测已补，待 CI（Unit Test/Build releaseS）与真机用 Ubuntu 官方磁力及原无 Tracker 资源验证；未验证前不宣称已恢复。
+
+### 2026-12-28：等待元数据被队列暂停修复（待真机验证）
+
+- `fe47b7b` 真机 Ubuntu 日志：ADD_TORRENT 后 RESUMED，约 1.3 秒后 TORRENT_PAUSED、Peer 以 `torrent paused` 断开，之后无 RESUMED/nudge，Peers 0/known 221/DHT 131/Tracker 2。上一轮 `active_seeds=0` 把无 wanted pieces 的等待元数据 torrent 按 seed/finished 队列暂停，且周期同步不 resume 队列暂停，元数据永不到达。
+- 修复：SettingsPack A/B 回退旧可播放分支已验证配置（仅 DHT/LSD + 显式 bootstrap，其余 libtorrent 默认监听/连接节奏/active 上限），移除随机端口与连接加速设置；公共 Tracker 默认开、打开下载目录保留。等待元数据被暂停时周期同步/nudge 显式 resume 并 queue top，10 秒节流防与队列互搏，用户暂停/宿主挂起/完成停止做种不受影响。TRACKER_ERROR 只记 scheme/来源（link/public）/错误类别/连续失败次数，不记 URL。
+- 状态：待 CI 与真机验证 Ubuntu 文件列表到达、Peers 不再掉到 0；未验证前不宣称已恢复。
+- 公共 Tracker 开关修复：此前仅 WAITING/FAILED 且无自带 tracker 时显示开启按钮，自带 tracker（如 Ubuntu 2 个）或 READY 时开关消失。改为资源卡片始终显示开关/状态，自带 tracker 资源可手动开启/关闭，默认开启语义不变。

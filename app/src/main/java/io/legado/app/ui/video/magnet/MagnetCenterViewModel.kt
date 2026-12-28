@@ -615,10 +615,9 @@ class MagnetCenterViewModel(
                         it.first == MagnetCenterPolicy.PUBLIC_TRACKER_OPT_OUT_KEY &&
                             it.second == MagnetCenterPolicy.PUBLIC_TRACKER_OPT_OUT_VALUE
                     } == true
-                    !optOut && MagnetCenterPolicy.shouldUsePublicTrackers(
+                    MagnetCenterPolicy.publicTrackersEnabled(
                         parsed?.trackers.orEmpty(),
                         optOut,
-                        isPrivate = false,
                     )
                 },
                 linkTrackerCount = io.legado.app.torrent.MagnetLink

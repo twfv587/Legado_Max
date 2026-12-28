@@ -149,19 +149,55 @@ internal object MagnetCenterPolicy {
             shouldPause = shouldPause,
             ensureAutoManaged = !shouldPause,
             clearUploadMode = !shouldPause && (!hasMetadata || hasActiveWanted),
-            // 周期同步不能与 auto-manage 队列互搏：队列暂停的 torrent
-            // 只在用户显式恢复/宿主重启/nudge 时 resume。
-            resumePaused = !shouldPause && explicitResume,
+            // 等待元数据的 torrent 没有 wanted pieces，容易被 auto-manage
+            // 队列按 seed/finished 分类暂停（active_seeds 上限）；周期同步
+            // 必须能恢复它，否则 peers 会掉到 0 且永不到达。实际 resume
+            // 由引擎按 shouldResumeMetadata 做节流，避免每 2 秒互搏。
+            // 已有元数据的下载仍只在显式恢复时 resume，不与队列互搏。
+            resumePaused = !shouldPause && (explicitResume || !hasMetadata),
         )
     }
 
-    /** 随机高位监听端口范围（避开知名 BT 端口 6881 的 DPI 识别）。 */
-    const val LISTEN_PORT_MIN = 37000
-    const val LISTEN_PORT_MAX = 57010
+    /**
+     * 等待元数据被队列暂停后的恢复节流。
+     *
+     * 首次发现暂停立即恢复；若队列反复暂停，最多每 [intervalMs] 恢复一次，
+     * 避免后台 2 秒周期同步与 auto-manage 队列互搏。显式恢复不受节流。
+     */
+    fun shouldResumeMetadata(
+        hasMetadata: Boolean,
+        shouldPause: Boolean,
+        explicitResume: Boolean,
+        millisSinceLastResume: Long,
+        intervalMs: Long = 10_000L,
+    ): Boolean = !hasMetadata && !shouldPause &&
+        (explicitResume || millisSinceLastResume >= intervalMs)
 
-    fun listenPort(randomValue: Int): Int {
-        val span = LISTEN_PORT_MAX - LISTEN_PORT_MIN + 1
-        return LISTEN_PORT_MIN + Math.floorMod(randomValue, span)
+    /** Tracker 错误分类：只保留 scheme/来源/类别，不记录完整 URL。 */
+    fun trackerErrorCategory(
+        trackerUrl: String,
+        errorMessage: String,
+        isPublicTracker: Boolean,
+    ): String {
+        val scheme = trackerUrl.substringBefore("://", "unknown")
+            .lowercase()
+            .takeIf { it in setOf("udp", "http", "https", "ws", "wss") }
+            ?: "unknown"
+        val source = if (isPublicTracker) "public" else "link"
+        val message = errorMessage.lowercase()
+        val category = when {
+            "timed out" in message || "timeout" in message -> "timeout"
+            "ssl" in message || "tls" in message || "certificate" in message -> "tls"
+            "403" in message || "forbidden" in message -> "http_403"
+            "404" in message || "not found" in message -> "http_404"
+            "401" in message || "unauthorized" in message -> "http_401"
+            "connection refused" in message -> "connection_refused"
+            "name resolution" in message || "unknown host" in message ||
+                "no such host" in message -> "dns"
+            message.isBlank() -> "unknown"
+            else -> "other"
+        }
+        return "scheme=$scheme, source=$source, category=$category"
     }
 
     /** 等待元数据时是否应重新 announce；节流避免周期同步高频打扰 DHT/Tracker。 */
@@ -262,6 +298,17 @@ internal object MagnetCenterPolicy {
         isPrivate: Boolean,
     ): Boolean = !optOut && !isPrivate &&
         linkTrackers.none { it !in publicTrackers }
+
+    /**
+     * 资源卡片公共 Tracker 开关状态：已手动开启（链接含公共 tracker）
+     * 或默认开启将自动补齐时为 true；自带 tracker 且未手动开启为 false，
+     * UI 仍须显示开启按钮，不能因自带 tracker 隐藏开关。
+     */
+    fun publicTrackersEnabled(
+        linkTrackers: Collection<String>,
+        optOut: Boolean,
+    ): Boolean = !optOut && (hasPublicTrackers(linkTrackers) ||
+        shouldUsePublicTrackers(linkTrackers, optOut, isPrivate = false))
 
     fun mergeTrackers(
         existing: Collection<String>,

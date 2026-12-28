@@ -203,7 +203,8 @@ class MagnetCenterPolicyTest {
         )
         assertTrue(idle.shouldPause)
         assertFalse(idle.resumePaused)
-        // 等待元数据：周期同步不 resume 队列暂停的 torrent，显式恢复才 resume。
+        // 等待元数据：无 wanted pieces 易被队列按 seed 暂停，周期同步
+        // 必须能恢复（引擎侧节流），否则 peers 掉到 0 永不到达。
         val periodic = MagnetCenterPolicy.torrentMode(
             hasMetadata = false, desiredPaused = false,
             allWantedPausedOrCompleted = false, completed = false,
@@ -211,7 +212,7 @@ class MagnetCenterPolicyTest {
             activeStream = false, hasActiveWanted = false,
         )
         assertFalse(periodic.shouldPause)
-        assertFalse(periodic.resumePaused)
+        assertTrue(periodic.resumePaused)
         val explicit = MagnetCenterPolicy.torrentMode(
             hasMetadata = false, desiredPaused = false,
             allWantedPausedOrCompleted = false, completed = false,
@@ -280,18 +281,84 @@ class MagnetCenterPolicyTest {
     }
 
     @Test
-    fun listenPortStaysInHighRange() {
+    fun metadataResumeIsThrottledButExplicitBypasses() {
+        assertTrue(
+            MagnetCenterPolicy.shouldResumeMetadata(
+                hasMetadata = false, shouldPause = false,
+                explicitResume = false, millisSinceLastResume = Long.MAX_VALUE,
+            )
+        )
+        assertFalse(
+            MagnetCenterPolicy.shouldResumeMetadata(
+                hasMetadata = false, shouldPause = false,
+                explicitResume = false, millisSinceLastResume = 2_000L,
+            )
+        )
+        assertTrue(
+            MagnetCenterPolicy.shouldResumeMetadata(
+                hasMetadata = false, shouldPause = false,
+                explicitResume = false, millisSinceLastResume = 10_000L,
+            )
+        )
+        assertTrue(
+            MagnetCenterPolicy.shouldResumeMetadata(
+                hasMetadata = false, shouldPause = false,
+                explicitResume = true, millisSinceLastResume = 0L,
+            )
+        )
+        // 用户暂停/宿主挂起（shouldPause）与已有元数据不走此恢复。
+        assertFalse(
+            MagnetCenterPolicy.shouldResumeMetadata(
+                hasMetadata = false, shouldPause = true,
+                explicitResume = true, millisSinceLastResume = Long.MAX_VALUE,
+            )
+        )
+        assertFalse(
+            MagnetCenterPolicy.shouldResumeMetadata(
+                hasMetadata = true, shouldPause = false,
+                explicitResume = true, millisSinceLastResume = Long.MAX_VALUE,
+            )
+        )
+    }
+
+    @Test
+    fun trackerErrorCategoryDoesNotLeakUrl() {
         assertEquals(
-            MagnetCenterPolicy.LISTEN_PORT_MIN,
-            MagnetCenterPolicy.listenPort(0),
+            "scheme=https, source=link, category=tls",
+            MagnetCenterPolicy.trackerErrorCategory(
+                trackerUrl = "https://torrent.ubuntu.com/announce",
+                errorMessage = "SSL handshake failed",
+                isPublicTracker = false,
+            ),
         )
-        assertTrue(
-            MagnetCenterPolicy.listenPort(-1) in
-                MagnetCenterPolicy.LISTEN_PORT_MIN..MagnetCenterPolicy.LISTEN_PORT_MAX
+        assertEquals(
+            "scheme=udp, source=public, category=timeout",
+            MagnetCenterPolicy.trackerErrorCategory(
+                trackerUrl = "udp://tracker.opentrackr.org:1337/announce",
+                errorMessage = "timed out",
+                isPublicTracker = true,
+            ),
         )
+    }
+
+    @Test
+    fun publicTrackerSwitchVisibleForLinkWithOwnTrackers() {
+        // Ubuntu 类自带 tracker：默认不自动补公共 tracker，开关状态为关，
+        // UI 显示开启按钮；手动开启后链接含公共 tracker，状态为开。
+        val own = listOf("https://torrent.ubuntu.com/announce")
+        assertFalse(MagnetCenterPolicy.publicTrackersEnabled(own, optOut = false))
         assertTrue(
-            MagnetCenterPolicy.listenPort(Int.MAX_VALUE) in
-                MagnetCenterPolicy.LISTEN_PORT_MIN..MagnetCenterPolicy.LISTEN_PORT_MAX
+            MagnetCenterPolicy.publicTrackersEnabled(
+                MagnetCenterPolicy.mergeTrackers(own, true, isPrivate = false),
+                optOut = false,
+            )
+        )
+        // 无 tracker 默认开启；用户关闭后为关。
+        assertTrue(
+            MagnetCenterPolicy.publicTrackersEnabled(emptyList(), optOut = false)
+        )
+        assertFalse(
+            MagnetCenterPolicy.publicTrackersEnabled(emptyList(), optOut = true)
         )
     }
 

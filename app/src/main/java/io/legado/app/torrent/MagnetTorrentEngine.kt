@@ -41,12 +41,10 @@ import org.libtorrent4j.alerts.TorrentRemovedAlert
 import org.libtorrent4j.alerts.TorrentResumedAlert
 import org.libtorrent4j.alerts.TrackerErrorAlert
 import org.libtorrent4j.alerts.TrackerReplyAlert
-import org.libtorrent4j.swig.settings_pack
 import org.libtorrent4j.swig.torrent_flags_t
 import java.io.File
 import java.util.Locale
 import java.util.concurrent.Executors
-import kotlin.random.Random
 
 /**
  * BT 引擎门面。下载会话与 UI、GSY 播放器分离，本地 Range 服务通过此类调度分块。
@@ -223,6 +221,7 @@ object MagnetTorrentEngine {
         var lastHandleRecoveryError: String? = null
         var backgroundSuspended: Boolean = false
         var lastMetadataNudgeAtMs: Long = 0L
+        var lastMetadataResumeAtMs: Long = 0L
 
         val taskKey: String get() = parsed.taskKey
         val magnetUri: String get() = parsed.toMagnetUri()
@@ -272,6 +271,11 @@ object MagnetTorrentEngine {
     private val aliasToTaskKey = mutableMapOf<String, String>()
     // 诊断日志按任务与事件类型节流，避免 DHT/Peer 高频事件撑爆调试日志。
     private val diagnosticLogTimes = mutableMapOf<String, Long>()
+
+    private const val DHT_BOOTSTRAP_NODES =
+        "router.bittorrent.com:6881,router.utorrent.com:6881," +
+            "dht.transmissionbt.com:6881,router.bitcomet.com:6881," +
+            "dht.aelitis.com:6881,router.silotis.us:6881"
 
     private val videoExtensions = setOf(
         "mp4", "m4v", "mkv", "mov", "webm", "avi", "ts", "m2ts",
@@ -357,108 +361,21 @@ object MagnetTorrentEngine {
 
             manager.addListener(listener)
             try {
-                // 与已验证可边下边播的旧引擎保持相同 DHT 引导行为：
-                // 不覆盖 dht_bootstrap_nodes，让 libtorrent4j SessionManager
-                // 注入其默认节点（包含 dht.libtorrent.org:25401）。
-                // 显式保持 DHT/LSD 开启；不自动注入公共 tracker，避免泄露私有种子 info-hash。
-                val listenPort = MagnetCenterPolicy.listenPort(Random.nextInt())
+                // A/B 回退到旧可播放分支已验证的 Session 设置：仅 DHT/LSD
+                // + 显式 bootstrap，其余全部 libtorrent 默认（默认监听、
+                // 连接节奏与 auto-manage active 上限）。磁力中心后加的
+                // active_seeds=0 会把无 wanted pieces 的等待元数据 torrent
+                // 按 seed 队列暂停（真机 fe47b7b：RESUMED 后 1.3 秒 PAUSED、
+                // peers 掉到 0）；随机端口/连接加速等设置也一并移除，
+                // 先恢复已验证基线。公共 Tracker 默认开与打开下载目录是
+                // 协调器/UI 功能，不依赖这里的 session 设置，继续保留。
                 val settings = SettingsPack().apply {
-                    // 随机高位监听端口：默认 6881 是知名 BT 端口，更容易被
-                    // 运营商 DPI 识别并 reset 握手。UPnP/NAT-PMP 已在下方开启，
-                    // 让入站连接能映射到该端口。
-                    listenInterfaces("0.0.0.0:$listenPort,[::]:$listenPort")
                     setEnableDht(true)
                     setEnableLsd(true)
-                    // 显式开启 TCP/uTP 双向连接，避免默认设置或 SessionParams
-                    // 覆盖后只剩一种传输；无 Tracker 时元数据只能靠 DHT/PEX
-                    // 找到的 peer，连接方式越完整越容易连上可交换元数据的节点。
-                    setBoolean(
-                        settings_pack.bool_types.enable_incoming_tcp.swigValue(),
-                        true,
-                    )
-                    setBoolean(
-                        settings_pack.bool_types.enable_outgoing_tcp.swigValue(),
-                        true,
-                    )
-                    setBoolean(
-                        settings_pack.bool_types.enable_incoming_utp.swigValue(),
-                        true,
-                    )
-                    setBoolean(
-                        settings_pack.bool_types.enable_outgoing_utp.swigValue(),
-                        true,
-                    )
-                    connectionsLimit(200)
-                    // 无 Tracker 时元数据只能靠 DHT 候选 peer 的 ut_metadata 交换。
-                    // 候选列表里大量是失效/NAT 后地址，连接尝试速度与超时直接决定
-                    // 多久能碰到真正持有元数据的 peer；同时显式开启端口映射，
-                    // 让入站连接也能进来。以上均不改变隐私边界（不注入公共 tracker）。
-                    setBoolean(
-                        settings_pack.bool_types.enable_upnp.swigValue(),
-                        true,
-                    )
-                    setBoolean(
-                        settings_pack.bool_types.enable_natpmp.swigValue(),
-                        true,
-                    )
-                    setBoolean(
-                        settings_pack.bool_types.dht_aggressive_lookups.swigValue(),
-                        true,
-                    )
-                    // 连接尝试回到 libtorrent 默认节奏：60/s + 10s 超时在
-                    // 移动 NAT 下会制造大量 half-open churn，反而挤掉能
-                    // 交换元数据的稳定连接。
-                    setInteger(
-                        settings_pack.int_types.connection_speed.swigValue(),
-                        30,
-                    )
-                    setInteger(
-                        settings_pack.int_types.peer_connect_timeout.swigValue(),
-                        15,
-                    )
-                    setInteger(
-                        settings_pack.int_types.torrent_connect_boost.swigValue(),
-                        50,
-                    )
-                    setInteger(
-                        settings_pack.int_types.max_pex_peers.swigValue(),
-                        100,
-                    )
-                    // 多个资源同时等待元数据时不被 auto-manage 队列饿死。
-                    // 加密策略显式设为 enabled+both（libtorrent 默认），
-                    // 避免 SessionParams 覆盖成 forced/disabled 导致握手被拒；
-                    // ut_metadata/PeX 扩展默认开启，未设置 disable 标志。
-                    setInteger(
-                        settings_pack.int_types.out_enc_policy.swigValue(),
-                        settings_pack.enc_policy.pe_enabled.swigValue(),
-                    )
-                    setInteger(
-                        settings_pack.int_types.in_enc_policy.swigValue(),
-                        settings_pack.enc_policy.pe_enabled.swigValue(),
-                    )
-                    setInteger(
-                        settings_pack.int_types.allowed_enc_level.swigValue(),
-                        settings_pack.enc_level.pe_both.swigValue(),
-                    )
-                    setBoolean(
-                        settings_pack.bool_types.announce_crypto_support.swigValue(),
-                        true,
-                    )
-                    setInteger(
-                        settings_pack.int_types.handshake_timeout.swigValue(),
-                        10,
-                    )
-                    activeDownloads(10)
-                    // 本应用不做种：完成/空闲 torrent 已暂停，不给 seeding
-                    // 槽位，避免 upload-only torrent 占 active 预算。
-                    setInteger(
-                        settings_pack.int_types.active_seeds.swigValue(),
-                        0,
-                    )
-                    activeDhtLimit(128)
+                    setDhtBootstrapNodes(DHT_BOOTSTRAP_NODES)
                 }
                 manager.start(SessionParams(settings))
-                AppLog.putDebug("[磁力网络诊断] BT 会话已启动 listenPort=$listenPort")
+                AppLog.putDebug("[磁力网络诊断] BT 会话已启动（旧版已验证设置）")
                 sessionManager = manager
                 alertListener = listener
                 backgroundHostSuspended = false
@@ -1077,8 +994,26 @@ object MagnetTorrentEngine {
                     alert.infoHashes.best.toHex().lowercase(Locale.ROOT)
                 }.getOrDefault(""),
             )
+            is TrackerErrorAlert -> {
+                val handle = alert.handle()
+                val trackerUrl = runCatching { alert.trackerUrl() }.getOrDefault("")
+                AlertSnapshot(
+                    alert.type(),
+                    infoHash = handleHash(handle),
+                    // 只记 scheme/来源/错误类别/连续失败次数，不记完整 URL。
+                    detail = MagnetCenterPolicy.trackerErrorCategory(
+                        trackerUrl = trackerUrl,
+                        errorMessage = runCatching { alert.errorMessage() }
+                            .getOrDefault(""),
+                        isPublicTracker = trackerUrl in
+                            MagnetCenterPolicy.publicTrackers,
+                    ) + ", timesInRow=" + runCatching { alert.timesInRow() }
+                        .getOrDefault(-1),
+                    handle = handle,
+                )
+            }
             is TorrentPausedAlert, is TorrentResumedAlert,
-            is TrackerErrorAlert, is TrackerReplyAlert -> {
+            is TrackerReplyAlert -> {
                 val handle = (alert as TorrentAlert<*>).handle()
                 AlertSnapshot(
                     alert.type(),
@@ -2165,7 +2100,29 @@ object MagnetTorrentEngine {
                 )
             }
             if (hasFlag(TorrentFlags.PAUSED) && decision.resumePaused) {
-                runCatching { handle.resume() }
+                val now = SystemClock.elapsedRealtime()
+                val millisSinceLastResume = if (task.lastMetadataResumeAtMs == 0L) {
+                    Long.MAX_VALUE
+                } else {
+                    now - task.lastMetadataResumeAtMs
+                }
+                if (MagnetCenterPolicy.shouldResumeMetadata(
+                        hasMetadata = task.metadata != null,
+                        shouldPause = decision.shouldPause,
+                        explicitResume = explicitResume,
+                        millisSinceLastResume = millisSinceLastResume,
+                    ) || task.metadata != null
+                ) {
+                    runCatching { handle.resume() }
+                    if (task.metadata == null) {
+                        task.lastMetadataResumeAtMs = now
+                        runCatching { handle.queuePositionTop() }
+                        AppLog.putDebug(
+                            "[磁力网络诊断] 等待元数据被暂停，已恢复并置顶队列：" +
+                                "task=${task.taskKey}, explicit=$explicitResume"
+                        )
+                    }
+                }
             }
         }
     }

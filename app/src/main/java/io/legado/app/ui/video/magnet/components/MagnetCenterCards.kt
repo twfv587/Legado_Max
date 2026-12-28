@@ -162,40 +162,41 @@ fun MagnetResourceCard(
                 ) {
                     Text(stringResource(R.string.magnet_retry_metadata))
                 }
-                if (item.publicTrackersEnabled) {
-                    Text(
-                        text = stringResource(R.string.magnet_public_tracker_enabled),
-                        style = MaterialTheme.typography.bodySmall,
-                        color = MaterialTheme.colorScheme.onSurfaceVariant,
-                    )
-                    Text(
-                        text = stringResource(R.string.magnet_public_tracker_hint),
-                        style = MaterialTheme.typography.bodySmall,
-                        color = MaterialTheme.colorScheme.onSurfaceVariant,
-                    )
-                    OutlinedButton(
-                        onClick = { onSetPublicTrackers(false) },
-                        enabled = supportedDevice &&
-                            "public-tracker-${item.id}" !in busyKeys,
-                        modifier = Modifier.heightIn(
-                            min = AppDimens.magnetActionMinHeight
-                        ),
-                    ) {
-                        Text(stringResource(R.string.magnet_public_tracker_disable))
-                    }
-                } else if (item.linkTrackerCount == 0 ||
-                    item.trackerCount == 0
+            }
+            // 公共 Tracker 开关始终显示（WAITING/FAILED/READY）：自带
+            // tracker 的资源默认不自动补公共 tracker，但用户可手动开启；
+            // 不能因 linkTrackerCount>0 隐藏开关。
+            if (item.publicTrackersEnabled) {
+                Text(
+                    text = stringResource(R.string.magnet_public_tracker_enabled),
+                    style = MaterialTheme.typography.bodySmall,
+                    color = MaterialTheme.colorScheme.onSurfaceVariant,
+                )
+                Text(
+                    text = stringResource(R.string.magnet_public_tracker_hint),
+                    style = MaterialTheme.typography.bodySmall,
+                    color = MaterialTheme.colorScheme.onSurfaceVariant,
+                )
+                OutlinedButton(
+                    onClick = { onSetPublicTrackers(false) },
+                    enabled = supportedDevice &&
+                        "public-tracker-${item.id}" !in busyKeys,
+                    modifier = Modifier.heightIn(
+                        min = AppDimens.magnetActionMinHeight
+                    ),
                 ) {
-                    OutlinedButton(
-                        onClick = { onSetPublicTrackers(true) },
-                        enabled = supportedDevice &&
-                            "public-tracker-${item.id}" !in busyKeys,
-                        modifier = Modifier.heightIn(
-                            min = AppDimens.magnetActionMinHeight
-                        ),
-                    ) {
-                        Text(stringResource(R.string.magnet_public_tracker_enable))
-                    }
+                    Text(stringResource(R.string.magnet_public_tracker_disable))
+                }
+            } else {
+                OutlinedButton(
+                    onClick = { onSetPublicTrackers(true) },
+                    enabled = supportedDevice &&
+                        "public-tracker-${item.id}" !in busyKeys,
+                    modifier = Modifier.heightIn(
+                        min = AppDimens.magnetActionMinHeight
+                    ),
+                ) {
+                    Text(stringResource(R.string.magnet_public_tracker_enable))
                 }
             }
             if (item.metadataState == MagnetMetadataState.READY) {
