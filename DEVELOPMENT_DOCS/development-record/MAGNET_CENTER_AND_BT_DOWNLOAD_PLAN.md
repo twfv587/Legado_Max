@@ -556,3 +556,10 @@ BT 任务仅处理用户主动添加且有权访问的资源。下载行为应�
 - 修复：SettingsPack A/B 回退旧可播放分支已验证配置（仅 DHT/LSD + 显式 bootstrap，其余 libtorrent 默认监听/连接节奏/active 上限），移除随机端口与连接加速设置；公共 Tracker 默认开、打开下载目录保留。等待元数据被暂停时周期同步/nudge 显式 resume 并 queue top，10 秒节流防与队列互搏，用户暂停/宿主挂起/完成停止做种不受影响。TRACKER_ERROR 只记 scheme/来源（link/public）/错误类别/连续失败次数，不记 URL。
 - 状态：待 CI 与真机验证 Ubuntu 文件列表到达、Peers 不再掉到 0；未验证前不宣称已恢复。
 - 公共 Tracker 开关修复：此前仅 WAITING/FAILED 且无自带 tracker 时显示开启按钮，自带 tracker（如 Ubuntu 2 个）或 READY 时开关消失。改为资源卡片始终显示开关/状态，自带 tracker 资源可手动开启/关闭，默认开启语义不变。
+
+### 2026-12-28：元数据周期恢复与宿主挂起边界修正
+- 复核真机日志与 feat/magnet-center 当前代码，确认 syncEngineFromStore() 每 2 秒调用 resumeAndNudgeMetadata()，而该方法此前以 explicitResume=true 调用暂停状态应用逻辑，绕过原定 10 秒 shouldResumeMetadata 节流；同时每次周期 nudge 都清除全局及任务级 backgroundSuspended，导致普通同步可能擅自唤醒已挂起任务。
+- 修正：周期 nudge 不再清除宿主/任务挂起标记；检测到挂起即退出；不再以显式恢复方式调用暂停状态应用，等待元数据被队列暂停时按 10 秒间隔恢复；移除每 2 秒无条件 queuePositionTop()，只在真正执行恢复时置顶，减少队列扰动。用户主动继续、添加/选中文件、播放恢复等显式入口仍保留即时恢复语义。
+- DHT 配置与此前记录对齐：仅显式启用 DHT/LSD，不再覆盖 libtorrent4j 默认 bootstrap 节点列表，避免遗漏依赖默认注入的引导节点。
+- 已增加单元测试覆盖宿主挂起时禁止 metadata nudge；后续必须以本次提交对应的 Unit Test、Quick Lint/Compile 和 Release S Universal 结果为准。真机仍需验证同一磁力链接元数据是否到达、Peers 是否稳定，以及宿主挂起/恢复和用户暂停语义是否保持。
+
