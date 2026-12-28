@@ -4,7 +4,6 @@ on:
   push:
     branches:
       - bookshelf-new-work-cards-dev
-      - feat/magnet-center
 
 permissions:
   contents: read
