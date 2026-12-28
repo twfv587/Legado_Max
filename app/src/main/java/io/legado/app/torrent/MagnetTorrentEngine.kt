@@ -22,9 +22,15 @@ import org.libtorrent4j.Sha1Hash
 import org.libtorrent4j.TorrentHandle
 import org.libtorrent4j.alerts.Alert
 import org.libtorrent4j.alerts.AlertType
+import org.libtorrent4j.alerts.DhtBootstrapAlert
+import org.libtorrent4j.alerts.DhtErrorAlert
+import org.libtorrent4j.alerts.DhtGetPeersReplyAlert
+import org.libtorrent4j.alerts.DhtOutgoingGetPeersAlert
 import org.libtorrent4j.alerts.FileErrorAlert
 import org.libtorrent4j.alerts.MetadataFailedAlert
 import org.libtorrent4j.alerts.MetadataReceivedAlert
+import org.libtorrent4j.alerts.PeerConnectAlert
+import org.libtorrent4j.alerts.PeerDisconnectedAlert
 import org.libtorrent4j.alerts.TorrentErrorAlert
 import org.libtorrent4j.alerts.TorrentFinishedAlert
 import org.libtorrent4j.swig.torrent_flags_t
@@ -253,6 +259,8 @@ object MagnetTorrentEngine {
     private var backgroundHostSuspended: Boolean = false
     private val tasksByKey = linkedMapOf<String, TaskState>()
     private val aliasToTaskKey = mutableMapOf<String, String>()
+    // 诊断日志按任务与事件类型节流，避免 DHT/Peer 高频事件撑爆调试日志。
+    private val diagnosticLogTimes = mutableMapOf<String, Long>()
 
     private val videoExtensions = setOf(
         "mp4", "m4v", "mkv", "mov", "webm", "avi", "ts", "m2ts",
@@ -291,6 +299,12 @@ object MagnetTorrentEngine {
                     AlertType.TORRENT_FINISHED.swig(),
                     AlertType.TORRENT_ERROR.swig(),
                     AlertType.FILE_ERROR.swig(),
+                    AlertType.DHT_BOOTSTRAP.swig(),
+                    AlertType.DHT_OUTGOING_GET_PEERS.swig(),
+                    AlertType.DHT_GET_PEERS_REPLY.swig(),
+                    AlertType.DHT_ERROR.swig(),
+                    AlertType.PEER_CONNECT.swig(),
+                    AlertType.PEER_DISCONNECTED.swig(),
                 )
 
                 override fun alert(alert: Alert<*>) {
@@ -792,6 +806,34 @@ object MagnetTorrentEngine {
     private suspend fun handleAlert(alert: Alert<*>, generation: Long) {
         try {
             when (alert) {
+                is DhtBootstrapAlert -> AppLog.putDebug(
+                    "[磁力网络诊断] DHT 引导完成：${alert.message()}"
+                )
+                is DhtOutgoingGetPeersAlert -> logTaskNetworkDiagnostic(
+                    infoHash = alert.infoHash().toHex().lowercase(Locale.ROOT),
+                    kind = "DHT 查询",
+                    detail = "已向 DHT 节点发出 get_peers 请求",
+                )
+                is DhtGetPeersReplyAlert -> logTaskNetworkDiagnostic(
+                    infoHash = alert.infoHash().toHex().lowercase(Locale.ROOT),
+                    kind = "DHT 回复",
+                    detail = "收到候选 Peer=${alert.numPeers()}",
+                )
+                is DhtErrorAlert -> AppLog.putDebug(
+                    "[磁力网络诊断] DHT 错误/警告：${alert.message()}"
+                )
+                is PeerConnectAlert -> logTaskNetworkDiagnostic(
+                    infoHash = runCatching { alert.handle().infoHash().toHex().lowercase(Locale.ROOT) }
+                        .getOrNull().orEmpty(),
+                    kind = "Peer 连接",
+                    detail = "成功建立 Peer 连接",
+                )
+                is PeerDisconnectedAlert -> logTaskNetworkDiagnostic(
+                    infoHash = runCatching { alert.handle().infoHash().toHex().lowercase(Locale.ROOT) }
+                        .getOrNull().orEmpty(),
+                    kind = "Peer 断开",
+                    detail = alert.message(),
+                )
                 is MetadataReceivedAlert -> publishMetadata(alert.handle(), generation)
                 is TorrentFinishedAlert -> markCompleted(alert.handle(), generation)
                 is TorrentErrorAlert -> markFailed(
@@ -818,6 +860,32 @@ object MagnetTorrentEngine {
             if (error is CancellationException) throw error
             // alert 处理失败不能拖垮引擎；任务身份不明时不向 UI 发无归属事件。
         }
+    }
+
+    /**
+     * 只记录能通过 info-hash 精确关联到任务的网络事件；不记录 Peer IP，
+     * 并按任务/事件类型节流，避免日志包含不必要的网络标识或高速增长。
+     */
+    private fun logTaskNetworkDiagnostic(
+        infoHash: String,
+        kind: String,
+        detail: String,
+        intervalMs: Long = 3_000L,
+    ) {
+        if (infoHash.isBlank()) return
+        val taskKey = synchronized(lock) {
+            val key = aliasToTaskKey[infoHash]
+                ?: tasksByKey[infoHash]?.taskKey
+                ?: tasksByKey.values.firstOrNull { infoHash in it.parsed.aliases }?.taskKey
+                ?: return
+            val logKey = "$key:$kind"
+            val now = SystemClock.elapsedRealtime()
+            val last = diagnosticLogTimes[logKey] ?: 0L
+            if (now - last < intervalMs) return
+            diagnosticLogTimes[logKey] = now
+            key
+        }
+        AppLog.putDebug("[磁力网络诊断] $kind：task=$taskKey，$detail")
     }
 
     private fun publishMetadata(handle: TorrentHandle, generation: Long) {
