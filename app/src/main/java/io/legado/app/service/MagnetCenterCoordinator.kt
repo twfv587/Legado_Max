@@ -901,7 +901,7 @@ object MagnetCenterCoordinator {
         val download = data.downloads.firstOrNull { it.id == downloadId } ?: return false
         val resource = data.resourceById(download.resourceId) ?: return false
         val now = System.currentTimeMillis()
-        gateway.upsertDownload(
+        val updated = gateway.updateDownloadIfUnchanged(
             download.copy(
                 desiredPaused = paused,
                 status = when {
@@ -912,9 +912,10 @@ object MagnetCenterCoordinator {
                     else -> MagnetDownloadStatus.WAITING_METADATA
                 },
                 lastError = if (paused) download.lastError else null,
-                updatedAtMs = now,
+                updatedAtMs = maxOf(now, download.updatedAtMs + 1L),
             )
         )
+        if (updated == 0) return false
         if (!paused) {
             markHostWorkDesired()
             MagnetHostScheduler.schedule(context)
@@ -938,12 +939,12 @@ object MagnetCenterCoordinator {
         val data = gateway.getData()
         data.downloads.forEach { download ->
             if (!download.isCompleted && !download.pendingDelete) {
-                gateway.upsertDownload(
+                gateway.updateDownloadIfUnchanged(
                     download.copy(
                         desiredPaused = false,
                         status = MagnetDownloadStatus.DOWNLOADING,
                         lastError = null,
-                        updatedAtMs = now,
+                        updatedAtMs = maxOf(now, download.updatedAtMs + 1L),
                     )
                 )
             }
@@ -1007,14 +1008,15 @@ object MagnetCenterCoordinator {
                 DeleteFileResult.BLOCKED_ACTIVE_STREAM
 
             MagnetCenterPolicy.DeleteFileAction.MARK_PENDING_DELETE -> {
-                gateway.upsertDownload(
+                val marked = gateway.updateDownloadIfUnchanged(
                     download.copy(
                         desiredPaused = true,
                         status = MagnetDownloadStatus.PENDING_DELETE,
                         pendingDelete = true,
-                        updatedAtMs = now,
+                        updatedAtMs = maxOf(now, download.updatedAtMs + 1L),
                     )
                 )
+                if (marked == 0) return DeleteFileResult.NOT_FOUND
                 MagnetTorrentEngine.removeWantedFile(resource.taskKey, download.fileIndex)
                 updateHistoryAvailability(
                     data,
@@ -1025,9 +1027,18 @@ object MagnetCenterCoordinator {
             }
 
             MagnetCenterPolicy.DeleteFileAction.DELETE_NOW -> {
+                val marked = gateway.updateDownloadIfUnchanged(
+                    download.copy(
+                        desiredPaused = true,
+                        status = MagnetDownloadStatus.PENDING_DELETE,
+                        pendingDelete = true,
+                        updatedAtMs = maxOf(now, download.updatedAtMs + 1L),
+                    )
+                )
+                if (marked == 0) return DeleteFileResult.NOT_FOUND
                 withContext(Dispatchers.IO) {
-                    // 先移除 torrent 释放文件句柄；资源目录和同种子其他下载意图保留，
-                    // 下次同步会按 Room wanted set 重新加入。
+                    // 先把删除意图持久化，再移除 torrent 释放文件句柄，防止并发恢复
+                    // 操作把即将删除的文件重新加入 wanted set。
                     MagnetTorrentEngine.removeMagnet(resource.taskKey)
                     val physical = physicalFile(context, resource, file.relativePath)
                     val deleted = !physical.exists() || physical.delete()
@@ -1040,14 +1051,18 @@ object MagnetCenterCoordinator {
                         )
                         DeleteFileResult.DELETED
                     } else {
-                        gateway.upsertDownload(
+                        gateway.updateDownloadIfUnchanged(
                             download.copy(
                                 desiredPaused = true,
                                 status = MagnetDownloadStatus.PENDING_DELETE,
                                 pendingDelete = true,
                                 lastError = "本地文件删除失败，已标记待清理",
-                                updatedAtMs = now,
-                            )
+                                updatedAtMs = maxOf(
+                                    System.currentTimeMillis(),
+                                    download.updatedAtMs + 2L,
+                                ),
+                            ),
+                            expectedUpdatedAtMs = maxOf(now, download.updatedAtMs + 1L),
                         )
                         DeleteFileResult.FAILED
                     }
