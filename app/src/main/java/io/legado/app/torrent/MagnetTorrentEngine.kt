@@ -1044,6 +1044,24 @@ object MagnetTorrentEngine {
      * 终态失败或已完成文件任务不被擅自恢复。native 已有元数据但事件丢失时
      * 直接补发布。无 Tracker 时只走 DHT/LSD/PEX，不注入公共 tracker。
      */
+    /** 用户开关公共 Tracker：立即增删 tracker 并重新 announce。 */
+    fun setPublicTrackers(taskKey: String, enabled: Boolean) {
+        synchronized(lock) {
+            val task = findTaskLocked(taskKey) ?: return
+            val handle = recoverHandleLocked(task) ?: return
+            runCatching {
+                val current = handle.trackers().map { it.url() }
+                val merged = MagnetCenterPolicy.mergeTrackers(
+                    existing = current,
+                    publicTrackerEnabled = enabled,
+                    isPrivate = false,
+                )
+                handle.replaceTrackers(merged.map { AnnounceEntry(it) })
+                handle.forceReannounce()
+            }
+        }
+    }
+
     fun resumeAndNudgeMetadata(taskKey: String) {
         val handleToPublish: TorrentHandle?
         val generation: Long
