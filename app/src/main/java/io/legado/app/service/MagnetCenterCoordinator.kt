@@ -517,6 +517,26 @@ object MagnetCenterCoordinator {
     }
 
     /**
+     * 用户对单个资源主动启用公共 Tracker 加速（默认关闭）。
+     * 选择持久化在资源 magnetUri 的 tr 参数中，重启后仍生效；
+     * 元数据到达后若为 private torrent，引擎会移除公共 tracker。
+     */
+    suspend fun enablePublicTrackers(context: Context, resourceId: String): AddResult {
+        val data = gateway.getData()
+        val resource = data.resourceById(resourceId)
+            ?: error("找不到磁力资源")
+        val parsed = MagnetLink.parseOrThrow(resource.magnetUri)
+        val merged = parsed.copy(
+            trackers = MagnetCenterPolicy.mergeTrackers(
+                existing = parsed.trackers,
+                publicTrackerEnabled = true,
+                isPrivate = false,
+            ),
+        )
+        return addMagnet(context, merged.toMagnetUri(), resumeResource = true)
+    }
+
+    /**
      * 把 Room 中的全部资源与 wanted set 同步到引擎。后台宿主每 2 秒调用，
      * 前台播放/下载操作也会调用；单资源失败只记录并跳过，不毒化其他任务。
      */
