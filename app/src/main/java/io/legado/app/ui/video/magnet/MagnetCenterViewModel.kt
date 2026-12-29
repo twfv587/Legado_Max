@@ -627,13 +627,11 @@ class MagnetCenterViewModel(
                 publicTrackersEnabled = run {
                     val parsed = io.legado.app.torrent.MagnetLink
                         .parse(resource.magnetUri)
-                    MagnetCenterPolicy.shouldAnnouncePublicTrackers(
-                        isPrivate = snapshot?.isPrivate,
-                        enabled = MagnetCenterPolicy.publicTrackersEnabled(
+                    snapshot?.isPrivate != true &&
+                        MagnetCenterPolicy.publicTrackersEnabled(
                             parsed?.trackers.orEmpty(),
                             parsed?.extraParams.orEmpty(),
-                        ),
-                    )
+                        )
                 },
                 linkTrackerCount = io.legado.app.torrent.MagnetLink
                     .parse(resource.magnetUri)?.trackers?.size ?: 0,
