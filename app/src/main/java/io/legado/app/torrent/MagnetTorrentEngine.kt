@@ -219,6 +219,7 @@ object MagnetTorrentEngine : MagnetEnginePort {
         var desiredPaused: Boolean,
         var desiredPausedUpdatedAtMs: Long,
         var playbackFileIndex: Int?,
+        var publicTrackerEnabled: Boolean,
     ) {
         val wantedFiles: LinkedHashMap<Int, WantedState> = linkedMapOf<Int, WantedState>().apply {
             initialWantedFiles.forEach { wanted ->
@@ -236,6 +237,8 @@ object MagnetTorrentEngine : MagnetEnginePort {
         var handle: TorrentHandle? = null
         var metadata: Event.MetadataReady? = null
         var nativeMetadataReady: Boolean = false
+        /** 元数据确认前未知；private 资源不得参与公共发现或公共 Tracker。 */
+        var isPrivate: Boolean? = null
         var failedMessage: String? = null
         var lastAppliedPauseState: Boolean? = null
         var lastPauseHandle: TorrentHandle? = null
@@ -529,6 +532,10 @@ object MagnetTorrentEngine : MagnetEnginePort {
                 val oldKey = existing.taskKey
                 val oldTrackers = existing.parsed.trackers.toSet()
                 existing.parsed = existing.parsed.merge(incoming)
+                existing.publicTrackerEnabled = MagnetCenterPolicy.publicTrackersEnabled(
+                    existing.parsed.trackers,
+                    existing.parsed.extraParams,
+                )
                 existing.saveDirectory = saveDirectory
                 existing.sessionGeneration = sessionGeneration
                 if (existing.taskKey != oldKey) {
@@ -605,7 +612,9 @@ object MagnetTorrentEngine : MagnetEnginePort {
                 val handleWasInvalid = existing.handle?.isValid() != true
                 val handle = ensureHandleLocked(existing, manager)
                 handle?.let { validHandle ->
-                    val newTrackers = existing.parsed.trackers.filter { it !in oldTrackers }
+                    val newTrackers = existing.parsed.trackers.filter {
+                        it !in oldTrackers && it !in MagnetCenterPolicy.publicTrackers
+                    }
                     newTrackers.forEach { tracker ->
                         runCatching { validHandle.addTracker(AnnounceEntry(tracker)) }
                     }
@@ -613,6 +622,8 @@ object MagnetTorrentEngine : MagnetEnginePort {
                         applyFilePrioritiesLocked(existing, validHandle)
                     }
                     applyPauseStateLocked(existing, validHandle)
+                    applyTorrentPrivacyLocked(existing, validHandle)
+                    applyPublicTrackerPolicyLocked(existing, validHandle)
                 }
                 existing.metadata = existing.metadata?.copy(
                     selectedFileIndex = existing.selectedFile?.fileIndex,
@@ -633,6 +644,10 @@ object MagnetTorrentEngine : MagnetEnginePort {
                 playbackFileIndex = playbackFileIndex
                     ?.takeIf { index -> initialWanted.any { it.selection.fileIndex == index } }
                     ?: initialWanted.firstOrNull { it.playbackIntent }?.selection?.fileIndex,
+                publicTrackerEnabled = MagnetCenterPolicy.publicTrackersEnabled(
+                    incoming.trackers,
+                    incoming.extraParams,
+                ),
             ).apply {
                 this.backgroundSuspended = backgroundHostSuspended
                 this.resumeData = resumeData
@@ -710,10 +725,17 @@ object MagnetTorrentEngine : MagnetEnginePort {
         if (!sessionAdds.tryBegin(task.taskKey, task.parsed.identityAliases)) return
         try {
             MagnetBreadcrumb.mark("engine.addMagnet.beforeAsyncAdd")
+            // Magnet links cannot reveal the private bit before metadata arrives.
+            // Strip known public trackers from the initial add and attach them only
+            // after the torrent is confirmed public.
+            val safeTrackers = task.parsed.trackers.filterNot {
+                it in MagnetCenterPolicy.publicTrackers
+            }
+            val safeMagnetUri = task.parsed.copy(trackers = safeTrackers).toMagnetUri()
             val params = LibreTorrentCore.buildAddParams(
-                magnetUri = task.magnetUri,
+                magnetUri = safeMagnetUri,
                 saveDirectory = task.saveDirectory,
-                trackers = task.parsed.trackers,
+                trackers = safeTrackers,
                 mode = addModeLocked(task),
                 resumeData = task.resumeData,
             )
@@ -1424,16 +1446,51 @@ object MagnetTorrentEngine : MagnetEnginePort {
     private fun setPublicTrackersNative(taskKey: String, enabled: Boolean) {
         synchronized(lock) {
             val task = findTaskLocked(taskKey) ?: return
+            task.publicTrackerEnabled = enabled
             val handle = recoverHandleLocked(task) ?: return
+            // 元数据未到达时不 announce；private 属性确认后再决定。
+            applyTorrentPrivacyLocked(task, handle)
+            applyPublicTrackerPolicyLocked(task, handle)
+        }
+    }
+
+    private fun applyTorrentPrivacyLocked(task: TaskState, handle: TorrentHandle) {
+        val flags = listOf(
+            TorrentFlags.DISABLE_DHT,
+            TorrentFlags.DISABLE_PEX,
+            TorrentFlags.DISABLE_LSD,
+        )
+        flags.forEach { flag ->
             runCatching {
-                val current = handle.trackers().map { it.url() }
-                val merged = MagnetCenterPolicy.mergeTrackers(
-                    existing = current,
-                    publicTrackerEnabled = enabled,
-                    isPrivate = false,
-                )
+                if (task.isPrivate == true) {
+                    if (!handle.getFlags().and_(flag).non_zero()) handle.setFlags(flag)
+                } else if (task.isPrivate == false &&
+                    handle.getFlags().and_(flag).non_zero()
+                ) {
+                    handle.unsetFlags(flag)
+                }
+            }
+        }
+    }
+
+    private fun applyPublicTrackerPolicyLocked(task: TaskState, handle: TorrentHandle) {
+        val isPrivate = task.isPrivate ?: return
+        val current = runCatching { handle.trackers().map { it.url() } }.getOrNull() ?: return
+        val merged = MagnetCenterPolicy.mergeTrackers(
+            existing = current,
+            publicTrackerEnabled = task.publicTrackerEnabled,
+            isPrivate = isPrivate,
+        )
+        if (merged != current) {
+            runCatching {
                 handle.replaceTrackers(merged.map { AnnounceEntry(it) })
-                handle.forceReannounce()
+                if (!isPrivate && task.publicTrackerEnabled) handle.forceReannounce()
+            }.onFailure { error ->
+                AppLog.put(
+                    "[磁力网络诊断] 应用 Tracker 隐私策略失败：task=${task.taskKey}",
+                    error,
+                    true,
+                )
             }
         }
     }
@@ -1614,19 +1671,7 @@ object MagnetTorrentEngine : MagnetEnginePort {
             }
         }
 
-        // private torrent 不能向公共 tracker announce：元数据确认后立即移除
-        // 用户加速时加入的公共 tracker，只保留链接自带 tracker。
-        if (runCatching { info.isPrivate() }.getOrDefault(false)) {
-            runCatching {
-                val kept = handle.trackers().filter {
-                    it.url() !in MagnetCenterPolicy.publicTrackers
-                }
-                if (kept.size != handle.trackers().size) {
-                    handle.replaceTrackers(kept)
-                    AppLog.putDebug("[磁力网络诊断] private torrent 已移除公共 Tracker")
-                }
-            }
-        }
+        val isPrivate = runCatching { info.isPrivate() }.getOrDefault(false)
         var event: Event.MetadataReady? = null
         var removeUnknownHandle = false
         var managerForRemoval: SessionManager? = null
@@ -1639,6 +1684,10 @@ object MagnetTorrentEngine : MagnetEnginePort {
                 managerForRemoval = sessionManager
             } else {
                 task.handle = handle
+                task.isPrivate = isPrivate
+                // private 标记在元数据确认后立即应用到 torrent 级发现开关。
+                applyTorrentPrivacyLocked(task, handle)
+                applyPublicTrackerPolicyLocked(task, handle)
                 validateWantedLocked(task, files)
                 val metadata = Event.MetadataReady(
                     taskKey = task.taskKey,
