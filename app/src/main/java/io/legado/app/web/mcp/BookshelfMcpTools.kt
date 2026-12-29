@@ -18,6 +18,7 @@ import io.legado.app.help.book.CacheManifestHelper
 import io.legado.app.help.book.ContentProcessor
 import io.legado.app.help.book.isAudio
 import io.legado.app.help.book.isImage
+import io.legado.app.help.book.isText
 import io.legado.app.help.book.isLocal
 import io.legado.app.help.book.isNotShelf
 import io.legado.app.help.book.isUpError
@@ -2001,11 +2002,13 @@ object BookshelfMcpTools {
                     (customGroupSum == 0L || (customGroupSum and book.group) == 0L)
                 BookGroup.IdLocal -> book.isLocal
                 BookGroup.IdAudio -> book.isAudio
-                BookGroup.IdNetNone -> !book.isLocal && !book.isAudio && !book.isVideo &&
+                BookGroup.IdNetNone -> !book.isLocal && !book.isAudio && !book.isVideo && !book.isImage && !book.isText &&
                     (customGroupSum == 0L || (customGroupSum and book.group) == 0L)
                 BookGroup.IdLocalNone -> book.isLocal &&
                     (customGroupSum == 0L || (customGroupSum and book.group) == 0L)
                 BookGroup.IdVideo -> book.isVideo
+                BookGroup.IdImage -> book.isImage
+                BookGroup.IdNovel -> book.isText
                 BookGroup.IdError -> book.isUpError
                 else -> groupId > 0 && (book.group and groupId) > 0
             }

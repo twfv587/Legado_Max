@@ -1360,7 +1360,8 @@ private fun HomepageQuickAccessHeader(
                         io.legado.app.ui.book.explore.compose.NewWorkGridCard(
                             book = work,
                             data = work.toWorkCardData(),
-                            modifier = Modifier.width(180.dp),
+                            modifier = Modifier.width(150.dp),
+                            coverAspectOverride = 0.75f,
                             onClick = { onRecentBookClick(recent) },
                         )
                     }

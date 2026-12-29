@@ -56,9 +56,7 @@ import io.legado.app.ui.video.player.VideoPlayer
 import io.legado.app.model.analyzeRule.AnalyzeUrl
 import io.legado.app.model.rss.Rss
 import io.legado.app.model.webBook.WebBook
-import io.legado.app.service.MagnetCenterCoordinator
 import io.legado.app.service.TempVideoCacheCleanupWorker
-import io.legado.app.torrent.MagnetStreamIdentityParser
 import io.legado.app.utils.FileUtils
 import io.legado.app.utils.MD5Utils
 import io.legado.app.utils.NetworkUtils
@@ -789,7 +787,7 @@ object VideoPlay : CoroutineScope by MainScope() {
      * 开始播放
      */
     fun startPlay(player: StandardGSYVideoPlayer, startPosition: Long? = null, forcePlay: Boolean = false) {
-        // 单独保存可空 source：磁力本地 HTTP 流没有书源，也必须能走 singleUrl 播放分支。
+        // 单独保存可空 source：普通直链没有书源，也必须能走 singleUrl 播放分支。
         val sourceForSingleUrl = source
         val requestBook = book
         val requestTitle = videoTitle
@@ -815,13 +813,9 @@ object VideoPlay : CoroutineScope by MainScope() {
             }
             Coroutine.async(loadScope, IO) {
                 if (!isCurrentPlaybackRequest(requestId)) return@async
-                val magnetIdentity = MagnetStreamIdentityParser.parse(mUrl)
-                val cachedPosition = magnetIdentity?.let { identity ->
-                    runCatching {
-                        MagnetCenterCoordinator.playbackPosition(identity)
-                    }.getOrNull()
-                } ?: CacheManager.getLong(
-                    VIDEO_POS_NAME + MagnetStreamIdentityParser.playbackPositionKey(mUrl)
+                // 普通直链续播位置只存 CacheManager，key 为完整 URL 的 MD5，避免长 URL/签名参数进 key。
+                val cachedPosition = CacheManager.getLong(
+                    VIDEO_POS_NAME + MD5Utils.md5Encode(mUrl)
                 )
                 val analyzeUrl = sourceForSingleUrl?.let { source ->
                     AnalyzeUrl(
@@ -988,7 +982,7 @@ object VideoPlay : CoroutineScope by MainScope() {
         // 开启边播放边缓存/激进缓冲时，优先重新解析书源正文取得最新播放地址。
         // 媒体数据仍由 ExoPlayer 的 CacheDataSource 从同一书级缓存目录复用；
         // 不再因找到旧缓存地址而跳过正文解析。关闭该功能时保留原有离线缓存直播放行为。
-        if (cachedUrl != null && !playCacheEnabled) {
+        if (cachedUrl != null) {
             videoUrl = cachedUrl
             when (val danmaku = chapter.getDanmaku()) {
                 is String -> danmakuStr = danmaku
@@ -1257,6 +1251,11 @@ object VideoPlay : CoroutineScope by MainScope() {
         if (shouldAutoPlay) {
             startPlayLogicAfterSetup(activePlayer, requestId)
         }
+        // 先用本地缓存清单立即播放，后台刷新最新清单供后续分片与下次打开使用。
+        val identity = currentVideoCacheIdentity
+        Coroutine.async(loadScope, IO) {
+            ExoPlayerHelper.refreshPlaylistCache(playUrl, headers, cacheDir, identity)
+        }
     }
 
     /**
@@ -1445,7 +1444,7 @@ object VideoPlay : CoroutineScope by MainScope() {
             SourceCallBack.callBackBook(SourceCallBack.START_READ, source as BookSource?, b, chapter)
         }
         upEpisodes()
-        // 独立直链（包括 BT 本地流地址）不依赖书源；普通书源/RSS 播放仍要求源存在。
+        // 独立直链不依赖书源；普通书源/RSS 播放仍要求源存在。
         if (source == null && !singleUrl) {
             appCtx.toastOnUi("未找到源")
             return false
@@ -1506,34 +1505,21 @@ object VideoPlay : CoroutineScope by MainScope() {
         val book = book
         val rssStar = rssStar
         val rssRecord = rssRecord
+        val explicitPos = durPos != null
         val durPos = durPos ?: videoManager.currentPosition.toInt()
         durChapterPos = durPos
         if (book == null && rssStar == null && rssRecord == null) {
             videoUrl?.let { videoUrl ->
-                val magnetIdentity = MagnetStreamIdentityParser.parse(videoUrl)
-                if (magnetIdentity != null) {
-                    val durationMs = runCatching { videoManager.duration }
-                        .getOrDefault(0L)
-                        .coerceAtLeast(0L)
-                    // 播放器刚启动时 saveRead() 可能在时长/位置就绪前以 0 调用，
-                    // 不能把 Room 中的续播位置覆盖掉；用户真的回到开头时时长已就绪。
-                    if (durPos > 0 || durationMs > 0L) {
-                        MagnetCenterCoordinator.savePlaybackHistoryAsync(
-                            identity = magnetIdentity,
-                            positionMs = durPos.toLong().coerceAtLeast(0L),
-                            durationMs = durationMs,
-                            title = videoTitle,
-                            finished = durationMs > 0L &&
-                                durPos.toLong() >= durationMs - 1_000L,
-                        )
-                    }
+                // 普通直链续播位置只存 CacheManager（key 与 startPlay 读取一致：完整 URL 的 MD5）。
+                // 播放器刚启动时 saveRead() 可能在位置就绪前以 0 调用，不能覆盖已存续播位置；
+                // 显式 saveRead(0)（如循环重播）仍允许清零。
+                if (explicitPos || durPos > 0) {
+                    CacheManager.put(
+                        VIDEO_POS_NAME + MD5Utils.md5Encode(videoUrl),
+                        durPos,
+                        VIDEO_POS_SAVE_TIME,
+                    )
                 }
-                // 保留旧 CacheManager 位置一个版本周期，作为 Room 历史的兜底/回滚。
-                CacheManager.put(
-                    VIDEO_POS_NAME + MagnetStreamIdentityParser.playbackPositionKey(videoUrl),
-                    durPos,
-                    VIDEO_POS_SAVE_TIME,
-                )
             }
             return
         }

@@ -88,6 +88,7 @@ import io.legado.app.ui.book.explore.compose.NewWorkRowCard
 import io.legado.app.ui.widgets.work.WorkMediaKind
 import io.legado.app.ui.widgets.work.gridAspectFor
 import io.legado.app.ui.widgets.work.toWorkCardData
+import io.legado.app.ui.widget.components.BookBottomSheet
 import io.legado.app.utils.getPrefBoolean
 import io.legado.app.utils.putPrefBoolean
 import io.legado.app.utils.showDialogFragment
@@ -120,6 +121,8 @@ class ModernSourceSearchActivity : BaseComposeActivity(), SearchScopeDialog.Call
     private var searchFilterOptions by mutableStateOf<List<JsProfileFilter>>(emptyList())
     private var selectedSearchSortKey by mutableStateOf<String?>(null)
     private var selectedSearchFilters by mutableStateOf<Map<String, String>>(emptyMap())
+    private var selectedBook by mutableStateOf<SearchBook?>(null)
+    private var showBookSheet by mutableStateOf(false)
 
     override fun onActivityCreated(savedInstanceState: Bundle?) {
         super.onActivityCreated(savedInstanceState)
@@ -282,8 +285,19 @@ class ModernSourceSearchActivity : BaseComposeActivity(), SearchScopeDialog.Call
             onStop = { viewModel.stop(); searching = false },
             onLoadMore = ::loadMore,
             onOpenBook = ::openBook,
-            onAddToShelf = { viewModel.addToBookshelf(it) },
+            onLongClickBook = { selectedBook = it; showBookSheet = true },
         )
+        if (showBookSheet) {
+            BookBottomSheet(
+                show = true,
+                book = selectedBook,
+                shelfState = selectedBook?.let { viewModel.getBookShelfState(it) } ?: BookShelfState.NOT_IN_SHELF,
+                onDismiss = { showBookSheet = false },
+                onAddToShelf = { viewModel.addToBookshelf(it) },
+                onShowInfo = { showBookSheet = false; openBook(it) },
+                enableVideoPreview = true,
+            )
+        }
 
     }
 
@@ -354,7 +368,7 @@ private fun ModernSourceSearchScreen(
     onStop: () -> Unit,
     onLoadMore: () -> Unit,
     onOpenBook: (SearchBook) -> Unit,
-    onAddToShelf: (SearchBook) -> Unit,
+    onLongClickBook: (SearchBook) -> Unit,
 ) {
     var showSortDialog by remember { mutableStateOf(false) }
     var showFilterDialog by remember { mutableStateOf(false) }
@@ -546,7 +560,7 @@ private fun ModernSourceSearchScreen(
                     Text(progressLabel, Modifier.fillMaxWidth().padding(horizontal = 12.dp, vertical = 8.dp), style = MaterialTheme.typography.labelSmall)
                 }
             }
-            if ((!hasSearched || historyFocused) && history.isNotEmpty()) {
+            if (!hasSearched && history.isNotEmpty()) {
                 Column(verticalArrangement = Arrangement.spacedBy(6.dp)) {
                     Row(verticalAlignment = Alignment.CenterVertically) {
                         Text("最近搜索", style = MaterialTheme.typography.titleSmall, fontWeight = FontWeight.SemiBold)
@@ -687,7 +701,7 @@ private fun SearchGridResults(
     posterMode: Boolean,
     onLoadMore: () -> Unit,
     onOpenBook: (SearchBook) -> Unit,
-    onAddToShelf: (SearchBook) -> Unit,
+    onLongClickBook: (SearchBook) -> Unit,
 ) {
     val state = rememberLazyGridState()
     var requestedAt by remember { mutableIntStateOf(-1) }
@@ -707,7 +721,7 @@ private fun SearchGridResults(
                 cards[index],
                 coverAspectOverride = if (posterMode) 2f / 3f else aspect,
                 onClick = { onOpenBook(book) },
-                onLongClick = { onAddToShelf(book) },
+                onLongClick = { onLongClickBook(book) },
             )
         }
         item(span = { GridItemSpan(maxLineSpan) }) {
@@ -732,7 +746,7 @@ private fun SearchListResults(
     hasMore: Boolean,
     onLoadMore: () -> Unit,
     onOpenBook: (SearchBook) -> Unit,
-    onAddToShelf: (SearchBook) -> Unit,
+    onLongClickBook: (SearchBook) -> Unit,
 ) {
     val state = rememberLazyListState()
     var requestedAt by remember { mutableIntStateOf(-1) }
@@ -744,7 +758,7 @@ private fun SearchListResults(
         verticalArrangement = Arrangement.spacedBy(4.dp),
     ) {
         itemsIndexed(books, key = { index, book -> "${book.origin}_${book.bookUrl}_$index" }) { index, book ->
-            NewWorkRowCard(book, cards[index], Modifier.fillMaxWidth(), onClick = { onOpenBook(book) }, onLongClick = { onAddToShelf(book) })
+            NewWorkRowCard(book, cards[index], Modifier.fillMaxWidth(), onClick = { onOpenBook(book) }, onLongClick = { onLongClickBook(book) })
         }
         item { SearchLoadMoreFooter(searching, hasMore, onLoadMore) }
     }

@@ -40,7 +40,6 @@ import io.legado.app.help.book.isVideo
 import io.legado.app.help.http.okHttpClient
 import io.legado.app.model.analyzeRule.AnalyzeUrl
 import io.legado.app.model.webBook.WebBook
-import io.legado.app.torrent.MagnetStreamIdentityParser
 import io.legado.app.utils.GSON
 import io.legado.app.constant.AppLog
 import io.legado.app.utils.MD5Utils
@@ -352,11 +351,9 @@ object ExoPlayerHelper {
 
     private fun okhttpDataFactory(
         headers: Map<String, String>,
-        readTimeoutMs: Long? = null,
     ): OkHttpDataSource.Factory {
         val clientBuilder = okHttpClient.newBuilder()
             .callTimeout(0, TimeUnit.SECONDS)
-        readTimeoutMs?.let { clientBuilder.readTimeout(it, TimeUnit.MILLISECONDS) }
         return OkHttpDataSource.Factory(clientBuilder.build())
             .setCacheControl(CacheControl.Builder().maxAge(1, TimeUnit.DAYS).build())
             .setDefaultRequestProperties(headers)
@@ -791,23 +788,11 @@ object ExoPlayerHelper {
         cacheIdentity: String? = null,
     ): DataSource.Factory {
         val targetCacheDir = cacheDir ?: legacyCacheDir
-        // BT 本地流会在 HTTP read() 内等待对应 piece 落盘，最长等待 120 秒。
-        // 普通媒体客户端默认 readTimeout 为 60 秒，会先于 BT 等待超时断开连接；
-        // 仅对本地磁力流地址延长读取超时，不改变普通网络视频的超时策略。
-        val isLocalMagnetStream = MagnetStreamIdentityParser.isLocalMagnetStream(url)
-        val upstreamReadTimeoutMs = 150_000L.takeIf { isLocalMagnetStream }
-
-        // BT 文件本身就是持久化数据；再写入 Exo 磁盘缓存只会重复占用并挤掉普通视频缓存。
-        // 本地磁力流直接走 OkHttp 数据源，完全绕过 CacheDataSource。
-        if (isLocalMagnetStream) {
-            return okhttpDataFactory(headers, upstreamReadTimeoutMs)
-        }
-
         // 不写缓存、缓存目录还不存在（也没缓存可读）且是网络地址时直接走网络，
         // 避免"只是播放"在书籍缓存目录里凭空建出空目录；
         // 本地文件/内容 URI 不短路，仍走下面的缓存数据源（读侧 FileDataSource、未命中由上游的数据源按 scheme 读）
         if (!writable && !targetCacheDir.exists() && isHttpUrl(url)) {
-            return okhttpDataFactory(headers, upstreamReadTimeoutMs)
+            return okhttpDataFactory(headers)
         }
         return mediaCacheDataSourceFactory(
             headers,
@@ -816,7 +801,6 @@ object ExoPlayerHelper {
             ignoreCacheError = true,
             freshPlaylists = true,
             cacheIdentity = cacheIdentity,
-            upstreamReadTimeoutMs = upstreamReadTimeoutMs,
         )
     }
 
@@ -838,7 +822,6 @@ object ExoPlayerHelper {
         ignoreCacheError: Boolean = false,
         freshPlaylists: Boolean = false,
         cacheIdentity: String? = null,
-        upstreamReadTimeoutMs: Long? = null,
     ): CacheDataSource.Factory {
         val dataCache = simpleCache(cacheDir, cacheMaxBytes(cacheDir))
         // HLS/DASH 清单可能包含短时有效的切片签名或鉴权结果。
@@ -853,12 +836,9 @@ object ExoPlayerHelper {
                 val isPlaylist = mediaMimeTypeOfUrl(requestUrl) != null
                 val normalizeHost = !cacheIdentity.isNullOrBlank()
                 val normalizedKey = mediaCacheKey(sourceKey, normalizeHost)
-                // 每次播放的清单使用临时会话 Key；有章节身份的媒体资源只使用当前章节 scoped Key。
-                val cacheKey = if (isPlaylist && playlistCacheSession != null) {
-                    "$sourceKey#play-session-$playlistCacheSession"
-                } else {
-                    mediaCacheKeyForIdentity(normalizedKey, cacheIdentity)
-                }
+                // 清单与分片都使用稳定 scoped Key：打开先读本地缓存立即播放，
+                // 最新清单由播放开始后的后台刷新更新（见 refreshPlaylistCache）。
+                val cacheKey = mediaCacheKeyForIdentity(normalizedKey, cacheIdentity)
                 cacheKey
             }
         }
@@ -866,7 +846,7 @@ object ExoPlayerHelper {
             .setCache(dataCache)
             .setCacheKeyFactory(cacheKeyFactory)
             .setUpstreamDataSourceFactory(
-                DefaultDataSource.Factory(appCtx, okhttpDataFactory(headers, upstreamReadTimeoutMs)),
+                DefaultDataSource.Factory(appCtx, okhttpDataFactory(headers)),
             )
             .setCacheReadDataSourceFactory(FileDataSource.Factory())
             .apply {
@@ -881,6 +861,44 @@ object ExoPlayerHelper {
                     )
                 }
             }
+    }
+
+    /**
+     * 后台刷新 HLS/DASH 清单缓存：先完整下载新清单，成功后才替换缓存里的旧清单，
+     * 失败保留旧清单不影响离线播放。应在 IO 线程调用。
+     */
+    fun refreshPlaylistCache(
+        url: String,
+        headers: Map<String, String>,
+        cacheDir: File,
+        cacheIdentity: String?,
+    ) {
+        if (mediaMimeTypeOfUrl(url) == null) return
+        runCatching {
+            val requestBuilder = okhttp3.Request.Builder().url(url)
+            headers.forEach { (key, value) -> requestBuilder.header(key, value) }
+            val bytes = okHttpClient.newCall(requestBuilder.build()).execute().use { response ->
+                if (!response.isSuccessful) return@runCatching
+                response.body?.bytes() ?: return@runCatching
+            }
+            if (bytes.isEmpty()) return@runCatching
+            val cache = simpleCache(cacheDir, cacheMaxBytes(cacheDir))
+            val normalizeHost = !cacheIdentity.isNullOrBlank()
+            val cacheKey = mediaCacheKeyForIdentity(mediaCacheKey(url, normalizeHost), cacheIdentity)
+            cache.removeResource(cacheKey)
+            val sink = CacheDataSink.Factory()
+                .setCache(cache)
+                .setFragmentSize(CacheDataSink.DEFAULT_FRAGMENT_SIZE)
+                .createDataSink()
+            try {
+                sink.open(DataSpec.Builder().setUri(url).setKey(cacheKey).setLength(bytes.size.toLong()).build())
+                sink.write(bytes, 0, bytes.size)
+            } finally {
+                sink.close()
+            }
+        }.onFailure { error ->
+            AppLog.put("后台刷新播放列表缓存失败", error, true)
+        }
     }
 
     /**

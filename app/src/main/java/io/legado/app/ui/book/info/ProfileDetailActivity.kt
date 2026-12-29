@@ -140,7 +140,8 @@ class ProfileDetailActivity : BaseComposeActivity() {
                     JsSourceBook.getProfileWorksAwait(source, current, page + 1, nextWorksPageUrl, selectedWorkSort, selectedWorkFilters)
                 }
             }.onSuccess {
-                works = works + it.items
+                val existing = works.mapTo(HashSet()) { work -> work.origin + _ + work.bookUrl }
+                works = works + it.items.filter { work -> existing.add(work.origin + _ + work.bookUrl) }
                 page = it.page
                 hasMore = it.hasNext
                 nextWorksPageUrl = it.nextPageUrl

@@ -1,4 +1,4 @@
-package io.legado.app.ui.main.my
+﻿package io.legado.app.ui.main.my
 
 import android.net.Uri
 import android.os.Bundle
@@ -41,7 +41,6 @@ import io.legado.app.ui.main.MainFragmentInterface
 import io.legado.app.ui.replace.ReplaceRuleActivity
 import io.legado.app.ui.rss.source.manage.RssSourceActivity
 import io.legado.app.ui.theme.LegadoTheme
-import io.legado.app.ui.video.magnet.MagnetCenterActivity
 import io.legado.app.lib.theme.primaryTextColor
 import io.legado.app.ui.urlRecord.UrlRecordActivity
 import io.legado.app.utils.getPrefString
@@ -80,6 +79,7 @@ class MyFragment() : BaseFragment(R.layout.fragment_my_config), MainFragmentInte
 
     /** 底栏占用的高度（px），由 MainActivity 下发 */
     private var bottomPaddingPx by mutableIntStateOf(0)
+    private var urlInput: io.legado.app.ui.widget.SearchView? = null
 
     override fun onFragmentCreated(view: View, savedInstanceState: Bundle?) {
         setSupportToolbar(binding.titleBar.toolbar)
@@ -105,6 +105,13 @@ class MyFragment() : BaseFragment(R.layout.fragment_my_config), MainFragmentInte
 
     override fun onResume() {
         super.onResume()
+        binding.root.post {
+            binding.root.requestFocus()
+            urlInput?.clearFocus()
+            urlInput?.findViewById<android.widget.EditText>(androidx.appcompat.R.id.search_src_text)?.clearFocus()
+            val imm = requireContext().getSystemService(Context.INPUT_METHOD_SERVICE) as InputMethodManager
+            imm.hideSoftInputFromWindow(urlInput?.windowToken, 0)
+        }
         // 从「其他设置」返回时调试模式可能已被改动，事件丢失时靠这里兜底对齐
         syncUiState()
     }
@@ -128,7 +135,6 @@ class MyFragment() : BaseFragment(R.layout.fragment_my_config), MainFragmentInte
     override fun onCompatOptionsItemSelected(item: MenuItem) {
         when (item.itemId) {
             R.id.menu_help -> showHelp("appHelp")
-            R.id.menu_magnet_playback -> startActivity<MagnetCenterActivity>()
         }
     }
 
@@ -229,6 +235,7 @@ class MyFragment() : BaseFragment(R.layout.fragment_my_config), MainFragmentInte
             }
         }
 
+        this.urlInput = urlInput
         container.addView(
             label,
             LinearLayout.LayoutParams(
@@ -236,6 +243,7 @@ class MyFragment() : BaseFragment(R.layout.fragment_my_config), MainFragmentInte
                 LinearLayout.LayoutParams.MATCH_PARENT
             )
         )
+        this.urlInput = urlInput
         container.addView(
             urlInput,
             LinearLayout.LayoutParams(0, (44 * density).toInt(), 1f)

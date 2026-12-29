@@ -1500,6 +1500,8 @@ object Restore {
                 show = false,
             ),
             BookGroup(BookGroup.IdVideo, appCtx.getString(R.string.video), order = -5, show = true),
+            BookGroup(BookGroup.IdImage, appCtx.getString(R.string.image), order = -4, show = true),
+            BookGroup(BookGroup.IdNovel, appCtx.getString(R.string.novel), order = -3, show = true),
             BookGroup(
                 BookGroup.IdError,
                 appCtx.getString(R.string.update_book_fail),

@@ -37,12 +37,16 @@ interface BookGroupDao {
             or (groupId = -2 and exists (select 1 from books where type & ${BookType.local} > 0))
             or (groupId = -3 and exists (select 1 from books where type & ${BookType.audio} > 0))
             or (groupId = -6 and exists (select 1 from books where type & ${BookType.video} > 0))
+            or (groupId = -7 and exists (select 1 from books where type & ${BookType.image} > 0))
+            or (groupId = -8 and exists (select 1 from books where type & ${BookType.text} > 0))
             or (groupId = -11 and exists (select 1 from books where type & ${BookType.updateError} > 0))
             or (groupId = -4 
                 and exists (
                     select 1 from books 
                     where type & ${BookType.audio} = 0
                     and type & ${BookType.video} = 0
+                    and type & ${BookType.image} = 0
+                    and type & ${BookType.text} = 0
                     and type & ${BookType.local} = 0
                     and const.sumGroupId & `group` = 0
                 )
@@ -52,6 +56,8 @@ interface BookGroupDao {
                     select 1 from books 
                     where type & ${BookType.audio} = 0
                     and type & ${BookType.video} = 0
+                    and type & ${BookType.image} = 0
+                    and type & ${BookType.text} = 0
                     and type & ${BookType.local} > 0
                     and const.sumGroupId & `group` = 0
                 )

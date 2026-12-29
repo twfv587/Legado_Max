@@ -127,26 +127,6 @@
         <activity
             android:name="io.legado.app.ui.book.audio.AudioPlayActivity"
             android:launchMode="singleTask" />
-        <!-- 磁力中心：资源 / 下载 / 记录 -->
-        <activity
-            android:name=".ui.video.magnet.MagnetCenterActivity"
-            android:configChanges="locale|keyboardHidden|orientation|screenSize|smallestScreenSize|screenLayout|uiMode|fontScale"
-            android:exported="true"
-            android:launchMode="standard"
-            android:label="@string/magnet_center">
-            <intent-filter>
-                <action android:name="android.intent.action.VIEW" />
-                <category android:name="android.intent.category.DEFAULT" />
-                <category android:name="android.intent.category.BROWSABLE" />
-                <data android:scheme="magnet" />
-            </intent-filter>
-            <intent-filter>
-                <action android:name="android.intent.action.SEND" />
-                <category android:name="android.intent.category.DEFAULT" />
-                <data android:mimeType="text/plain" />
-            </intent-filter>
-        </activity>
-
         <!-- 视频播放器界面 -->
         <activity
             android:name="io.legado.app.ui.video.VideoPlayerActivity"
@@ -655,14 +635,6 @@
         <service
             android:name=".service.DownloadService"
             android:foregroundServiceType="dataSync" />
-        <service
-            android:name=".service.MagnetDownloadService"
-            android:exported="false"
-            android:foregroundServiceType="dataSync" />
-        <service
-            android:name=".service.MagnetTransferJobService"
-            android:exported="false"
-            android:permission="android.permission.BIND_JOB_SERVICE" />
         <service
             android:name=".service.AutoTaskService"
             android:foregroundServiceType="dataSync|shortService"

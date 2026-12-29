@@ -33,6 +33,7 @@ import androidx.compose.foundation.layout.statusBars
 import androidx.compose.foundation.layout.windowInsetsPadding
 import androidx.compose.foundation.lazy.LazyColumn
 import androidx.compose.foundation.lazy.items
+import androidx.compose.foundation.lazy.itemsIndexed
 import androidx.compose.foundation.lazy.rememberLazyListState
 import androidx.compose.foundation.rememberScrollState
 import androidx.compose.foundation.verticalScroll
@@ -305,7 +306,7 @@ internal fun DetailPagesScreen(
                         ) {
                             Button(
                                 onClick = onRead,
-                                modifier = Modifier.weight(1.5f).height(50.dp),
+                                modifier = Modifier.weight(1f).height(50.dp),
                                 shape = RoundedCornerShape(16.dp),
                                 contentPadding = PaddingValues(horizontal = 10.dp),
                             ) {
@@ -313,31 +314,17 @@ internal fun DetailPagesScreen(
                                 Spacer(Modifier.width(6.dp))
                                 Text(if (book.isAudio) "播放音频" else "开始阅读", maxLines = 1, overflow = TextOverflow.Ellipsis)
                             }
-                            OutlinedButton(
-                                onClick = onShelf,
-                                modifier = Modifier.weight(1f).height(50.dp),
-                                shape = RoundedCornerShape(16.dp),
-                                contentPadding = PaddingValues(horizontal = 8.dp),
-                            ) {
-                                Icon(if (inBookshelf) Icons.Default.Bookmark else Icons.Default.BookmarkBorder, contentDescription = if (inBookshelf) "已在书架" else "加入书架")
-                                Spacer(Modifier.width(5.dp))
-                                Text("书架", maxLines = 1)
+                            OutlinedButton(onClick = onShelf, modifier = Modifier.size(50.dp), shape = RoundedCornerShape(14.dp), contentPadding = PaddingValues(0.dp)) {
+                                Icon(if (inBookshelf) Icons.Default.Bookmark else Icons.Default.BookmarkBorder, contentDescription = "shelf") }
+                            OutlinedButton(onClick = onDownload, modifier = Modifier.size(50.dp), shape = RoundedCornerShape(14.dp), contentPadding = PaddingValues(0.dp)) {
+                                Icon(Icons.Default.Download, contentDescription = "download")
                             }
-                        }
-                        Row(Modifier.fillMaxWidth(), horizontalArrangement = Arrangement.spacedBy(10.dp)) {
-                            OutlinedButton(onClick = onDownload, modifier = Modifier.weight(1f).height(44.dp), shape = RoundedCornerShape(14.dp)) {
-                                Icon(Icons.Default.Download, contentDescription = null)
-                                Spacer(Modifier.width(6.dp))
-                                Text("下载")
+                            OutlinedButton(onClick = onMore, modifier = Modifier.size(50.dp), shape = RoundedCornerShape(14.dp), contentPadding = PaddingValues(0.dp)) {
+                                Icon(Icons.Default.MoreHoriz, contentDescription = "more")
                             }
-                            OutlinedButton(onClick = onMore, modifier = Modifier.weight(1f).height(44.dp), shape = RoundedCornerShape(14.dp)) {
-                                Icon(Icons.Default.MoreHoriz, contentDescription = null)
-                                Spacer(Modifier.width(6.dp))
-                                Text("更多")
-                            }
+                }
                         }
                     }
-                }
             }
         }
 
@@ -822,13 +809,13 @@ internal fun ProfileDetailPage(
                 }
             }
         }
-        item {
+        stickyHeader {
+            Surface(color = MaterialTheme.colorScheme.background, tonalElevation = 2.dp) {
             UnifiedListControlBar(
                 modifier = Modifier
                     .fillMaxWidth()
                     .appCardSurface(RoundedCornerShape(16.dp)),
                 title = if (profile?.profileType == "maker") "发行商作品" else "全部作品",
-                countText = "第 $page 页",
                 showSort = sortOptions.isNotEmpty(),
                 showFilter = filterOptions.isNotEmpty(),
                 showLayout = true,
@@ -856,21 +843,20 @@ internal fun ProfileDetailPage(
                         },
                         contentPadding = PaddingValues(horizontal = 6.dp),
                     ) {
-                        Icon(Icons.Default.Pages, contentDescription = "跳转页数", modifier = Modifier.size(16.dp))
-                        Spacer(Modifier.width(3.dp))
-                        Text("跳页")
+                        Text("第 $page 页")
                     }
                 },
             )
+            }
         }
         when {
             loading && works.isEmpty() -> item { UnifiedListState(loading = true, error = null, emptyMessage = "") }
             works.isEmpty() && error != null -> item { UnifiedListState(loading = false, error = error, emptyMessage = "", onRetry = onRefresh) }
             works.isEmpty() -> item { UnifiedListState(loading = false, error = null, emptyMessage = "暂时没有获取到其他作品") }
-            worksLayout == "grid" || worksLayout == "poster" || worksLayout == "text" -> items(
+            worksLayout == "grid" || worksLayout == "poster" || worksLayout == "text" -> itemsIndexed(
                 works.chunked(workColumnCount.coerceIn(1, 10)),
-                key = { row -> row.joinToString("|") { it.bookUrl.ifBlank { it.name + it.author } } },
-            ) { row ->
+                key = { index, row -> index.toString() + _ + row.joinToString("|") { it.origin + it.bookUrl } },
+            ) { _, row ->
                 if (workColumnCount == 1) {
                     // 单列模式使用更宽的卡片并居中，避免卡片仍缩在双列宽度内。
                     Column(
@@ -904,7 +890,7 @@ internal fun ProfileDetailPage(
                     }
                 }
             }
-            else -> items(works, key = { it.bookUrl.ifBlank { it.name + it.author } }) { work ->
+            else -> itemsIndexed(works, key = { index, work -> index.toString() + _ + work.origin + work.bookUrl }) { _, work ->
                 UnifiedWorkCard(
                     book = work,
                     data = work.toWorkCardData(),

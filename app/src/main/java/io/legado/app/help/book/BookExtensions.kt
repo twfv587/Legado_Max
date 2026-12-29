@@ -41,6 +41,9 @@ val Book.isAudio: Boolean
 val Book.isVideo: Boolean
     get() = isType(BookType.video)
 
+val Book.isText: Boolean
+    get() = isType(BookType.text)
+
 val Book.isImage: Boolean
     get() = isType(BookType.image)
 

@@ -39,7 +39,6 @@ import io.legado.app.R
 import io.legado.app.constant.AppLog
 import io.legado.app.lib.theme.accentColor
 import io.legado.app.model.VideoPlay
-import io.legado.app.torrent.MagnetStreamIdentityParser
 import io.legado.app.ui.video.config.SettingsDialog
 import io.legado.app.ui.video.VideoPlayerActivity
 import io.legado.app.utils.showDialogFragment
@@ -696,7 +695,7 @@ class VideoPlayer : StandardGSYVideoPlayer {
     }
 
     private fun initView() {
-        isNeedLockFull = true // 使用锁定按钮
+        isNeedLockFull = false // 右侧只保留列表按钮，不使用锁屏按钮
         playbackSpeed = findViewById(R.id.playback_speed)
         playbackSpeed?.setOnClickListener {
             if (mHadPlay && !isChanging) {
@@ -759,15 +758,24 @@ class VideoPlayer : StandardGSYVideoPlayer {
                 (CommonUtil.scanForActivity(context) as? VideoPlayerActivity)?.showVideoPlaylistDialog()
             }
         }
+        findViewById<View>(R.id.episode_list_right)?.apply {
+            visibility = if (hasEpisodes) VISIBLE else GONE
+            setOnClickListener {
+                if (mHadPlay && !isChanging) {
+                    showEpisodeDialog()
+                }
+            }
+        }
 
         // 右侧倍速/列表图标跟随 GSY 内置锁屏按钮的显隐状态，
         // 避免播放器自动收起控制层后，自定义图标仍悬浮在画面上。
-        findViewById<View>(R.id.lock_screen)?.let { lockView ->
+        findViewById<View>(R.id.layout_bottom)?.let { bottomView ->
             val syncRailVisibility = {
-                findViewById<View>(R.id.right_control_column)?.visibility = lockView.visibility
+                findViewById<View>(R.id.right_control_column)?.visibility =
+                    if (mIfCurrentIsFullscreen) bottomView.visibility else GONE
             }
             syncRailVisibility()
-            lockView.viewTreeObserver.addOnGlobalLayoutListener {
+            bottomView.viewTreeObserver.addOnGlobalLayoutListener {
                 syncRailVisibility()
             }
         }
@@ -1162,8 +1170,18 @@ class VideoPlayer : StandardGSYVideoPlayer {
         // 底栏只保留时间轴：左侧当前进度，中央可拖动进度条，右侧总时长。
         // 播放/暂停和全屏操作不再占用进度条区域。
         start?.visibility = GONE
-        fullscreen?.visibility = GONE
+        fullscreen?.visibility = VISIBLE
         separator?.visibility = GONE
+        (fullscreen?.layoutParams as? ConstraintLayout.LayoutParams)?.let {
+            it.width = dp(40)
+            it.height = dp(40)
+            it.startToEnd = R.id.total; it.endToEnd = parent
+            it.startToStart = unset; it.endToStart = unset
+            it.topToTop = parent; it.bottomToBottom = parent
+            it.topToBottom = unset; it.bottomToTop = unset
+            it.marginEnd = dp(4)
+            fullscreen.layoutParams = it
+        }
 
         (current?.layoutParams as? ConstraintLayout.LayoutParams)?.let {
             it.startToStart = parent; it.endToStart = R.id.progress
@@ -1184,11 +1202,11 @@ class VideoPlayer : StandardGSYVideoPlayer {
             progress.layoutParams = it
         }
         (total?.layoutParams as? ConstraintLayout.LayoutParams)?.let {
-            it.startToEnd = R.id.progress; it.endToEnd = parent
-            it.startToStart = unset; it.endToStart = unset
+            it.startToEnd = R.id.progress; it.endToStart = R.id.fullscreen
+            it.startToStart = unset; it.endToEnd = unset
             it.topToTop = parent; it.bottomToBottom = parent
             it.topToBottom = unset; it.bottomToTop = unset
-            it.marginEnd = dp(12)
+            it.marginEnd = dp(2)
             total.layoutParams = it
         }
 
@@ -1199,14 +1217,12 @@ class VideoPlayer : StandardGSYVideoPlayer {
 
         // 倍速与列表入口仅属于全屏控制组，不在普通播放模式显示。
         val showFullscreenRail = mIfCurrentIsFullscreen
-        findViewById<View>(R.id.playback_speed)?.visibility =
-            if (showFullscreenRail) VISIBLE else GONE
+        findViewById<View>(R.id.playback_speed)?.visibility = GONE
         findViewById<View>(R.id.float_window)?.visibility =
             if (showFullscreenRail) VISIBLE else GONE
         findViewById<View>(R.id.right_control_column)?.visibility =
             if (showFullscreenRail) VISIBLE else GONE
-        findViewById<View>(R.id.lock_screen)?.visibility =
-            if (showFullscreenRail) VISIBLE else GONE
+        findViewById<View>(R.id.lock_screen)?.visibility = GONE
         findViewById<View>(R.id.iv_settings)?.visibility = VISIBLE
     }
 
@@ -1565,12 +1581,10 @@ class VideoPlayer : StandardGSYVideoPlayer {
     }
 
     override fun onError(what: Int, extra: Int) {
-        val activeUrl = VideoPlay.videoUrl
-        if (VideoPlay.singleUrl && MagnetStreamIdentityParser.parse(activeUrl) != null) {
+        if (VideoPlay.singleUrl) {
             AppLog.putDebug(
-                "[磁力播放诊断] GSY播放器错误：what=$what, extra=$extra, " +
-                    "positionMs=${currentPositionWhenPlaying}, " +
-                    "stream=${MagnetStreamIdentityParser.redactedForLog(activeUrl)}"
+                "[视频播放诊断] GSY播放器错误：what=$what, extra=$extra, " +
+                    "positionMs=${currentPositionWhenPlaying}"
             )
         }
         super.onError(what, extra)

@@ -525,12 +525,4 @@ object AppDimens {
 
     /** 拖柄内箭头颜色相对主色的透明度 */
     const val SCROLLBAR_HANDLE_ICON_ALPHA = 0.86f
-
-    // ── 磁力中心 ──
-
-    /** 磁力中心操作按钮最小高度，满足 48dp 触控目标 */
-    val magnetActionMinHeight: Dp = 48.dp
-
-    /** 磁力下载进度条高度 */
-    val magnetProgressHeight: Dp = 6.dp
 }

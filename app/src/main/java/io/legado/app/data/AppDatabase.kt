@@ -24,7 +24,6 @@ import io.legado.app.data.dao.HomepageCustomSetDao
 import io.legado.app.data.dao.HomepageModuleDao
 import io.legado.app.data.dao.HttpTTSDao
 import io.legado.app.data.dao.KeyboardAssistsDao
-import io.legado.app.data.dao.MagnetCenterDao
 import io.legado.app.data.dao.ReadRecordDao
 import io.legado.app.data.dao.ReplaceRuleDao
 import io.legado.app.data.dao.RssArticleDao
@@ -57,11 +56,6 @@ import io.legado.app.data.entities.HomepageCustomSet
 import io.legado.app.data.entities.HomepageModule
 import io.legado.app.data.entities.HttpTTS
 import io.legado.app.data.entities.KeyboardAssist
-import io.legado.app.data.entities.MagnetDownloadEntity
-import io.legado.app.data.entities.MagnetFileEntity
-import io.legado.app.data.entities.MagnetHistoryEntity
-import io.legado.app.data.entities.MagnetResourceEntity
-import io.legado.app.data.entities.MagnetResumeDataEntity
 import io.legado.app.data.entities.ReplaceRule
 import io.legado.app.data.entities.readRecord.ReadRecord
 import io.legado.app.data.entities.readRecord.ReadRecordDetail
@@ -105,9 +99,7 @@ val appDb by lazy {
         UrlRecord::class, DirectLinkUploadRule::class, UploadHistory::class,
         CoverGalleryGroup::class, CoverGalleryImage::class, SourceRecycleBin::class,
         HomepageModule::class, HomepageCustomSet::class,
-        AutoTaskRule::class, MagnetResourceEntity::class, MagnetFileEntity::class,
-        MagnetDownloadEntity::class, MagnetHistoryEntity::class,
-        MagnetResumeDataEntity::class,
+        AutoTaskRule::class,
     ],
     views = [BookSourcePart::class],
     autoMigrations = [
@@ -169,6 +161,7 @@ val appDb by lazy {
         AutoMigration(from = 102, to = 103),
         // 103 -> 104、104 -> 105、105 -> 106、106 -> 107 使用 DatabaseMigrations 中的显式迁移，
         // 避免依赖仓库未提交的 104.json / 105.json。
+        // 磁力中心已移除、实体不再含 magnet_* 表；版本保留 107，105 -> 107 迁移只删遗留 magnet_* 表。
     ],
 )
 abstract class AppDatabase : RoomDatabase() {
@@ -203,7 +196,6 @@ abstract class AppDatabase : RoomDatabase() {
     abstract val homepageModuleDao: HomepageModuleDao
     abstract val homepageCustomSetDao: HomepageCustomSetDao
     abstract val autoTaskRuleDao: AutoTaskRuleDao
-    abstract val magnetCenterDao: MagnetCenterDao
 
     companion object {
 
@@ -261,6 +253,14 @@ abstract class AppDatabase : RoomDatabase() {
                     """insert into book_groups(groupId, groupName, 'order', show)
                         select ${BookGroup.IdVideo}, '视频', -5, 1
                         where not exists (select * from book_groups where groupId = ${BookGroup.IdVideo})"""
+                        .trimIndent(),
+                    """insert into book_groups(groupId, groupName, 'order', show)
+                        select ${BookGroup.IdImage}, '图片', -4, 1
+                        where not exists (select * from book_groups where groupId = ${BookGroup.IdImage})"""
+                        .trimIndent(),
+                    """insert into book_groups(groupId, groupName, 'order', show)
+                        select ${BookGroup.IdNovel}, '小说', -3, 1
+                        where not exists (select * from book_groups where groupId = ${BookGroup.IdNovel})"""
                         .trimIndent(),
                     """insert into book_groups(groupId, groupName, 'order', show)
                         select ${BookGroup.IdError}, '更新失败', -1, 1

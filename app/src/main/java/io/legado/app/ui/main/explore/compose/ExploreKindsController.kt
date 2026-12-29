@@ -193,6 +193,7 @@ class ExploreKindsController(
     /** 清掉分类缓存后重新求值（长按菜单里的"刷新"）。 */
     suspend fun reloadKinds(sourceUrl: String): List<ExploreKind> {
         val source = bookSource(sourceUrl) ?: return emptyList()
+        io.legado.app.ui.book.explore.clearDynamicExploreKindsCache(sourceUrl)
         source.clearExploreKindsCache()
         return source.exploreKindsWithProfiles()
     }
@@ -204,6 +205,7 @@ class ExploreKindsController(
      * 清掉后分类区按重建信号重新求值即可拿到新分类（此处再求值一次纯属浪费）。
      */
     suspend fun clearKindsCache(sourceUrl: String) {
+        io.legado.app.ui.book.explore.clearDynamicExploreKindsCache(sourceUrl)
         withContext(IO) { bookSource(sourceUrl)?.clearExploreKindsCache() }
     }
 

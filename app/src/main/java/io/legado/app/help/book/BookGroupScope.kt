@@ -23,6 +23,8 @@ object BookGroupScope {
         BookGroup.IdNetNone,
         BookGroup.IdLocalNone,
         BookGroup.IdVideo,
+        BookGroup.IdImage,
+        BookGroup.IdNovel,
         BookGroup.IdError,
     )
 
@@ -52,16 +54,22 @@ object BookGroupScope {
         BookGroup.IdLocal -> books.filter { it.type and BookType.local > 0 }
         BookGroup.IdAudio -> books.filter { it.type and BookType.audio > 0 }
         BookGroup.IdVideo -> books.filter { it.type and BookType.video > 0 }
+        BookGroup.IdImage -> books.filter { it.type and BookType.image > 0 }
+        BookGroup.IdNovel -> books.filter { it.type and BookType.text > 0 }
         BookGroup.IdError -> books.filter { it.type and BookType.updateError > 0 }
         BookGroup.IdNetNone -> books.filter {
             it.type and BookType.audio == 0 &&
                 it.type and BookType.video == 0 &&
+                it.type and BookType.image == 0 &&
+                it.type and BookType.text == 0 &&
                 it.type and BookType.local == 0 &&
                 (it.group and userGroupMask) == 0L
         }
         BookGroup.IdLocalNone -> books.filter {
             it.type and BookType.audio == 0 &&
                 it.type and BookType.video == 0 &&
+                it.type and BookType.image == 0 &&
+                it.type and BookType.text == 0 &&
                 it.type and BookType.local > 0 &&
                 (it.group and userGroupMask) == 0L
         }

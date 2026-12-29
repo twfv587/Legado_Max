@@ -202,6 +202,8 @@ interface BookDao {
         BookGroup.IdNetNone -> flowNetNoGroup()
         BookGroup.IdLocalNone -> flowLocalNoGroup()
         BookGroup.IdVideo -> flowVideo()
+        BookGroup.IdImage -> flowImage()
+        BookGroup.IdNovel -> flowNovel()
         BookGroup.IdError -> flowUpdateError()
         else -> flowByUserGroup(groupId)
     }.map { list ->
@@ -224,6 +226,8 @@ interface BookDao {
         BookGroup.IdNetNone -> flowShelfNetNoGroup()
         BookGroup.IdLocalNone -> flowShelfLocalNoGroup()
         BookGroup.IdVideo -> flowShelfVideo()
+        BookGroup.IdImage -> flowShelfImage()
+        BookGroup.IdNovel -> flowShelfNovel()
         BookGroup.IdError -> flowShelfUpdateError()
         else -> flowShelfByUserGroup(groupId)
     }
@@ -287,6 +291,34 @@ interface BookDao {
     fun flowShelfVideo(): Flow<List<BookShelfDisplay>>
 
     @Query(
+         """
+        SELECT bookUrl, origin, originName, name, author, kind, customTag, intro, customIntro,
+        coverUrl, customCoverUrl, wordCount, type, `group`, latestChapterTitle, latestChapterTime,
+        lastCheckCount, totalChapterNum, durChapterTitle, durChapterIndex, durChapterPos, durChapterTime,
+        canUpdate, `order`, readConfig
+        FROM books
+        WHERE (type & ${BookType.notShelf}) = 0
+        AND (type & ${BookType.image}) > 0
+        ORDER BY durChapterTime DESC
+        """,
+    )
+    fun flowShelfImage(): Flow<List<BookShelfDisplay>>
+
+    @Query(
+        """
+        SELECT bookUrl, origin, originName, name, author, kind, customTag, intro, customIntro,
+        coverUrl, customCoverUrl, wordCount, type, `group`, latestChapterTitle, latestChapterTime,
+        lastCheckCount, totalChapterNum, durChapterTitle, durChapterIndex, durChapterPos, durChapterTime,
+        canUpdate, `order`, readConfig
+        FROM books
+        WHERE (type & ${BookType.notShelf}) = 0
+        AND (type & ${BookType.text}) > 0
+        ORDER BY durChapterTime DESC
+        """,
+    )
+    fun flowShelfNovel(): Flow<List<BookShelfDisplay>>
+
+    @Query(
         """
         SELECT bookUrl, origin, originName, name, author, kind, customTag, intro, customIntro,
         coverUrl, customCoverUrl, wordCount, type, `group`, latestChapterTitle, latestChapterTime,
@@ -311,6 +343,8 @@ interface BookDao {
         AND (type & ${BookType.audio}) = 0
         AND (type & ${BookType.local}) = 0
         AND (type & ${BookType.video}) = 0
+        AND (type & ${BookType.image}) = 0
+        AND (type & ${BookType.text}) = 0
         AND ((SELECT sum(groupId) FROM book_groups where groupId > 0) & `group`) = 0
         ORDER BY durChapterTime DESC
         """,
@@ -379,12 +413,18 @@ interface BookDao {
     @Query("SELECT * FROM books WHERE type & ${BookType.video} > 0")
     fun flowVideo(): Flow<List<Book>>
 
+    @Query("SELECT * FROM books WHERE type & ${BookType.image} > 0")
+    fun flowImage(): Flow<List<Book>>
+
+    @Query("SELECT * FROM books WHERE type & ${BookType.text} > 0")
+    fun flowNovel(): Flow<List<Book>>
+
     @Query("SELECT * FROM books WHERE type & ${BookType.local} > 0")
     fun flowLocal(): Flow<List<Book>>
 
     @Query(
         """
-        select * from books where type & ${BookType.audio} = 0 and type & ${BookType.local} = 0 and type & ${BookType.video} = 0
+        select * from books where type & ${BookType.audio} = 0 and type & ${BookType.local} = 0 and type & ${BookType.video} = 0 and type & ${BookType.image} = 0 and type & ${BookType.text} = 0
         and ((SELECT sum(groupId) FROM book_groups where groupId > 0) & `group`) = 0
         """,
     )

@@ -36,6 +36,9 @@ import io.legado.app.ui.book.info.NewBookDetailActivity
 import io.legado.app.model.VideoPlay
 import io.legado.app.ui.book.explore.compose.NewWorkGridCard
 import io.legado.app.ui.widgets.work.toWorkCardData
+import io.legado.app.domain.model.BookShelfState
+import io.legado.app.help.book.BookshelfMatcher
+import io.legado.app.ui.widget.components.BookBottomSheet
 import io.legado.app.utils.getPrefBoolean
 import io.legado.app.utils.putPrefBoolean
 import io.legado.app.utils.startActivity
@@ -77,6 +80,8 @@ class GlobalSearchActivity : BaseComposeActivity() {
     private var historyFocused by mutableStateOf(false)
     private var categoryKey by mutableStateOf<String?>(null)
     private var mediaFilterKey by mutableStateOf("all")
+    private var selectedBook by mutableStateOf<SearchBook?>(null)
+    private var showBookSheet by mutableStateOf(false)
     private var scopeLabel by mutableStateOf("全部分类 · 全部类型")
 
     override fun onActivityCreated(savedInstanceState: Bundle?) {
@@ -254,7 +259,19 @@ class GlobalSearchActivity : BaseComposeActivity() {
             },
             onOpenBook = ::openBook,
             onOpenSourceSearch = ::openSourceSearch,
+            onLongClickBook = { selectedBook = it; showBookSheet = true },
         )
+        if (showBookSheet) {
+            BookBottomSheet(
+                show = true,
+                book = selectedBook,
+                shelfState = selectedBook?.let { BookshelfMatcher.getState(it.name, it.author, it.bookUrl) } ?: BookShelfState.NOT_IN_SHELF,
+                onDismiss = { showBookSheet = false },
+                onAddToShelf = { book -> lifecycleScope.launch(Dispatchers.IO) { appDb.bookDao.insert(book.toBook()) } },
+                onShowInfo = { showBookSheet = false; openBook(it) },
+                enableVideoPreview = true,
+            )
+        }
     }
 
     companion object {
@@ -327,6 +344,7 @@ private fun GlobalSearchScreen(
     onClearHistory: () -> Unit,
     onOpenBook: (SearchBook) -> Unit,
     onOpenSourceSearch: (BookSourcePart) -> Unit,
+    onLongClickBook: (SearchBook) -> Unit,
 ) {
     val typeOptions = listOf(
         BookSourceType.default to "文本书源",
@@ -389,31 +407,35 @@ private fun GlobalSearchScreen(
                             style = MaterialTheme.typography.labelLarge,
                         )
                     }
-                    DropdownMenu(expanded = sourceMenuExpanded, onDismissRequest = { onSourceMenu(false) }) {
-                        DropdownMenuItem(text = { Text("全部书源") }, onClick = { onSelectScope("all", "") })
-                        HorizontalDivider()
-                        typeOptions.forEach { (type, label) ->
-                            DropdownMenuItem(text = { Text("分类 · $label") }, onClick = { onSelectScope("type", type.toString()) })
-                        }
-                        if (sourceGroups.isNotEmpty()) {
-                            HorizontalDivider()
-                            sourceGroups.forEach { group ->
-                                DropdownMenuItem(text = { Text("分组 · $group") }, onClick = { onSelectScope("group", group) })
+                    if (sourceMenuExpanded) {
+                        ModalBottomSheet(onDismissRequest = { onSourceMenu(false) }) {
+                            Column(Modifier.fillMaxWidth().padding(horizontal = 20.dp).padding(bottom = 24.dp), verticalArrangement = Arrangement.spacedBy(10.dp)) {
+                                Text("搜索范围", style = MaterialTheme.typography.titleLarge, fontWeight = FontWeight.Bold)
+                                LazyColumn(Modifier.fillMaxWidth().heightIn(max = 520.dp), verticalArrangement = Arrangement.spacedBy(8.dp)) {
+                                    item { ScopeOptionRow("全部书源", selectedScopeMode == "all") { onSelectScope("all", "") } }
+                                    item { Text("按分类", style = MaterialTheme.typography.labelLarge, color = MaterialTheme.colorScheme.onSurfaceVariant, modifier = Modifier.padding(top = 6.dp)) }
+                                    items(typeOptions) { (type, label) ->
+                                        ScopeOptionRow(label, selectedScopeMode == "type" && selectedSourceType == type) { onSelectScope("type", type.toString()) }
+                                    }
+                                    if (sourceGroups.isNotEmpty()) {
+                                        item { Text("按分组", style = MaterialTheme.typography.labelLarge, color = MaterialTheme.colorScheme.onSurfaceVariant, modifier = Modifier.padding(top = 6.dp)) }
+                                        items(sourceGroups) { group ->
+                                            ScopeOptionRow(group, selectedScopeMode == "group" && selectedGroup == group) { onSelectScope("group", group) }
+                                        }
+                                    }
+                                    item { Text("按书源", style = MaterialTheme.typography.labelLarge, color = MaterialTheme.colorScheme.onSurfaceVariant, modifier = Modifier.padding(top = 6.dp)) }
+                                    items(sources, key = { it.bookSourceUrl }) { source ->
+                                        ScopeOptionRow(source.bookSourceName, selectedScopeMode == "source" && selectedSourceUrl == source.bookSourceUrl) { onSelectScope("source", source.bookSourceUrl) }
+                                    }
+                                }
                             }
-                        }
-                        HorizontalDivider()
-                        sources.forEach { source ->
-                            DropdownMenuItem(
-                                text = { Text("书源 · ${source.bookSourceName}", maxLines = 1) },
-                                onClick = { onSelectScope("source", source.bookSourceUrl) },
-                            )
                         }
                     }
                 }
                 Spacer(Modifier.weight(1f))
                 if (searching) Text("搜索中…", color = MaterialTheme.colorScheme.primary)
             }
-            if ((!hasSearched || historyFocused) && history.isNotEmpty()) {
+            if (!hasSearched && history.isNotEmpty()) {
                 Column(verticalArrangement = Arrangement.spacedBy(6.dp)) {
                     Row(verticalAlignment = Alignment.CenterVertically) {
                         Text("最近搜索", style = MaterialTheme.typography.titleSmall, fontWeight = FontWeight.SemiBold)
@@ -502,6 +524,7 @@ private fun GlobalSearchScreen(
                                                 data = book.toWorkCardData(),
                                                 modifier = Modifier.width(148.dp),
                                                 onClick = { onOpenBook(book) },
+                                                onLongClick = { onLongClickBook(book) },
                                             )
                                         }
                                     }
@@ -518,6 +541,22 @@ private fun GlobalSearchScreen(
                     }
                 }
             }
+        }
+    }
+}
+
+@Composable
+private fun ScopeOptionRow(label: String, selected: Boolean, onClick: () -> Unit) {
+    Surface(
+        modifier = Modifier.fillMaxWidth().clickable(onClick = onClick),
+        shape = RoundedCornerShape(14.dp),
+        color = if (selected) MaterialTheme.colorScheme.primaryContainer else MaterialTheme.colorScheme.surfaceContainerLow,
+        contentColor = if (selected) MaterialTheme.colorScheme.onPrimaryContainer else MaterialTheme.colorScheme.onSurface,
+        border = BorderStroke(1.dp, if (selected) MaterialTheme.colorScheme.primary.copy(alpha = 0.45f) else MaterialTheme.colorScheme.outlineVariant),
+    ) {
+        Row(Modifier.fillMaxWidth().padding(horizontal = 14.dp, vertical = 12.dp), verticalAlignment = Alignment.CenterVertically) {
+            Text(label, Modifier.weight(1f), maxLines = 1, style = MaterialTheme.typography.bodyMedium, fontWeight = if (selected) FontWeight.SemiBold else FontWeight.Normal)
+            if (selected) Text("✓", color = MaterialTheme.colorScheme.primary, fontWeight = FontWeight.Bold)
         }
     }
 }

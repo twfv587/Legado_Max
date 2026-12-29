@@ -46,8 +46,6 @@ import io.legado.app.help.glide.ImageLoader
 import io.legado.app.ui.video.player.VideoPlayer
 import io.legado.app.model.VideoPlay
 import io.legado.app.receiver.MediaButtonReceiver
-import io.legado.app.torrent.MagnetStreamIdentityParser
-import io.legado.app.torrent.TorrentStreamServer
 import io.legado.app.ui.video.VideoPlayerActivity
 import io.legado.app.utils.activityPendingIntent
 import io.legado.app.utils.broadcastPendingIntent
@@ -59,7 +57,6 @@ import kotlinx.coroutines.isActive
 import kotlinx.coroutines.launch
 import splitties.init.appCtx
 import splitties.systemservices.notificationManager
-import java.util.UUID
 import kotlin.math.abs
 
 /**
@@ -74,20 +71,17 @@ class VideoPlayService : BaseService() {
         @Volatile private var activeService: VideoPlayService? = null
 
         /** 将后台服务持有的播放器状态交还给重新进入前台的播放页。 */
-        fun restoreToActivity(target: VideoPlayer, activityOwnerId: String? = null): Boolean {
+        fun restoreToActivity(target: VideoPlayer): Boolean {
             val service = activeService?.takeIf { it.backgroundOnly } ?: return false
+            if (!service.playerStateTransferred) {
+                // 后台播放时播放器从未离开 Activity，回来只需停掉保活通知服务。
+                service.backgroundOnly = false
+                service.stopSelf()
+                return false
+            }
             // 先从后台播放器保存最新进度与播放状态，再交给 Activity。
             VideoPlay.savePlayState(service.playerView)
             VideoPlay.clonePlayState(target)
-            // 本地磁力流租约随播放器一起转回 Activity，服务销毁时不释放。
-            if (service.magnetStreamLeaseHeld && !activityOwnerId.isNullOrBlank()) {
-                val transferred = TorrentStreamServer.transferLease(
-                    service.magnetStreamOwnerId,
-                    activityOwnerId,
-                    service.magnetStreamGeneration,
-                )
-                if (transferred) service.magnetStreamLeaseHeld = false
-            }
             // 标记所有权已转移，服务销毁时不得释放正在恢复的媒体播放器。
             service.playerStateTransferred = true
             service.backgroundOnly = false
@@ -115,9 +109,6 @@ class VideoPlayService : BaseService() {
     private var isNew = true
     @Volatile private var backgroundOnly = false
     @Volatile private var playerStateTransferred = false
-    private val magnetStreamOwnerId: String = "service-${UUID.randomUUID()}"
-    private var magnetStreamGeneration: Long? = null
-    @Volatile private var magnetStreamLeaseHeld: Boolean = false
     private var upNotificationJob: Coroutine<*>? = null
     private var animator: SpringAnimation? = null
     private var cover: Bitmap =
@@ -221,36 +212,6 @@ class VideoPlayService : BaseService() {
         }
     }
 
-    private fun adoptMagnetStreamLease(intent: Intent) {
-        val isNewSession = intent.getBooleanExtra("isNew", true)
-        val url = intent.getStringExtra("videoUrl")
-            ?: VideoPlay.videoUrl.takeIf { !isNewSession }
-        if (MagnetStreamIdentityParser.parse(url) == null) {
-            // Service 复用播普通视频时释放旧磁力租约，避免流服务永不停止。
-            if (magnetStreamLeaseHeld) {
-                TorrentStreamServer.releaseLease(magnetStreamOwnerId)
-                magnetStreamLeaseHeld = false
-                magnetStreamGeneration = null
-            }
-            return
-        }
-        magnetStreamGeneration = intent.getLongExtra(
-            VideoPlayerActivity.EXTRA_MAGNET_STREAM_GENERATION,
-            0L,
-        ).takeIf { it > 0L } ?: TorrentStreamServer.currentGeneration()
-        val fromOwnerId = intent.getStringExtra(VideoPlayerActivity.EXTRA_MAGNET_STREAM_OWNER)
-        magnetStreamLeaseHeld = if (fromOwnerId.isNullOrBlank()) {
-            TorrentStreamServer.acquire(magnetStreamOwnerId, magnetStreamGeneration)
-        } else {
-            TorrentStreamServer.transferLease(
-                fromOwnerId,
-                magnetStreamOwnerId,
-                magnetStreamGeneration,
-            )
-        }
-        playerStateTransferred = false
-    }
-
     override fun onStartCommand(intent: Intent?, flags: Int, startId: Int): Int {
         if (intent == null) return START_NOT_STICKY
         intent.action?.let { action ->
@@ -264,7 +225,15 @@ class VideoPlayService : BaseService() {
             return super.onStartCommand(intent, flags, startId)
         }
         backgroundOnly = intent.getBooleanExtra("backgroundOnly", false)
-        adoptMagnetStreamLease(intent)
+        if (backgroundOnly && !intent.getBooleanExtra("isNew", true)) {
+            // 后台播放与竖屏全屏一致：播放器仍由 Activity 持有、继续播放，
+            // 服务只提供前台通知保活，不克隆播放状态、不创建第二个播放器，避免接管时崩溃。
+            upMediaMetadata()
+            upVideoPlayNotification()
+            return super.onStartCommand(intent, flags, startId)
+        }
+        // 服务本次接管播放器（悬浮窗/新会话），销毁时须释放，不能沿用上次转交标记。
+        playerStateTransferred = false
         if (!backgroundOnly && Build.VERSION.SDK_INT >= Build.VERSION_CODES.M) {
             if (!Settings.canDrawOverlays(this)) {
                 checkFloatPermission()
@@ -538,7 +507,12 @@ class VideoPlayService : BaseService() {
         // 仅顶部独立拖动把手负责移动窗口，视频画面不再被窗口拖动监听抢占。
         floatingView.findViewById<View>(R.id.floating_drag_handle)
             ?.setOnTouchListener(FloatingTouchListener())
-        windowManager.addView(floatingView, params)
+        try {
+            windowManager.addView(floatingView, params)
+        } catch (error: Throwable) {
+            AppLog.put("创建悬浮窗失败", error, true)
+            stopSelf()
+        }
     }
 
     inner class FloatingTouchListener : OnTouchListener {
@@ -668,10 +642,6 @@ class VideoPlayService : BaseService() {
         val fullscreenIntent = Intent(this, VideoPlayerActivity::class.java).apply {
             addFlags(Intent.FLAG_ACTIVITY_NEW_TASK or Intent.FLAG_ACTIVITY_CLEAR_TOP)
             putExtra("isNew", false)
-            putExtra(VideoPlayerActivity.EXTRA_MAGNET_STREAM_OWNER, magnetStreamOwnerId)
-            magnetStreamGeneration?.let {
-                putExtra(VideoPlayerActivity.EXTRA_MAGNET_STREAM_GENERATION, it)
-            }
         }
         try {
             startActivity(fullscreenIntent)
@@ -680,8 +650,7 @@ class VideoPlayService : BaseService() {
             playerStateTransferred = false
             return
         }
-        // 租约将在 Activity 创建/onNewIntent 时转交；服务销毁时不得再释放。
-        magnetStreamLeaseHeld = false
+        // 播放器已转交 Activity；服务销毁时不得再释放。
         playerView.needDestroy = false
     }
 
@@ -717,10 +686,6 @@ class VideoPlayService : BaseService() {
             }
         } catch (e: Exception) {
             e.printStackTrace()
-        }
-        if (magnetStreamLeaseHeld && !playerStateTransferred) {
-            TorrentStreamServer.releaseLease(magnetStreamOwnerId)
-            magnetStreamLeaseHeld = false
         }
     }
 }

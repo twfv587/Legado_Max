@@ -10,6 +10,7 @@ import io.legado.app.data.entities.BookGroup
 import io.legado.app.databinding.DialogBookGroupEditBinding
 import io.legado.app.lib.dialogs.alert
 import io.legado.app.lib.dialogs.selector
+import io.legado.app.help.book.BookGroupScope
 import io.legado.app.help.config.AppConfig
 import io.legado.app.help.config.ThemeConfig
 import io.legado.app.lib.theme.ThemeStore
@@ -88,7 +89,7 @@ class GroupEditDialog() : BaseDialogFragment(R.layout.dialog_book_group_edit) {
         @Suppress("DEPRECATION")
         bookGroup = arguments?.getParcelable("group")
         bookGroup?.let {
-            binding.btnDelete.visible(it.groupId > 0 || it.groupId == Long.MIN_VALUE)
+            binding.btnDelete.visible(it.groupId !in BookGroupScope.builtInGroupIds)
             binding.tieGroupName.setText(it.groupName)
             binding.ivCover.load(it.cover)
             if (it.bookSort + 1 !in 0..<binding.spSort.count) {

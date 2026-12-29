@@ -6,7 +6,9 @@ import android.app.AlertDialog
 import android.content.pm.ActivityInfo
 import android.content.res.Configuration
 import android.graphics.Bitmap
+import android.net.Uri
 import android.os.Build
+import android.provider.Settings
 import android.os.Bundle
 import android.view.LayoutInflater
 import android.view.Menu
@@ -57,8 +59,6 @@ import io.legado.app.help.book.removeType
 import io.legado.app.help.config.AppConfig
 import io.legado.app.ui.video.player.VideoPlayer
 import io.legado.app.service.VideoPlayService
-import io.legado.app.torrent.MagnetStreamIdentityParser
-import io.legado.app.torrent.TorrentStreamServer
 import io.legado.app.ui.video.player.VideoQualityOption
 import io.legado.app.help.webView.PooledWebView
 import io.legado.app.help.webView.Scope
@@ -113,16 +113,13 @@ import io.legado.app.utils.viewbindingdelegate.viewBinding
 import io.legado.app.utils.visible
 import io.legado.app.help.InnerBrowserLinkResolver
 import java.lang.ref.WeakReference
-import java.util.UUID
 import io.legado.app.ui.theme.LegadoTheme
 import io.noties.markwon.Markwon
 import io.noties.markwon.MarkwonConfiguration
 import io.noties.markwon.ext.tables.TablePlugin
 import io.noties.markwon.html.HtmlPlugin
 import io.noties.markwon.image.glide.GlideImagesPlugin
-import io.legado.app.service.MagnetCenterCoordinator
 import kotlinx.coroutines.CancellationException
-import kotlinx.coroutines.CoroutineScope
 import kotlinx.coroutines.Dispatchers.IO
 import kotlinx.coroutines.Dispatchers.Main
 import kotlinx.coroutines.flow.collect
@@ -137,11 +134,6 @@ class VideoPlayerActivity :
     RssFavoritesDialog.Callback {
 
     companion object {
-        const val EXTRA_MAGNET_STREAM_GENERATION = "magnetStreamGeneration"
-        const val EXTRA_MAGNET_STREAM_OWNER = "magnetStreamOwner"
-        const val EXTRA_MAGNET_START_POSITION = "magnetStartPositionMs"
-        private const val STATE_MAGNET_STREAM_OWNER = "state_magnet_stream_owner"
-
         @Volatile
         private var currentInstance: WeakReference<VideoPlayerActivity>? = null
     }
@@ -205,10 +197,6 @@ class VideoPlayerActivity :
     /** 当前播放器媒体已交给 VideoPlayService，Activity 销毁时不得释放共享媒体。 */
     private var isPlayerTransferredToService = false
 
-    /** 本地磁力流租约持有者；转交悬浮窗/后台音频时转移给 Service。 */
-    private var magnetStreamOwnerId: String = "activity-${UUID.randomUUID()}"
-    private var magnetStreamGeneration: Long? = null
-    private var magnetStreamLeaseHeld: Boolean = false
     private val bookSourceEditResult =
         registerForActivityResult(StartActivityContract(BookSourceEditActivity::class.java)) {
             if (it.resultCode == RESULT_OK) {
@@ -247,7 +235,7 @@ class VideoPlayerActivity :
 
     @OptIn(UnstableApi::class)
     override fun onActivityCreated(savedInstanceState: Bundle?) {
-        AppLog.putDebug("[磁力播放诊断] VideoPlayerActivity onCreate：hasVideoUrl=${!intent.getStringExtra("videoUrl").isNullOrBlank()}, hasVideoTitle=${!intent.getStringExtra("videoTitle").isNullOrBlank()}, isNew=${intent.getBooleanExtra("isNew", true)}")
+        AppLog.putDebug("[视频播放诊断] VideoPlayerActivity onCreate：hasVideoUrl=${!intent.getStringExtra("videoUrl").isNullOrBlank()}, hasVideoTitle=${!intent.getStringExtra("videoTitle").isNullOrBlank()}, isNew=${intent.getBooleanExtra("isNew", true)}")
         // 改用 standard 启动模式后，新实例创建时自动 finish 旧实例，
         // 避免返回栈中出现多个 VideoPlayerActivity
         currentInstance?.get()?.let { old ->
@@ -266,18 +254,6 @@ class VideoPlayerActivity :
             VideoPlay.getVideoPlaylistIndex(videoPlaylistId)
         }
         isNew = intent.getBooleanExtra("isNew", true)
-        savedInstanceState?.getString(STATE_MAGNET_STREAM_OWNER)?.let {
-            magnetStreamOwnerId = it
-        }
-        // 新会话只认 intent 显式 URL，避免残留旧磁力 URL 让普通视频持有租约；
-        // 非新会话（悬浮窗/后台转回）才用当前播放 URL。
-        acquireMagnetStreamLease(
-            url = intent.getStringExtra("videoUrl")
-                ?: VideoPlay.videoUrl.takeIf { !isNew },
-            generation = intent.getLongExtra(EXTRA_MAGNET_STREAM_GENERATION, 0L)
-                .takeIf { it > 0L },
-            fromOwnerId = intent.getStringExtra(EXTRA_MAGNET_STREAM_OWNER),
-        )
         if (isNew) {
             startNewSession()
         } else {
@@ -287,11 +263,13 @@ class VideoPlayerActivity :
             binding.titleBar.title = VideoPlay.videoTitle
         }
         setupPlayerView()
-        // 磁力观看记录周期保存：进程被杀时最多丢最近一段进度，而不是整段观看位置。
+        // 普通直链周期保存续播位置到 CacheManager：进程被杀时最多丢最近一段进度。
         lifecycleScope.launch {
             while (isActive) {
                 delay(10_000L)
-                if (MagnetStreamIdentityParser.parse(VideoPlay.videoUrl) != null) {
+                if (VideoPlay.singleUrl && VideoPlay.book == null &&
+                    VideoPlay.rssStar == null && VideoPlay.rssRecord == null
+                ) {
                     VideoPlay.saveRead()
                 }
             }
@@ -322,68 +300,10 @@ class VideoPlayerActivity :
     /** Activity 始终持有唯一播放器实例。 */
     fun getActiveVideoPlayer(): VideoPlayer = playerView
 
-    override fun onSaveInstanceState(outState: Bundle) {
-        super.onSaveInstanceState(outState)
-        outState.putString(STATE_MAGNET_STREAM_OWNER, magnetStreamOwnerId)
-    }
-
-    private fun acquireMagnetStreamLease(
-        url: String?,
-        generation: Long?,
-        fromOwnerId: String?,
-    ) {
-        if (MagnetStreamIdentityParser.parse(url) == null) return
-        magnetStreamGeneration = generation ?: TorrentStreamServer.currentGeneration()
-        magnetStreamLeaseHeld = if (fromOwnerId.isNullOrBlank()) {
-            TorrentStreamServer.acquire(magnetStreamOwnerId, magnetStreamGeneration)
-        } else {
-            TorrentStreamServer.transferLease(
-                fromOwnerId,
-                magnetStreamOwnerId,
-                magnetStreamGeneration,
-            )
-        }
-    }
-
-    private fun releaseMagnetStreamLeaseIfNeeded() {
-        if (!magnetStreamLeaseHeld) return
-        if (isPlayerTransferredToService || isChangingConfigurations) return
-        TorrentStreamServer.releaseLease(magnetStreamOwnerId)
-        magnetStreamLeaseHeld = false
-        // 退出播放器后下载应继续：清挂起并重新调度后台宿主。
-        // Activity 即将销毁，用 applicationContext + 独立 scope。
-        val appContext = applicationContext
-        CoroutineScope(IO).launch {
-            runCatching { MagnetCenterCoordinator.onPlaybackExited(appContext) }
-                .onFailure { error ->
-                    AppLog.put(
-                        "播放器退出后恢复磁力下载失败: ${error.localizedMessage}",
-                        error,
-                        true,
-                    )
-                }
-        }
-    }
-
-    /** 切到普通视频会话时立即释放磁力租约，不等 Activity 销毁。 */
-    private fun releaseMagnetStreamLeaseForNewSession() {
-        if (!magnetStreamLeaseHeld) return
-        TorrentStreamServer.releaseLease(magnetStreamOwnerId)
-        magnetStreamLeaseHeld = false
-        magnetStreamGeneration = null
-        isPlayerTransferredToService = false
-    }
-
     override fun onNewIntent(intent: Intent) {
         super.onNewIntent(intent)
         setIntent(intent)
-        // CLEAR_TOP 复用已有 Activity 时 onActivityCreated 不会再跑，需在此接管租约。
-        acquireMagnetStreamLease(
-            url = intent.getStringExtra("videoUrl") ?: VideoPlay.videoUrl,
-            generation = intent.getLongExtra(EXTRA_MAGNET_STREAM_GENERATION, 0L)
-                .takeIf { it > 0L },
-            fromOwnerId = intent.getStringExtra(EXTRA_MAGNET_STREAM_OWNER),
-        )
+        // CLEAR_TOP 复用已有 Activity 时 onActivityCreated 不会再跑，播放器仍由本实例持有。
         isPlayerTransferredToService = false
     }
 
@@ -408,16 +328,8 @@ class VideoPlayerActivity :
             VideoPlay.videoUrl = it
             VideoPlay.singleUrl = true
         }
-        if (MagnetStreamIdentityParser.parse(VideoPlay.videoUrl) == null) {
-            releaseMagnetStreamLeaseForNewSession()
-        } else if (!magnetStreamLeaseHeld) {
-            acquireMagnetStreamLease(
-                url = VideoPlay.videoUrl,
-                generation = intent.getLongExtra(EXTRA_MAGNET_STREAM_GENERATION, 0L)
-                    .takeIf { it > 0L },
-                fromOwnerId = intent.getStringExtra(EXTRA_MAGNET_STREAM_OWNER),
-            )
-        }
+        // 新会话由本 Activity 持有播放器，不沿用上次转交标记。
+        isPlayerTransferredToService = false
         intent.getStringExtra("videoTitle")?.let {
             binding.titleBar.title = it
             VideoPlay.videoTitle = it
@@ -428,27 +340,16 @@ class VideoPlayerActivity :
         val record = intent.getStringExtra("record")
         VideoPlay.inBookshelf = intent.getBooleanExtra("inBookshelf", true)
         val sourceReady = VideoPlay.initSource(sourceKey, sourceType, bookUrl, record)
-        AppLog.putDebug("[磁力播放诊断] 播放会话初始化：singleUrl=${VideoPlay.singleUrl}, hasUrl=${!VideoPlay.videoUrl.isNullOrBlank()}, sourceReady=$sourceReady")
+        AppLog.putDebug("[视频播放诊断] 播放会话初始化：singleUrl=${VideoPlay.singleUrl}, hasUrl=${!VideoPlay.videoUrl.isNullOrBlank()}, sourceReady=$sourceReady")
         if (!sourceReady) {
-            AppLog.putDebug("[磁力播放诊断] initSource 返回 false，播放器将 finish")
+            AppLog.putDebug("[视频播放诊断] initSource 返回 false，播放器将 finish")
             finish()
             return
         }
-        AppLog.putDebug("[磁力播放诊断] initSource 通过，调用 VideoPlay.startPlay")
-        val magnetStartPosition = if (
-            MagnetStreamIdentityParser.parse(VideoPlay.videoUrl) != null &&
-            intent.hasExtra(EXTRA_MAGNET_START_POSITION)
-        ) {
-            intent.getLongExtra(EXTRA_MAGNET_START_POSITION, 0L).coerceAtLeast(0L)
-        } else {
-            null
-        }
-        if (magnetStartPosition != null) {
-            VideoPlay.durChapterPos = magnetStartPosition.toInt()
-        }
+        AppLog.putDebug("[视频播放诊断] initSource 通过，调用 VideoPlay.startPlay")
+        // 普通直链续播位置由 VideoPlay.startPlay 从 CacheManager 读取，不再走 intent 传递。
         VideoPlay.startPlay(
             activePlayer,
-            startPosition = magnetStartPosition,
             forcePlay = forcePlay,
         )
         VideoPlay.saveRead()
@@ -1294,9 +1195,9 @@ class VideoPlayerActivity :
         }
         val isLandscape = resources.configuration.orientation == Configuration.ORIENTATION_LANDSCAPE
         requestedOrientation = if (isLandscape) {
-            ActivityInfo.SCREEN_ORIENTATION_PORTRAIT
+            ActivityInfo.SCREEN_ORIENTATION_SENSOR_PORTRAIT
         } else {
-            ActivityInfo.SCREEN_ORIENTATION_LANDSCAPE
+            ActivityInfo.SCREEN_ORIENTATION_SENSOR_LANDSCAPE
         }
     }
 
@@ -1438,7 +1339,15 @@ class VideoPlayerActivity :
         playerView.findViewById<View>(R.id.fullscreen)?.apply {
             isClickable = true
             isFocusable = true
-            setOnClickListener { toggleFullScreen() }
+            setOnClickListener {
+                if (!isFullScreen) {
+                    // 默认状态：按视频比例决定竖屏还是横屏全屏
+                    toggleFullScreen(forceLandscape = false)
+                } else {
+                    // 已全屏：竖屏切横屏，横屏切竖屏，不退出全屏
+                    rotateFullscreenScreen()
+                }
+            }
         }
         playerView.setBackFromFullScreenListener { toggleFullScreen() }
         playerView.setVideoAllCallBack(object : GSYSampleCallBack() {
@@ -1564,32 +1473,28 @@ class VideoPlayerActivity :
                     this.toastOnUi("暂无播放地址")
                     return true
                 }
-                if (MagnetStreamIdentityParser.parse(url) != null) {
-                    this.toastOnUi(R.string.magnet_copy_url_unsupported)
-                    return true
-                }
-                VideoPlay.book?.let {
+                val book = VideoPlay.book
+                if (book != null) {
                     SourceCallBack.callBackBtn(
                         this,
                         SourceCallBack.CLICK_COPY_PLAY_URL,
                         VideoPlay.source as? BookSource,
-                        it,
+                        book,
                         VideoPlay.chapter,
                         BookType.video,
                         url,
                     ) {
                         sendToClip(url)
                     }
+                } else {
+                    // 普通直链没有书源回调，直接复制播放地址。
+                    sendToClip(url)
                 }
             }
             R.id.menu_open_other_video_player -> {
                 val url = VideoPlay.videoUrl
                 if (url.isNullOrBlank()) {
                     this.toastOnUi("暂无播放地址")
-                    return true
-                }
-                if (MagnetStreamIdentityParser.parse(url) != null) {
-                    this.toastOnUi(R.string.magnet_external_player_unsupported)
                     return true
                 }
                 val intent = Intent(Intent.ACTION_VIEW).apply {
@@ -1636,14 +1541,15 @@ class VideoPlayerActivity :
     }
 
     internal fun startFloatingWindow() {
+        if (Build.VERSION.SDK_INT >= Build.VERSION_CODES.M && !Settings.canDrawOverlays(this)) {
+            toastOnUi("请先允许悬浮窗权限")
+            runCatching { startActivity(Intent(Settings.ACTION_MANAGE_OVERLAY_PERMISSION, Uri.parse("package:$packageName"))) }
+            return
+        }
         VideoPlay.savePlayState(playerView)
-        // 启动悬浮窗服务，并把本地磁力流租约一并转交，避免 Activity 销毁时误停流服务。
+        // 启动悬浮窗服务接管播放器；启动失败时留在当前页，不 finish。
         val intent = Intent(this, VideoPlayService::class.java).apply {
             putExtra("isNew", false)
-            putExtra(EXTRA_MAGNET_STREAM_OWNER, magnetStreamOwnerId)
-            magnetStreamGeneration?.let {
-                putExtra(EXTRA_MAGNET_STREAM_GENERATION, it)
-            }
         }
         try {
             ContextCompat.startForegroundService(this, intent)
@@ -1680,10 +1586,14 @@ class VideoPlayerActivity :
 
     override fun finish() {
         AppLog.putDebug(
-            "[磁力播放诊断] VideoPlayerActivity.finish：replaced=$isFinishingDueToReplacement, " +
+            "[视频播放诊断] VideoPlayerActivity.finish：replaced=$isFinishingDueToReplacement, " +
                 "hasBook=${VideoPlay.book != null}, isFinishing=$isFinishing, " +
                 "caller=${Throwable().stackTrace.drop(1).take(4).joinToString(" <- ") { it.methodName }}"
         )
+        if (isPlayerTransferredToService) {
+            super.finish()
+            return
+        }
         if (isFinishingDueToReplacement) {
             // 被新实例替换时直接 finish，不弹窗、不回调
             super.finish()
@@ -1753,15 +1663,12 @@ class VideoPlayerActivity :
         val keepPortraitAudio = isFullScreen &&
             resources.configuration.orientation == Configuration.ORIENTATION_PORTRAIT
         if (VideoPlay.backgroundAudioEnabled && !isFinishing && !isChangingConfigurations) {
-            // 先保存当前 GSY 播放器状态，再交由前台媒体服务持有，避免后台时被 Activity 生命周期暂停。
+            // 后台播放不转交播放器：播放器仍由 Activity 持有继续播放，
+            // 服务只提供前台通知保活，避免接管时崩溃。
             VideoPlay.savePlayState(playerView)
             val serviceIntent = Intent(this, VideoPlayService::class.java).apply {
                 putExtra("isNew", false)
                 putExtra("backgroundOnly", true)
-                putExtra(EXTRA_MAGNET_STREAM_OWNER, magnetStreamOwnerId)
-                magnetStreamGeneration?.let {
-                    putExtra(EXTRA_MAGNET_STREAM_GENERATION, it)
-                }
             }
             try {
                 ContextCompat.startForegroundService(this, serviceIntent)
@@ -1788,12 +1695,10 @@ class VideoPlayerActivity :
             VideoPlay.markReadStart()
             return
         }
-        if (VideoPlayService.restoreToActivity(playerView, magnetStreamOwnerId)) {
+        isPlayerTransferredToService = false
+        playerView.needDestroy = true
+        if (VideoPlayService.restoreToActivity(playerView)) {
             isPlayerTransferredToService = false
-            if (MagnetStreamIdentityParser.parse(VideoPlay.videoUrl) != null) {
-                magnetStreamLeaseHeld = true
-                magnetStreamGeneration = TorrentStreamServer.currentGeneration()
-            }
             VideoPlay.markReadStart()
             return
         }
@@ -1801,7 +1706,7 @@ class VideoPlayerActivity :
     }
 
     override fun onDestroy() {
-        AppLog.putDebug("[磁力播放诊断] VideoPlayerActivity.onDestroy：finishing=$isFinishing, changingConfig=$isChangingConfigurations, transferredToService=$isPlayerTransferredToService")
+        AppLog.putDebug("[视频播放诊断] VideoPlayerActivity.onDestroy：finishing=$isFinishing, changingConfig=$isChangingConfigurations, transferredToService=$isPlayerTransferredToService")
         playerView.getCurrentPlayer().onPlaylistSwipe = null
         playerView.onPlaylistSwipe = null
         destroyWeb()
@@ -1828,8 +1733,6 @@ class VideoPlayerActivity :
             cacheBookSnapshot?.let { CacheManifestHelper.refreshAsync(it) }
         }
         window.clearFlags(WindowManager.LayoutParams.FLAG_KEEP_SCREEN_ON)
-        // 正常退出且未转交悬浮窗/后台音频时释放租约；最后一个持有者释放会停止本地流服务。
-        releaseMagnetStreamLeaseIfNeeded()
     }
 
     private fun destroyWeb() {

@@ -751,156 +751,36 @@ object DatabaseMigrations {
 
 
     /**
-     * 105 -> 106: 新增磁力中心四张表（资源、文件目录、下载任务、观看记录）。
-     *
-     * 旧 MagnetTaskStore 的 SharedPreferences 记录不在 Room 迁移里读取：迁移只建表，
-     * 业务层首次进入磁力中心/后台宿主启动时做一次性导入，失败可重试且不阻塞开库。
-     * SQL 必须与 MagnetCenterEntities 的字段、索引和外键保持一致。
+     * 105 -> 106: 磁力中心已移除。此版本曾新增 magnet_* 表，现改为清理：
+     * 从未装过磁力版的设备上这些表不存在，DROP ... IF EXISTS 为空操作；
+     * 装过磁力版（106）的设备在下一步 106 -> 107 一并删表。
+     * 保留版本号与迁移链，避免已升级设备因降级/缺迁移崩溃。
      */
     private val migration_105_106 = object : Migration(105, 106) {
         override fun migrate(db: SupportSQLiteDatabase) {
-            db.execSQL(
-                """CREATE TABLE IF NOT EXISTS `magnet_resources` (
-                    `id` TEXT NOT NULL,
-                    `v1Hash` TEXT,
-                    `v2Hash` TEXT,
-                    `magnetUri` TEXT NOT NULL,
-                    `displayName` TEXT,
-                    `totalSizeBytes` INTEGER NOT NULL,
-                    `fileCount` INTEGER NOT NULL,
-                    `metadataState` TEXT NOT NULL,
-                    `metadataError` TEXT,
-                    `createdAtMs` INTEGER NOT NULL,
-                    `updatedAtMs` INTEGER NOT NULL,
-                    `lastActiveAtMs` INTEGER NOT NULL,
-                    PRIMARY KEY(`id`)
-                )""".trimIndent()
-            )
-            db.execSQL(
-                "CREATE UNIQUE INDEX IF NOT EXISTS `index_magnet_resources_v1Hash` ON `magnet_resources` (`v1Hash`)"
-            )
-            db.execSQL(
-                "CREATE UNIQUE INDEX IF NOT EXISTS `index_magnet_resources_v2Hash` ON `magnet_resources` (`v2Hash`)"
-            )
-            db.execSQL(
-                "CREATE INDEX IF NOT EXISTS `index_magnet_resources_lastActiveAtMs` ON `magnet_resources` (`lastActiveAtMs`)"
-            )
-            db.execSQL(
-                """CREATE TABLE IF NOT EXISTS `magnet_files` (
-                    `id` TEXT NOT NULL,
-                    `resourceId` TEXT NOT NULL,
-                    `fileIndex` INTEGER NOT NULL,
-                    `relativePath` TEXT NOT NULL,
-                    `displayName` TEXT NOT NULL,
-                    `sizeBytes` INTEGER NOT NULL,
-                    `isVideo` INTEGER NOT NULL,
-                    `metadataUpdatedAtMs` INTEGER NOT NULL,
-                    PRIMARY KEY(`id`),
-                    FOREIGN KEY(`resourceId`) REFERENCES `magnet_resources`(`id`)
-                        ON UPDATE NO ACTION ON DELETE CASCADE
-                )""".trimIndent()
-            )
-            db.execSQL(
-                "CREATE UNIQUE INDEX IF NOT EXISTS `index_magnet_files_resourceId_fileIndex` ON `magnet_files` (`resourceId`, `fileIndex`)"
-            )
-            db.execSQL(
-                "CREATE INDEX IF NOT EXISTS `index_magnet_files_resourceId` ON `magnet_files` (`resourceId`)"
-            )
-            db.execSQL(
-                """CREATE TABLE IF NOT EXISTS `magnet_downloads` (
-                    `id` TEXT NOT NULL,
-                    `fileId` TEXT NOT NULL,
-                    `resourceId` TEXT NOT NULL,
-                    `fileIndex` INTEGER NOT NULL,
-                    `intent` TEXT NOT NULL,
-                    `status` TEXT NOT NULL,
-                    `desiredPaused` INTEGER NOT NULL,
-                    `downloadedBytes` INTEGER NOT NULL,
-                    `totalBytes` INTEGER NOT NULL,
-                    `lastError` TEXT,
-                    `pendingDelete` INTEGER NOT NULL,
-                    `createdAtMs` INTEGER NOT NULL,
-                    `updatedAtMs` INTEGER NOT NULL,
-                    `completedAtMs` INTEGER,
-                    `lastProgressAtMs` INTEGER NOT NULL,
-                    PRIMARY KEY(`id`),
-                    FOREIGN KEY(`fileId`) REFERENCES `magnet_files`(`id`)
-                        ON UPDATE NO ACTION ON DELETE CASCADE,
-                    FOREIGN KEY(`resourceId`) REFERENCES `magnet_resources`(`id`)
-                        ON UPDATE NO ACTION ON DELETE CASCADE
-                )""".trimIndent()
-            )
-            db.execSQL(
-                "CREATE UNIQUE INDEX IF NOT EXISTS `index_magnet_downloads_fileId` ON `magnet_downloads` (`fileId`)"
-            )
-            db.execSQL(
-                "CREATE INDEX IF NOT EXISTS `index_magnet_downloads_resourceId` ON `magnet_downloads` (`resourceId`)"
-            )
-            db.execSQL(
-                "CREATE INDEX IF NOT EXISTS `index_magnet_downloads_status_desiredPaused` ON `magnet_downloads` (`status`, `desiredPaused`)"
-            )
-            db.execSQL(
-                "CREATE INDEX IF NOT EXISTS `index_magnet_downloads_updatedAtMs` ON `magnet_downloads` (`updatedAtMs`)"
-            )
-            db.execSQL(
-                """CREATE TABLE IF NOT EXISTS `magnet_histories` (
-                    `id` TEXT NOT NULL,
-                    `stableKey` TEXT NOT NULL,
-                    `fileId` TEXT,
-                    `resourceId` TEXT,
-                    `taskKeySnapshot` TEXT NOT NULL,
-                    `fileIndexSnapshot` INTEGER NOT NULL,
-                    `displayNameSnapshot` TEXT NOT NULL,
-                    `relativePathSnapshot` TEXT NOT NULL,
-                    `fileSizeBytesSnapshot` INTEGER NOT NULL,
-                    `positionMs` INTEGER NOT NULL,
-                    `durationMs` INTEGER NOT NULL,
-                    `lastPlayedAtMs` INTEGER NOT NULL,
-                    `finished` INTEGER NOT NULL,
-                    `availability` TEXT NOT NULL,
-                    PRIMARY KEY(`id`),
-                    FOREIGN KEY(`fileId`) REFERENCES `magnet_files`(`id`)
-                        ON UPDATE NO ACTION ON DELETE SET NULL,
-                    FOREIGN KEY(`resourceId`) REFERENCES `magnet_resources`(`id`)
-                        ON UPDATE NO ACTION ON DELETE SET NULL
-                )""".trimIndent()
-            )
-            db.execSQL(
-                "CREATE UNIQUE INDEX IF NOT EXISTS `index_magnet_histories_stableKey` ON `magnet_histories` (`stableKey`)"
-            )
-            db.execSQL(
-                "CREATE UNIQUE INDEX IF NOT EXISTS `index_magnet_histories_fileId` ON `magnet_histories` (`fileId`)"
-            )
-            db.execSQL(
-                "CREATE INDEX IF NOT EXISTS `index_magnet_histories_resourceId` ON `magnet_histories` (`resourceId`)"
-            )
-            db.execSQL(
-                "CREATE INDEX IF NOT EXISTS `index_magnet_histories_lastPlayedAtMs` ON `magnet_histories` (`lastPlayedAtMs`)"
-            )
+            dropMagnetTables(db)
         }
     }
 
     /**
-     * 106 -> 107: 新增 magnet_resume_data（LibreTorrent FastResume）。
-     * 每资源一份 libtorrent resume data BLOB，删资源级联删除。
+     * 106 -> 107: 磁力中心已移除，删除全部 magnet_* 表（含曾新增的
+     * magnet_resume_data）。子表先删、父表后删，避免外键约束问题；
+     * 表不存在时 IF EXISTS 保证空操作，旧版本直升不崩。
+     * 注意：已在磁力版 107 的设备同版本换 schema 会触发 Room identity hash
+     * 校验失败，发布前需另升版本或清数据，见交付说明。
      */
     private val migration_106_107 = object : Migration(106, 107) {
         override fun migrate(db: SupportSQLiteDatabase) {
-            db.execSQL(
-                """CREATE TABLE IF NOT EXISTS `magnet_resume_data` (
-                    `resourceId` TEXT NOT NULL,
-                    `data` BLOB NOT NULL,
-                    `updatedAtMs` INTEGER NOT NULL,
-                    PRIMARY KEY(`resourceId`),
-                    FOREIGN KEY(`resourceId`) REFERENCES `magnet_resources`(`id`)
-                        ON UPDATE NO ACTION ON DELETE CASCADE
-                )""".trimIndent()
-            )
-            db.execSQL(
-                "CREATE INDEX IF NOT EXISTS `index_magnet_resume_data_updatedAtMs` " +
-                    "ON `magnet_resume_data` (`updatedAtMs`)"
-            )
+            dropMagnetTables(db)
         }
+    }
+
+    private fun dropMagnetTables(db: SupportSQLiteDatabase) {
+        db.execSQL("DROP TABLE IF EXISTS `magnet_resume_data`")
+        db.execSQL("DROP TABLE IF EXISTS `magnet_histories`")
+        db.execSQL("DROP TABLE IF EXISTS `magnet_downloads`")
+        db.execSQL("DROP TABLE IF EXISTS `magnet_files`")
+        db.execSQL("DROP TABLE IF EXISTS `magnet_resources`")
     }
 
 }

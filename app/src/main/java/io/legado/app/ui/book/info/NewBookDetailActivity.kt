@@ -52,6 +52,7 @@ import io.legado.app.ui.book.toc.TocActivityResult
 import io.legado.app.ui.theme.LegadoTheme
 import io.legado.app.ui.video.VideoPlayerActivity
 import io.legado.app.ui.browser.WebViewActivity
+import io.legado.app.ui.login.SourceLoginActivity
 import io.legado.app.utils.GSON
 import io.legado.app.utils.startActivity
 import io.legado.app.utils.toastOnUi
@@ -374,7 +375,7 @@ class NewBookDetailActivity : VMBaseActivity<ComposeOnlyBinding, BookInfoViewMod
     }
 
     private fun showMoreActions(book: Book) {
-        val actions = arrayOf("复制作品名称", "复制作品地址", "在浏览器中打开")
+        val actions = arrayOf("复制作品名称", "复制作品地址", "在浏览器中打开", "源登录")
         AlertDialog.Builder(this)
             .setTitle("更多操作")
             .setItems(actions) { _, which ->
@@ -386,11 +387,21 @@ class NewBookDetailActivity : VMBaseActivity<ComposeOnlyBinding, BookInfoViewMod
                             putExtra("url", book.bookUrl)
                             putExtra("title", book.name)
                         }
-                    }.onFailure {
-                        toastOnUi("无法打开作品地址")
+                    }.onFailure { toastOnUi("无法打开作品地址") }
+                    3 -> {
+                        val source = appDb.bookSourceDao.getBookSource(book.origin)
+                        if (source == null || (source.loginUrl.isNullOrBlank() && source.loginUi.isNullOrBlank())) {
+                            toastOnUi("该源没有登录功能")
+                        } else {
+                            startActivity<SourceLoginActivity> {
+                                putExtra("key", book.origin)
+                                putExtra("type", "bookSource")
+                                putExtra("bookUrl", book.bookUrl)
+                            }
+                        }
                     }
-                }
             }
+                }
             .show()
     }
 

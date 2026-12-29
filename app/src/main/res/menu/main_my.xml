@@ -4,12 +4,6 @@
     xmlns:app="http://schemas.android.com/apk/res-auto">
 
     <item
-        android:id="@+id/menu_magnet_playback"
-        android:title="@string/magnet_center"
-        android:icon="@drawable/ic_download"
-        app:showAsAction="always" />
-
-    <item
         android:id="@+id/menu_help"
         android:title="@string/help"
         android:icon="@drawable/ic_help"
