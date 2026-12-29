@@ -650,8 +650,8 @@ class MagnetCenterPolicyTest {
             ),
             nowMs = 3_000L,
         )
-        // Only the two tracked entries from the prior bounded sample can contribute.
-        assertEquals(2, next.effectivePeers)
+        // Only peer-c from the prior bounded sample has a positive payload delta.
+        assertEquals(1, next.effectivePeers)
         assertEquals(1_500, next.payloadBytesPerSecond)
     }
 
