@@ -1322,15 +1322,34 @@ object MagnetTorrentEngine : MagnetEnginePort {
                     // 校正（清 AUTO_MANAGED，活跃则清 PAUSED/UPLOAD_MODE），
                     // 否则等待元数据任务会停在默认 paused 或被队列接管。
                     sessionAdds.complete(listOf(snapshot.infoHash))
-                    lookupHandle()?.let { handle ->
-                        synchronized(lock) {
-                            if (generation == sessionGeneration) {
-                                findTaskByHandleLocked(handle)?.let { task ->
-                                    task.handle = handle
-                                    applyFilePrioritiesLocked(task, handle)
-                                    applyPauseStateLocked(task, handle)
-                                    requestResumeDataLocked(task, force = true)
+                    if (generation == sessionGeneration) {
+                        val handle = lookupHandle()
+                        if (handle != null) {
+                            var orphan = false
+                            synchronized(lock) {
+                                if (generation == sessionGeneration) {
+                                    val task = findTaskByHandleLocked(handle)
+                                    if (task != null) {
+                                        task.handle = handle
+                                        applyFilePrioritiesLocked(task, handle)
+                                        applyPauseStateLocked(task, handle)
+                                        applyTorrentPrivacyLocked(task, handle)
+                                        applyPublicTrackerPolicyLocked(task, handle)
+                                        requestResumeDataLocked(task, force = true)
+                                    } else {
+                                        // 用户可能在 async_add_torrent 完成前删除了资源。
+                                        // ADD_TORRENT 是最后一个可靠的 handle 到达点，
+                                        // 未登记的 handle 必须立即移除，不能留成 orphan。
+                                        orphan = true
+                                    }
                                 }
+                            }
+                            if (orphan) {
+                                runCatching { sessionManager?.remove(handle) }
+                                AppLog.putDebug(
+                                    "[磁力网络诊断] async_add 完成时任务已删除，已清理 orphan：" +
+                                        snapshot.infoHash.take(12)
+                                )
                             }
                         }
                     }
