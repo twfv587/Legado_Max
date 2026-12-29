@@ -23,7 +23,15 @@ import io.legado.app.utils.getPrefString
  */
 object GradientBackground {
 
-    fun drawable(context: Context, backgroundColor: Int, accentColor: Int): Drawable? {
+    data class Config(
+        val glowColor: Int,
+        val intensity: Int,
+        val position: Int,
+        val range: Int,
+    )
+
+    /** 当前主题渐变配置；未开启/墨水屏/强度为 0 时返回 null。Compose 与 View 共用。 */
+    fun config(context: Context, accentColor: Int): Config? {
         if (AppConfig.isEInkMode) return null
         val night = AppConfig.isNightTheme
         val enabled = context.getPrefBoolean(
@@ -44,7 +52,14 @@ object GradientBackground {
             if (night) PreferKey.gradientRangeN else PreferKey.gradientRange, 60
         ).coerceIn(20, 100)
         if (intensity == 0) return null
-        return GlowDrawable(backgroundColor, glow, intensity, position, range)
+        return Config(glow, intensity, position, range)
+    }
+
+    fun isEnabled(context: Context, accentColor: Int): Boolean = config(context, accentColor) != null
+
+    fun drawable(context: Context, backgroundColor: Int, accentColor: Int): Drawable? {
+        val cfg = config(context, accentColor) ?: return null
+        return GlowDrawable(backgroundColor, cfg.glowColor, cfg.intensity, cfg.position, cfg.range)
     }
 
     private class GlowDrawable(

@@ -242,10 +242,21 @@ class VideoPlayService : BaseService() {
             }
         }
         isNew = intent.getBooleanExtra("isNew", true)
-        // 先完成播放器控件初始化；小窗模式必须先挂载到 WindowManager，再创建 TextureView。
-        setupPlayerView()
-        if (!backgroundOnly && floatingView.parent == null) {
-            createFloatingWindow()
+        // 悬浮窗接管全程防御：任一步异常只停服务并记日志，不让前台服务崩溃带崩 App。
+        try {
+            setupPlayerView()
+            if (!backgroundOnly && floatingView.parent == null) {
+                createFloatingWindow()
+            }
+            if (!backgroundOnly && floatingView.parent == null) {
+                AppLog.put("悬浮窗创建失败，已停止服务", null, true)
+                stopSelf()
+                return START_NOT_STICKY
+            }
+        } catch (error: Throwable) {
+            AppLog.put("悬浮窗接管失败", error, true)
+            stopSelf()
+            return START_NOT_STICKY
         }
         if (isNew) {
             // 停止上一次的播放并释放媒体，防止旧视频继续播放

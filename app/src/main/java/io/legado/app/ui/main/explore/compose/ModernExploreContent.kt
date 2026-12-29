@@ -381,8 +381,7 @@ fun ModernExploreContent(
                                 val expanded = groupName in expandedCategoryGroups
                                 Column(
                                     modifier = Modifier.fillMaxWidth()
-                                        .background(MaterialTheme.colorScheme.surfaceContainerLow, RoundedCornerShape(10.dp))
-                                        .border(1.dp, MaterialTheme.colorScheme.outlineVariant, RoundedCornerShape(10.dp)),
+                                        .background(MaterialTheme.colorScheme.surfaceContainerLow, RoundedCornerShape(16.dp)),
                                 ) {
                                     Row(
                                         modifier = Modifier.fillMaxWidth()
@@ -444,8 +443,7 @@ fun ModernExploreContent(
                         if (visibleLegacyCategories.isNotEmpty()) {
                             Column(
                                 modifier = Modifier.fillMaxWidth()
-                                    .background(MaterialTheme.colorScheme.surfaceContainerLow, RoundedCornerShape(10.dp))
-                                        .border(1.dp, MaterialTheme.colorScheme.outlineVariant, RoundedCornerShape(10.dp)),
+                                    .background(MaterialTheme.colorScheme.surfaceContainerLow, RoundedCornerShape(16.dp)),
                             ) {
                                 Row(
                                     modifier = Modifier.fillMaxWidth()

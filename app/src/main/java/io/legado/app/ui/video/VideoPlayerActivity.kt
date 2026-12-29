@@ -129,7 +129,7 @@ import kotlinx.coroutines.launch
 import kotlinx.coroutines.withContext
 
 class VideoPlayerActivity :
-    VMBaseActivity<ActivityVideoPlayerBinding, VideoPlayerViewModel>(),
+    VMBaseActivity<ActivityVideoPlayerBinding, VideoPlayerViewModel>(gradientBg = false),
     SettingsDialog.CallBack,
     RssFavoritesDialog.Callback {
 
@@ -1546,7 +1546,13 @@ class VideoPlayerActivity :
             runCatching { startActivity(Intent(Settings.ACTION_MANAGE_OVERLAY_PERMISSION, Uri.parse("package:$packageName"))) }
             return
         }
-        VideoPlay.savePlayState(playerView)
+        try {
+            VideoPlay.savePlayState(playerView)
+        } catch (error: Throwable) {
+            AppLog.put("悬浮窗保存播放状态失败", error, true)
+            toastOnUi("启动悬浮窗失败")
+            return
+        }
         // 启动悬浮窗服务接管播放器；启动失败时留在当前页，不 finish。
         val intent = Intent(this, VideoPlayService::class.java).apply {
             putExtra("isNew", false)
@@ -1665,7 +1671,13 @@ class VideoPlayerActivity :
         if (VideoPlay.backgroundAudioEnabled && !isFinishing && !isChangingConfigurations) {
             // 后台播放不转交播放器：播放器仍由 Activity 持有继续播放，
             // 服务只提供前台通知保活，避免接管时崩溃。
+            try {
             VideoPlay.savePlayState(playerView)
+        } catch (error: Throwable) {
+            AppLog.put("悬浮窗保存播放状态失败", error, true)
+            toastOnUi("启动悬浮窗失败")
+            return
+        }
             val serviceIntent = Intent(this, VideoPlayService::class.java).apply {
                 putExtra("isNew", false)
                 putExtra("backgroundOnly", true)

@@ -35,6 +35,7 @@ import io.legado.app.lib.theme.elevation
 import io.legado.app.lib.theme.getPrimaryTextColor
 import io.legado.app.lib.theme.primaryColor
 import io.legado.app.lib.theme.transparentNavBar
+import io.legado.app.ui.theme.GradientBackground
 import io.legado.app.utils.BitmapUtils
 import io.legado.app.utils.MenuExtensions
 import io.legado.app.utils.applyTint
@@ -55,8 +56,13 @@ fun TitleBar.applyTopBarConfig() {
         applyEInkTopBarConfig()
         return
     }
-    if (!opaque && context.transparentNavBar) {
+    // 顶栏大改：删除顶栏透明开关。无顶栏壁纸时顶栏透明融入背景渐变/纯色，
+    // 修复旧逻辑下透明开渐变消失、不透明渐变断层；有壁纸时走下方壁纸落地。
+    val hasTopBarWallpaper = TopBarConfig.currentWallpaperFile(context, AppConfig.isNightTheme) != null &&
+        TopBarConfig.currentConfig(context, AppConfig.isNightTheme).style == TopBarConfig.STYLE_REGULAR
+    if (!opaque && !hasTopBarWallpaper) {
         setBackgroundColor(Color.TRANSPARENT)
+        elevation = 0f
         applyTopBarContentColor()
         applyTransparentTopBarChildConfig()
         return
@@ -82,8 +88,11 @@ private fun TitleBar.applyPopupTheme() {
         !AppConfig.isEInkMode &&
         ThemeConfig.getDurConfig(context).themeName == "黑金"
     toolbar.setPopupTheme(
-        if (isBlackGold) R.style.AppTheme_PopupOverlay_BlackGold
-        else R.style.AppTheme_PopupOverlay,
+        when {
+            isBlackGold -> R.style.AppTheme_PopupOverlay_BlackGold
+            AppConfig.isNightTheme -> R.style.AppTheme_PopupOverlay_Dark
+            else -> R.style.AppTheme_PopupOverlay
+        }
     )
 }
 
@@ -361,10 +370,7 @@ private fun TitleBar.applyTransparentTopBarChildConfig() {
     val contentColor = topBarContentColor()
     findViewById<TabLayout?>(R.id.tab_layout)?.apply {
         setBackgroundColor(Color.TRANSPARENT)
-        setTabTextColors(tabTextColorStateList(contentColor))
-        setSelectedTabIndicatorColor(
-            resolveTabIndicatorColor(context, config, Color.TRANSPARENT),
-        )
+        applyCapsuleTabs(contentColor)
     }
     findViewById<View?>(R.id.search_view)?.applyTopBarChildConfig(config, contentColor)
 }
@@ -376,11 +382,8 @@ private fun View.applyTopBarChildConfig(config: TopBarConfig.Config, contentColo
     if (this is TabLayout && id == R.id.tab_layout) {
         val tagBarAlpha = if (context.transparentNavBar) 0 else config.tagBarAlpha
         val barColor = TopBarConfig.withOpacity(tagBarColor, tagBarAlpha)
-        setBackgroundColor(barColor)
-        setTabTextColors(tabTextColorStateList(contentColor))
-        setSelectedTabIndicatorColor(
-            resolveTabIndicatorColor(context, config, barColor),
-        )
+        setBackgroundColor(Color.TRANSPARENT)
+        applyCapsuleTabs(contentColor)
     }
     if (id == R.id.search_view) {
         background = searchViewBackground()
@@ -543,4 +546,26 @@ private class TopBarWallpaperDrawable(
     override fun getIntrinsicWidth(): Int = -1
 
     override fun getIntrinsicHeight(): Int = -1
+}
+
+
+/** 分组标签胶囊化：选中项 accent 填充圆角胶囊，未选中透明，替代下划线指示器。 */
+private fun TabLayout.applyCapsuleTabs(contentColor: Int) {
+    val density = resources.displayMetrics.density
+    val accent = context.accentColor
+    val capsule = GradientDrawable().apply {
+        shape = GradientDrawable.RECTANGLE
+        cornerRadius = 999f * density
+        setColor(accent)
+    }
+    setSelectedTabIndicator(capsule)
+    tabIndicatorGravity = TabLayout.INDICATOR_GRAVITY_STRETCH
+    setSelectedTabIndicatorColor(accent)
+    val selectedText = if (ColorUtils.calculateLuminance(accent) > 0.5) Color.BLACK else Color.WHITE
+    setTabTextColors(
+        ColorStateList(
+            arrayOf(intArrayOf(android.R.attr.state_selected), StateSet.WILD_CARD),
+            intArrayOf(selectedText, ColorUtils.setAlphaComponent(contentColor, 200)),
+        )
+    )
 }

@@ -26,6 +26,7 @@ import io.legado.app.constant.Theme
 import io.legado.app.help.config.AppConfig
 import io.legado.app.help.config.ThemeConfig
 import io.legado.app.lib.theme.ThemeStore
+import io.legado.app.lib.theme.accentColor
 import io.legado.app.lib.theme.backgroundColor
 import io.legado.app.lib.theme.primaryColor
 import io.legado.app.model.ReadBook
@@ -38,6 +39,7 @@ import io.legado.app.ui.widget.TitleBar
 import io.legado.app.ui.widget.applyTopBarConfig
 import io.legado.app.ui.widget.topBarContentColor
 import io.legado.app.ui.debuglog.DebugFloatingBallManager
+import io.legado.app.ui.theme.GradientBackground
 import io.legado.app.ui.debuglog.DebugLogPanelDialog
 import io.legado.app.utils.ColorUtils
 import io.legado.app.utils.applyBackgroundTint
@@ -64,6 +66,8 @@ abstract class BaseActivity<VB : ViewBinding>(
     private val transparent: Boolean = false,
     private val imageBg: Boolean = true,
     private val showOpenMenuIcon: Boolean = true,
+    /** 背景渐变光晕开关：阅读/播放等沉浸页传 false。 */
+    private val gradientBg: Boolean = true,
 ) : AppCompatActivity(),
     ReadAloudMiniBarHost {
 
@@ -301,7 +305,15 @@ abstract class BaseActivity<VB : ViewBinding>(
      * 解码是异步的，[upBackgroundImage] 返回时背景尚未生效。
      */
     protected open fun onBackgroundDrawableLoaded(drawable: Drawable?) {
-        window.decorView.background = drawable ?: defaultDecorBackground
+        // 无背景图时铺主题渐变光晕（静态绘制），所有 View 子页面统一生效；
+        // 渐变未开启时回落主题纯色。阅读页 imageBg=false、播放页 gradientBg=false 不受影响。
+        window.decorView.background = drawable
+            ?: if (gradientBg) {
+                GradientBackground.drawable(this, backgroundColor, accentColor)
+                    ?: defaultDecorBackground
+            } else {
+                defaultDecorBackground
+            }
     }
 
     open fun setupSystemBar() {

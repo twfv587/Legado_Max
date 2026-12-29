@@ -36,6 +36,7 @@ import androidx.activity.ComponentActivity
 import androidx.activity.compose.setContent
 import androidx.activity.enableEdgeToEdge
 import androidx.appcompat.app.AppCompatActivity
+import androidx.compose.foundation.Canvas
 import androidx.compose.foundation.Image
 import androidx.compose.foundation.background
 import androidx.compose.foundation.layout.Box
@@ -45,10 +46,13 @@ import androidx.compose.runtime.Composable
 import androidx.compose.runtime.MutableState
 import androidx.compose.runtime.mutableStateOf
 import androidx.compose.ui.Modifier
+import androidx.compose.ui.geometry.Offset
+import androidx.compose.ui.graphics.Brush
 import androidx.compose.ui.graphics.Color
 import androidx.compose.ui.graphics.asImageBitmap
 import androidx.compose.ui.graphics.luminance
 import androidx.compose.ui.layout.ContentScale
+import androidx.compose.ui.platform.LocalContext
 import androidx.core.graphics.drawable.toBitmap
 import androidx.lifecycle.DefaultLifecycleObserver
 import androidx.lifecycle.LifecycleOwner
@@ -59,6 +63,7 @@ import io.legado.app.constant.Theme
 import io.legado.app.help.config.AppConfig
 import io.legado.app.help.config.ThemeConfig
 import io.legado.app.lib.theme.ThemeStore
+import io.legado.app.lib.theme.accentColor
 import io.legado.app.lib.theme.primaryColor
 import io.legado.app.model.ReadBook
 import io.legado.app.service.BaseReadAloudService
@@ -178,11 +183,41 @@ fun LegadoBackgroundBox(
                     .background(backgroundColor.copy(alpha = resolvedOverlayAlpha))
             )
         } else {
+            // 无背景图时铺主题渐变光晕（静态径向渐变，无实时模糊），
+            // 详情/搜索等所有走 LegadoThemeWithBackground 的 Compose 页统一生效。
+            val context = LocalContext.current
+            val glow = GradientBackground.config(context, context.accentColor)
             Box(
                 modifier = Modifier
                     .fillMaxSize()
                     .background(backgroundColor)
-            )
+            ) {
+                if (glow != null) {
+                    Canvas(Modifier.fillMaxSize()) {
+                        val radius = maxOf(size.width, size.height) * glow.range / 100f
+                        val alpha = glow.intensity / 100f * 0.45f
+                        val color = Color(glow.glowColor).copy(alpha = alpha)
+                        fun halo(cx: Float, cy: Float, c: Color) {
+                            drawRect(
+                                brush = Brush.radialGradient(
+                                    colors = listOf(c, Color.Transparent),
+                                    center = Offset(cx, cy),
+                                    radius = radius,
+                                )
+                            )
+                        }
+                        when (glow.position) {
+                            0 -> halo(size.width * 0.15f, size.height * 0.08f, color)
+                            1 -> halo(size.width * 0.88f, size.height * 0.10f, color)
+                            2 -> halo(size.width * 0.5f, size.height * 0.28f, color)
+                            else -> {
+                                halo(size.width * 0.12f, size.height * 0.06f, color)
+                                halo(size.width * 0.92f, size.height * 0.32f, color.copy(alpha = alpha * 0.7f))
+                            }
+                        }
+                    }
+                }
+            }
         }
         content()
     }

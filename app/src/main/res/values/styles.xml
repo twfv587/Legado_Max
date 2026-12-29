@@ -53,6 +53,7 @@
         <item name="actionOverflowMenuStyle">@style/Style.PopupMenu</item>
         <item name="android:itemTextAppearance">@style/Style.MenuItemText</item>
         <item name="android:popupMenuStyle">@style/Style.PopupMenu</item>
+        <item name="alertDialogTheme">@style/AppTheme.AlertDialog</item>
         <item name="android:statusBarColor">@color/transparent</item>
         <item name="android:windowDrawsSystemBarBackgrounds">true</item>
     </style>
@@ -109,6 +110,12 @@
         <item name="android:textSize">16sp</item>
     </style>
 
+    <!-- View 侧 AlertDialog 跟随主题：圆角菜单底 + 主题强调色 -->
+    <style name="AppTheme.AlertDialog" parent="ThemeOverlay.AppCompat.Dialog.Alert">
+        <item name="colorAccent">@color/accent</item>
+        <item name="android:windowBackground">@drawable/bg_popup_menu</item>
+    </style>
+
     <style name="Style.PopupMenu" parent="Widget.AppCompat.PopupMenu">
         <item name="android:popupBackground">@drawable/bg_popup_menu</item>
     </style>
@@ -127,7 +134,17 @@
     </style>
 
     <style name="ToolbarTitle" parent="@style/TextAppearance.Widget.AppCompat.Toolbar.Title">
-        <item name="android:textSize">20sp</item>
+        <item name="android:textSize">22sp</item>
+        <item name="android:textStyle">bold</item>
+    </style>
+
+    <!-- 深色弹出层：夜间弹窗/菜单跟随深色主题，不再露浅色底 -->
+    <style name="AppTheme.PopupOverlay.Dark" parent="ThemeOverlay.AppCompat.Dark">
+        <item name="overlapAnchor">false</item>
+        <item name="colorAccent">@color/accent</item>
+        <item name="popupMenuStyle">@style/Style.PopupMenu</item>
+        <item name="android:popupMenuStyle">@style/Style.PopupMenu</item>
+        <item name="android:itemTextAppearance">@style/Style.MenuItemText</item>
     </style>
 
     //*******************Widget Style**********************************//

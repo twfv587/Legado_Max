@@ -116,11 +116,6 @@ fun TopBarEditDialog(
                 onClick = { picker = TopBarPicker.Wallpaper },
             )
             ConfigDialogRow(
-                title = stringResource(R.string.top_bar_wallpaper_alpha),
-                value = "${config.wallpaperAlpha}%",
-                onClick = { picker = TopBarPicker.WallpaperAlpha },
-            )
-            ConfigDialogRow(
                 title = stringResource(R.string.top_bar_filter_default),
                 value = stringResource(
                     if (config.expandFiltersByDefault) {
@@ -138,11 +133,6 @@ fun TopBarEditDialog(
             value = colorLabel(config.tagBarColor, accent, primary),
             colorPreview = Color(config.tagBarColor ?: defaultTagBar),
             onClick = { picker = TopBarPicker.TagBarSource },
-        )
-        ConfigDialogRow(
-            title = stringResource(R.string.tag_bar_opacity),
-            value = "${config.tagBarAlpha}%",
-            onClick = { picker = TopBarPicker.TagBarAlpha },
         )
         ConfigDialogRow(
             title = stringResource(R.string.top_bar_tag_selected_color),

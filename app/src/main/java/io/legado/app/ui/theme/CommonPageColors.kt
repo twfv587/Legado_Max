@@ -65,13 +65,11 @@ fun pageTopBarColors(): PageTopBarColors {
     } else {
         config.tagBarColor ?: context.primaryColor
     }
-    val alphaPercent = if (transparentNavBar) {
-        0
-    } else if (config.style == TopBarConfig.STYLE_REGULAR) {
-        config.wallpaperAlpha
-    } else {
-        config.tagBarAlpha
-    }
+    // 顶栏大改：删除顶栏透明开关逻辑。无顶栏壁纸时顶栏默认透明融入背景渐变/纯色，
+    // 有壁纸时壁纸层不透明展示；不再读 wallpaperAlpha/tagBarAlpha，避免渐变断层或消失。
+    val hasWallpaper = TopBarConfig.currentWallpaperFile(context, AppConfig.isNightTheme) != null &&
+        config.style == TopBarConfig.STYLE_REGULAR
+    val alphaPercent = if (hasWallpaper && !transparentNavBar) 100 else 0
     val cornerRadius = if (config.style == TopBarConfig.STYLE_REGULAR) {
         val radiusPx = context.resources.getDimension(R.dimen.ui_panel_radius) *
             TopBarConfig.resolveCornerScale(config).coerceIn(0f, 3f)
@@ -79,11 +77,7 @@ fun pageTopBarColors(): PageTopBarColors {
     } else {
         0.dp
     }
-    val shadowElevation = when {
-        transparentNavBar -> 0.dp
-        alphaPercent < 100 -> 0.1.dp
-        else -> with(LocalDensity.current) { context.elevation.toDp() }
-    }
+    val shadowElevation = 0.dp
     val containerColor = TopBarConfig.withOpacity(backgroundColor, alphaPercent)
     val wallpaperFile = TopBarConfig.currentWallpaperFile(context, AppConfig.isNightTheme)
         ?.takeIf { !transparentNavBar && config.style == TopBarConfig.STYLE_REGULAR }

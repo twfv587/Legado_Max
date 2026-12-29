@@ -12,8 +12,9 @@ abstract class VMBaseActivity<VB : ViewBinding, VM : ViewModel>(
     toolBarTheme: Theme = Theme.Auto,
     transparent: Boolean = false,
     imageBg: Boolean = true,
-    showOpenMenuIcon: Boolean = true
-) : BaseActivity<VB>(fullScreen, theme, toolBarTheme, transparent, imageBg, showOpenMenuIcon) {
+    showOpenMenuIcon: Boolean = true,
+    gradientBg: Boolean = true
+) : BaseActivity<VB>(fullScreen, theme, toolBarTheme, transparent, imageBg, showOpenMenuIcon, gradientBg) {
 
     protected abstract val viewModel: VM
 
