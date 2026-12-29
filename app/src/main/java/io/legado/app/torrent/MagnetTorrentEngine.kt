@@ -1077,12 +1077,16 @@ object MagnetTorrentEngine : MagnetEnginePort {
             val hasMetadata = capture.hasMetadata || nativeHasMetadata
             fun <T> statusValue(block: () -> T, fallback: T): T =
                 runCatching(block).getOrDefault(fallback)
-            val peerPayloadStats = handle?.let {
-                samplePeerPayloadStats(capture.task, it)
-            } ?: PeerPayloadRateTracker.Snapshot(
-                effectivePeers = 0,
-                payloadBytesPerSecond = 0,
-            )
+            val peerPayloadStats = if (handle != null &&
+                (status?.let { statusValue({ it.numPeers() }, 0) } ?: 0) > 0
+            ) {
+                samplePeerPayloadStats(capture.task, handle)
+            } else {
+                capture.task.peerPayloadRateTracker.sample(
+                    peers = emptyList(),
+                    nowMs = SystemClock.elapsedRealtime(),
+                )
+            }
             val fileProgress = handle
                 ?.takeIf { nativeHasMetadata }
                 ?.let { runCatching { it.fileProgress() }.getOrNull() }
