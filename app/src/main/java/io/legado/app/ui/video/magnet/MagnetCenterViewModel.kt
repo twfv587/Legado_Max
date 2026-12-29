@@ -68,6 +68,8 @@ data class MagnetResourceItem(
     val publicTrackersEnabled: Boolean,
     val linkTrackerCount: Int,
     val downloadRateBytesPerSecond: Int,
+    val effectivePeers: Int,
+    val payloadDownloadRateBytesPerSecond: Int,
     val handleValid: Boolean,
     val recoveryError: String?,
     val backgroundSuspended: Boolean,
@@ -88,6 +90,8 @@ data class MagnetDownloadItem(
     val totalBytes: Long,
     val progressFraction: Float,
     val downloadRateBytesPerSecond: Int,
+    val effectivePeers: Int,
+    val payloadDownloadRateBytesPerSecond: Int,
     val peers: Int,
     val seeds: Int,
     val etaSeconds: Long?,
@@ -636,6 +640,9 @@ class MagnetCenterViewModel(
                 linkTrackerCount = io.legado.app.torrent.MagnetLink
                     .parse(resource.magnetUri)?.trackers?.size ?: 0,
                 downloadRateBytesPerSecond = snapshot?.downloadRateBytesPerSecond ?: 0,
+                effectivePeers = snapshot?.effectivePeers ?: 0,
+                payloadDownloadRateBytesPerSecond =
+                    snapshot?.payloadDownloadRateBytesPerSecond ?: 0,
                 handleValid = snapshot?.handleValid == true,
                 recoveryError = snapshot?.recoveryError,
                 backgroundSuspended = snapshot?.backgroundSuspended == true,
@@ -717,6 +724,10 @@ class MagnetCenterViewModel(
                     download.totalBytes,
                 ),
                 downloadRateBytesPerSecond = rate,
+                effectivePeers = if (restoring) 0 else snapshot?.effectivePeers ?: 0,
+                payloadDownloadRateBytesPerSecond = if (restoring) 0 else {
+                    snapshot?.payloadDownloadRateBytesPerSecond ?: 0
+                },
                 peers = if (restoring) 0 else snapshot?.peers ?: 0,
                 seeds = if (restoring) 0 else snapshot?.seeds ?: 0,
                 etaSeconds = eta,
