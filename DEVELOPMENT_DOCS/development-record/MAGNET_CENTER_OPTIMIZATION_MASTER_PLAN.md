@@ -482,6 +482,36 @@
 9. 播放临时租约与明确下载意图是否真正分离。
 10. 当前构建、单测和真机验证记录是否可追溯。
 
+## 10. 首轮 P0 代码执行记录（2026-12-29）
+
+### 已落地，等待自动化/构建/真机验证
+
+本轮仅在 `feat/magnet-center` 修改，未修改任何 workflow、migration 分支或 PR 合并状态。
+
+- `fe80ce4`：NativeCall 超时后移除尚未执行的 Future 并取消；已经进入 JNI 的调用不强制中断，继续保持单线程串行。
+- `3f6cfce`：补齐 Peer Connect、DHT get_peers 查询/回复 Alert 订阅；关键 Alert 进入有界关键队列，诊断事件仍使用独立有界队列。
+- `bbfe1f0`：增加排队 NativeCall 超时取消单元测试。
+- `5cdf81e`、`715e297`、`f7fb62a`：区分 UIDT 用户停止、应用替换旧 Job 和系统停止；系统 quota/回收停止且仍有工作意图时请求 JobScheduler 重调度，避免任务被遗弃。
+- `7b35e7e`、`7076cc1`、`3345601`、`0c46667`、`2903ed2`、`eb0198d`、`a5de22e`、`7f7d0db`、`cd4f214`、`1346174`：公共 Tracker 用户选择持久化为显式 on/off；不在元数据确认前向公共 Tracker announce；确认 private 后移除公共 Tracker 并设置 DISABLE_DHT / DISABLE_PEX / DISABLE_LSD；恢复 Resume Data 时用当前过滤后的 Tracker 列表覆盖旧列表；UI 根据确认的 private 状态显示开关状态。
+- `c49746f`、`8572a7d`：任务删除时保留在途 async add 的身份去重，等 ADD_TORRENT alert 到达后清理未登记的 orphan Handle；防止删除与立即重加之间重复 native add。
+- `7968add`：迁移回归测试从 v103 升级到最新 v107 时，增加对 `magnet_resume_data` 表的存在性断言。
+
+### 本轮自动化状态
+
+- 当前代码基线提交：`7968addb61244d45664f209ff9ce7ce32c5da5d1`。
+- Quick Lint and Compile：运行中，Run [52449837471](https://github.com/twfv587/Legado_Max/actions/runs/52449837471)。
+- Build releaseS Universal APK：运行中，Run [52449837484](https://github.com/twfv587/Legado_Max/actions/runs/52449837484)。
+- Unit Test：运行中，Run [52449837425](https://github.com/twfv587/Legado_Max/actions/runs/52449837425)。
+- 真机验证：尚未开始。
+- 上述代码均不得标记为“已验证”。
+
+### 仍待完成的 P0 项目
+
+- 全入口同步请求的合并/节流仍需继续审计，不能只把 Mutex 串行化当作完整去重。
+- 需要验证 Alert 队列压力下的状态对账闭环，以及删除/立即重加/迟到 ADD_TORRENT 的真机竞态。
+- Room 当前 Schema 目录只包含至 `103.json`；`104.json`–`107.json` 尚未补齐。迁移代码已有 103→104→105→106→107 路径，测试现已增加 v107 Resume Data 表断言，但 schema 文件仍须由 Room 编译导出并核对，不能手写伪造。
+- private Torrent 的 Tracker/DHT/PEX/LSD 隔离需在真实 private 种子条件下验证；代码设置不等于 announce 计数已实测为零。
+
 ## 10. 每批执行记录模板
 
 每次提交按以下模板追加记录：
