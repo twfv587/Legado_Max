@@ -423,6 +423,30 @@ class MagnetCenterPolicyTest {
     }
 
     @Test
+    fun publicTrackerPreferencePersistsWithoutAnnouncingBeforeMetadata() {
+        val customTracker = listOf("https://tracker.example.org/announce")
+        val key = MagnetCenterPolicy.PUBLIC_TRACKER_OPT_OUT_KEY
+
+        // 无自带 Tracker 默认开启；有自带 Tracker 默认不自动补充。
+        assertTrue(MagnetCenterPolicy.publicTrackersEnabled(emptyList(), emptyList()))
+        assertFalse(MagnetCenterPolicy.publicTrackersEnabled(customTracker, emptyList()))
+
+        // 用户显式 on/off 在重启后仍优先于默认策略。
+        assertTrue(
+            MagnetCenterPolicy.publicTrackersEnabled(
+                customTracker,
+                listOf(key to MagnetCenterPolicy.PUBLIC_TRACKER_OPT_IN_VALUE),
+            )
+        )
+        assertFalse(
+            MagnetCenterPolicy.publicTrackersEnabled(
+                emptyList(),
+                listOf(key to MagnetCenterPolicy.PUBLIC_TRACKER_OPT_OUT_VALUE),
+            )
+        )
+    }
+
+    @Test
     fun etaOnlyWhenRateAndRemainingAreReliable() {
         assertEquals(10L, MagnetCenterPolicy.etaSeconds(0L, 100L, 10L))
         assertEquals(0L, MagnetCenterPolicy.etaSeconds(100L, 100L, 10L))
