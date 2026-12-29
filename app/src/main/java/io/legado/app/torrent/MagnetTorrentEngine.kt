@@ -1924,8 +1924,9 @@ object MagnetTorrentEngine : MagnetEnginePort {
             task.playbackFileIndex = fileIndex
             task.wantedUpdatedAtMs = now
             if (resumeTask) task.failedMessage = null
-            task.deadlineRequests = emptyList()
-            task.lastDeadlineMap = emptyMap()
+            // 每次重新进入播放都先清除旧播放会话遗留的 native deadline，
+            // 避免上一个文件/位置继续抢占 Piece picker 的请求优先级。
+            clearPlaybackDeadlinesLocked(task, handle)
             // handle 刚恢复但 torrentFile 暂时为空时这里会安全跳过；
             // 元数据再次到达的 publishMetadata 会按已保存选择重新应用。
             handle?.let { validHandle ->
@@ -1989,7 +1990,10 @@ object MagnetTorrentEngine : MagnetEnginePort {
         synchronized(lock) {
             val task = findTaskLocked(taskKey) ?: return
             task.wantedFiles.remove(fileIndex)
-            if (task.playbackFileIndex == fileIndex) task.playbackFileIndex = null
+            if (task.playbackFileIndex == fileIndex) {
+                task.playbackFileIndex = null
+                clearPlaybackDeadlinesLocked(task, task.handle)
+            }
             task.wantedUpdatedAtMs = System.currentTimeMillis()
             task.handle?.takeIf { it.isValid() }?.let { handle ->
                 applyFilePrioritiesLocked(task, handle)
@@ -2038,6 +2042,7 @@ object MagnetTorrentEngine : MagnetEnginePort {
             val task = findTaskLocked(taskKey) ?: return
             // 只清当前播放标记，不取消下载意图；删除下载走 removeWantedFile。
             task.playbackFileIndex = null
+            clearPlaybackDeadlinesLocked(task, task.handle)
             task.wantedUpdatedAtMs = System.currentTimeMillis()
             task.handle?.takeIf { it.isValid() }?.let { handle ->
                 applyFilePrioritiesLocked(task, handle)
@@ -2156,6 +2161,24 @@ object MagnetTorrentEngine : MagnetEnginePort {
                 "磁力文件路径无效"
             }
             return file
+        }
+    }
+
+    /**
+     * 释放某次播放会话的 Piece deadline。只在播放文件切换、播放标记清除
+     * 或播放文件从 wanted set 移除时调用；不会改变普通下载文件优先级。
+     */
+    private fun clearPlaybackDeadlinesLocked(task: TaskState, handle: TorrentHandle?) {
+        task.deadlineRequests = emptyList()
+        task.lastDeadlineMap = emptyMap()
+        task.lastDeadlineAppliedAtMs = 0L
+        handle?.takeIf { it.isValid() }?.let { validHandle ->
+            runCatching { validHandle.clearPieceDeadlines() }
+                .onFailure { error ->
+                    AppLog.putDebug(
+                        "[磁力播放调度] 清除旧 Piece deadline 失败: ${error.localizedMessage}"
+                    )
+                }
         }
     }
 
