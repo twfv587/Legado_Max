@@ -21,6 +21,7 @@
 - [发现页盘点](development-record/PAGE_AUDIT_DISCOVERY.md)
 - [搜索页盘点](development-record/PAGE_AUDIT_SEARCH.md)
 - [视频播放器盘点](development-record/PAGE_AUDIT_VIDEO_PLAYER.md)
+- **[磁力中心优化主计划](development-record/MAGNET_CENTER_OPTIMIZATION_MASTER_PLAN.md)**：磁力中心后续开发的唯一执行依据，包含分支边界、五批固定顺序、P0 稳定性、速度、边下边播、列表体验、数据性能、量化验收和每批验证记录。后续磁力中心代码修改必须先对照并同步更新此文档。
 - [磁力中心与 BT 下载管理功能规划](development-record/MAGNET_CENTER_AND_BT_DOWNLOAD_PLAN.md)：统一记录磁力资源、下载管理、观看记录、下载中边下边播、数据安全规则、架构约束与分阶段验收标准。
   - 当前进度：上一版边下边播已真机起播；磁力中心第一版（资源/下载/记录、直接下载、观看续播）已实现并构建成功，真机发现添加资源后等待元数据回归（宿主误挂起），已修复并推送 PR #7，待重新构建与真机复测。详见规划文档第 0 节状态整理。
 - [搜索与新版书源能力待办](roadmap/SEARCH_AND_SOURCE_CAPABILITIES_BACKLOG.md)
