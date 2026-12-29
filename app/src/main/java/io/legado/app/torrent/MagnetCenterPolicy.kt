@@ -378,6 +378,10 @@ internal object MagnetCenterPolicy {
         }
     }
 
+    /** 只有确认非 private 后才能 announce；元数据未知时一律延迟。 */
+    fun shouldAnnouncePublicTrackers(isPrivate: Boolean?, enabled: Boolean): Boolean =
+        isPrivate == false && enabled
+
     fun mergeTrackers(
         existing: Collection<String>,
         publicTrackerEnabled: Boolean,
