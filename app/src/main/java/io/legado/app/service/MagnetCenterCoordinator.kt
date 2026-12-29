@@ -641,11 +641,27 @@ object MagnetCenterCoordinator {
         context: Context,
         clearSuspend: Boolean,
         includeResourceId: String? = null,
-    ): MagnetCenterData = syncMutex.withLock {
-        // 三路同步串行化且固定 IO 线程：native API 同步等待单线程
-        // 执行器，绝不能在主线程调用。
-        withContext(Dispatchers.IO) {
-            syncEngineFromStoreLocked(context, clearSuspend, includeResourceId)
+    ): MagnetCenterData {
+        // 后台 2 秒周期同步可能与前台 add/play/pause 入口同时触发。
+        // 周期请求遇到正在执行的同步时直接合并到当前轮，避免 Mutex 等待队列
+        // 堆积；显式恢复或指定资源的前台请求必须等待并执行，不能被节流丢弃。
+        val forceSync = clearSuspend || includeResourceId != null
+        if (!syncMutex.tryLock()) {
+            if (!forceSync) return gateway.getData()
+            return syncMutex.withLock {
+                withContext(Dispatchers.IO) {
+                    syncEngineFromStoreLocked(context, clearSuspend, includeResourceId)
+                }
+            }
+        }
+        return try {
+            // 三路同步串行化且固定 IO 线程：native API 同步等待单线程执行器，
+            // 绝不能在主线程调用。
+            withContext(Dispatchers.IO) {
+                syncEngineFromStoreLocked(context, clearSuspend, includeResourceId)
+            }
+        } finally {
+            syncMutex.unlock()
         }
     }
 
