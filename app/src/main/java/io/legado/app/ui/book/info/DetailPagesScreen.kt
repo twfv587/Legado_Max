@@ -855,7 +855,7 @@ internal fun ProfileDetailPage(
             works.isEmpty() -> item { UnifiedListState(loading = false, error = null, emptyMessage = "暂时没有获取到其他作品") }
             worksLayout == "grid" || worksLayout == "poster" || worksLayout == "text" -> itemsIndexed(
                 works.chunked(workColumnCount.coerceIn(1, 10)),
-                key = { index, row -> index.toString() + _ + row.joinToString("|") { it.origin + it.bookUrl } },
+                key = { index, row -> index.toString() + "_" + row.joinToString("|") { it.origin + it.bookUrl } },
             ) { _, row ->
                 if (workColumnCount == 1) {
                     // 单列模式使用更宽的卡片并居中，避免卡片仍缩在双列宽度内。
@@ -890,7 +890,7 @@ internal fun ProfileDetailPage(
                     }
                 }
             }
-            else -> itemsIndexed(works, key = { index, work -> index.toString() + _ + work.origin + work.bookUrl }) { _, work ->
+            else -> itemsIndexed(works, key = { index, work -> index.toString() + "_" + work.origin + work.bookUrl }) { _, work ->
                 UnifiedWorkCard(
                     book = work,
                     data = work.toWorkCardData(),

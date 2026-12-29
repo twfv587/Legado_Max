@@ -696,7 +696,7 @@ class VideoPlayer : StandardGSYVideoPlayer {
 
     private fun initView() {
         isNeedLockFull = false // 右侧只保留列表按钮，不使用锁屏按钮
-        playbackSpeed = findViewById(R.id.playback_speed)
+        playbackSpeed = null // 倍速入口已移入设置面板
         playbackSpeed?.setOnClickListener {
             if (mHadPlay && !isChanging) {
                 showSpeedDialog()
@@ -1217,7 +1217,6 @@ class VideoPlayer : StandardGSYVideoPlayer {
 
         // 倍速与列表入口仅属于全屏控制组，不在普通播放模式显示。
         val showFullscreenRail = mIfCurrentIsFullscreen
-        findViewById<View>(R.id.playback_speed)?.visibility = GONE
         findViewById<View>(R.id.float_window)?.visibility =
             if (showFullscreenRail) VISIBLE else GONE
         findViewById<View>(R.id.right_control_column)?.visibility =

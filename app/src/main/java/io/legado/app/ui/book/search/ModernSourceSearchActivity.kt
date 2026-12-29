@@ -667,7 +667,7 @@ private fun ModernSourceSearchScreen(
                             posterMode = false,
                             onLoadMore = onLoadMore,
                             onOpenBook = onOpenBook,
-                            onAddToShelf = onAddToShelf,
+                            onLongClickBook = onLongClickBook,
                         )
                         1 -> SearchListResults(
                             books = sortedBooks,
@@ -675,7 +675,7 @@ private fun ModernSourceSearchScreen(
                             hasMore = hasMore,
                             onLoadMore = onLoadMore,
                             onOpenBook = onOpenBook,
-                            onAddToShelf = onAddToShelf,
+                            onLongClickBook = onLongClickBook,
                         )
                         else -> SearchGridResults(
                             books = sortedBooks,
@@ -684,7 +684,7 @@ private fun ModernSourceSearchScreen(
                             posterMode = true,
                             onLoadMore = onLoadMore,
                             onOpenBook = onOpenBook,
-                            onAddToShelf = onAddToShelf,
+                            onLongClickBook = onLongClickBook,
                         )
                     }
                 }
