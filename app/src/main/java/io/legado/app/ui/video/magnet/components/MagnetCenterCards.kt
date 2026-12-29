@@ -118,7 +118,7 @@ fun MagnetResourceCard(
                         item.knownPeers,
                         item.dhtNodes,
                         item.trackerCount,
-                        speedText(item.downloadRateBytesPerSecond),
+                        speedText(item.payloadDownloadRateBytesPerSecond),
                     ),
                     style = MaterialTheme.typography.bodySmall,
                     color = MaterialTheme.colorScheme.onSurfaceVariant,
