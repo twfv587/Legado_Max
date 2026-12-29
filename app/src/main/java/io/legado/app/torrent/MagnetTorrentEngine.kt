@@ -280,7 +280,7 @@ object MagnetTorrentEngine : MagnetEnginePort {
     private val nativeExecutor = LibreTorrentCore.NativeExecutor()
     private val sessionAdds = LibreTorrentCore.SessionAdds()
 
-    private inline fun <T> nativeCall(block: () -> T): T = nativeExecutor.call(block)
+    private fun <T> nativeCall(block: () -> T): T = nativeExecutor.call(block)
 
     // 不重放旧事件：页面重进时用 cachedMetadata 查询当前任务，避免旧任务覆盖新页面。
     private val _events = MutableSharedFlow<Event>(replay = 0, extraBufferCapacity = 64)
@@ -797,7 +797,7 @@ object MagnetTorrentEngine : MagnetEnginePort {
         // status()/dhtNodes() 是同步 native 查询，先在锁内取快照引用，
         // 再到锁外查询，避免诊断刷新阻塞选文件与 alert 处理。
         val snapshot = synchronized(lock) {
-            val task = findTaskLocked(magnetUriOrTaskKey) ?: return null
+            val task = findTaskLocked(magnetUriOrTaskKey) ?: return@nativeCall null
             DiagnosticsSnapshot(
                 phase = task.phase(),
                 manager = sessionManager,
@@ -2586,7 +2586,7 @@ object MagnetTorrentEngine : MagnetEnginePort {
         handles.filter { it.isValid() }.forEach { handle ->
             runCatching { manager?.remove(handle) }
         }
-        return handles.size
+        handles.size
     } }
 
     /** 按磁力链接或 taskKey 移除任务；迟到元数据会被未知任务检查拦截。 */
