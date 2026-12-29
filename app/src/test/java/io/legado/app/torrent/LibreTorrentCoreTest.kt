@@ -93,7 +93,7 @@ class LibreTorrentCoreTest {
         assertTrue(
             LibreTorrentCore.Settings.DHT_BOOTSTRAP_IP_NODES.split(",").all { node ->
                 val host = node.substringBefore(":")
-                host.split(".").size == 4 && host.all { it.isDigit() || it == "." }
+                host.split(".").size == 4 && host.all { it.isDigit() || it == '.' }
             }
         )
     }
