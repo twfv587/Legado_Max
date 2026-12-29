@@ -444,6 +444,32 @@ class MagnetCenterPolicyTest {
                 listOf(key to MagnetCenterPolicy.PUBLIC_TRACKER_OPT_OUT_VALUE),
             )
         )
+
+        // 元数据未知时不 announce；确认 private 后始终禁止公共 announce。
+        assertFalse(
+            MagnetCenterPolicy.shouldAnnouncePublicTrackers(
+                isPrivate = null,
+                enabled = true,
+            )
+        )
+        assertFalse(
+            MagnetCenterPolicy.shouldAnnouncePublicTrackers(
+                isPrivate = true,
+                enabled = true,
+            )
+        )
+        assertTrue(
+            MagnetCenterPolicy.shouldAnnouncePublicTrackers(
+                isPrivate = false,
+                enabled = true,
+            )
+        )
+        assertFalse(
+            MagnetCenterPolicy.shouldAnnouncePublicTrackers(
+                isPrivate = false,
+                enabled = false,
+            )
+        )
     }
 
     @Test
