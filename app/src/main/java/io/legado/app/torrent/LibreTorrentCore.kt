@@ -182,6 +182,9 @@ internal object LibreTorrentCore {
         }
 
         @Synchronized
+        fun isPending(taskKey: String): Boolean = pending.containsKey(taskKey)
+
+        @Synchronized
         fun isPending(aliases: Collection<String>): Boolean =
             pending.values.any { existing -> existing.any { it in aliases } }
 

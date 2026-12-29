@@ -563,11 +563,12 @@ object MagnetCenterCoordinator {
             gateway.getData().downloads
                 .filter { it.resourceId == resource.id && it.desiredPaused }
                 .forEach { download ->
-                    MagnetTorrentEngine.setFilePaused(
-                        resource.taskKey,
-                        download.fileIndex,
-                        paused = true,
-                    )
+                    withContext(Dispatchers.IO) {
+                        MagnetTorrentEngine.setFilePaused(
+                            resource.taskKey,
+                            download.fileIndex,
+                            paused = true,
+                        )
                     }
                 }
         }
