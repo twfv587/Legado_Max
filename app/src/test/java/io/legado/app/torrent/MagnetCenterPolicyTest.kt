@@ -594,4 +594,65 @@ class MagnetCenterPolicyTest {
         // 时钟回拨不永久堵死日志。
         assertTrue(MagnetCenterPolicy.shouldLogDiagnostic(10_000L, 1_000L, 5_000L))
     }
+
+
+    @Test
+    fun peerPayloadSamplerCountsOnlyPayloadProgressBetweenSamples() {
+        val sampler = PeerPayloadRateTracker(maxTrackedPeers = 4)
+        val first = sampler.sample(
+            listOf(
+                PeerPayloadRateTracker.PeerSample("peer-a", 1_000L),
+                PeerPayloadRateTracker.PeerSample("peer-b", 5_000L),
+            ),
+            nowMs = 1_000L,
+        )
+        assertEquals(0, first.effectivePeers)
+        assertEquals(0, first.payloadBytesPerSecond)
+
+        val second = sampler.sample(
+            listOf(
+                PeerPayloadRateTracker.PeerSample("peer-a", 3_000L),
+                PeerPayloadRateTracker.PeerSample("peer-b", 5_000L),
+            ),
+            nowMs = 2_000L,
+        )
+        assertEquals(1, second.effectivePeers)
+        assertEquals(2_000, second.payloadBytesPerSecond)
+    }
+
+    @Test
+    fun peerPayloadSamplerHandlesPeerResetAndBoundsTrackedPeers() {
+        val sampler = PeerPayloadRateTracker(maxTrackedPeers = 2)
+        sampler.sample(
+            listOf(
+                PeerPayloadRateTracker.PeerSample("peer-a", 10_000L),
+                PeerPayloadRateTracker.PeerSample("peer-b", 10_000L),
+            ),
+            nowMs = 1_000L,
+        )
+        val reset = sampler.sample(
+            listOf(
+                PeerPayloadRateTracker.PeerSample("peer-a", 100L),
+                PeerPayloadRateTracker.PeerSample("peer-c", 2_000L),
+                PeerPayloadRateTracker.PeerSample("peer-d", 3_000L),
+            ),
+            nowMs = 2_000L,
+        )
+        // Counter reset and newly connected peers establish a new baseline; no negative rate.
+        assertEquals(0, reset.effectivePeers)
+        assertEquals(0, reset.payloadBytesPerSecond)
+
+        val next = sampler.sample(
+            listOf(
+                PeerPayloadRateTracker.PeerSample("peer-c", 3_500L),
+                PeerPayloadRateTracker.PeerSample("peer-d", 4_000L),
+                PeerPayloadRateTracker.PeerSample("peer-e", 9_000L),
+            ),
+            nowMs = 3_000L,
+        )
+        // Only the two tracked entries from the prior bounded sample can contribute.
+        assertEquals(2, next.effectivePeers)
+        assertEquals(1_500, next.payloadBytesPerSecond)
+    }
+
 }
