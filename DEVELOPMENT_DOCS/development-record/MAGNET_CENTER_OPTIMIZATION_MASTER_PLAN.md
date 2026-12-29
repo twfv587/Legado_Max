@@ -537,3 +537,67 @@
 ```
 
 **维护规则：** 后续磁力中心需求先更新本主计划，再实施代码；每批状态和验收证据同步写回本文件。聊天记录、临时清单或旧版本比较不得取代本文件作为开发依据。
+
+
+---
+
+## 9. 当前代码审查与实施记录（2026-12-29）
+
+### 9.1 本轮基线构建结果
+
+基线提交：`7b1f3deae40476343751408a1e03b97cf81a48d8`
+
+| 检查项 | 结果 | 证据 |
+|---|---|---|
+| Unit Test | 通过 | [run 52455725281](https://github.com/twfv587/Legado_Max/actions/runs/52455725281) |
+| Release S Universal APK | 通过 | [run 52455725252](https://github.com/twfv587/Legado_Max/actions/runs/52455725252)，artifact `releaseS-universal` |
+| Compile Check | 通过 | [run 52455725333](https://github.com/twfv587/Legado_Max/actions/runs/52455725333) 的 Compile Check step |
+| Kotlin Format | 通过 | 同上 Kotlin Format Check step |
+| Android Lint | 未通过 | 同上：29 errors、421 warnings、4 hints；lint baseline 另有 87 条旧记录未再触发 |
+
+Lint 错误集中在 Media3 `UnstableApi` opt-in 和 Compose `LocalContext.current` 资源读取配置感知问题，涉及播放器与主题配置页面，不属于本轮磁力引擎修改。不可通过扩大 lint baseline 掩盖；后续单独核对并修复，避免顺手改动播放器行为。
+
+P0 的自动化与目标 APK 已完成，但真机稳定性验收仍未完成，因此 P0 状态保持“真机待测”，不得宣称整个 P0 已验证。
+
+### 9.2 连接与并发参数审计
+
+基于 `LibreTorrentCore.kt` 与 `MagnetTorrentEngine.kt`：
+
+- Session 明确设置全局连接上限 `connectionsLimit=200`。
+- `CONNECTIONS_PER_TORRENT=40` 与 `UPLOADS_PER_TORRENT=4` 当前仅为常量定义，没有在本分支找到实际应用点；不能将其描述为已经生效的限制。
+- `MAX_PEER_LIST_SIZE=200` 与全局连接上限相同。libtorrent 文档指出已知 Peer 列表通常应明显大于最大连接数；该值可能限制候选 Peer 缓存，但必须结合 Android 内存占用和真实 Peer 发现数据测试后再调整。
+- Session 还设置 `activeDownloads=4`、`activeSeeds=4`、`activeLimit=6`。但当前 Torrent 添加路径主动清除 `AUTO_MANAGED`，App 的实际活跃任务并发由 `MagnetCenterCoordinator` 管理（默认 3）；不能把上述 libtorrent auto-managed 队列数当作 App 的实际并发数。
+- 本轮不直接提高 200 全局连接数，也不随意增加 Peer 缓存；先补齐实际连接/候选 Peer/有效数据的观测，再以真机数据确定预算。
+
+### 9.3 Peer、Tracker 与发现机制审计
+
+- 当前状态快照提供 `numPeers`、`numSeeds`、`numConnections`、`listPeers`、`listSeeds` 和 Torrent 瞬时上下行速率；这些数值不足以判断某个 Peer 是否正在提供有效 Piece。
+- `PEER_CONNECT` / `PEER_DISCONNECTED` 已订阅，但目前主要记录连接方向和 socket 类型；没有形成按 Peer 统计的有效 payload、最后有效数据时间、握手阶段与失败冷却状态。
+- libtorrent4j 2.1.0-38 的 `TorrentHandle.peerInfo()` API 可读取当前 Peer 信息；下一步需核对其字段和 JNI 开销，设计低频采样，不能在每条 Alert 中抓取完整 Peer 列表。
+- Tracker 错误记录包含错误类别与 `timesInRow`，Tracker 回复目前仅作为生命周期事件处理；未发现 App 层独立 per-tracker backoff/nextRetryAt 状态。libtorrent 自身仍有内部 announce 重试调度，因此准确结论是“缺少 App 层独立退避与可观测时间线”，而不是“完全没有退避”。
+- DHT 与 LSD 在 Session 启用；private Torrent 通过 `DISABLE_DHT`、`DISABLE_PEX`、`DISABLE_LSD` 做隔离。TCP 与 uTP 入站/出站均启用。公共 Torrent 的 PEX 实际交换量和各传输协议贡献仍缺少观测证据。
+
+### 9.4 Piece deadline 调度审计与本轮修复
+
+发现：播放 Range 会把合并后的 deadline 集合写入 libtorrent；但切换播放文件、清除播放标记或移除当前播放文件时，部分路径只清空了 App 内存中的请求列表，没有同步清除 native deadline。旧播放位置可能继续占用 Piece picker 优先级。
+
+本轮已在提交 `86278f3b37d87ff82ab7426e06931df8af76fb1d` 修复：
+
+- 新增统一的 `clearPlaybackDeadlinesLocked`。
+- 重新选择播放文件前清除上一会话的 native Piece deadlines。
+- `clearSelection` 释放播放标记时清除 native deadlines。
+- 当前播放文件从 wanted set 移除时同步清除 native deadlines。
+- 只清除播放会话的 Piece deadline 状态，不修改其他文件的 wanted/下载意图。
+
+该修复属于代码已落地，尚待单测、Lint/Compile、APK 和真机回归；不能提前标记为已验证。还需验证播放器退出后普通下载是否恢复公平推进，以及快速切换/Seek 是否出现旧位置请求残留。
+
+### 9.5 下一步执行顺序
+
+1. 对提交 `86278f3` 执行 Unit Test、Compile/Format、Release S Universal 构建；Lint 失败单独定位，不用 baseline 屏蔽。
+2. 让用户对当前 P0 APK 完成最小真机稳定性验收；未完成前不调整高风险连接/Peer 调度参数。
+3. 继续完成 PeerInfo 字段审计，增加低频、可控的 Peer 有效性采样方案与单元测试。
+4. 补齐瞬时速率、窗口平均速率、Torrent 总速率与播放缓冲供给速率的区分；没有可靠数据时显示未知，不推算假 ETA。
+5. 在获得真机基准数据后，才评估 Peer list 200、全局连接 200、任务并发 3 的参数调整。
+6. Tracker App 层退避与 TCP/uTP/PEX 对比实验放在上述观测能力完成之后实施。
+
+本节后续追加每个批次的提交、CI run、测试证据与结论；若新审计推翻旧结论，必须保留变更记录并注明原因。
