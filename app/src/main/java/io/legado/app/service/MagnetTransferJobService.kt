@@ -68,6 +68,7 @@ class MagnetTransferJobService : JobService() {
                     MagnetCenterCoordinator.syncEngineFromStore(
                         this@MagnetTransferJobService,
                         clearSuspend = true,
+                        coalesceIfBusy = true,
                     )
                     MagnetCenterCoordinator.persistRuntime(this@MagnetTransferJobService)
                     if (!MagnetCenterCoordinator.hasActiveWork(
