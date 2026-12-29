@@ -700,7 +700,7 @@ class MagnetCenterViewModel(
             }.coerceIn(0L, download.totalBytes.coerceAtLeast(0L))
             // 下载任务显示文件级速度，不能把同一个 Torrent 总速度复制给每个文件。
             val rate = if (restoring) 0 else runtime?.downloadRateBytesPerSecond ?: 0
-            val eta = if (!restoring && activeDownloadsByResource[resource.id] == 1) {
+            val eta = if (!restoring) {
                 MagnetCenterPolicy.etaSeconds(
                     downloaded,
                     download.totalBytes,
