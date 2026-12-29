@@ -45,6 +45,17 @@
 - 2026-12-28 upload-only 元数据修复（待真机验证）：真机 fab952b 包无 Tracker 资源 trackers=8 后仍 Peer 0.12s reset；Ubuntu 官方磁力对照 Peers 17-20、已知节点 314-387、做种始终 0、仍等待元数据，日志大量 NOT_INTERESTED_UPLOAD_ONLY / upload-to-upload / PROTOCOL_BLOCKED。核对 libtorrent4j 2.1.0-38 源码：SessionManager.download(magnet, dir, flags) 对 parse_magnet_uri 默认 flags（auto_managed|paused|update_subscribe|apply_ip_filter|need_save_resume）做 OR，空 flags 不清默认；但引擎此前只靠 resume() 且去重跳过重复应用，torrent 一旦进入 upload mode（不发 piece/metadata 请求）无人退出，连接被主动断开。修复：添加/恢复显式传 AUTO_MANAGED；每次同步按纯逻辑决策校正 flags——等待元数据/活跃下载确保 auto-managed 并 unset UPLOAD_MODE，用户暂停/宿主挂起/全部完成/失败先 unset AUTO_MANAGED 再 pause（防队列自动 resume 破坏暂停与停止做种），活跃流豁免宿主挂起；已有任务周期同步/nudge 时自动校正。监听端口改随机高位 37000-57010（UPnP/NAT-PMP 已开启）；nudge 诊断补 state/paused/uploadMode/autoManaged/hasMetadata。待真机验证 Ubuntu 与无 Tracker 资源元数据到达、暂停不自动恢复、完成停止做种。
 - 其余事项保持待核查/待修复状态，不得提前标记完成。
 
+## 0.0 开发基线（2026-12-29 用户确认）
+
+- 第一版只保核心闭环：解析/文件列表/直接下载/边下边播/记录续播。
+- 全 App native 崩溃为 P0，优先于其他功能。
+- 同链接速度至少 1 MB/s 量级才算通过（其他 App 3-5 MB/s 为参照）。
+- 完整移植 LibreTorrent 核心，保留三页签与播放器，不再修自研引擎补丁。
+- 合并门槛：真机不闪退 + 速度达标 + 退出播放器继续下载，三项都过才合并 PR #6/#8。
+- 分工：用户真机测并发日志，Muse 改代码盯 CI；方向变更先问用户。
+- 同时任务数用户可选 1-10、默认 3，播放任务优先调度；不做仅 Wi-Fi 下载。
+- 后台继续下载通知、删资源保留外部文件、公共 Tracker 默认开且 private 停 announce、杀进程恢复、失败明确提示重试、完成停止做种。
+
 ## 0.1 LibreTorrent 完整核心移植（2026-12-29，待真机验证）
 
 真机定性 native 崩溃（reason=5 crash_native、status=11，面包屑停在

@@ -1996,6 +1996,7 @@ object MagnetTorrentEngine : MagnetEnginePort {
                 // 头部正文与尾部容器元数据同时保留优先级。
                 prioritizeRangeLocked(
                     task = task,
+                    handle = handle,
                     fileIndex = playbackIndex,
                     start = 0L,
                     length = minOf(storage.fileSize(playbackIndex), 64L * 1024L),

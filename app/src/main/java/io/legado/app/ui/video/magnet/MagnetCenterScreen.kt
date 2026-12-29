@@ -86,6 +86,24 @@ fun MagnetCenterScreen(
                                     viewModel.openDownloadDirectory()
                                 },
                             )
+                            // 同时任务数用户可选 1-10，默认 3；播放任务优先调度。
+                            (1..10).forEach { count ->
+                                DropdownMenuItem(
+                                    text = {
+                                        Text(
+                                            if (count == state.maxConcurrentDownloads) {
+                                                "同时下载 $count 个任务 ✓"
+                                            } else {
+                                                "同时下载 $count 个任务"
+                                            }
+                                        )
+                                    },
+                                    onClick = {
+                                        menuExpanded = false
+                                        viewModel.setMaxConcurrentDownloads(count)
+                                    },
+                                )
+                            }
                             DropdownMenuItem(
                                 text = { Text(stringResource(R.string.magnet_pause_all)) },
                                 onClick = {

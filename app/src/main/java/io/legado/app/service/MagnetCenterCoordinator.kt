@@ -93,6 +93,20 @@ object MagnetCenterCoordinator {
     private const val PREFERENCES = "magnet_download_service"
     private const val KEY_CENTER_IMPORTED = "magnet_center_imported_v1"
     private const val PROGRESS_PERSIST_INTERVAL_MS = 5_000L
+    private const val KEY_MAX_CONCURRENT = "magnet_max_concurrent_downloads"
+    const val DEFAULT_MAX_CONCURRENT = 3
+
+    /** 同时下载任务数：用户可选 1-10，默认 3（2026-12-29 确认）。 */
+    fun maxConcurrentDownloads(context: Context): Int =
+        context.getSharedPreferences(PREFERENCES, Context.MODE_PRIVATE)
+            .getInt(KEY_MAX_CONCURRENT, DEFAULT_MAX_CONCURRENT)
+            .coerceIn(1, 10)
+
+    fun setMaxConcurrentDownloads(context: Context, value: Int) {
+        context.getSharedPreferences(PREFERENCES, Context.MODE_PRIVATE)
+            .edit().putInt(KEY_MAX_CONCURRENT, value.coerceIn(1, 10)).apply()
+        markHostWorkDesired()
+    }
 
     val gateway: MagnetCenterGateway by lazy {
         MagnetCenterRepository(appDb.magnetCenterDao)
@@ -674,6 +688,17 @@ object MagnetCenterCoordinator {
         val allowedAliases = mutableSetOf<String>()
         val resumeDataByResource = gateway.getResumeData()
         val filesById = data.files.associateBy { it.id }
+        // 并发上限调度：播放中任务优先，其余按最近活跃；超上限的
+        // 活跃下载以暂停态进引擎排队，不占连接，轮到时自动恢复。
+        val maxConcurrent = maxConcurrentDownloads(context)
+        val activeResourceIds = data.resources.filter { resource ->
+            data.downloads.any { it.resourceId == resource.id && it.hasActiveIntent }
+        }.sortedWith(
+            compareByDescending<MagnetResourceModel> { resource ->
+                TorrentStreamServer.activeIdentity()?.taskKey in resource.identityAliases
+            }.thenByDescending { it.lastActiveAtMs }
+        ).map { it.id }
+        val queuedResourceIds = activeResourceIds.drop(maxConcurrent).toSet()
         data.resources.forEach { resource ->
             runCatching {
                 val allDownloads = data.downloads.filter { it.resourceId == resource.id }
@@ -743,9 +768,10 @@ object MagnetCenterCoordinator {
                 engine.addMagnet(
                     magnetUri = effectiveResource.magnetUri,
                     saveDirectory = saveDirectory(context, resource),
-                    paused = downloads.isNotEmpty() && downloads.all {
-                        it.desiredPaused || it.isCompleted
-                    },
+                    paused = resource.id in queuedResourceIds ||
+                        (downloads.isNotEmpty() && downloads.all {
+                            it.desiredPaused || it.isCompleted
+                        }),
                     stateUpdatedAtMs = maxOf(
                         resource.updatedAtMs,
                         downloads.maxOfOrNull { it.updatedAtMs } ?: 0L,

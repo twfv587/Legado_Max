@@ -129,6 +129,7 @@ data class MagnetCenterUiState(
     val downloads: List<MagnetDownloadItem> = emptyList(),
     val histories: List<MagnetHistoryItem> = emptyList(),
     val busyKeys: Set<String> = emptySet(),
+    val maxConcurrentDownloads: Int = 3,
     val dialog: MagnetCenterDialog? = null,
 )
 
@@ -151,7 +152,11 @@ class MagnetCenterViewModel(
 ) : ViewModel() {
 
     private val _uiState = MutableStateFlow(
-        MagnetCenterUiState(supportedDevice = MagnetTorrentEngine.isSupportedDevice())
+        MagnetCenterUiState(
+            supportedDevice = MagnetTorrentEngine.isSupportedDevice(),
+            maxConcurrentDownloads =
+                MagnetCenterCoordinator.maxConcurrentDownloads(appContext),
+        )
     )
     val uiState: StateFlow<MagnetCenterUiState> = _uiState.asStateFlow()
 
@@ -326,6 +331,17 @@ class MagnetCenterViewModel(
                     }
                 )
             )
+            refreshRuntime()
+        }
+    }
+
+    fun setMaxConcurrentDownloads(value: Int) {
+        MagnetCenterCoordinator.setMaxConcurrentDownloads(appContext, value)
+        _uiState.update { it.copy(maxConcurrentDownloads = value.coerceIn(1, 10)) }
+        launchBusy("max-concurrent") {
+            withContext(Dispatchers.IO) {
+                MagnetCenterCoordinator.syncEngineFromStore(appContext, clearSuspend = false)
+            }
             refreshRuntime()
         }
     }
