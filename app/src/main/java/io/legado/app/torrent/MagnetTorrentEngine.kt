@@ -247,6 +247,7 @@ object MagnetTorrentEngine : MagnetEnginePort {
             }
         }
         var handle: TorrentHandle? = null
+        var limitsConfiguredHandle: TorrentHandle? = null
         var metadata: Event.MetadataReady? = null
         var nativeMetadataReady: Boolean = false
         /** 元数据确认前未知；private 资源不得参与公共发现或公共 Tracker。 */
@@ -812,6 +813,7 @@ object MagnetTorrentEngine : MagnetEnginePort {
         }
 
         task.handle = null
+        task.limitsConfiguredHandle = null
         task.lastAppliedPauseState = null
         task.lastPauseHandle = null
         task.lastHandleRecoveryAttemptAtMs = now
@@ -2154,13 +2156,21 @@ object MagnetTorrentEngine : MagnetEnginePort {
     private fun applyFilePrioritiesLocked(task: TaskState, handle: TorrentHandle) {
         // 这两个值此前只有常量定义，没有真正下发到 TorrentHandle。
         // 通过 libtorrent4j 2.1.0-38 的 SWIG handle API 设置真实 per-torrent 上限。
-        runCatching {
-            handle.swig().set_max_connections(LibreTorrentCore.Settings.CONNECTIONS_PER_TORRENT)
-            handle.swig().set_max_uploads(LibreTorrentCore.Settings.UPLOADS_PER_TORRENT)
-        }.onFailure { error ->
-            AppLog.putDebug(
-                "[磁力连接预算] 应用单任务连接/上传槽上限失败: ${error.localizedMessage}"
-            )
+        // 同一个 native handle 只设置一次，避免周期同步反复产生 JNI 调用。
+        if (task.limitsConfiguredHandle !== handle) {
+            val applied = runCatching {
+                handle.swig().set_max_connections(
+                    LibreTorrentCore.Settings.CONNECTIONS_PER_TORRENT
+                )
+                handle.swig().set_max_uploads(LibreTorrentCore.Settings.UPLOADS_PER_TORRENT)
+                true
+            }.getOrElse { error ->
+                AppLog.putDebug(
+                    "[磁力连接预算] 应用单任务连接/上传槽上限失败: ${error.localizedMessage}"
+                )
+                false
+            }
+            if (applied) task.limitsConfiguredHandle = handle
         }
         val info = handle.torrentFile() ?: return
         val storage = info.files()
