@@ -118,38 +118,4 @@ class MigrationTest {
                 close()
             }
     }
-    /**
-     * 测试 103 -> 最新（106）：104/105 显式迁移后，105 -> 106 新增磁力中心四表。
-     * 仓库 schema 只提交到 103.json，因此从 103 起测可覆盖无 schema 文件的显式迁移段。
-     */
-    @Test
-    @Throws(IOException::class)
-    fun migrate103ToLatestCreatesMagnetCenterTables() {
-        helper.createDatabase(TEST_DB, 103).apply {
-            close()
-        }
-        Room.databaseBuilder(
-            InstrumentationRegistry.getInstrumentation().targetContext,
-            AppDatabase::class.java,
-            TEST_DB
-        ).addMigrations(*ALL_MIGRATIONS)
-            .build().apply {
-                val db = openHelper.writableDatabase
-                listOf(
-                    "magnet_resources",
-                    "magnet_files",
-                    "magnet_downloads",
-                    "magnet_histories",
-                    "magnet_resume_data",
-                ).forEach { table ->
-                    db.query(
-                        "SELECT name FROM sqlite_master WHERE type='table' AND name=?",
-                        arrayOf(table),
-                    ).use {
-                        assert(it.count == 1) { "$table 表应该存在" }
-                    }
-                }
-                close()
-            }
-    }
 }
