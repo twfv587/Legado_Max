@@ -272,7 +272,6 @@ internal object LibreTorrentCore {
         trackers.distinct().forEach { trackerVector.add(it) }
         params.setTrackers(trackerVector)
         var flags = params.getFlags()
-            .or_(TorrentFlags.OVERRIDE_TRACKERS)
         flags = flags.and_(TorrentFlags.AUTO_MANAGED.inv())
         flags = flags.or_(TorrentFlags.NEED_SAVE_RESUME)
         flags = when (mode) {
