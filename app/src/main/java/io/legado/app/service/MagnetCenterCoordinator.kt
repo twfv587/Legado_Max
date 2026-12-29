@@ -608,24 +608,16 @@ object MagnetCenterCoordinator {
         val resource = data.resourceById(resourceId)
             ?: error("找不到磁力资源")
         val parsed = MagnetLink.parseOrThrow(resource.magnetUri)
+        // 只持久化用户偏好，不在元数据确认前把公共 Tracker 放进 magnet。
+        // private 标记位于 torrent info dict，必须等元数据确认后才能安全决定 announce。
         val extra = parsed.extraParams.filter {
             it.first != MagnetCenterPolicy.PUBLIC_TRACKER_OPT_OUT_KEY
-        } + if (enabled) {
-            emptyList()
-        } else {
-            listOf(
-                MagnetCenterPolicy.PUBLIC_TRACKER_OPT_OUT_KEY to
-                    MagnetCenterPolicy.PUBLIC_TRACKER_OPT_OUT_VALUE
+        } + (
+            MagnetCenterPolicy.PUBLIC_TRACKER_OPT_OUT_KEY to
+                if (enabled) MagnetCenterPolicy.PUBLIC_TRACKER_OPT_IN_VALUE
+                else MagnetCenterPolicy.PUBLIC_TRACKER_OPT_OUT_VALUE
             )
-        }
-        val merged = parsed.copy(
-            trackers = MagnetCenterPolicy.mergeTrackers(
-                existing = parsed.trackers,
-                publicTrackerEnabled = enabled,
-                isPrivate = false,
-            ),
-            extraParams = extra,
-        )
+        val merged = parsed.copy(extraParams = extra)
         val result = addMagnet(context, merged.toMagnetUri(), resumeResource = true)
         withContext(Dispatchers.IO) {
             MagnetTorrentEngine.setPublicTrackers(result.resource.taskKey, enabled)
@@ -634,26 +626,12 @@ object MagnetCenterCoordinator {
     }
 
     /** 默认开启：无自带 tracker 且未关闭的资源自动补公共 tracker 并持久化。 */
-    private fun withDefaultPublicTrackers(resource: MagnetResourceModel): MagnetResourceModel {
-        val parsed = MagnetLink.parse(resource.magnetUri) ?: return resource
-        val optOut = parsed.extraParams.any {
-            it.first == MagnetCenterPolicy.PUBLIC_TRACKER_OPT_OUT_KEY &&
-                it.second == MagnetCenterPolicy.PUBLIC_TRACKER_OPT_OUT_VALUE
-        }
-        if (!MagnetCenterPolicy.shouldUsePublicTrackers(parsed.trackers, optOut, false)) {
-            return resource
-        }
-        if (MagnetCenterPolicy.hasPublicTrackers(parsed.trackers)) return resource
-        return resource.copy(
-            magnetUri = parsed.copy(
-                trackers = MagnetCenterPolicy.mergeTrackers(
-                    existing = parsed.trackers,
-                    publicTrackerEnabled = true,
-                    isPrivate = false,
-                ),
-            ).toMagnetUri(),
-        )
-    }
+    /**
+     * 公共 Tracker 延迟到元数据确认后再加入。磁力链接在元数据到达前无法判断
+     * private 属性，提前 announce 可能泄漏 private info-hash。
+     */
+    private fun withDefaultPublicTrackers(resource: MagnetResourceModel): MagnetResourceModel =
+        resource
 
     /**
      * 把 Room 中的全部资源与 wanted set 同步到引擎。后台宿主每 2 秒调用，
