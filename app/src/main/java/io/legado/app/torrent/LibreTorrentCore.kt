@@ -266,12 +266,13 @@ internal object LibreTorrentCore {
             runCatching { readResumeData(data) }.getOrNull()
         } ?: parseMagnet(magnetUri)
         params.setSave_path(saveDirectory.absolutePath)
-        if (trackers.isNotEmpty()) {
-            val vector = string_vector()
-            trackers.distinct().forEach { vector.add(it) }
-            params.setTrackers(vector)
-        }
+        // Resume Data 可能含旧版本缓存的公共 Tracker；每次恢复都用当前
+        // 已通过隐私策略过滤的 tracker 集合覆盖，空集合也必须明确清空。
+        val trackerVector = string_vector()
+        trackers.distinct().forEach { trackerVector.add(it) }
+        params.setTrackers(trackerVector)
         var flags = params.getFlags()
+            .or_(TorrentFlags.OVERRIDE_TRACKERS)
         flags = flags.and_(TorrentFlags.AUTO_MANAGED.inv())
         flags = flags.or_(TorrentFlags.NEED_SAVE_RESUME)
         flags = when (mode) {
