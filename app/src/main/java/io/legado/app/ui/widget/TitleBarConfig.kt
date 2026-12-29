@@ -559,7 +559,7 @@ private fun TabLayout.applyCapsuleTabs(contentColor: Int) {
         setColor(accent)
     }
     setSelectedTabIndicator(capsule)
-    tabIndicatorGravity = TabLayout.INDICATOR_GRAVITY_STRETCH
+    setSelectedTabIndicatorGravity(TabLayout.INDICATOR_GRAVITY_STRETCH)
     setSelectedTabIndicatorColor(accent)
     val selectedText = if (ColorUtils.calculateLuminance(accent) > 0.5) Color.BLACK else Color.WHITE
     setTabTextColors(
