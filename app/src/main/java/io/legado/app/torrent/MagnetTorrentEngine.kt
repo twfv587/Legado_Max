@@ -170,6 +170,10 @@ object MagnetTorrentEngine : MagnetEnginePort {
         val dhtNodes: Long,
         val downloadRateBytesPerSecond: Int,
         val uploadRateBytesPerSecond: Int,
+        /** 上一采样窗口内实际增加 payload 字节的 Peer 数。 */
+        val effectivePeers: Int = 0,
+        /** 基于 Peer 累计 payload 字节差值计算，不包含协议 chatter。 */
+        val payloadDownloadRateBytesPerSecond: Int = 0,
         val totalWantedDoneBytes: Long,
         val totalWantedBytes: Long,
         val files: List<FileRuntime>,
@@ -248,6 +252,7 @@ object MagnetTorrentEngine : MagnetEnginePort {
         var deadlineRequests: List<PieceDeadlinePlanner.Request> = emptyList()
         var lastDeadlineMap: Map<Int, Int> = emptyMap()
         var lastDeadlineAppliedAtMs: Long = 0L
+        val peerPayloadRateTracker = PeerPayloadRateTracker()
         var lastHandleRecoveryAttemptAtMs: Long = 0L
         var lastHandleRecoveryError: String? = null
         var backgroundSuspended: Boolean = false
@@ -999,6 +1004,24 @@ object MagnetTorrentEngine : MagnetEnginePort {
      */
     override fun runtimeSnapshots(): List<RuntimeSnapshot> = nativeCall { runtimeSnapshotsNative() }
 
+    private fun samplePeerPayloadStats(
+        task: TaskState,
+        handle: TorrentHandle,
+    ): PeerPayloadRateTracker.Snapshot {
+        val peers = runCatching { handle.peerInfo() }.getOrDefault(emptyList())
+        val samples = peers.mapIndexed { index, peer ->
+            PeerPayloadRateTracker.PeerSample(
+                // IP 只作为内存中的短期采样键，不写日志、不持久化、不返回 UI。
+                id = peer.ip().ifBlank { "peer-$index" },
+                downloadedPayloadBytes = peer.totalDownload(),
+            )
+        }
+        return task.peerPayloadRateTracker.sample(
+            peers = samples,
+            nowMs = SystemClock.elapsedRealtime(),
+        )
+    }
+
     private fun runtimeSnapshotsNative(): List<RuntimeSnapshot> {
         val captures = synchronized(lock) {
             tasksByKey.values.map { task ->
@@ -1048,6 +1071,12 @@ object MagnetTorrentEngine : MagnetEnginePort {
             val hasMetadata = capture.hasMetadata || nativeHasMetadata
             fun <T> statusValue(block: () -> T, fallback: T): T =
                 runCatching(block).getOrDefault(fallback)
+            val peerPayloadStats = handle?.let {
+                samplePeerPayloadStats(capture.task, it)
+            } ?: PeerPayloadRateTracker.Snapshot(
+                effectivePeers = 0,
+                payloadBytesPerSecond = 0,
+            )
             val fileProgress = handle
                 ?.takeIf { nativeHasMetadata }
                 ?.let { runCatching { it.fileProgress() }.getOrNull() }
@@ -1103,6 +1132,8 @@ object MagnetTorrentEngine : MagnetEnginePort {
                     status?.let { statusValue({ it.downloadRate() }, 0) } ?: 0,
                 uploadRateBytesPerSecond =
                     status?.let { statusValue({ it.uploadRate() }, 0) } ?: 0,
+                effectivePeers = peerPayloadStats.effectivePeers,
+                payloadDownloadRateBytesPerSecond = peerPayloadStats.payloadBytesPerSecond,
                 totalWantedDoneBytes =
                     status?.let { statusValue({ it.totalWantedDone() }, -1L) }
                         ?.takeIf { it >= 0L } ?: files.sumOf { it.downloadedBytes },
@@ -2090,6 +2121,16 @@ object MagnetTorrentEngine : MagnetEnginePort {
     }
 
     private fun applyFilePrioritiesLocked(task: TaskState, handle: TorrentHandle) {
+        // 这两个值此前只有常量定义，没有真正下发到 TorrentHandle。
+        // 通过 libtorrent4j 2.1.0-38 的 SWIG handle API 设置真实 per-torrent 上限。
+        runCatching {
+            handle.swig().set_max_connections(LibreTorrentCore.Settings.CONNECTIONS_PER_TORRENT)
+            handle.swig().set_max_uploads(LibreTorrentCore.Settings.UPLOADS_PER_TORRENT)
+        }.onFailure { error ->
+            AppLog.putDebug(
+                "[磁力连接预算] 应用单任务连接/上传槽上限失败: ${error.localizedMessage}"
+            )
+        }
         val info = handle.torrentFile() ?: return
         val storage = info.files()
         val priorities = Priority.array(Priority.IGNORE, storage.numFiles())
@@ -2603,6 +2644,13 @@ object MagnetTorrentEngine : MagnetEnginePort {
     private fun onPlaybackStreamStoppedNative(identity: MagnetStreamIdentity) {
         synchronized(lock) {
             val task = findTaskLocked(identity.taskKey)
+            // stop 回调可能来自旧播放器会话；仅当该文件不再是当前活跃流时
+            // 才清理旧 deadline，避免同文件快速重开时误删新会话的优先请求。
+            if (task != null && task.playbackFileIndex == identity.fileIndex &&
+                !isActiveStreamLocked(task, identity.fileIndex)
+            ) {
+                clearPlaybackDeadlinesLocked(task, task.handle)
+            }
             val action = MagnetSuspendPolicy.onStreamStopped(
                 taskExists = task != null,
                 backgroundHostSuspended = backgroundHostSuspended,
