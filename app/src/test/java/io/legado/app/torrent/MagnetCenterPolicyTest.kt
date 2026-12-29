@@ -655,4 +655,28 @@ class MagnetCenterPolicyTest {
         assertEquals(1_500, next.payloadBytesPerSecond)
     }
 
+
+
+    @Test
+    fun filePayloadRateSamplerKeepsDifferentFileSpeedsSeparate() {
+        val sampler = FilePayloadRateTracker()
+        val first = sampler.sample(mapOf(0 to 1_000L, 1 to 5_000L), nowMs = 1_000L)
+        assertEquals(0, first[0])
+        assertEquals(0, first[1])
+
+        val second = sampler.sample(mapOf(0 to 3_000L, 1 to 5_500L), nowMs = 2_000L)
+        assertEquals(2_000, second[0])
+        assertEquals(500, second[1])
+    }
+
+    @Test
+    fun filePayloadRateSamplerResetsBaselineWhenProgressMovesBack() {
+        val sampler = FilePayloadRateTracker()
+        sampler.sample(mapOf(7 to 8_000L), nowMs = 1_000L)
+        val reset = sampler.sample(mapOf(7 to 100L), nowMs = 2_000L)
+        assertEquals(0, reset[7])
+        val next = sampler.sample(mapOf(7 to 600L), nowMs = 3_000L)
+        assertEquals(500, next[7])
+    }
+
 }
