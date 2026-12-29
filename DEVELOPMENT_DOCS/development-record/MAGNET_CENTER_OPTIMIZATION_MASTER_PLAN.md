@@ -601,3 +601,66 @@ P0 的自动化与目标 APK 已完成，但真机稳定性验收仍未完成，
 6. Tracker App 层退避与 TCP/uTP/PEX 对比实验放在上述观测能力完成之后实施。
 
 本节后续追加每个批次的提交、CI run、测试证据与结论；若新审计推翻旧结论，必须保留变更记录并注明原因。
+
+
+---
+
+## 11. 第二批速度优化实施记录（2026-12-29）
+
+本节为当前 Batch 2 的最新执行记录，**覆盖并更新第 9.2–9.5 节中已经过时的“未应用连接上限/Peer 采样未实现/等待 P0 真机后才开始速度代码”等状态**。第 9.1 节记录的基线 CI 结果仍保留为历史证据。
+
+### 11.1 已落地的连接预算与 Peer 缓存
+
+当前代码提交：`d753cfea46da61cee57490780cc208cda0e0cc27`（分支 `feat/magnet-center`）。
+
+- Session 全局连接上限保持 `200`。
+- 每个 Torrent 的连接上限 `40`、上传槽上限 `4` 已通过 libtorrent4j 2.1.0-38 的 `TorrentHandle.swig().set_max_connections/set_max_uploads` 真正应用，不再只是未使用常量。
+- 同一 native handle 只应用一次连接预算；handle 恢复/替换后重新应用，避免周期同步反复产生 JNI 调用。
+- 活跃 Torrent 的 `max_peerlist_size` 从 `200` 调整为 `500`；暂停 Torrent 单独使用 `max_paused_peerlist_size=200`。依据 libtorrent tuning 文档，Peer list 是每 Torrent 的候选节点缓存，应明显大于连接数；500 是内存受限客户端的合理起点，不代表已由真机性能测试证明最优。
+- `tick_interval` 从 1000ms 调整到 libtorrent 默认的 500ms，改善带宽配额调度响应；真机阶段仍需观察 CPU 与耗电。
+- `tracker_backoff=250` 显式固定为 libtorrent 原生默认值。其失败重试采用原生指数退避；本 App 不再叠加第二套强制重试，以免造成 Tracker 请求风暴。
+- 当前最大并发仍由 App Coordinator 管理：默认 3，用户配置范围 1–10；libtorrent 的 `activeDownloads/activeSeeds/activeLimit` 不作为 App 实际并发数。
+- 排队顺序改为“正在播放任务优先，其余按最早激活时间 FIFO”，避免新任务持续插队导致旧任务饥饿。
+
+参考：<https://www.libtorrent.org/reference-Settings.html>、<https://www.libtorrent.org/tuning-ref.html>。
+
+### 11.2 有效 Peer 与真实速度口径
+
+- 新增有界 `PeerPayloadRateTracker`：以 `PeerInfo.totalDownload()` 的相邻采样差值识别上一窗口内真正提供 payload 的 Peer；不把仅连接/仅握手的 Peer 计为有效 Peer。
+- Peer 采样只在存在已连接 Peer 时执行；采样状态仅驻留内存，不持久化 Peer IP。
+- Torrent 总 payload 速度使用 `TorrentStatus.downloadPayloadRate()`，与包含协议开销的总传输速率分开；上传 payload 速度也单独保留。
+- 新增有界 `FilePayloadRateTracker`：用 `fileProgress()` 的相邻采样差值计算文件级速度。下载列表每个文件显示自己的速度，不再把同一 Torrent 总速度复制给多个文件。
+- ETA 改为使用对应文件的文件级速度；速度为 0 或尚无有效采样时不推算 ETA。
+- 等待元数据诊断显示有效 Peer 数和 payload 下载速度。
+- Tracker 错误保留错误类别与连续失败次数；Tracker Reply 额外记录 Tracker 返回的 Peer 数量。仍不记录完整 Tracker URL。
+
+### 11.3 Piece deadline 与播放/下载公平性
+
+- 播放文件切换、清除播放选择、当前播放文件从 wanted set 移除，以及本地流租约停止时，统一清除过期的 native Piece deadlines。
+- 旧播放器 stop 回调不会误删同文件快速重开后的新会话 deadline。
+- 继续保留头部/尾部元数据请求；Seek 会替换旧的 CURRENT 窗口，不再让旧播放位置持续占用 Piece picker 优先级。
+- 新增/扩展单元测试覆盖：Seek 替换旧窗口、HEAD/TAIL 保留、请求 TTL 过期、Piece 范围边界、Peer payload 采样、文件级速度独立计算、计数器回退，以及连接/缓存/调度预算。
+
+### 11.4 未盲目调整的网络参数
+
+- DHT/LSD 继续启用；private Torrent 仍然禁用 DHT/PEX/LSD，并隔离公共 Tracker。
+- PEX 保持 libtorrent 默认行为（单 Peer 的 PEX 接收上限使用原生默认值）；目前没有足够真机证据支持提高 PEX 接收上限。
+- TCP 与 uTP 入站/出站均保持启用；不预设哪一种协议更快，真机阶段再根据连接成功率、有效 Peer 和 payload 吞吐比较。
+- `request_queue_time` 等请求队列参数不做无数据依据的激进缩短；播放优先级由 Piece deadline 窗口处理。
+- 不提高 Session 全局连接上限 200；单 Torrent 40 与全局 200 共同形成连接预算。
+
+### 11.5 自动化验证与用户测试门禁
+
+本轮代码提交 `d753cfea46da61cee57490780cc208cda0e0cc27` 的 CI：
+
+| 检查项 | 当前结果 | Run |
+|---|---|---|
+| JVM Unit Test（含新增测试） | 通过 | [52460373605](https://github.com/twfv587/Legado_Max/actions/runs/52460373605) |
+| Compile Check | 通过 | [52460373663](https://github.com/twfv587/Legado_Max/actions/runs/52460373663) |
+| Kotlin Format | 通过 | [52460373663](https://github.com/twfv587/Legado_Max/actions/runs/52460373663) |
+| Android Lint | 运行中 | [52460373663](https://github.com/twfv587/Legado_Max/actions/runs/52460373663) |
+| Release S Universal APK | 运行中 | [52460373641](https://github.com/twfv587/Legado_Max/actions/runs/52460373641) |
+
+用户已明确要求：**先完成速度优化，再统一进行真机测试**。因此本轮暂不要求用户安装中间 APK，也不把自动化通过等同于真机速度达标。待 Batch 2 代码收尾、Lint/构建结论明确后，再统一交付测试包；P0 稳定性与速度目标仍需在同一轮真机测试中验证。
+
+Batch 2 当前状态：**代码已落地，JVM 单测/Compile/Format 通过，Lint 与 APK 待完成，真机性能验收待用户统一测试**。
