@@ -180,6 +180,8 @@ object MagnetTorrentEngine : MagnetEnginePort {
         val nativeHasMetadata: Boolean = false,
         /** 后台宿主已停止、torrent 被挂起：此时 Peers 为 0 不代表资源无做种。 */
         val backgroundSuspended: Boolean = false,
+        /** 元数据确认后才有值；private 资源必须禁止公共 announce/discovery。 */
+        val isPrivate: Boolean? = null,
     )
 
     /** 元数据等待页的只读诊断快照；数值来自 libtorrent 当前状态，不做估算。 */
@@ -899,6 +901,7 @@ object MagnetTorrentEngine : MagnetEnginePort {
         val trackerCount: Int,
         val recoveryError: String?,
         val backgroundSuspended: Boolean,
+        val isPrivate: Boolean?,
     )
 
     private fun cachedFileLocked(task: TaskState, fileIndex: Int): TorrentFile? =
@@ -979,6 +982,7 @@ object MagnetTorrentEngine : MagnetEnginePort {
         val recoveryError: String?,
         val backgroundSuspended: Boolean,
         val nativeMetadataReady: Boolean,
+        val isPrivate: Boolean?,
     )
 
     private data class WantedStateSnapshot(
@@ -1019,6 +1023,7 @@ object MagnetTorrentEngine : MagnetEnginePort {
                     recoveryError = task.lastHandleRecoveryError,
                     backgroundSuspended = task.backgroundSuspended,
                     nativeMetadataReady = task.nativeMetadataReady,
+                    isPrivate = task.isPrivate,
                 )
             }
         }
@@ -1110,6 +1115,7 @@ object MagnetTorrentEngine : MagnetEnginePort {
                 recoveryError = capture.recoveryError,
                 backgroundSuspended = capture.backgroundSuspended,
                 nativeHasMetadata = capture.nativeMetadataReady || nativeHasMetadata,
+                isPrivate = capture.task.isPrivate,
             )
         }
     }
