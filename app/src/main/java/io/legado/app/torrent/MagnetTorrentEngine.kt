@@ -2804,7 +2804,7 @@ object MagnetTorrentEngine : MagnetEnginePort {
             manager = sessionManager
             tasksByKey.clear()
             aliasToTaskKey.clear()
-            sessionAdds.clear()
+            // pending add 保留到 ADD_TORRENT alert 到达，由未知任务分支移除 orphan。
             current
         }
         handles.filter { it.isValid() }.forEach { handle ->
@@ -2827,7 +2827,8 @@ object MagnetTorrentEngine : MagnetEnginePort {
     }
 
     private fun removeTaskLocked(task: TaskState) {
-        sessionAdds.abort(task.taskKey)
+        // 不在删除时 abort 尚未完成的 async_add_torrent：保留 alias 去重锁，
+        // 直到 ADD_TORRENT alert 到达后清理/接管，避免立即重加造成重复 native add。
         tasksByKey.entries.removeAll { it.value === task }
         aliasToTaskKey.entries.removeAll { it.value == task.taskKey }
     }
