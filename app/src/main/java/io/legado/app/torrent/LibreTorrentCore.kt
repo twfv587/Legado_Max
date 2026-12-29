@@ -15,6 +15,7 @@ import org.libtorrent4j.TorrentFlags
 import org.libtorrent4j.swig.add_torrent_params
 import org.libtorrent4j.swig.bdecode_node
 import org.libtorrent4j.swig.error_code
+import org.libtorrent4j.swig.int_vector
 import org.libtorrent4j.swig.libtorrent
 import org.libtorrent4j.swig.settings_pack
 import org.libtorrent4j.swig.string_vector
@@ -271,6 +272,9 @@ internal object LibreTorrentCore {
         val trackerVector = string_vector()
         trackers.distinct().forEach { trackerVector.add(it) }
         params.setTrackers(trackerVector)
+        // Resume Data 的旧 tiers 可能仍对应已过滤的公共 Tracker，清空后让
+        // libtorrent 将当前 Tracker 列表按默认 tier 重新处理。
+        params.setTracker_tiers(int_vector())
         var flags = params.getFlags()
         flags = flags.and_(TorrentFlags.AUTO_MANAGED.inv())
         flags = flags.or_(TorrentFlags.NEED_SAVE_RESUME)
