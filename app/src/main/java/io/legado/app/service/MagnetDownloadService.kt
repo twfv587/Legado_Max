@@ -75,6 +75,7 @@ class MagnetDownloadService : BaseService() {
                         MagnetCenterCoordinator.syncEngineFromStore(
                             this@MagnetDownloadService,
                             clearSuspend = true,
+                            coalesceIfBusy = true,
                         )
                         MagnetCenterCoordinator.persistRuntime(this@MagnetDownloadService)
                     }
