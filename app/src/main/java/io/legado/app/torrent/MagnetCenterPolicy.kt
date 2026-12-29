@@ -395,3 +395,61 @@ internal object MagnetCenterPolicy {
         }
     }
 }
+
+
+/**
+ * 将 libtorrent PeerInfo 的累计 payload 字节转换为采样窗口内的有效 Peer 与吞吐。
+ * totalDownload 是 Peer 级 payload 计数，不包含协议 chatter；不使用 downSpeed，
+ * 因为后者包含协议消息，不能作为有效文件数据速度。
+ *
+ * 仅保存最多 maxTrackedPeers 个 peer key，采样状态只存在内存中，不持久化 IP。
+ */
+internal class PeerPayloadRateTracker(
+    private val maxTrackedPeers: Int = 200,
+) {
+    data class PeerSample(
+        val id: String,
+        val downloadedPayloadBytes: Long,
+    )
+
+    data class Snapshot(
+        val effectivePeers: Int,
+        val payloadBytesPerSecond: Int,
+    )
+
+    private data class PreviousSample(val downloadedPayloadBytes: Long)
+
+    private val previous = LinkedHashMap<String, PreviousSample>()
+    private var lastSampleAtMs: Long = 0L
+
+    fun sample(peers: Collection<PeerSample>, nowMs: Long): Snapshot {
+        val elapsedMs = if (lastSampleAtMs > 0L && nowMs > lastSampleAtMs) {
+            nowMs - lastSampleAtMs
+        } else {
+            0L
+        }
+        var effectivePeers = 0
+        var downloadedDelta = 0L
+        val next = LinkedHashMap<String, PreviousSample>()
+        peers.asSequence().take(maxTrackedPeers.coerceAtLeast(1)).forEachIndexed { index, peer ->
+            val key = peer.id.ifBlank { "unknown-$index" }
+            val currentBytes = peer.downloadedPayloadBytes.coerceAtLeast(0L)
+            val oldBytes = previous[key]?.downloadedPayloadBytes
+            if (elapsedMs > 0L && oldBytes != null && currentBytes > oldBytes) {
+                effectivePeers++
+                downloadedDelta = (downloadedDelta + (currentBytes - oldBytes))
+                    .coerceAtMost(Long.MAX_VALUE / 1_000L)
+            }
+            next[key] = PreviousSample(currentBytes)
+        }
+        previous.clear()
+        previous.putAll(next)
+        lastSampleAtMs = nowMs
+        val rate = if (elapsedMs > 0L) {
+            (downloadedDelta * 1_000L / elapsedMs).coerceAtMost(Int.MAX_VALUE.toLong()).toInt()
+        } else {
+            0
+        }
+        return Snapshot(effectivePeers, rate)
+    }
+}
