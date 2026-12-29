@@ -120,4 +120,87 @@ class MagnetStreamIdentityTest {
         assertTrue(deadlines.containsKey(999))
         assertTrue(deadlines.containsKey(0))
     }
+
+
+    @Test
+    fun `seek replaces stale current window but preserves head and tail`() {
+        val head = PieceDeadlinePlanner.Request(
+            bucket = PieceDeadlinePlanner.Bucket.HEAD,
+            firstPiece = 0,
+            lastPiece = 0,
+            baseDeadlineMs = 5_000,
+            expiresAtMs = 40_000L,
+        )
+        val tail = PieceDeadlinePlanner.Request(
+            bucket = PieceDeadlinePlanner.Bucket.TAIL,
+            firstPiece = 999,
+            lastPiece = 999,
+            baseDeadlineMs = 5_000,
+            expiresAtMs = 40_000L,
+        )
+        val oldSeek = PieceDeadlinePlanner.Request(
+            bucket = PieceDeadlinePlanner.Bucket.CURRENT,
+            firstPiece = 100,
+            lastPiece = 100,
+            baseDeadlineMs = 0,
+            expiresAtMs = 40_000L,
+        )
+        val first = PieceDeadlinePlanner.plan(
+            request = oldSeek,
+            fileFirstPiece = 0,
+            fileLastPiece = 999,
+            nowMs = 10_000L,
+            existing = listOf(head, tail),
+        )
+        val newSeek = PieceDeadlinePlanner.Request(
+            bucket = PieceDeadlinePlanner.Bucket.CURRENT,
+            firstPiece = 400,
+            lastPiece = 400,
+            baseDeadlineMs = 0,
+            expiresAtMs = 0L,
+        )
+        val afterSeek = PieceDeadlinePlanner.plan(
+            request = newSeek,
+            fileFirstPiece = 0,
+            fileLastPiece = 999,
+            nowMs = 11_000L,
+            existing = first,
+        )
+        val deadlines = PieceDeadlinePlanner.deadlines(afterSeek, nowMs = 11_000L)
+
+        assertFalse(deadlines.containsKey(100))
+        assertTrue(deadlines.containsKey(400))
+        assertTrue(deadlines.containsKey(0))
+        assertTrue(deadlines.containsKey(999))
+    }
+
+    @Test
+    fun `deadline planner expires stale requests and clamps to file boundaries`() {
+        val expired = PieceDeadlinePlanner.Request(
+            bucket = PieceDeadlinePlanner.Bucket.CURRENT,
+            firstPiece = 20,
+            lastPiece = 25,
+            baseDeadlineMs = 0,
+            expiresAtMs = 1_000L,
+        )
+        val next = PieceDeadlinePlanner.plan(
+            request = PieceDeadlinePlanner.Request(
+                bucket = PieceDeadlinePlanner.Bucket.CURRENT,
+                firstPiece = 98,
+                lastPiece = 99,
+                baseDeadlineMs = 0,
+                expiresAtMs = 0L,
+            ),
+            fileFirstPiece = 100,
+            fileLastPiece = 105,
+            nowMs = 2_000L,
+            existing = listOf(expired),
+        )
+        val deadlines = PieceDeadlinePlanner.deadlines(next, nowMs = 2_000L)
+
+        assertTrue(deadlines.keys.all { it in 100..105 })
+        assertFalse(deadlines.containsKey(20))
+        assertFalse(deadlines.containsKey(25))
+    }
+
 }
