@@ -437,8 +437,12 @@ internal class PeerPayloadRateTracker(
             val oldBytes = previous[key]?.downloadedPayloadBytes
             if (elapsedMs > 0L && oldBytes != null && currentBytes > oldBytes) {
                 effectivePeers++
-                downloadedDelta = (downloadedDelta + (currentBytes - oldBytes))
-                    .coerceAtMost(Long.MAX_VALUE / 1_000L)
+                val delta = currentBytes - oldBytes
+                downloadedDelta = if (Long.MAX_VALUE - downloadedDelta < delta) {
+                    Long.MAX_VALUE / 1_000L
+                } else {
+                    (downloadedDelta + delta).coerceAtMost(Long.MAX_VALUE / 1_000L)
+                }
             }
             next[key] = PreviousSample(currentBytes)
         }
