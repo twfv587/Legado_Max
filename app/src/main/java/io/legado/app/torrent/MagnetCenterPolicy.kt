@@ -482,7 +482,9 @@ internal class FilePayloadRateTracker(
             val old = previous[index]
             val delta = if (elapsedMs > 0L && old != null && current > old) current - old else 0L
             val rate = if (delta > 0L) {
-                (delta * 1_000L / elapsedMs).coerceAtMost(Int.MAX_VALUE.toLong()).toInt()
+                (delta.toDouble() * 1_000.0 / elapsedMs.toDouble())
+                    .coerceAtMost(Int.MAX_VALUE.toDouble())
+                    .toInt()
             } else {
                 0
             }
