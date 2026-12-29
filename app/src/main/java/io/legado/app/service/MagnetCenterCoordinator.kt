@@ -682,15 +682,15 @@ object MagnetCenterCoordinator {
         val allowedAliases = mutableSetOf<String>()
         val resumeDataByResource = gateway.getResumeData()
         val filesById = data.files.associateBy { it.id }
-        // 并发上限调度：播放中任务优先，其余按最近活跃；超上限的
-        // 活跃下载以暂停态进引擎排队，不占连接，轮到时自动恢复。
+        // 并发上限调度：播放中任务优先，其余按最早激活时间 FIFO；
+        // 避免新任务持续插队导致旧任务长期饿死。超上限任务暂停排队。
         val maxConcurrent = maxConcurrentDownloads(context)
         val activeResourceIds = data.resources.filter { resource ->
             data.downloads.any { it.resourceId == resource.id && it.hasActiveIntent }
         }.sortedWith(
             compareByDescending<MagnetResourceModel> { resource ->
                 TorrentStreamServer.activeIdentity()?.taskKey in resource.identityAliases
-            }.thenByDescending { it.lastActiveAtMs }
+            }.thenBy { it.lastActiveAtMs }
         ).map { it.id }
         val queuedResourceIds = activeResourceIds.drop(maxConcurrent).toSet()
         data.resources.forEach { resource ->
