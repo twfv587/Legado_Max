@@ -200,6 +200,7 @@ object MagnetTorrentEngine : MagnetEnginePort {
         val announcingToTrackers: Boolean,
         val recoveryError: String? = null,
         val backgroundSuspended: Boolean = false,
+        val isPrivate: Boolean? = null,
     )
 
     private class WantedState(
@@ -855,6 +856,7 @@ object MagnetTorrentEngine : MagnetEnginePort {
                 trackerCount = task.parsed.trackers.size,
                 recoveryError = task.lastHandleRecoveryError,
                 backgroundSuspended = task.backgroundSuspended,
+                isPrivate = task.isPrivate,
             )
         }
         val handleValid = snapshot.handle
@@ -886,6 +888,7 @@ object MagnetTorrentEngine : MagnetEnginePort {
                 status?.let { statusValue({ it.announcingToTrackers() }, false) } ?: false,
             recoveryError = snapshot.recoveryError,
             backgroundSuspended = snapshot.backgroundSuspended,
+            isPrivate = snapshot.isPrivate,
         )
     }
 
@@ -1475,16 +1478,20 @@ object MagnetTorrentEngine : MagnetEnginePort {
 
     private fun applyPublicTrackerPolicyLocked(task: TaskState, handle: TorrentHandle) {
         val isPrivate = task.isPrivate ?: return
+        val announcePublic = MagnetCenterPolicy.shouldAnnouncePublicTrackers(
+            isPrivate = task.isPrivate,
+            enabled = task.publicTrackerEnabled,
+        )
         val current = runCatching { handle.trackers().map { it.url() } }.getOrNull() ?: return
         val merged = MagnetCenterPolicy.mergeTrackers(
             existing = current,
-            publicTrackerEnabled = task.publicTrackerEnabled,
+            publicTrackerEnabled = announcePublic,
             isPrivate = isPrivate,
         )
         if (merged != current) {
             runCatching {
                 handle.replaceTrackers(merged.map { AnnounceEntry(it) })
-                if (!isPrivate && task.publicTrackerEnabled) handle.forceReannounce()
+                if (announcePublic) handle.forceReannounce()
             }.onFailure { error ->
                 AppLog.put(
                     "[磁力网络诊断] 应用 Tracker 隐私策略失败：task=${task.taskKey}",
