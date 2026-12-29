@@ -78,12 +78,17 @@ class LibreTorrentCoreTest {
     }
 
     @Test
-    fun settingsMatchLibreTorrentDefaults() {
+    fun settingsUseDocumentedMobileTorrentBudgets() {
         assertEquals(4, LibreTorrentCore.Settings.ACTIVE_DOWNLOADS)
         assertEquals(4, LibreTorrentCore.Settings.ACTIVE_SEEDS)
         assertEquals(6, LibreTorrentCore.Settings.ACTIVE_LIMIT)
         assertEquals(200, LibreTorrentCore.Settings.CONNECTIONS_LIMIT)
         assertEquals(40, LibreTorrentCore.Settings.CONNECTIONS_PER_TORRENT)
+        assertEquals(4, LibreTorrentCore.Settings.UPLOADS_PER_TORRENT)
+        assertEquals(500, LibreTorrentCore.Settings.MAX_PEER_LIST_SIZE)
+        assertEquals(200, LibreTorrentCore.Settings.MAX_PAUSED_PEER_LIST_SIZE)
+        assertEquals(500, LibreTorrentCore.Settings.TICK_INTERVAL_MS)
+        assertEquals(250, LibreTorrentCore.Settings.TRACKER_BACKOFF)
         assertEquals(5_000, LibreTorrentCore.Settings.ALERT_QUEUE_SIZE)
         assertEquals(10_000L, LibreTorrentCore.Settings.SAVE_RESUME_INTERVAL_MS)
         assertEquals(
