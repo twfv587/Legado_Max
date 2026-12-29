@@ -54,8 +54,13 @@ internal object LibreTorrentCore {
         const val UPLOADS_PER_TORRENT = 4
         // libtorrent 原生指数退避默认值；显式固定，避免上游默认变化导致 Tracker 重试风暴。
         const val TRACKER_BACKOFF = 250
-        const val MAX_PEER_LIST_SIZE = 200
-        const val TICK_INTERVAL_MS = 1_000
+        // 500 follows libtorrent's mobile tuning guidance; 200 was too close to
+        // the 40-connection per-torrent cap and could evict useful discovery candidates.
+        const val MAX_PEER_LIST_SIZE = 500
+        // Paused torrents retain fewer candidates to bound idle memory.
+        const val MAX_PAUSED_PEER_LIST_SIZE = 200
+        // libtorrent's 500 ms default gives more responsive bandwidth scheduling than 1 s.
+        const val TICK_INTERVAL_MS = 500
         const val INACTIVITY_TIMEOUT_S = 60
         const val ALERT_QUEUE_SIZE = 5_000
         const val PORT_RANGE_FIRST = 37_000
@@ -85,6 +90,10 @@ internal object LibreTorrentCore {
         activeLimit(Settings.ACTIVE_LIMIT)
         connectionsLimit(Settings.CONNECTIONS_LIMIT)
         maxPeerlistSize(Settings.MAX_PEER_LIST_SIZE)
+        swig().set_int(
+            settings_pack.int_types.max_paused_peerlist_size.swigValue(),
+            Settings.MAX_PAUSED_PEER_LIST_SIZE,
+        )
         swig().set_int(
             settings_pack.int_types.tracker_backoff.swigValue(),
             Settings.TRACKER_BACKOFF,
