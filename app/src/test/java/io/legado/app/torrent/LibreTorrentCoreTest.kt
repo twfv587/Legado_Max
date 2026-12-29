@@ -7,6 +7,8 @@ import org.junit.Test
 import java.util.concurrent.CopyOnWriteArrayList
 import java.util.concurrent.CountDownLatch
 import java.util.concurrent.TimeUnit
+import java.util.concurrent.TimeoutException
+import java.util.concurrent.atomic.AtomicBoolean
 
 class LibreTorrentCoreTest {
 
@@ -46,6 +48,33 @@ class LibreTorrentCoreTest {
         gate.countDown()
         assertTrue(done.await(5, TimeUnit.SECONDS))
         assertEquals(listOf("gate", "critical", "diagnostic"), order)
+    }
+
+    @Test
+    fun timedOutQueuedNativeCallIsRemovedBeforeExecution() {
+        val executor = LibreTorrentCore.NativeExecutor()
+        val gate = CountDownLatch(1)
+        val entered = CountDownLatch(1)
+        val lateCallExecuted = AtomicBoolean(false)
+
+        executor.execute {
+            entered.countDown()
+            gate.await(5, TimeUnit.SECONDS)
+        }
+        assertTrue(entered.await(2, TimeUnit.SECONDS))
+
+        val error = runCatching {
+            executor.call(50L) {
+                lateCallExecuted.set(true)
+                "late"
+            }
+        }.exceptionOrNull()
+
+        assertTrue(error is TimeoutException)
+        gate.countDown()
+        // The worker must skip the cancelled FutureTask after the blocking operation exits.
+        Thread.sleep(100L)
+        assertFalse(lateCallExecuted.get())
     }
 
     @Test
