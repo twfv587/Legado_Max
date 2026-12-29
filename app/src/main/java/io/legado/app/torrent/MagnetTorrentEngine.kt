@@ -174,8 +174,11 @@ object MagnetTorrentEngine : MagnetEnginePort {
         val uploadRateBytesPerSecond: Int,
         /** 上一采样窗口内实际增加 payload 字节的 Peer 数。 */
         val effectivePeers: Int = 0,
-        /** 基于 Peer 累计 payload 字节差值计算，不包含协议 chatter。 */
+        /** libtorrent TorrentStatus 的 payload-only 总下载速度，不含协议 chatter。 */
         val payloadDownloadRateBytesPerSecond: Int = 0,
+        /** 按 Peer 累计 payload 差值独立求和，用于与 native 总 payload 速率交叉诊断。 */
+        val peerPayloadDownloadRateBytesPerSecond: Int = 0,
+        val payloadUploadRateBytesPerSecond: Int = 0,
         val totalWantedDoneBytes: Long,
         val totalWantedBytes: Long,
         val files: List<FileRuntime>,
@@ -1144,7 +1147,11 @@ object MagnetTorrentEngine : MagnetEnginePort {
                 uploadRateBytesPerSecond =
                     status?.let { statusValue({ it.uploadRate() }, 0) } ?: 0,
                 effectivePeers = peerPayloadStats.effectivePeers,
-                payloadDownloadRateBytesPerSecond = peerPayloadStats.payloadBytesPerSecond,
+                payloadDownloadRateBytesPerSecond =
+                    status?.let { statusValue({ it.downloadPayloadRate() }, 0) } ?: 0,
+                peerPayloadDownloadRateBytesPerSecond = peerPayloadStats.payloadBytesPerSecond,
+                payloadUploadRateBytesPerSecond =
+                    status?.let { statusValue({ it.uploadPayloadRate() }, 0) } ?: 0,
                 totalWantedDoneBytes =
                     status?.let { statusValue({ it.totalWantedDone() }, -1L) }
                         ?.takeIf { it >= 0L } ?: files.sumOf { it.downloadedBytes },
