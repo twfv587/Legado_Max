@@ -457,3 +457,41 @@ internal class PeerPayloadRateTracker(
         return Snapshot(effectivePeers, rate)
     }
 }
+
+
+/**
+ * 按文件累计进度差值计算文件级下载速度，避免把 Torrent 总速度复制给每个文件。
+ * 采样表只保留当前 wanted 文件，文件数量有上限，进度回退时重新建立基线。
+ */
+internal class FilePayloadRateTracker(
+    private val maxTrackedFiles: Int = 512,
+) {
+    private val previous = LinkedHashMap<Int, Long>()
+    private var lastSampleAtMs: Long = 0L
+
+    fun sample(downloadedBytesByFile: Map<Int, Long>, nowMs: Long): Map<Int, Int> {
+        val elapsedMs = if (lastSampleAtMs > 0L && nowMs > lastSampleAtMs) {
+            nowMs - lastSampleAtMs
+        } else {
+            0L
+        }
+        val next = LinkedHashMap<Int, Long>()
+        val rates = LinkedHashMap<Int, Int>()
+        downloadedBytesByFile.entries.take(maxTrackedFiles.coerceAtLeast(1)).forEach { (index, raw) ->
+            val current = raw.coerceAtLeast(0L)
+            val old = previous[index]
+            val delta = if (elapsedMs > 0L && old != null && current > old) current - old else 0L
+            val rate = if (delta > 0L) {
+                (delta * 1_000L / elapsedMs).coerceAtMost(Int.MAX_VALUE.toLong()).toInt()
+            } else {
+                0
+            }
+            next[index] = current
+            rates[index] = rate
+        }
+        previous.clear()
+        previous.putAll(next)
+        lastSampleAtMs = nowMs
+        return rates
+    }
+}
