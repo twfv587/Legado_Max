@@ -641,13 +641,13 @@ object MagnetCenterCoordinator {
         context: Context,
         clearSuspend: Boolean,
         includeResourceId: String? = null,
+        coalesceIfBusy: Boolean = false,
     ): MagnetCenterData {
-        // 后台 2 秒周期同步可能与前台 add/play/pause 入口同时触发。
+        // 后台 2 秒周期同步可能与前台 add/play/pause 入口同时触发.
         // 周期请求遇到正在执行的同步时直接合并到当前轮，避免 Mutex 等待队列
         // 堆积；显式恢复或指定资源的前台请求必须等待并执行，不能被节流丢弃。
-        val forceSync = clearSuspend || includeResourceId != null
         if (!syncMutex.tryLock()) {
-            if (!forceSync) return gateway.getData()
+            if (coalesceIfBusy) return gateway.getData()
             return syncMutex.withLock {
                 withContext(Dispatchers.IO) {
                     syncEngineFromStoreLocked(context, clearSuspend, includeResourceId)
