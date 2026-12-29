@@ -2857,4 +2857,5 @@
     <string name="surface_follow_theme">跟随主题</string>
     <string name="surface_preview">效果预览</string>
     <string name="surface_container_preview">页面容器预览</string>
+    <string name="magnet_diagnostics">Peer %1$d（做种 %2$d）· 已知节点 %3$d · 有效 Peer %7$d · DHT %4$d · Tracker %5$d · 有效下载 %6$s</string>
 </resources>
