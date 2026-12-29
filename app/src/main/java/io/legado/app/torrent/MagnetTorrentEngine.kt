@@ -384,6 +384,16 @@ object MagnetTorrentEngine : MagnetEnginePort {
                         AlertType.TRACKER_REPLY -> "Tracker 回复"
                         else -> null
                     }
+                    val sessionDiagnosticKind = when (snapshot.type) {
+                        AlertType.DHT_BOOTSTRAP -> "DHT 引导"
+                        AlertType.DHT_ERROR -> "DHT 错误"
+                        else -> null
+                    }
+                    if (sessionDiagnosticKind != null &&
+                        !shouldLogSessionDiagnostic(sessionDiagnosticKind)
+                    ) {
+                        return
+                    }
                     if (diagnosticKind != null &&
                         !shouldLogTaskDiagnostic(
                             snapshot.infoHash,
@@ -405,7 +415,7 @@ object MagnetTorrentEngine : MagnetEnginePort {
                     ) {
                         return
                     }
-                    if (diagnosticKind != null) {
+                    if (diagnosticKind != null || sessionDiagnosticKind != null) {
                         nativeExecutor.postDiagnostic { handleAlert(snapshot, generation) }
                     } else {
                         nativeExecutor.postCritical { handleAlert(snapshot, generation) }
@@ -425,7 +435,7 @@ object MagnetTorrentEngine : MagnetEnginePort {
                     "[磁力网络诊断] BT 会话已启动（LibreTorrent 核心，非 auto-managed）" +
                         "pid=${Process.myPid()}, listenPort=$listenPort, " +
                         "announceAllTrackers=true, announceAllTiers=true, " +
-                        "dhtBootstrap=ip+hostname, alertQueue=5000"
+                        "dhtBootstrap=ipv4-fallback, alertQueue=5000"
                 )
                 sessionManager = manager
                 alertListener = listener
@@ -675,7 +685,7 @@ object MagnetTorrentEngine : MagnetEnginePort {
             (task.wantedFiles.isNotEmpty() &&
                 task.wantedFiles.values.all { it.desiredPaused || it.completed }) ->
             LibreTorrentCore.AddMode.PAUSED
-        task.wantedFiles.isEmpty() -> LibreTorrentCore.AddMode.PREVIEW
+        task.wantedFiles.isEmpty() -> LibreTorrentCore.AddMode.METADATA
         else -> LibreTorrentCore.AddMode.DOWNLOAD
     }
 
@@ -1527,6 +1537,25 @@ object MagnetTorrentEngine : MagnetEnginePort {
                 diagnosticLogTimes[logKey] = now
                 true
             }
+        }
+    }
+
+    /** DHT bootstrap/error 是 session 级 alert，没有 info-hash，按事件类型节流。 */
+    private fun shouldLogSessionDiagnostic(
+        kind: String,
+        intervalMs: Long = 30_000L,
+    ): Boolean = synchronized(lock) {
+        val key = "session:$kind"
+        val now = SystemClock.elapsedRealtime()
+        if (diagnosticLogTimes.size > 256) {
+            diagnosticLogTimes.entries.removeAll { now - it.value > 60_000L }
+        }
+        val last = diagnosticLogTimes[key] ?: 0L
+        if (!MagnetCenterPolicy.shouldLogDiagnostic(last, now, intervalMs)) {
+            false
+        } else {
+            diagnosticLogTimes[key] = now
+            true
         }
     }
 
@@ -2531,7 +2560,6 @@ object MagnetTorrentEngine : MagnetEnginePort {
         if (decision.clearAutoManaged && hasFlag(TorrentFlags.AUTO_MANAGED)) {
             runCatching { handle.unsetFlags(TorrentFlags.AUTO_MANAGED) }
         }
-        val preview = addModeLocked(task) == LibreTorrentCore.AddMode.PREVIEW
         if (decision.shouldPause) {
             // 上游 doPause：清 AUTO_MANAGED 后 pause，再清
             // STOP_WHEN_READY 并保存 resume。
@@ -2546,19 +2574,12 @@ object MagnetTorrentEngine : MagnetEnginePort {
             // upload mode 不发 piece/metadata 请求，连接会被主动断开
             // （NOT_INTERESTED_UPLOAD_ONLY），元数据永不到达；等待元数据
             // 与活跃下载时必须明确退出，且永不主动设置该 flag。
-            if (preview) {
-                // 上游 fetchMagnet preview：只取元数据不下 piece，
-                // 元数据到达后 STOP_WHEN_READY 自动暂停。
-                if (!hasFlag(TorrentFlags.UPLOAD_MODE)) {
-                    runCatching { handle.setFlags(TorrentFlags.UPLOAD_MODE) }
-                }
-                if (!hasFlag(TorrentFlags.STOP_WHEN_READY)) {
-                    runCatching { handle.setFlags(TorrentFlags.STOP_WHEN_READY) }
-                }
-            } else if (hasFlag(TorrentFlags.STOP_WHEN_READY)) {
+            // 等待元数据也必须保持普通 peer 请求模式；STOP_WHEN_READY /
+            // UPLOAD_MODE 只适用于独立的临时元数据抓取，不适用于常驻任务。
+            if (hasFlag(TorrentFlags.STOP_WHEN_READY)) {
                 runCatching { handle.unsetFlags(TorrentFlags.STOP_WHEN_READY) }
             }
-            if (!preview && decision.clearUploadMode &&
+            if (decision.clearUploadMode &&
                 hasFlag(TorrentFlags.UPLOAD_MODE)
             ) {
                 runCatching { handle.unsetFlags(TorrentFlags.UPLOAD_MODE) }

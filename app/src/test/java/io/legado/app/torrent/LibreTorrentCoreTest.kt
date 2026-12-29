@@ -57,5 +57,15 @@ class LibreTorrentCoreTest {
         assertEquals(40, LibreTorrentCore.Settings.CONNECTIONS_PER_TORRENT)
         assertEquals(5_000, LibreTorrentCore.Settings.ALERT_QUEUE_SIZE)
         assertEquals(10_000L, LibreTorrentCore.Settings.SAVE_RESUME_INTERVAL_MS)
+        assertEquals(
+            listOf("67.215.246.10:6881", "87.98.162.88:6881", "82.221.103.244:6881"),
+            LibreTorrentCore.Settings.DHT_BOOTSTRAP_IP_NODES.split(","),
+        )
+        assertTrue(
+            LibreTorrentCore.Settings.DHT_BOOTSTRAP_IP_NODES.split(",").all { node ->
+                val host = node.substringBefore(":")
+                host.split(".").size == 4 && host.all { it.isDigit() || it == "." }
+            }
+        )
     }
 }

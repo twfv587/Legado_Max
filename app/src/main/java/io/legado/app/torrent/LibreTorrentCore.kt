@@ -57,6 +57,10 @@ internal object LibreTorrentCore {
         const val PORT_RANGE_FIRST = 37_000
         const val PORT_RANGE_SECOND = 57_010
         const val SAVE_RESUME_INTERVAL_MS = 10_000L
+        // 纯 IPv4 引导节点：避免 hostname DNS 查询阻塞 DHT bootstrap；
+        // 这些地址同时作为 hostname 解析失败时的独立兜底。
+        const val DHT_BOOTSTRAP_IP_NODES =
+            "67.215.246.10:6881,87.98.162.88:6881,82.221.103.244:6881"
     }
 
     fun buildSettingsPack(listenPort: Int): SettingsPack = SettingsPack().apply {
@@ -86,9 +90,7 @@ internal object LibreTorrentCore {
         )
         swig().set_str(
             settings_pack.string_types.dht_bootstrap_nodes.swigValue(),
-            "67.215.246.10:6881,87.98.162.88:6881,82.221.103.244:6881," +
-                "dht.libtorrent.org:25401,router.bittorrent.com:6881," +
-                "dht.transmissionbt.com:6881,outer.silotis.us:6881",
+            Settings.DHT_BOOTSTRAP_IP_NODES,
         )
         // 上游默认校验 HTTPS tracker；公共 tracker 以 UDP 为主，不再为
         // 少数 HTTPS 公共节点放宽全局校验。
@@ -206,8 +208,8 @@ internal object LibreTorrentCore {
     }
 
     enum class AddMode {
-        /** 等待元数据/文件列表：上游 preview 语义，拿到元数据即停。 */
-        PREVIEW,
+        /** 等待元数据/文件列表：保持正常 peer 握手并请求 ut_metadata，不启用 upload-only。 */
+        METADATA,
 
         /** 有活跃 wanted：正常下载。 */
         DOWNLOAD,
@@ -240,9 +242,12 @@ internal object LibreTorrentCore {
         flags = flags.and_(TorrentFlags.AUTO_MANAGED.inv())
         flags = flags.or_(TorrentFlags.NEED_SAVE_RESUME)
         flags = when (mode) {
-            AddMode.PREVIEW -> flags
-                .or_(TorrentFlags.UPLOAD_MODE)
-                .or_(TorrentFlags.STOP_WHEN_READY)
+            // 元数据不是 upload-only preview。UPLOAD_MODE 会让客户端发送
+            // NOT_INTERESTED_UPLOAD_ONLY，Peer 随即断开，ut_metadata 永远拿不到。
+            // 收到元数据后由引擎按 wanted 状态决定暂停或开始下载。
+            AddMode.METADATA -> flags
+                .and_(TorrentFlags.UPLOAD_MODE.inv())
+                .and_(TorrentFlags.STOP_WHEN_READY.inv())
                 .and_(TorrentFlags.PAUSED.inv())
             AddMode.DOWNLOAD -> flags
                 .and_(TorrentFlags.UPLOAD_MODE.inv())

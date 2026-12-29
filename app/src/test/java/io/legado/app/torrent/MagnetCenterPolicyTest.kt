@@ -101,7 +101,11 @@ class MagnetCenterPolicyTest {
         // STOP_REASON_CANCELLED_BY_APP = 1：同 JOB_ID 重新调度取消旧 Job。
         assertFalse(MagnetCenterPolicy.shouldSuspendOnUidtStop(1, true))
         assertTrue(MagnetCenterPolicy.shouldSuspendOnUidtStop(1, false))
-        assertTrue(MagnetCenterPolicy.shouldSuspendOnUidtStop(6, true))
+        assertTrue(MagnetCenterPolicy.shouldSuspendOnUidtStop(6, false))
+        // 系统 quota / 系统回收等非用户停止（真机记录过 stopReason=17）
+        // 不能挂起仍有活跃工作意图的元数据任务。
+        assertFalse(MagnetCenterPolicy.shouldSuspendOnUidtStop(17, true))
+        assertTrue(MagnetCenterPolicy.shouldSuspendOnUidtStop(17, false))
     }
 
     @Test

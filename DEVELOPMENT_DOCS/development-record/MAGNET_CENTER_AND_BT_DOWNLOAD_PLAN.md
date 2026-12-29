@@ -1,6 +1,10 @@
 # 磁力中心与 BT 下载管理功能规划
 
-> 文档状态：磁力中心第一版已实现；新包真机仍出现无 Tracker 资源等待元数据、偶尔退回首页，已做第二轮稳定性修复，待 CI/构建与真机复测（未验证前不标记为已验证）
+> 当前 PR：[#8](https://github.com/twfv587/Legado_Max/pull/8)，目标分支 `feat/magnet-center`；本轮基线 HEAD：`5bd227fede750733fcd54d742b3f0f133d1f2db0`。禁止修改 `feat/magnet-engine-migration`、合并 PR、正式发布、删除分支或修改 workflow。
+> 2026-12-29 修复记录（CI/真机待验证）：常驻元数据任务不得使用 LibreTorrent 临时 fetch preview 的 `UPLOAD_MODE | STOP_WHEN_READY`；应保持普通 Peer/ut_metadata 请求模式。非用户 UIDT 停止时，只要仍有活跃工作意图就不能挂起 torrent；DHT 引导采用不依赖 DNS 的 IPv4 节点，并对 session 级 DHT alert 节流去重。
+> 开发基线保持不变：第一版核心闭环（解析/文件列表/直接下载/边下边播/记录续播）；native 崩溃 P0；同链接速度至少 1 MB/s 量级；完整移植 LibreTorrent 核心并保留三页签播放器；同时任务数可选 1-10、默认 3、播放优先；不做仅 Wi-Fi；完成停止做种；公共 Tracker 默认开且开关始终显示。只有真机不闪退、速度达标、退出播放器继续下载三项都通过才允许合并。
+
+> 文档状态：磁力中心第一版与 LibreTorrent 核心移植已完成代码落地；PR #8 当前处理元数据模式误用、UIDT 系统停止误挂起及 DHT DNS 依赖，CI 与真机复测未完成前不标记为已验证。
 > 目标分支：`feat/magnet-center`（磁力中心独立分支；未经用户明确要求不得合并到 `main` 或 `bookshelf-new-work-cards-dev`）
 > 最后整理：2026-12-28
 > 本文是后续磁力播放、BT 下载、观看记录和本地文件管理的统一需求依据。聊天中的补充需求应先同步到本文，再进入实现。
@@ -56,6 +60,23 @@
 - 同时任务数用户可选 1-10、默认 3，播放任务优先调度；不做仅 Wi-Fi 下载。
 - 后台继续下载通知、删资源保留外部文件、公共 Tracker 默认开且 private 停 announce、杀进程恢复、失败明确提示重试、完成停止做种。
 
+## 0.2 2026-12-29 元数据等待与 UIDT 挂起修复（PR #8，待验证）
+
+- [ ] 将 `AddMode.PREVIEW` 改为常驻任务语义 `METADATA`。独立的临时
+  `fetchMagnet` preview 才能使用 upload-only；磁力中心长期任务必须清
+  `UPLOAD_MODE`、`STOP_WHEN_READY` 与 `PAUSED`，否则 Peer 会因
+  `NOT_INTERESTED_UPLOAD_ONLY` 断开，元数据永远无法到达。
+- [ ] 对已有 handle 的周期同步也无条件清除残留 `STOP_WHEN_READY`；
+  仅当策略允许活跃时清 `UPLOAD_MODE` 并 resume。
+- [ ] UIDT 用户停止仍按原路径写入 Room 暂停意图；其他 stopReason
+  （包括真机记录的 17）在宿主仍有活跃工作意图时跳过 `suspendAll`，
+  返回重调度让 JobScheduler 接管，避免系统 quota/回收误杀元数据任务。
+- [ ] DHT bootstrap 采用固定 IPv4 节点作为 DNS 独立兜底，避免 hostname
+  查询拖延 DHT 启动；DHT bootstrap/error session alert 30 秒节流。
+- [ ] 修复既有 lint NewApi 错误：历史进程退出信息读取方法标注 API 30。
+- [ ] Unit Test、Build releaseS Universal、Quick Lint 全部通过后再交付；
+  真机仍需验证元数据列表、Peers/速度、播放退出后继续下载、无 native crash。
+
 ## 0.1 LibreTorrent 完整核心移植（2026-12-29，待真机验证）
 
 真机定性 native 崩溃（reason=5 crash_native、status=11，面包屑停在
@@ -70,8 +91,9 @@ resume/preview/pause/alert 核心（来源与署名见
   添加前设对）、`SessionAdds` 在途去重、resume data 读写、
   单线程 native 执行器（关键 alert 优先、诊断有界丢弃）。
 - 引擎全部 native 调用串行到单线程；alert 快照不保留 handle，
-  处理时按 info-hash 重新查找；preview 等待元数据不下 piece，
-  选文件后清 UPLOAD_MODE/STOP_WHEN_READY 恢复下载。
+  处理时按 info-hash 重新查找；元数据等待使用普通 Peer 握手与
+  ut_metadata 请求，不设置 UPLOAD_MODE/STOP_WHEN_READY；选文件后
+  应用文件优先级并进入下载/播放。
 - Room v107 新增 `magnet_resume_data`（外键级联删除）；
   Coordinator 同步时传入 resume bytes，事件回写落库，
   周期 persist 请求保存（10 秒节流）。schema 104/105/106/107

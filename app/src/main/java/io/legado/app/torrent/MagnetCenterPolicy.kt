@@ -83,8 +83,12 @@ internal object MagnetCenterPolicy {
      * 这不是系统约束停止，也不是用户停止；若此时仍有工作意图，不能 suspendAll，
      * 否则刚添加的元数据任务会被旧 Job 误暂停。用户停止走单独的暂停落库路径。
      */
-    fun shouldSuspendOnUidtStop(stopReason: Int, hostWorkDesired: Boolean): Boolean =
-        !(stopReason == 1 && hostWorkDesired)
+    fun shouldSuspendOnUidtStop(stopReason: Int, hostWorkDesired: Boolean): Boolean {
+        // 用户主动停止在 Service 中单独持久化暂停意图；所有其他系统停止原因
+        // 都不能把仍有活跃工作意图的 torrent 挂起（包括 quota/系统回收）。
+        // onStopJob 返回 true 后由 JobScheduler 重调度接管宿主。
+        return !hostWorkDesired
+    }
 
     data class TorrentModeDecision(
         val shouldPause: Boolean,
