@@ -103,9 +103,42 @@ class MagnetCenterPolicyTest {
         assertTrue(MagnetCenterPolicy.shouldSuspendOnUidtStop(1, false))
         assertTrue(MagnetCenterPolicy.shouldSuspendOnUidtStop(6, false))
         // 系统 quota / 系统回收等非用户停止（真机记录过 stopReason=17）
-        // 不能挂起仍有活跃工作意图的元数据任务。
+        // 不能挂起仍有活跃工作意图的元数据任务，并应请求系统重调度。
         assertFalse(MagnetCenterPolicy.shouldSuspendOnUidtStop(17, true))
         assertTrue(MagnetCenterPolicy.shouldSuspendOnUidtStop(17, false))
+        assertTrue(
+            MagnetCenterPolicy.shouldRescheduleOnUidtStop(
+                stopReason = 17,
+                hostWorkDesired = true,
+                userStopReason = 13,
+                appCancelledReason = 1,
+            )
+        )
+        // 同 ID 被应用主动替换时旧 Job 不得再次调度；用户停止单独处理。
+        assertFalse(
+            MagnetCenterPolicy.shouldRescheduleOnUidtStop(
+                stopReason = 1,
+                hostWorkDesired = true,
+                userStopReason = 13,
+                appCancelledReason = 1,
+            )
+        )
+        assertFalse(
+            MagnetCenterPolicy.shouldRescheduleOnUidtStop(
+                stopReason = 13,
+                hostWorkDesired = true,
+                userStopReason = 13,
+                appCancelledReason = 1,
+            )
+        )
+        assertFalse(
+            MagnetCenterPolicy.shouldRescheduleOnUidtStop(
+                stopReason = 17,
+                hostWorkDesired = false,
+                userStopReason = 13,
+                appCancelledReason = 1,
+            )
+        )
     }
 
     @Test
