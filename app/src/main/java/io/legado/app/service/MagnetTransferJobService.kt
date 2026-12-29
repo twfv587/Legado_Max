@@ -121,16 +121,22 @@ class MagnetTransferJobService : JobService() {
             MagnetTorrentEngine.suspendAllAsync("uidt_user_stop")
             return false
         }
-        if (!MagnetCenterPolicy.shouldSuspendOnUidtStop(
-                stopReason,
-                MagnetCenterCoordinator.isHostWorkDesired(),
+        val hostWorkDesired = MagnetCenterCoordinator.isHostWorkDesired()
+        if (!MagnetCenterPolicy.shouldSuspendOnUidtStop(stopReason, hostWorkDesired)) {
+            // 应用主动替换同 ID Job 时不重调度旧任务；quota/系统回收等停止
+            // 则保留活跃工作意图并请求 JobScheduler 重调度，避免任务无人接管。
+            val reschedule = MagnetCenterPolicy.shouldRescheduleOnUidtStop(
+                stopReason = stopReason,
+                hostWorkDesired = hostWorkDesired,
+                userStopReason = JobParameters.STOP_REASON_USER,
+                appCancelledReason = JobParameters.STOP_REASON_CANCELLED_BY_APP,
             )
-        ) {
-            // 同 JOB_ID 重新调度取消旧 Job：新 Job 已接管，不能误挂起元数据任务。
             AppLog.putDebug(
-                "[磁力后台诊断] UIDT 旧 Job 被新调度取消，跳过挂起等待新宿主接管"
+                "[磁力后台诊断] UIDT 停止未挂起活跃任务：" +
+                    "stopReason=$stopReason, hostWorkDesired=$hostWorkDesired, " +
+                    "reschedule=$reschedule"
             )
-            return false
+            return reschedule
         }
         // 系统约束停止不等于用户暂停：非播放任务挂起，活跃流继续等待分块。
         MagnetTorrentEngine.suspendAllAsync("uidt_stop_$stopReason")
