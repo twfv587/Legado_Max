@@ -342,7 +342,10 @@ object MagnetTorrentEngine : MagnetEnginePort {
                     AlertType.FILE_ERROR.swig(),
                     AlertType.DHT_BOOTSTRAP.swig(),
                     AlertType.DHT_ERROR.swig(),
+                    AlertType.PEER_CONNECT.swig(),
                     AlertType.PEER_DISCONNECTED.swig(),
+                    AlertType.DHT_OUTGOING_GET_PEERS.swig(),
+                    AlertType.DHT_GET_PEERS_REPLY.swig(),
                     AlertType.ADD_TORRENT.swig(),
                     AlertType.TORRENT_REMOVED.swig(),
                     AlertType.TORRENT_PAUSED.swig(),
@@ -416,9 +419,22 @@ object MagnetTorrentEngine : MagnetEnginePort {
                         return
                     }
                     if (diagnosticKind != null || sessionDiagnosticKind != null) {
+                        // 诊断队列有界且允许丢弃；真实状态以周期对账为准。
                         nativeExecutor.postDiagnostic { handleAlert(snapshot, generation) }
                     } else {
-                        nativeExecutor.postCritical { handleAlert(snapshot, generation) }
+                        // 关键状态事件必须进入有界关键队列；队列满时由执行器背压，
+                        // 不得静默丢弃 MetadataReceived/Removed/Finished 等生命周期事件。
+                        val accepted = nativeExecutor.postCritical {
+                            handleAlert(snapshot, generation)
+                        }
+                        if (!accepted) {
+                            AppLog.put(
+                                "[磁力引擎] 关键 Alert 未能入队：" +
+                                    "type=${snapshot.type}, hash=${snapshot.infoHash}",
+                                null,
+                                true,
+                            )
+                        }
                     }
                 }
             }
