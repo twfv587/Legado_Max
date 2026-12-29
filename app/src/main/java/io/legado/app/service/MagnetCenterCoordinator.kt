@@ -560,17 +560,17 @@ object MagnetCenterCoordinator {
             withContext(Dispatchers.IO) {
                 MagnetTorrentEngine.setTaskPaused(resource.taskKey, paused = false)
             }
-            gateway.getData().downloads
-                .filter { it.resourceId == resource.id && it.desiredPaused }
-                .forEach { download ->
-                    withContext(Dispatchers.IO) {
-                        MagnetTorrentEngine.setFilePaused(
-                            resource.taskKey,
-                            download.fileIndex,
-                            paused = true,
-                        )
-                    }
+            for (download in gateway.getData().downloads.filter {
+                it.resourceId == resource.id && it.desiredPaused
+            }) {
+                withContext(Dispatchers.IO) {
+                    MagnetTorrentEngine.setFilePaused(
+                        resource.taskKey,
+                        download.fileIndex,
+                        paused = true,
+                    )
                 }
+            }
         }
         AppLog.putDebug(
             "[磁力后台诊断] 已添加资源并同步引擎：" +
