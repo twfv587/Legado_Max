@@ -140,6 +140,7 @@ class MigrationTest {
                     "magnet_files",
                     "magnet_downloads",
                     "magnet_histories",
+                    "magnet_resume_data",
                 ).forEach { table ->
                     db.query(
                         "SELECT name FROM sqlite_master WHERE type='table' AND name=?",
