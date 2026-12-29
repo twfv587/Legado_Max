@@ -466,6 +466,18 @@ object ThemeConfig {
         val newNightBackground = context.getCompatColor(R.color.default_night_background)
         val newNightBottomBackground = context.getCompatColor(R.color.default_night_bottom_background)
 
+        // 新风格迁移：仍用旧默认（红柚白红 accent）的用户自动换墨绿，自定义过的不覆盖
+        val oldDayAccent = context.getPrefInt(PreferKey.cAccent, 0)
+        if (dayThemeName == "红柚白" && oldDayAccent == 0xFFF44336.toInt()) {
+            context.putPrefInt(PreferKey.cAccent, newDayAccent)
+        }
+        val oldNightBg = context.getPrefInt(PreferKey.cNBackground, 0)
+        if (nightThemeName == "A屏黑" && oldNightBg == 0xFF000000.toInt()) {
+            context.putPrefInt(PreferKey.cNPrimary, newNightPrimary)
+            context.putPrefInt(PreferKey.cNAccent, newNightAccent)
+            context.putPrefInt(PreferKey.cNBackground, newNightBackground)
+            context.putPrefInt(PreferKey.cNBBackground, newNightBottomBackground)
+        }
         if (dayThemeName == "默认") {
             context.putPrefInt(PreferKey.cPrimary, newDayPrimary)
             context.putPrefInt(PreferKey.cAccent, newDayAccent)
@@ -666,6 +678,11 @@ object ThemeConfig {
                     putBoolean(PreferKey.tNavBarN, transparentNavBar)
                     putString(PreferKey.bgImageN, backgroundPath)
                     putInt(PreferKey.bgImageNBlurring, backgroundBlur)
+                    putBoolean(PreferKey.gradientEnabledN, config.gradientEnabled)
+                    putString(PreferKey.gradientColorN, config.gradientColor)
+                    putInt(PreferKey.gradientIntensityN, config.gradientIntensity)
+                    putInt(PreferKey.gradientPositionN, config.gradientPosition)
+                    putInt(PreferKey.gradientRangeN, config.gradientRange)
                 } else {
                     putString(PreferKey.dThemeName, config.themeName)
                     putInt(PreferKey.cPrimary, primary)
@@ -675,6 +692,11 @@ object ThemeConfig {
                     putBoolean(PreferKey.tNavBar, transparentNavBar)
                     putString(PreferKey.bgImage, backgroundPath)
                     putInt(PreferKey.bgImageBlurring, backgroundBlur)
+                    putBoolean(PreferKey.gradientEnabled, config.gradientEnabled)
+                    putString(PreferKey.gradientColor, config.gradientColor)
+                    putInt(PreferKey.gradientIntensity, config.gradientIntensity)
+                    putInt(PreferKey.gradientPosition, config.gradientPosition)
+                    putInt(PreferKey.gradientRange, config.gradientRange)
                 }
             }
             if (applyNow) {
@@ -726,6 +748,11 @@ object ThemeConfig {
             transparentNavBar = transparentNavBar,
             backgroundImgPath = bgImgPath,
             backgroundImgBlur = bgImgBlur,
+            gradientEnabled = context.getPrefBoolean(PreferKey.gradientEnabled, true),
+            gradientColor = context.getPrefString(PreferKey.gradientColor),
+            gradientIntensity = context.getPrefInt(PreferKey.gradientIntensity, 35),
+            gradientPosition = context.getPrefInt(PreferKey.gradientPosition, 3),
+            gradientRange = context.getPrefInt(PreferKey.gradientRange, 60),
         )
     }
 
@@ -765,6 +792,11 @@ object ThemeConfig {
             transparentNavBar = transparentNavBar,
             backgroundImgPath = bgImgPath,
             backgroundImgBlur = bgImgBlur,
+            gradientEnabled = context.getPrefBoolean(PreferKey.gradientEnabledN, true),
+            gradientColor = context.getPrefString(PreferKey.gradientColorN),
+            gradientIntensity = context.getPrefInt(PreferKey.gradientIntensityN, 35),
+            gradientPosition = context.getPrefInt(PreferKey.gradientPositionN, 3),
+            gradientRange = context.getPrefInt(PreferKey.gradientRangeN, 60),
         )
     }
 
@@ -891,6 +923,11 @@ object ThemeConfig {
         var transparentNavBar: Boolean,
         var backgroundImgPath: String?,
         var backgroundImgBlur: Int,
+        var gradientEnabled: Boolean = true,
+        var gradientColor: String? = null,
+        var gradientIntensity: Int = 35,
+        var gradientPosition: Int = 3,
+        var gradientRange: Int = 60,
     ) {
 
         override fun hashCode(): Int = GSON.toJson(this).hashCode()
@@ -906,7 +943,12 @@ object ThemeConfig {
                     other.bottomBackground == bottomBackground &&
                     other.transparentNavBar == transparentNavBar &&
                     other.backgroundImgPath == backgroundImgPath &&
-                    other.backgroundImgBlur == backgroundImgBlur
+                    other.backgroundImgBlur == backgroundImgBlur &&
+                    other.gradientEnabled == gradientEnabled &&
+                    other.gradientColor == gradientColor &&
+                    other.gradientIntensity == gradientIntensity &&
+                    other.gradientPosition == gradientPosition &&
+                    other.gradientRange == gradientRange
             }
             return false
         }
@@ -921,6 +963,11 @@ object ThemeConfig {
             "transparentNavBar" to transparentNavBar,
             "backgroundImgPath" to backgroundImgPath,
             "backgroundImgBlur" to backgroundImgBlur,
+            "gradientEnabled" to gradientEnabled,
+            "gradientColor" to gradientColor,
+            "gradientIntensity" to gradientIntensity,
+            "gradientPosition" to gradientPosition,
+            "gradientRange" to gradientRange,
         )
     }
 }

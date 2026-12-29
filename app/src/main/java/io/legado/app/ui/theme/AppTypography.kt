@@ -4,6 +4,8 @@ import androidx.compose.material3.Typography
 import androidx.compose.runtime.Composable
 import androidx.compose.runtime.remember
 import androidx.compose.ui.text.font.FontFamily
+import androidx.compose.ui.text.font.FontWeight
+import androidx.compose.ui.unit.sp
 import io.legado.app.help.config.AppConfig
 
 /**
@@ -27,6 +29,11 @@ fun rememberAppTypography(): Typography {
     return remember(bodyFontFamily) {
         val m3 = Typography()
         m3.copy(
+            headlineLarge = m3.headlineLarge.copy(fontWeight = FontWeight.Bold),
+            headlineMedium = m3.headlineMedium.copy(fontWeight = FontWeight.Bold),
+            headlineSmall = m3.headlineSmall.copy(fontSize = 22.sp, fontWeight = FontWeight.Bold),
+            titleLarge = m3.titleLarge.copy(fontSize = 20.sp, fontWeight = FontWeight.Bold),
+            titleMedium = m3.titleMedium.copy(fontSize = 16.sp, fontWeight = FontWeight.SemiBold),
             bodyLarge = m3.bodyLarge.copy(fontFamily = bodyFontFamily),
             bodyMedium = m3.bodyMedium.copy(fontFamily = bodyFontFamily),
             bodySmall = m3.bodySmall.copy(fontFamily = bodyFontFamily),

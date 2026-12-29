@@ -50,7 +50,7 @@ fun AppModalBottomSheet(
             onDismissRequest = onDismissRequest,
             sheetState = sheetState,
             modifier = modifier,
-            containerColor = MaterialTheme.colorScheme.surface,
+            containerColor = MaterialTheme.colorScheme.surfaceContainerHigh,
             contentColor = MaterialTheme.colorScheme.onSurface,
             // 拖动手柄跟随当前主题强调色；黑金主题显示香槟金，其他主题仍使用各自主色。
             dragHandle = {

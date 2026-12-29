@@ -36,8 +36,8 @@
     <dimen name="fixed_height_bottom_padding">8dp</dimen>
 
     <!-- Shared modern UI shape tokens -->
-    <dimen name="ui_panel_radius">10dp</dimen>
-    <dimen name="ui_action_radius">9dp</dimen>
+    <dimen name="ui_panel_radius">16dp</dimen>
+    <dimen name="ui_action_radius">12dp</dimen>
 
     <!-- Bookshelf tag bar -->
     <dimen name="bookshelf_tag_bar_height">38dp</dimen>

@@ -22,7 +22,7 @@ fun AppConfirmDialog(
     onDismissRequest: () -> Unit,
     destructive: Boolean = false,
     dismissText: String = stringResource(R.string.cancel),
-    containerColor: Color = MaterialTheme.colorScheme.surface,
+    containerColor: Color = MaterialTheme.colorScheme.surfaceContainerHigh,
 ) {
     AlertDialog(
         onDismissRequest = onDismissRequest,

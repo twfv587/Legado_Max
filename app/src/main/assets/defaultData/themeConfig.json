@@ -3,7 +3,12 @@
     "themeName": "红柚白",
     "isNightTheme": false,
     "primaryColor": "#fff5f5f5",
-    "accentColor": "#fff44336",
+    "accentColor": "#ff0f766e",
+    "gradientEnabled": true,
+    "gradientColor": null,
+    "gradientIntensity": 35,
+    "gradientPosition": 3,
+    "gradientRange": 60,
     "backgroundColor": "#fffbfbfb",
     "bottomBackground": "#fff5f5f5"
   },
@@ -82,10 +87,15 @@
   {
     "themeName": "A屏黑",
     "isNightTheme": true,
-    "primaryColor": "#000000",
-    "accentColor": "#FFFFFF",
-    "backgroundColor": "#000000",
-    "bottomBackground": "#000000"
+    "primaryColor": "#ff111113",
+    "accentColor": "#ff2dd4bf",
+    "backgroundColor": "#ff111113",
+    "bottomBackground": "#ff111113",
+    "gradientEnabled": true,
+    "gradientColor": null,
+    "gradientIntensity": 35,
+    "gradientPosition": 3,
+    "gradientRange": 60
   },
   {
     "themeName": "黑金",

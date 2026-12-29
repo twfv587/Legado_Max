@@ -75,6 +75,7 @@ import io.legado.app.ui.main.explore.ExploreFragment
 import io.legado.app.ui.main.homepage.HomepageFragment
 import io.legado.app.ui.main.my.MyFragment
 import io.legado.app.ui.main.rss.RssFragment
+import io.legado.app.ui.theme.GradientBackground
 import io.legado.app.ui.widget.StableLiquidGlassView
 import io.legado.app.ui.widget.dialog.TextDialog
 import io.legado.app.ui.widget.text.BadgeView
@@ -231,6 +232,7 @@ class MainActivity :
         // 无背景图时回退主题纯色底：LiquidGlass 只能采到 content_container 自身
         // 的绘制内容，背景置 null 会使采样源透明，玻璃/磨砂效果随之失效
         val target = drawable?.constantState?.newDrawable()?.mutate()
+            ?: GradientBackground.drawable(this, backgroundColor, accentColor)
             ?: backgroundColor.toDrawable()
         binding.contentContainer.background = themeContentBackground(target)
         backgroundImageApplied = true

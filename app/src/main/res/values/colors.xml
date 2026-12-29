@@ -1,9 +1,9 @@
 <?xml version="1.0" encoding="utf-8"?>
 <resources>
     <color name="launcher_background">#FF1A2F5A</color>
-    <color name="primary">@color/md_light_blue_600</color>
-    <color name="primaryDark">@color/md_light_blue_700</color>
-    <color name="accent">@color/md_pink_800</color>
+    <color name="primary">#FF0F766E</color>
+    <color name="primaryDark">#FF115E59</color>
+    <color name="accent">#FF0F766E</color>
 
     <color name="disabled">@color/md_light_disabled</color>
 
@@ -135,15 +135,15 @@
 
     <!-- 默认主题颜色 (红柚白) -->
     <color name="default_primary">#fff5f5f5</color>
-    <color name="default_accent">#fff44336</color>
+    <color name="default_accent">#ff0f766e</color>
     <color name="default_background">#fffbfbfb</color>
     <color name="default_bottom_background">#fff5f5f5</color>
 
     <!-- 默认夜间主题颜色 (A屏黑) -->
-    <color name="default_night_primary">#000000</color>
-    <color name="default_night_accent">#FFFFFF</color>
-    <color name="default_night_background">#000000</color>
-    <color name="default_night_bottom_background">#000000</color>
+    <color name="default_night_primary">#ff111113</color>
+    <color name="default_night_accent">#ff2dd4bf</color>
+    <color name="default_night_background">#ff111113</color>
+    <color name="default_night_bottom_background">#ff111113</color>
 
     <!-- 主题 Tab 切换相关颜色 -->
     <color name="background_tab_container">#0A000000</color>

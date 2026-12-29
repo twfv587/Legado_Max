@@ -106,7 +106,7 @@ fun BookBottomSheet(
             onDismissRequest = onDismiss,
             sheetState = sheetState,
             modifier = Modifier.fillMaxWidth(),
-            containerColor = MaterialTheme.colorScheme.surface,
+            containerColor = MaterialTheme.colorScheme.surfaceContainerHigh,
             contentColor = MaterialTheme.colorScheme.onSurface,
             // 与公共 BottomSheet 保持一致，拖动手柄跟随主题强调色。
             dragHandle = {

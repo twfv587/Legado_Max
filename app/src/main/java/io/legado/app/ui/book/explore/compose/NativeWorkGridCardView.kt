@@ -27,7 +27,7 @@ class NativeWorkGridCardView(context: Context) : MaterialSurfaceView(context) {
 
     private val content = LinearLayout(context).apply {
         orientation = LinearLayout.VERTICAL
-        setPadding(dp(6), dp(6), dp(6), dp(6))
+        setPadding(dp(8), dp(8), dp(8), dp(8))
     }
     private val coverFrame = FrameLayout(context)
     private val cover = ImageView(context).apply {
@@ -62,7 +62,7 @@ class NativeWorkGridCardView(context: Context) : MaterialSurfaceView(context) {
     }
     private var progressFraction: Float? = null
     private val title = TextView(context).apply {
-        textSize = 13f
+        textSize = 14f
         maxLines = 2
         minLines = 2
         setTextColor(resolveColor(android.R.attr.textColorPrimary, Color.WHITE))
@@ -83,7 +83,7 @@ class NativeWorkGridCardView(context: Context) : MaterialSurfaceView(context) {
 
     init {
         setMaterialTarget(io.legado.app.help.config.SurfaceMaterialConfig.TARGET_CARD)
-        setCornerRadiusDp(14f)
+        setCornerRadiusDp(16f)
         clipChildren = true
         clipToPadding = true
         content.addView(coverFrame, LinearLayout.LayoutParams(

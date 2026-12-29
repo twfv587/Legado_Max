@@ -111,7 +111,7 @@ fun WorkCoverBadges(
             Text(
                 it,
                 modifier = Modifier.clip(RoundedCornerShape(5.dp))
-                    .background(androidx.compose.ui.graphics.Color(0xCC1976D2))
+                    .background(androidx.compose.ui.graphics.Color(0x99000000))
                     .padding(horizontal = 6.dp, vertical = 3.dp),
                 color = androidx.compose.ui.graphics.Color.White,
                 style = MaterialTheme.typography.labelSmall,

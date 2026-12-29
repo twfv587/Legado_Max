@@ -7,6 +7,7 @@ import androidx.compose.material3.MaterialTheme
 import androidx.compose.runtime.Composable
 import androidx.compose.ui.Modifier
 import androidx.compose.ui.draw.clip
+import androidx.compose.ui.draw.shadow
 import androidx.compose.ui.graphics.Brush
 import androidx.compose.ui.graphics.Color
 import androidx.compose.ui.graphics.Shape
@@ -37,6 +38,7 @@ fun Modifier.appCardSurface(
 
     return when (material) {
         SurfaceMaterialConfig.EFFECT_SOLID -> this
+            .shadow(3.dp, shape, clip = false)
             .clip(shape)
             .background(colors.surfaceContainerHigh)
             .border(0.8.dp, colors.outlineVariant.copy(alpha = 0.72f), shape)
@@ -45,6 +47,7 @@ fun Modifier.appCardSurface(
             val top = lerp(colors.surfaceContainerHigh, accent, 0.035f)
             val middle = lerp(colors.surfaceContainerLow, accent, 0.025f)
             this
+                .shadow(4.dp, shape, clip = false)
                 .clip(shape)
                 .background(
                     Brush.linearGradient(
@@ -74,6 +77,7 @@ fun Modifier.appCardSurface(
             val glassMiddle = lerp(colors.surfaceContainerLow, accent, 0.08f)
             val glassBottom = lerp(colors.surface, accent, 0.06f)
             this
+                .shadow(5.dp, shape, clip = false)
                 .clip(shape)
                 .background(
                     Brush.linearGradient(
@@ -88,9 +92,9 @@ fun Modifier.appCardSurface(
                     width = 1.15.dp,
                     brush = Brush.linearGradient(
                         colors = listOf(
-                            accent.copy(alpha = 0.72f),
-                            accent.copy(alpha = 0.48f),
-                            colors.onSurface.copy(alpha = 0.24f),
+                            colors.onSurface.copy(alpha = 0.28f),
+                            accent.copy(alpha = 0.42f),
+                            colors.onSurface.copy(alpha = 0.10f),
                         ),
                     ),
                     shape = shape,
