@@ -679,10 +679,6 @@ class MagnetCenterViewModel(
             )
         }
 
-        val activeDownloadsByResource = data.downloads
-            .filter { it.hasActiveIntent }
-            .groupingBy { it.resourceId }
-            .eachCount()
         val downloads = data.downloads.mapNotNull { download ->
             val resource = resourcesById[download.resourceId] ?: return@mapNotNull null
             val file = filesById[download.fileId] ?: return@mapNotNull null
