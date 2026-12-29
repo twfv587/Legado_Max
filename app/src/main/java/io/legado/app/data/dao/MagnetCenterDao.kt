@@ -8,6 +8,7 @@ import io.legado.app.data.entities.MagnetDownloadEntity
 import io.legado.app.data.entities.MagnetFileEntity
 import io.legado.app.data.entities.MagnetHistoryEntity
 import io.legado.app.data.entities.MagnetResourceEntity
+import io.legado.app.data.entities.MagnetResumeDataEntity
 import kotlinx.coroutines.flow.Flow
 
 @Dao
@@ -122,6 +123,18 @@ abstract class MagnetCenterDao {
         lastProgressAtMs: Long,
         expectedUpdatedAtMs: Long,
     ): Int
+
+    @Query("SELECT * FROM magnet_resume_data")
+    abstract suspend fun getResumeData(): List<MagnetResumeDataEntity>
+
+    @Query("SELECT * FROM magnet_resume_data WHERE resourceId = :resourceId")
+    abstract suspend fun getResumeData(resourceId: String): MagnetResumeDataEntity?
+
+    @Upsert
+    abstract suspend fun upsertResumeData(resumeData: MagnetResumeDataEntity)
+
+    @Query("DELETE FROM magnet_resume_data WHERE resourceId = :resourceId")
+    abstract suspend fun deleteResumeData(resourceId: String)
 
     @Upsert
     abstract suspend fun upsertHistory(history: MagnetHistoryEntity)

@@ -43,9 +43,11 @@ class MagnetTransferJobService : JobService() {
 
     private val serviceScope = CoroutineScope(SupervisorJob() + Dispatchers.IO)
     private var transferJob: Job? = null
+    private var hostGeneration: Long = 0L
 
     override fun onStartJob(params: JobParameters): Boolean {
         if (Build.VERSION.SDK_INT < Build.VERSION_CODES.UPSIDE_DOWN_CAKE) return false
+        hostGeneration = MagnetCenterCoordinator.currentHostGeneration()
 
         setNotification(
             params,
@@ -115,8 +117,8 @@ class MagnetTransferJobService : JobService() {
             }.onFailure { error ->
                 AppLog.put("UIDT 用户停止后保存暂停状态失败: ${error.localizedMessage}", error, true)
             }
-            MagnetTorrentEngine.pauseAll()
-            MagnetTorrentEngine.suspendAll("uidt_user_stop")
+            MagnetTorrentEngine.pauseAllAsync()
+            MagnetTorrentEngine.suspendAllAsync("uidt_user_stop")
             return false
         }
         if (!MagnetCenterPolicy.shouldSuspendOnUidtStop(
@@ -131,7 +133,7 @@ class MagnetTransferJobService : JobService() {
             return false
         }
         // 系统约束停止不等于用户暂停：非播放任务挂起，活跃流继续等待分块。
-        MagnetTorrentEngine.suspendAll("uidt_stop_$stopReason")
+        MagnetTorrentEngine.suspendAllAsync("uidt_stop_$stopReason")
         // 是否重调度由 Room 意图决定；这里同步读引擎快照做快速判断，
         // 避免在 onStopJob 主线程阻塞读库。无引擎任务时不重调度。
         return MagnetTorrentEngine.taskSnapshots().any {
@@ -154,8 +156,8 @@ class MagnetTransferJobService : JobService() {
                 "hasActiveStream=${TorrentStreamServer.hasActiveStream()}, " +
                 "hostWorkDesired=$hostWorkDesired"
         )
-        if (MagnetCenterPolicy.shouldSuspendOnHostDestroy(hostWorkDesired)) {
-            MagnetTorrentEngine.suspendAll("uidt_destroy")
+        if (MagnetCenterCoordinator.shouldSuspendHost(hostGeneration)) {
+            MagnetTorrentEngine.suspendAllAsync("uidt_destroy")
         } else {
             AppLog.putDebug(
                 "[磁力后台诊断] 宿主销毁但仍有活跃工作，跳过挂起等待新宿主接管"

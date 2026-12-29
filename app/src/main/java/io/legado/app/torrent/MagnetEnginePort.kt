@@ -39,6 +39,7 @@ interface MagnetEnginePort {
         stateUpdatedAtMs: Long = 0L,
         wantedFiles: List<MagnetTorrentEngine.WantedFile>? = null,
         playbackFileIndex: Int? = null,
+        resumeData: ByteArray? = null,
     ): String
 
     fun resumeAndNudgeMetadata(taskKey: String)
@@ -62,6 +63,8 @@ interface MagnetEnginePort {
     fun runtimeSnapshots(): List<MagnetTorrentEngine.RuntimeSnapshot>
 
     fun setPublicTrackers(taskKey: String, enabled: Boolean)
+
+    fun requestResumeData(taskKey: String, force: Boolean = false)
 
     fun removeMagnet(magnetUriOrTaskKey: String, reason: String = "explicit")
 }

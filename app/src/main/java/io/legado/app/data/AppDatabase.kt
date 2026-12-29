@@ -61,6 +61,7 @@ import io.legado.app.data.entities.MagnetDownloadEntity
 import io.legado.app.data.entities.MagnetFileEntity
 import io.legado.app.data.entities.MagnetHistoryEntity
 import io.legado.app.data.entities.MagnetResourceEntity
+import io.legado.app.data.entities.MagnetResumeDataEntity
 import io.legado.app.data.entities.ReplaceRule
 import io.legado.app.data.entities.readRecord.ReadRecord
 import io.legado.app.data.entities.readRecord.ReadRecordDetail
@@ -92,7 +93,7 @@ val appDb by lazy {
 }
 
 @Database(
-    version = 106,
+    version = 107,
     exportSchema = true,
     entities = [
         Book::class, BookGroup::class, BookSource::class, BookChapter::class, ChapterIdentity::class,
@@ -106,6 +107,7 @@ val appDb by lazy {
         HomepageModule::class, HomepageCustomSet::class,
         AutoTaskRule::class, MagnetResourceEntity::class, MagnetFileEntity::class,
         MagnetDownloadEntity::class, MagnetHistoryEntity::class,
+        MagnetResumeDataEntity::class,
     ],
     views = [BookSourcePart::class],
     autoMigrations = [
@@ -165,7 +167,7 @@ val appDb by lazy {
         AutoMigration(from = 100, to = 101),
         // 103：auto_task_rules 定时任务规则表，自动迁移
         AutoMigration(from = 102, to = 103),
-        // 103 -> 104、104 -> 105、105 -> 106 使用 DatabaseMigrations 中的显式迁移，
+        // 103 -> 104、104 -> 105、105 -> 106、106 -> 107 使用 DatabaseMigrations 中的显式迁移，
         // 避免依赖仓库未提交的 104.json / 105.json。
     ],
 )

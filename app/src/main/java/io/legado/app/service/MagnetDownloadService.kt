@@ -32,6 +32,8 @@ import kotlinx.coroutines.withContext
 class MagnetDownloadService : BaseService() {
 
     private var monitorJob: Job? = null
+    private var hostGeneration: Long = 0L
+    private var latestStartId: Int = 0
 
     override fun startForegroundNotification() {
         val openIntent = PendingIntent.getActivity(
@@ -53,6 +55,8 @@ class MagnetDownloadService : BaseService() {
 
     override fun onStartCommand(intent: Intent?, flags: Int, startId: Int): Int {
         super.onStartCommand(intent, flags, startId)
+        latestStartId = startId
+        hostGeneration = MagnetCenterCoordinator.currentHostGeneration()
         startMonitor()
         return START_STICKY
     }
@@ -63,7 +67,7 @@ class MagnetDownloadService : BaseService() {
             try {
                 if (!MagnetTorrentEngine.isSupportedDevice()) {
                     AppLog.put("磁力任务不受当前设备支持", null, true)
-                    stopSelf()
+                    stopSelf(latestStartId)
                     return@launch
                 }
                 while (isActive) {
@@ -75,7 +79,7 @@ class MagnetDownloadService : BaseService() {
                         MagnetCenterCoordinator.persistRuntime(this@MagnetDownloadService)
                     }
                     if (!MagnetCenterCoordinator.hasActiveWork(this@MagnetDownloadService)) {
-                        stopSelf()
+                        stopSelf(latestStartId)
                         break
                     }
                     delay(2_000L)
@@ -83,7 +87,7 @@ class MagnetDownloadService : BaseService() {
             } catch (error: Throwable) {
                 if (error is CancellationException) throw error
                 AppLog.put("磁力前台服务运行失败: ${error.localizedMessage}", error, true)
-                stopSelf()
+                stopSelf(latestStartId)
             }
         }
     }
@@ -101,7 +105,7 @@ class MagnetDownloadService : BaseService() {
         }.onFailure { error ->
             AppLog.put("前台服务超时后保存暂停状态失败: ${error.localizedMessage}", error, true)
         }
-        MagnetTorrentEngine.pauseAll()
+        MagnetTorrentEngine.pauseAllAsync()
         super.onTimeout(startId, fgsType)
     }
 
@@ -121,8 +125,8 @@ class MagnetDownloadService : BaseService() {
                 "hasActiveStream=${TorrentStreamServer.hasActiveStream()}, " +
                 "hostWorkDesired=$hostWorkDesired"
         )
-        if (MagnetCenterPolicy.shouldSuspendOnHostDestroy(hostWorkDesired)) {
-            MagnetTorrentEngine.suspendAll("foreground_service_destroy")
+        if (MagnetCenterCoordinator.shouldSuspendHost(hostGeneration)) {
+            MagnetTorrentEngine.suspendAllAsync("foreground_service_destroy")
         } else {
             AppLog.putDebug(
                 "[磁力后台诊断] 宿主销毁但仍有活跃工作，跳过挂起等待新宿主接管"

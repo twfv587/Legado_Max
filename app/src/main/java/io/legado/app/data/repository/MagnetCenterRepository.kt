@@ -5,6 +5,7 @@ import io.legado.app.data.entities.MagnetDownloadEntity
 import io.legado.app.data.entities.MagnetFileEntity
 import io.legado.app.data.entities.MagnetHistoryEntity
 import io.legado.app.data.entities.MagnetResourceEntity
+import io.legado.app.data.entities.MagnetResumeDataEntity
 import io.legado.app.domain.gateway.MagnetCenterGateway
 import io.legado.app.domain.model.MagnetCenterData
 import io.legado.app.domain.model.MagnetDownloadIntent
@@ -109,6 +110,20 @@ class MagnetCenterRepository(
         dao.pauseAllActiveDownloads(now)
 
     override suspend fun deleteDownload(downloadId: String) = dao.deleteDownload(downloadId)
+
+    override suspend fun getResumeData(): Map<String, ByteArray> =
+        dao.getResumeData().associate { it.resourceId to it.data }
+
+    override suspend fun upsertResumeData(
+        resourceId: String,
+        data: ByteArray,
+        updatedAtMs: Long,
+    ) = dao.upsertResumeData(
+        MagnetResumeDataEntity(resourceId = resourceId, data = data, updatedAtMs = updatedAtMs),
+    )
+
+    override suspend fun deleteResumeData(resourceId: String) =
+        dao.deleteResumeData(resourceId)
 
     override suspend fun upsertHistory(history: MagnetHistoryModel) =
         dao.upsertHistory(history.toEntity())

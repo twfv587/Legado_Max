@@ -1,0 +1,61 @@
+package io.legado.app.torrent
+
+import org.junit.Assert.assertEquals
+import org.junit.Assert.assertFalse
+import org.junit.Assert.assertTrue
+import org.junit.Test
+import java.util.concurrent.CopyOnWriteArrayList
+import java.util.concurrent.CountDownLatch
+import java.util.concurrent.TimeUnit
+
+class LibreTorrentCoreTest {
+
+    @Test
+    fun sessionAddsDeduplicatesByAliases() {
+        val adds = LibreTorrentCore.SessionAdds()
+        assertTrue(adds.tryBegin("task-a", listOf("hash-a", "hash-b")))
+        assertFalse(adds.tryBegin("task-a", listOf("hash-a")))
+        assertFalse(adds.tryBegin("task-b", listOf("hash-b")))
+        assertTrue(adds.isPending("task-a"))
+        adds.complete(listOf("hash-b"))
+        assertFalse(adds.isPending("task-a"))
+        assertTrue(adds.tryBegin("task-b", listOf("hash-b")))
+        adds.abort("task-b")
+        assertFalse(adds.isPending("task-b"))
+    }
+
+    @Test
+    fun nativeExecutorRunsCriticalBeforeDiagnostic() {
+        val executor = LibreTorrentCore.NativeExecutor()
+        val order = CopyOnWriteArrayList<String>()
+        val gate = CountDownLatch(1)
+        val done = CountDownLatch(3)
+        executor.execute {
+            gate.await(5, TimeUnit.SECONDS)
+            order += "gate"
+            done.countDown()
+        }
+        executor.postDiagnostic {
+            order += "diagnostic"
+            done.countDown()
+        }
+        executor.postCritical {
+            order += "critical"
+            done.countDown()
+        }
+        gate.countDown()
+        assertTrue(done.await(5, TimeUnit.SECONDS))
+        assertEquals(listOf("gate", "critical", "diagnostic"), order)
+    }
+
+    @Test
+    fun settingsMatchLibreTorrentDefaults() {
+        assertEquals(4, LibreTorrentCore.Settings.ACTIVE_DOWNLOADS)
+        assertEquals(4, LibreTorrentCore.Settings.ACTIVE_SEEDS)
+        assertEquals(6, LibreTorrentCore.Settings.ACTIVE_LIMIT)
+        assertEquals(200, LibreTorrentCore.Settings.CONNECTIONS_LIMIT)
+        assertEquals(40, LibreTorrentCore.Settings.CONNECTIONS_PER_TORRENT)
+        assertEquals(5_000, LibreTorrentCore.Settings.ALERT_QUEUE_SIZE)
+        assertEquals(10_000L, LibreTorrentCore.Settings.SAVE_RESUME_INTERVAL_MS)
+    }
+}

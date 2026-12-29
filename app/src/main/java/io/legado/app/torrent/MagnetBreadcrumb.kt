@@ -15,12 +15,20 @@ object MagnetBreadcrumb {
 
     private const val MAX_BYTES = 64 * 1024L
     private val lock = Any()
+    private var lastStep: String? = null
+    private var lastStepAtMs: Long = 0L
 
     private fun file(): File = File(appCtx.filesDir, "magnet_breadcrumb.log")
 
     fun mark(step: String) {
         runCatching {
             synchronized(lock) {
+                val now = System.currentTimeMillis()
+                // 周期 sync 等重复阶段 5 秒内只记一次，避免 fsync
+                // 洪水本身拖慢主流程并淹没真正的崩溃前最后一步。
+                if (step == lastStep && now - lastStepAtMs < 5_000L) return
+                lastStep = step
+                lastStepAtMs = now
                 val target = file()
                 if (target.length() > MAX_BYTES) {
                     val tail = target.readText().takeLast(MAX_BYTES.toInt() / 2)

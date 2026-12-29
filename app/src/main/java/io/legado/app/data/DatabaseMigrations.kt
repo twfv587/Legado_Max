@@ -22,7 +22,7 @@ object DatabaseMigrations {
             migration_39_40, migration_40_41, migration_41_42, migration_42_43,
             migration_95_96, migration_96_97, migration_97_98, migration_98_99,
             migration_99_100, migration_101_102, migration_103_104, migration_104_105,
-            migration_105_106
+            migration_105_106, migration_106_107
         )
     }
 
@@ -876,6 +876,29 @@ object DatabaseMigrations {
             )
             db.execSQL(
                 "CREATE INDEX IF NOT EXISTS `index_magnet_histories_lastPlayedAtMs` ON `magnet_histories` (`lastPlayedAtMs`)"
+            )
+        }
+    }
+
+    /**
+     * 106 -> 107: 新增 magnet_resume_data（LibreTorrent FastResume）。
+     * 每资源一份 libtorrent resume data BLOB，删资源级联删除。
+     */
+    private val migration_106_107 = object : Migration(106, 107) {
+        override fun migrate(db: SupportSQLiteDatabase) {
+            db.execSQL(
+                """CREATE TABLE IF NOT EXISTS `magnet_resume_data` (
+                    `resourceId` TEXT NOT NULL,
+                    `data` BLOB NOT NULL,
+                    `updatedAtMs` INTEGER NOT NULL,
+                    PRIMARY KEY(`resourceId`),
+                    FOREIGN KEY(`resourceId`) REFERENCES `magnet_resources`(`id`)
+                        ON UPDATE NO ACTION ON DELETE CASCADE
+                )""".trimIndent()
+            )
+            db.execSQL(
+                "CREATE INDEX IF NOT EXISTS `index_magnet_resume_data_updatedAtMs` " +
+                    "ON `magnet_resume_data` (`updatedAtMs`)"
             )
         }
     }

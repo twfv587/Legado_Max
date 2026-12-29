@@ -6,7 +6,7 @@ import androidx.room.Index
 import androidx.room.PrimaryKey
 
 /**
- * 磁力中心 Room 实体（v106）。
+ * 磁力中心 Room 实体（v107）。
  *
  * 主键使用应用层稳定 ID，而不是直接使用 canonical taskKey：纯 v2 资源后来合并
  * hybrid 链接时 taskKey 会从完整 v2 变成 v1，若外键跟着改键会连带改动文件、
@@ -141,3 +141,33 @@ data class MagnetHistoryEntity(
     val finished: Boolean,
     val availability: String,
 )
+
+/**
+ * LibreTorrent FastResume 对应表：每个资源一份 libtorrent resume data。
+ * data 为 write_resume_data(...).bencode() 的原始字节，含 info dict、
+ * piece 状态、文件优先级与 tracker；删除资源时级联删除。
+ */
+@Entity(
+    tableName = "magnet_resume_data",
+    foreignKeys = [
+        ForeignKey(
+            entity = MagnetResourceEntity::class,
+            parentColumns = ["id"],
+            childColumns = ["resourceId"],
+            onDelete = ForeignKey.CASCADE,
+        ),
+    ],
+    indices = [Index(value = ["updatedAtMs"])],
+)
+data class MagnetResumeDataEntity(
+    @PrimaryKey val resourceId: String,
+    val data: ByteArray,
+    val updatedAtMs: Long,
+) {
+    override fun equals(other: Any?): Boolean =
+        other is MagnetResumeDataEntity && resourceId == other.resourceId &&
+            updatedAtMs == other.updatedAtMs && data.contentEquals(other.data)
+
+    override fun hashCode(): Int =
+        31 * (31 * resourceId.hashCode() + data.contentHashCode()) + updatedAtMs.hashCode()
+}

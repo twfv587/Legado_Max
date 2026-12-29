@@ -35,6 +35,7 @@ import kotlinx.coroutines.withContext
 import splitties.init.appCtx
 import java.io.File
 import java.util.concurrent.atomic.AtomicBoolean
+import java.util.concurrent.atomic.AtomicLong
 
 /**
  * 磁力中心统一协调器。
@@ -110,10 +111,19 @@ object MagnetCenterCoordinator {
      * [hasActiveWork] 每次复核都会刷新它，全部终态/待选后自然落回 false。
      */
     private val hostWorkDesired = AtomicBoolean(false)
+    private val hostGeneration = AtomicLong(0L)
 
     fun isHostWorkDesired(): Boolean = hostWorkDesired.get()
 
+    fun currentHostGeneration(): Long = hostGeneration.get()
+
+    /** 旧宿主代次落后于最新工作意图时不得挂起新任务。 */
+    fun shouldSuspendHost(generation: Long): Boolean =
+        generation == hostGeneration.get() &&
+            MagnetCenterPolicy.shouldSuspendOnHostDestroy(hostWorkDesired.get())
+
     private fun markHostWorkDesired() {
+        hostGeneration.incrementAndGet()
         hostWorkDesired.set(true)
     }
 
@@ -452,6 +462,10 @@ object MagnetCenterCoordinator {
                 }
             }
 
+            is MagnetTorrentEngine.Event.ResumeDataReady -> {
+                gateway.upsertResumeData(resource.id, event.data, now)
+            }
+
             is MagnetTorrentEngine.Event.Completed -> {
                 val indexes = event.fileIndexes.toSet()
                 data.downloads
@@ -543,7 +557,9 @@ object MagnetCenterCoordinator {
                 )
             }
         if (resumeResource) {
-            MagnetTorrentEngine.setTaskPaused(resource.taskKey, paused = false)
+            withContext(Dispatchers.IO) {
+                MagnetTorrentEngine.setTaskPaused(resource.taskKey, paused = false)
+            }
             gateway.getData().downloads
                 .filter { it.resourceId == resource.id && it.desiredPaused }
                 .forEach { download ->
@@ -552,6 +568,7 @@ object MagnetCenterCoordinator {
                         download.fileIndex,
                         paused = true,
                     )
+                    }
                 }
         }
         AppLog.putDebug(
@@ -595,7 +612,9 @@ object MagnetCenterCoordinator {
             extraParams = extra,
         )
         val result = addMagnet(context, merged.toMagnetUri(), resumeResource = true)
-        MagnetTorrentEngine.setPublicTrackers(result.resource.taskKey, enabled)
+        withContext(Dispatchers.IO) {
+            MagnetTorrentEngine.setPublicTrackers(result.resource.taskKey, enabled)
+        }
         return result
     }
 
@@ -630,9 +649,11 @@ object MagnetCenterCoordinator {
         clearSuspend: Boolean,
         includeResourceId: String? = null,
     ): MagnetCenterData = syncMutex.withLock {
-        // 三路同步（ViewModel init/add/宿主循环）串行化，避免启动瞬间
-        // 三份全表读取与 native add 并发放大内存/CPU 峰值。
-        syncEngineFromStoreLocked(context, clearSuspend, includeResourceId)
+        // 三路同步串行化且固定 IO 线程：native API 同步等待单线程
+        // 执行器，绝不能在主线程调用。
+        withContext(Dispatchers.IO) {
+            syncEngineFromStoreLocked(context, clearSuspend, includeResourceId)
+        }
     }
 
     private suspend fun syncEngineFromStoreLocked(
@@ -650,6 +671,7 @@ object MagnetCenterCoordinator {
         if (clearSuspend) engine.resumeFromSuspend()
         val generationCutoff = engine.taskGenerationSnapshot()
         val allowedAliases = mutableSetOf<String>()
+        val resumeDataByResource = gateway.getResumeData()
         val filesById = data.files.associateBy { it.id }
         data.resources.forEach { resource ->
             runCatching {
@@ -729,6 +751,7 @@ object MagnetCenterCoordinator {
                     ),
                     wantedFiles = wanted,
                     playbackFileIndex = playbackIndex,
+                    resumeData = resumeDataByResource[resource.id],
                 )
                 // Room 已有文件目录时先恢复引擎缓存，重启后可立即选文件/
                 // 播放，不必等 native 元数据再次从 peers 到达。
@@ -811,6 +834,7 @@ object MagnetCenterCoordinator {
                     expectedUpdatedAtMs = resource.updatedAtMs,
                 )
             }
+            engine.requestResumeData(resource.taskKey, force = force)
             val runtimeByIndex = snapshot.files.associateBy { it.fileIndex }
             data.downloads.filter { it.resourceId == resource.id }.forEach { download ->
                 if (download.pendingDelete) return@forEach

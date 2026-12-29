@@ -33,6 +33,9 @@ interface MagnetCenterGateway {
         expectedUpdatedAtMs: Long,
     ): Int
     suspend fun pauseAllActiveDownloads(now: Long): Int
+    suspend fun getResumeData(): Map<String, ByteArray>
+    suspend fun upsertResumeData(resourceId: String, data: ByteArray, updatedAtMs: Long)
+    suspend fun deleteResumeData(resourceId: String)
     suspend fun deleteDownload(downloadId: String)
     suspend fun upsertHistory(history: MagnetHistoryModel)
     suspend fun deleteHistory(historyId: String)

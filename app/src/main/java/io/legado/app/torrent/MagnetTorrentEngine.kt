@@ -43,6 +43,11 @@ import org.libtorrent4j.alerts.TorrentRemovedAlert
 import org.libtorrent4j.alerts.TorrentResumedAlert
 import org.libtorrent4j.alerts.TrackerErrorAlert
 import org.libtorrent4j.alerts.TrackerReplyAlert
+import org.libtorrent4j.alerts.SaveResumeDataAlert
+import org.libtorrent4j.alerts.SaveResumeDataFailedAlert
+import org.libtorrent4j.alerts.StateChangedAlert
+import org.libtorrent4j.alerts.PieceFinishedAlert
+import org.libtorrent4j.alerts.FastresumeRejectedAlert
 import org.libtorrent4j.swig.settings_pack
 import org.libtorrent4j.swig.torrent_flags_t
 import java.io.File
@@ -87,6 +92,20 @@ object MagnetTorrentEngine : MagnetEnginePort {
             val message: String,
             val recoverable: Boolean = false,
         ) : Event
+
+        data class ResumeDataReady(
+            override val taskKey: String,
+            override val magnetUri: String,
+            val data: ByteArray,
+        ) : Event {
+            override fun equals(other: Any?): Boolean =
+                other is ResumeDataReady && taskKey == other.taskKey &&
+                    magnetUri == other.magnetUri && data.contentEquals(other.data)
+
+            override fun hashCode(): Int =
+                31 * (31 * taskKey.hashCode() + magnetUri.hashCode()) +
+                    data.contentHashCode()
+        }
 
         data class Completed(
             override val taskKey: String,
@@ -228,6 +247,9 @@ object MagnetTorrentEngine : MagnetEnginePort {
         var backgroundSuspended: Boolean = false
         var lastMetadataNudgeAtMs: Long = 0L
         var lastMetadataResumeAtMs: Long = 0L
+        var resumeData: ByteArray? = null
+        var lastResumeSaveAtMs: Long = 0L
+        var resumeSaveInFlight: Boolean = false
 
         val taskKey: String get() = parsed.taskKey
         val magnetUri: String get() = parsed.toMagnetUri()
@@ -253,11 +275,12 @@ object MagnetTorrentEngine : MagnetEnginePort {
 
     private val lock = Any()
 
-    // alert 串行处理，避免 Metadata/Error/Finished 在 IO 线程池上乱序覆盖状态。
-    private val alertDispatcher = Executors.newSingleThreadExecutor { runnable ->
-        Thread(runnable, "magnet-alert").apply { isDaemon = true }
-    }.asCoroutineDispatcher()
-    private val ioScope = CoroutineScope(SupervisorJob() + alertDispatcher)
+    // LibreTorrent 核心：全部 native session/handle 调用与关键 alert
+    // 处理只在单线程执行器串行执行；诊断 alert 有界丢弃。
+    private val nativeExecutor = LibreTorrentCore.NativeExecutor()
+    private val sessionAdds = LibreTorrentCore.SessionAdds()
+
+    private inline fun <T> nativeCall(block: () -> T): T = nativeExecutor.call(block)
 
     // 不重放旧事件：页面重进时用 cachedMetadata 查询当前任务，避免旧任务覆盖新页面。
     private val _events = MutableSharedFlow<Event>(replay = 0, extraBufferCapacity = 64)
@@ -295,7 +318,7 @@ object MagnetTorrentEngine : MagnetEnginePort {
     /**
      * 启动 DHT/Tracker 会话。必须从后台线程调用。
      */
-    override suspend fun start() = withContext(Dispatchers.IO) {
+    override suspend fun start() = withContext(Dispatchers.IO) { nativeCall {
         check(Build.VERSION.SDK_INT >= Build.VERSION_CODES.N) {
             "磁力播放需要 Android 7.0 或更高版本"
         }
@@ -326,6 +349,11 @@ object MagnetTorrentEngine : MagnetEnginePort {
                     AlertType.TORRENT_RESUMED.swig(),
                     AlertType.TRACKER_ERROR.swig(),
                     AlertType.TRACKER_REPLY.swig(),
+                    AlertType.SAVE_RESUME_DATA.swig(),
+                    AlertType.SAVE_RESUME_DATA_FAILED.swig(),
+                    AlertType.STATE_CHANGED.swig(),
+                    AlertType.PIECE_FINISHED.swig(),
+                    AlertType.FASTRESUME_REJECTED.swig(),
                 )
 
                 override fun alert(alert: Alert<*>) {
@@ -377,99 +405,24 @@ object MagnetTorrentEngine : MagnetEnginePort {
                     ) {
                         return
                     }
-                    ioScope.launch { handleAlert(snapshot, generation) }
+                    if (diagnosticKind != null) {
+                        nativeExecutor.postDiagnostic { handleAlert(snapshot, generation) }
+                    } else {
+                        nativeExecutor.postCritical { handleAlert(snapshot, generation) }
+                    }
                 }
             }
 
             manager.addListener(listener)
             try {
-                // LibreTorrent 机制移植（commit 223f12a，见
-                // docs/third-party/libretorrent-mechanism-notice.md）：
-                // DHT/LSD/UPnP/NAT-PMP/uTP 全开。announce_to_all_* 必须
-                // 为 true（与 LibreTorrent/libtorrent 默认一致）：8 个公共
-                // tracker 同属 tier 0，false 时每 tier 只 announce 一个，
-                // 其余 tracker 形同虚设，peers 明显偏少、速度上不去；
-                // tracker 日志已节流，不会因此洪水。active_seeds 不得为 0：
-                // 即使 torrent 已非 auto-managed，0 也会在任何遗留
-                // auto-managed torrent 上重演“等待元数据被按 seed
-                // 暂停、peers 掉到 0”。不覆盖 dht_bootstrap_nodes，
-                // 保留 libtorrent4j 默认引导节点。
-                val listenPort = (37_000..57_010).random()
-                val settings = SettingsPack().apply {
-                    setEnableDht(true)
-                    setEnableLsd(true)
-                    setBoolean(
-                        settings_pack.bool_types.enable_upnp.swigValue(), true,
-                    )
-                    setBoolean(
-                        settings_pack.bool_types.enable_natpmp.swigValue(), true,
-                    )
-                    setBoolean(
-                        settings_pack.bool_types.enable_incoming_utp.swigValue(), true,
-                    )
-                    setBoolean(
-                        settings_pack.bool_types.enable_outgoing_utp.swigValue(), true,
-                    )
-                    setBoolean(
-                        settings_pack.bool_types.enable_incoming_tcp.swigValue(), true,
-                    )
-                    setBoolean(
-                        settings_pack.bool_types.enable_outgoing_tcp.swigValue(), true,
-                    )
-                    setBoolean(
-                        settings_pack.bool_types.announce_to_all_trackers.swigValue(),
-                        true,
-                    )
-                    setBoolean(
-                        settings_pack.bool_types.announce_to_all_tiers.swigValue(),
-                        true,
-                    )
-                    // 与 LibreTorrent SessionSettings/TorrentSessionImpl
-                    // 默认对齐（同链接其他 App 3-5 MB/s、本 App 10 KB/s
-                    // 量级时逐项核对）：alert 队列 5000 防关键 alert 被
-                    // 诊断洪水挤掉；随机监听端口避开 6881 被运营商/DPI
-                    // 限速或拦截导致只有 OUT 连接；DHT bootstrap 四节点；
-                    // tick 1s；HTTPS tracker 不校验书（公共 tracker 证书
-                    // 参差，校验失败等于少 peers）；关 ip_notifier。
-                    // fingerprint/user_agent/encryption/插件/request queue/
-                    // peer timeout/unchoke/cache 均保持 libtorrent 默认，
-                    // 与 LibreTorrent 一致（其仅改 fingerprint 标识）。
-                    alertQueueSize(5_000)
-                    activeDownloads(10)
-                    activeSeeds(5)
-                    activeLimit(20)
-                    connectionsLimit(200)
-                    maxPeerlistSize(200)
-                    inactivityTimeout(60)
-                    tickInterval(1_000)
-                    listenInterfaces("0.0.0.0:$listenPort,[::]:$listenPort")
-                    swig().set_int(
-                        settings_pack.int_types.max_retry_port_bind.swigValue(),
-                        57_010 - 37_000,
-                    )
-                    swig().set_str(
-                        settings_pack.string_types.dht_bootstrap_nodes.swigValue(),
-                        // 主机名在真机出现 hostname_lookup Host not found；
-                        // IP 节点作兜底，主机名保留以便地址变更时仍可解析。
-                        "67.215.246.10:6881,87.98.162.88:6881," +
-                            "82.221.103.244:6881,dht.libtorrent.org:25401," +
-                            "router.bittorrent.com:6881," +
-                            "dht.transmissionbt.com:6881,outer.silotis.us:6881",
-                    )
-                    swig().set_bool(
-                        settings_pack.bool_types.validate_https_trackers.swigValue(),
-                        false,
-                    )
-                    swig().set_bool(
-                        settings_pack.bool_types.enable_ip_notifier.swigValue(),
-                        false,
-                    )
-                }
+                val listenPort = (LibreTorrentCore.Settings.PORT_RANGE_FIRST..
+                    LibreTorrentCore.Settings.PORT_RANGE_SECOND).random()
+                val settings = LibreTorrentCore.buildSettingsPack(listenPort)
                 MagnetBreadcrumb.mark("engine.start.beforeManagerStart")
                 manager.start(SessionParams(settings))
                 MagnetBreadcrumb.mark("engine.start.afterManagerStart")
                 AppLog.putDebug(
-                    "[磁力网络诊断] BT 会话已启动（LibreTorrent 机制设置，非 auto-managed）" +
+                    "[磁力网络诊断] BT 会话已启动（LibreTorrent 核心，非 auto-managed）" +
                         "pid=${Process.myPid()}, listenPort=$listenPort, " +
                         "announceAllTrackers=true, announceAllTiers=true, " +
                         "dhtBootstrap=ip+hostname, alertQueue=5000"
@@ -483,7 +436,7 @@ object MagnetTorrentEngine : MagnetEnginePort {
                 throw error
             }
         }
-    }
+    } }
 
     /**
      * 添加或合并磁力任务，并返回稳定 taskKey。
@@ -504,6 +457,23 @@ object MagnetTorrentEngine : MagnetEnginePort {
         stateUpdatedAtMs: Long,
         wantedFiles: List<WantedFile>?,
         playbackFileIndex: Int?,
+        resumeData: ByteArray?,
+    ): String = nativeCall { addMagnetNative(
+        magnetUri, saveDirectory, selectedFile, selectionUpdatedAtMs, paused,
+        completed, stateUpdatedAtMs, wantedFiles, playbackFileIndex, resumeData,
+    ) }
+
+    private fun addMagnetNative(
+        magnetUri: String,
+        saveDirectory: File,
+        selectedFile: MagnetFileSelection?,
+        selectionUpdatedAtMs: Long,
+        paused: Boolean,
+        completed: Boolean,
+        stateUpdatedAtMs: Long,
+        wantedFiles: List<WantedFile>?,
+        playbackFileIndex: Int?,
+        resumeData: ByteArray?,
     ): String {
         val incoming = MagnetLink.parseOrThrow(magnetUri)
         if (!saveDirectory.exists() && !saveDirectory.mkdirs()) {
@@ -603,6 +573,9 @@ object MagnetTorrentEngine : MagnetEnginePort {
                 }
 
                 if (backgroundHostSuspended) existing.backgroundSuspended = true
+                if (resumeData != null && existing.resumeData == null) {
+                    existing.resumeData = resumeData
+                }
                 val handleWasInvalid = existing.handle?.isValid() != true
                 val handle = ensureHandleLocked(existing, manager)
                 handle?.let { validHandle ->
@@ -636,6 +609,7 @@ object MagnetTorrentEngine : MagnetEnginePort {
                     ?: initialWanted.firstOrNull { it.playbackIntent }?.selection?.fileIndex,
             ).apply {
                 this.backgroundSuspended = backgroundHostSuspended
+                this.resumeData = resumeData
             }
             // 先登记任务再交给 libtorrent，元数据 alert 即使立刻到达也能匹配到代次。
             // LibreTorrent 机制：不传 AUTO_MANAGED（空 flags）。注意
@@ -646,20 +620,11 @@ object MagnetTorrentEngine : MagnetEnginePort {
             tasksByKey[task.taskKey] = task
             registerAliasesLocked(task)
             try {
-                MagnetBreadcrumb.mark("engine.addMagnet.beforeDownload")
-                manager.download(task.magnetUri, saveDirectory, torrent_flags_t())
-                MagnetBreadcrumb.mark("engine.addMagnet.afterDownload")
+                asyncAddLocked(task, manager)
             } catch (error: Throwable) {
+                sessionAdds.abort(task.taskKey)
                 removeTaskLocked(task)
                 throw error
-            }
-            // 元数据到达前也尽量拿到 handle，以便暂停/删除/合并 tracker 不必等元数据。
-            runCatching {
-                manager.find(Sha1Hash.parseHex(task.parsed.bestHash))
-            }.getOrNull()?.takeIf { it.isValid() }?.let { handle ->
-                task.handle = handle
-                applyFilePrioritiesLocked(task, handle)
-                applyPauseStateLocked(task, handle)
             }
             return task.taskKey
         }
@@ -704,6 +669,58 @@ object MagnetTorrentEngine : MagnetEnginePort {
      * 重新加入后 torrentFile 可能暂时为空（元数据需再次从 peers 获取）；调用方
      * 应结合缓存元数据完成选择，publishMetadata 到达时再应用优先级与暂停状态。
      */
+    private fun addModeLocked(task: TaskState): LibreTorrentCore.AddMode = when {
+        task.desiredPaused || task.backgroundSuspended && !isActiveStreamLocked(task) ||
+            task.failedMessage != null || task.completed ||
+            (task.wantedFiles.isNotEmpty() &&
+                task.wantedFiles.values.all { it.desiredPaused || it.completed }) ->
+            LibreTorrentCore.AddMode.PAUSED
+        task.wantedFiles.isEmpty() -> LibreTorrentCore.AddMode.PREVIEW
+        else -> LibreTorrentCore.AddMode.DOWNLOAD
+    }
+
+    /** 上游 async_add_torrent：flags 添加前设对，handle 由 ADD_TORRENT 到达。 */
+    private fun asyncAddLocked(task: TaskState, manager: SessionManager) {
+        if (!sessionAdds.tryBegin(task.taskKey, task.parsed.identityAliases)) return
+        try {
+            MagnetBreadcrumb.mark("engine.addMagnet.beforeAsyncAdd")
+            val params = LibreTorrentCore.buildAddParams(
+                magnetUri = task.magnetUri,
+                saveDirectory = task.saveDirectory,
+                trackers = task.parsed.trackers,
+                mode = addModeLocked(task),
+                resumeData = task.resumeData,
+            )
+            LibreTorrentCore.asyncAdd(manager, params)
+            MagnetBreadcrumb.mark("engine.addMagnet.afterAsyncAdd")
+        } catch (error: Throwable) {
+            sessionAdds.abort(task.taskKey)
+            throw error
+        }
+    }
+
+    override fun requestResumeData(taskKey: String, force: Boolean) {
+        nativeExecutor.execute {
+            synchronized(lock) {
+                val task = findTaskLocked(taskKey) ?: return@synchronized
+                requestResumeDataLocked(task, force)
+            }
+        }
+    }
+
+    private fun requestResumeDataLocked(task: TaskState, force: Boolean) {
+        val handle = task.handle?.takeIf { it.isValid() } ?: return
+        val now = SystemClock.elapsedRealtime()
+        if (task.resumeSaveInFlight) return
+        if (!force && now - task.lastResumeSaveAtMs <
+            LibreTorrentCore.Settings.SAVE_RESUME_INTERVAL_MS
+        ) return
+        task.resumeSaveInFlight = true
+        task.lastResumeSaveAtMs = now
+        runCatching { handle.saveResumeData(TorrentHandle.SAVE_INFO_DICT) }
+            .onFailure { task.resumeSaveInFlight = false }
+    }
+
     private fun recoverHandleLocked(
         task: TaskState,
         explicitResume: Boolean = false,
@@ -745,12 +762,9 @@ object MagnetTorrentEngine : MagnetEnginePort {
                 manager.find(Sha1Hash.parseHex(task.parsed.bestHash))
             }.getOrNull()?.takeIf { it.isValid() }
             if (handle == null) {
-                MagnetBreadcrumb.mark("engine.recover.beforeDownload")
-                manager.download(task.magnetUri, task.saveDirectory, torrent_flags_t())
-                MagnetBreadcrumb.mark("engine.recover.afterDownload")
-                handle = runCatching {
-                    manager.find(Sha1Hash.parseHex(task.parsed.bestHash))
-                }.getOrNull()?.takeIf { it.isValid() }
+                asyncAddLocked(task, manager)
+                task.lastHandleRecoveryError = "磁力任务正在重新加入下载引擎，请稍后重试"
+                return null
             }
             task.handle = handle
             task.lastHandleRecoveryError = if (handle == null) {
@@ -779,7 +793,7 @@ object MagnetTorrentEngine : MagnetEnginePort {
     ): TorrentHandle? = recoverHandleLocked(task)
 
     /** 当前任务的连接诊断；handle 失效时仍返回任务/Tracker/DHT 层面的真实状态。 */
-    fun diagnostics(magnetUriOrTaskKey: String): Diagnostics? {
+    fun diagnostics(magnetUriOrTaskKey: String): Diagnostics? { return nativeCall {
         // status()/dhtNodes() 是同步 native 查询，先在锁内取快照引用，
         // 再到锁外查询，避免诊断刷新阻塞选文件与 alert 处理。
         val snapshot = synchronized(lock) {
@@ -823,7 +837,7 @@ object MagnetTorrentEngine : MagnetEnginePort {
             recoveryError = snapshot.recoveryError,
             backgroundSuspended = snapshot.backgroundSuspended,
         )
-    }
+    } }
 
     private data class DiagnosticsSnapshot(
         val phase: Phase,
@@ -926,7 +940,7 @@ object MagnetTorrentEngine : MagnetEnginePort {
      * 阻塞选文件、alert 和本地流 Range 调度；读回后再把文件级完成状态写回内存。
      * 调用方应在 IO 线程调用并节流（列表 1 秒、后台宿主 2 秒）。
      */
-    override fun runtimeSnapshots(): List<RuntimeSnapshot> {
+    override fun runtimeSnapshots(): List<RuntimeSnapshot> { return nativeCall {
         val captures = synchronized(lock) {
             tasksByKey.values.map { task ->
                 RuntimeCapture(
@@ -1043,7 +1057,7 @@ object MagnetTorrentEngine : MagnetEnginePort {
                 nativeHasMetadata = capture.nativeMetadataReady || nativeHasMetadata,
             )
         }
-    }
+    } }
 
     fun runtimeSnapshot(magnetUriOrTaskKey: String): RuntimeSnapshot? {
         val taskKey = synchronized(lock) {
@@ -1058,7 +1072,7 @@ object MagnetTorrentEngine : MagnetEnginePort {
         val message: String = "",
         val numPeers: Int = 0,
         val detail: String = "",
-        val handle: TorrentHandle? = null,
+        val resumeData: ByteArray? = null,
     )
 
     /** 在 libtorrent 回调线程同步提取；返回后不再持有 Alert 原生对象。 */
@@ -1084,7 +1098,6 @@ object MagnetTorrentEngine : MagnetEnginePort {
                     alert.type(),
                     infoHash = handleHash(handle),
                     detail = "socket=${alert.socketType()}, direction=${alert.direction()}",
-                    handle = handle,
                 )
             }
             is PeerDisconnectedAlert -> {
@@ -1098,16 +1111,15 @@ object MagnetTorrentEngine : MagnetEnginePort {
                     detail = "reason=${alert.reason()}, " +
                         "socket=${org.libtorrent4j.alerts.SocketType.fromSwig(alert.socketType())}, operation=${alert.operation()}, " +
                         "error=${error?.getMessage().orEmpty()}",
-                    handle = handle,
                 )
             }
             is MetadataReceivedAlert -> {
                 val handle = alert.handle()
-                AlertSnapshot(alert.type(), infoHash = handleHash(handle), handle = handle)
+                AlertSnapshot(alert.type(), infoHash = handleHash(handle))
             }
             is TorrentFinishedAlert -> {
                 val handle = alert.handle()
-                AlertSnapshot(alert.type(), infoHash = handleHash(handle), handle = handle)
+                AlertSnapshot(alert.type(), infoHash = handleHash(handle))
             }
             is TorrentErrorAlert -> {
                 val handle = alert.handle()
@@ -1115,7 +1127,6 @@ object MagnetTorrentEngine : MagnetEnginePort {
                     alert.type(),
                     infoHash = handleHash(handle),
                     message = alert.message(),
-                    handle = handle,
                 )
             }
             is FileErrorAlert -> {
@@ -1124,7 +1135,6 @@ object MagnetTorrentEngine : MagnetEnginePort {
                     alert.type(),
                     infoHash = handleHash(handle),
                     message = alert.message(),
-                    handle = handle,
                 )
             }
             is MetadataFailedAlert -> {
@@ -1133,7 +1143,6 @@ object MagnetTorrentEngine : MagnetEnginePort {
                     alert.type(),
                     infoHash = handleHash(handle),
                     message = alert.message(),
-                    handle = handle,
                 )
             }
             is AddTorrentAlert -> {
@@ -1145,7 +1154,6 @@ object MagnetTorrentEngine : MagnetEnginePort {
                     detail = "error=" + runCatching {
                         alert.error()?.getMessage().orEmpty()
                     }.getOrDefault(""),
-                    handle = handle,
                 )
             }
             is TorrentRemovedAlert -> AlertSnapshot(
@@ -1170,7 +1178,6 @@ object MagnetTorrentEngine : MagnetEnginePort {
                             MagnetCenterPolicy.publicTrackers,
                     ) + ", timesInRow=" + runCatching { alert.timesInRow() }
                         .getOrDefault(-1),
-                    handle = handle,
                 )
             }
             is TorrentPausedAlert, is TorrentResumedAlert,
@@ -1179,7 +1186,36 @@ object MagnetTorrentEngine : MagnetEnginePort {
                 AlertSnapshot(
                     alert.type(),
                     infoHash = handleHash(handle),
-                    handle = handle,
+                )
+            }
+            is SaveResumeDataAlert -> {
+                val handle = alert.handle()
+                AlertSnapshot(
+                    alert.type(),
+                    infoHash = handleHash(handle),
+                    resumeData = runCatching {
+                        LibreTorrentCore.writeResumeData(alert.params().swig())
+                    }.getOrNull(),
+                )
+            }
+            is SaveResumeDataFailedAlert -> {
+                val handle = alert.handle()
+                AlertSnapshot(alert.type(), infoHash = handleHash(handle))
+            }
+            is StateChangedAlert -> {
+                val handle = alert.handle()
+                AlertSnapshot(alert.type(), infoHash = handleHash(handle))
+            }
+            is PieceFinishedAlert -> {
+                val handle = alert.handle()
+                AlertSnapshot(alert.type(), infoHash = handleHash(handle))
+            }
+            is FastresumeRejectedAlert -> {
+                val handle = alert.handle()
+                AlertSnapshot(
+                    alert.type(),
+                    infoHash = handleHash(handle),
+                    message = runCatching { alert.message() }.getOrDefault(""),
                 )
             }
             else -> AlertSnapshot(
@@ -1189,7 +1225,14 @@ object MagnetTorrentEngine : MagnetEnginePort {
         }
     }
 
-    private suspend fun handleAlert(snapshot: AlertSnapshot, generation: Long) {
+    private fun handleAlert(snapshot: AlertSnapshot, generation: Long) {
+        fun lookupHandle(): TorrentHandle? {
+            if (snapshot.infoHash.isBlank()) return null
+            val manager = synchronized(lock) { sessionManager } ?: return null
+            return runCatching {
+                manager.find(Sha1Hash.parseHex(snapshot.infoHash))
+            }.getOrNull()?.takeIf { it.isValid() }
+        }
         try {
             when (snapshot.type) {
                 AlertType.DHT_BOOTSTRAP -> AppLog.putDebug(
@@ -1223,13 +1266,15 @@ object MagnetTorrentEngine : MagnetEnginePort {
                     // 默认 flags 含 auto_managed|paused，必须在此按两层暂停
                     // 校正（清 AUTO_MANAGED，活跃则清 PAUSED/UPLOAD_MODE），
                     // 否则等待元数据任务会停在默认 paused 或被队列接管。
-                    snapshot.handle?.let { handle ->
+                    sessionAdds.complete(listOf(snapshot.infoHash))
+                    lookupHandle()?.let { handle ->
                         synchronized(lock) {
                             if (generation == sessionGeneration) {
                                 findTaskByHandleLocked(handle)?.let { task ->
                                     task.handle = handle
                                     applyFilePrioritiesLocked(task, handle)
                                     applyPauseStateLocked(task, handle)
+                                    requestResumeDataLocked(task, force = true)
                                 }
                             }
                         }
@@ -1246,17 +1291,53 @@ object MagnetTorrentEngine : MagnetEnginePort {
                         "generation=$generation, ${snapshot.detail}"
                 )
                 AlertType.METADATA_RECEIVED ->
-                    snapshot.handle?.let { publishMetadata(it, generation) }
+                    lookupHandle()?.let { publishMetadata(it, generation) }
                 AlertType.TORRENT_FINISHED ->
-                    snapshot.handle?.let { markCompleted(it, generation) }
+                    lookupHandle()?.let { markCompleted(it, generation) }
                 AlertType.TORRENT_ERROR, AlertType.FILE_ERROR ->
-                    snapshot.handle?.let {
+                    lookupHandle()?.let {
                         markFailed(it, generation, snapshot.message, recoverable = false)
                     }
                 AlertType.METADATA_FAILED ->
-                    snapshot.handle?.let {
+                    lookupHandle()?.let {
                         markFailed(it, generation, snapshot.message, recoverable = true)
                     }
+                AlertType.SAVE_RESUME_DATA -> {
+                    val data = snapshot.resumeData
+                    if (data != null) {
+                        var event: Event.ResumeDataReady? = null
+                        synchronized(lock) {
+                            val task = findTaskLocked(snapshot.infoHash)
+                            if (task != null && generation == sessionGeneration) {
+                                task.resumeData = data
+                                task.resumeSaveInFlight = false
+                                event = Event.ResumeDataReady(
+                                    task.taskKey, task.magnetUri, data,
+                                )
+                            }
+                        }
+                        event?.let { _events.tryEmit(it) }
+                    }
+                }
+                AlertType.SAVE_RESUME_DATA_FAILED -> synchronized(lock) {
+                    findTaskLocked(snapshot.infoHash)?.resumeSaveInFlight = false
+                }
+                AlertType.PIECE_FINISHED -> synchronized(lock) {
+                    findTaskLocked(snapshot.infoHash)?.let {
+                        requestResumeDataLocked(it, force = false)
+                    }
+                }
+                AlertType.FASTRESUME_REJECTED -> synchronized(lock) {
+                    findTaskLocked(snapshot.infoHash)?.let { task ->
+                        task.resumeData = null
+                        task.resumeSaveInFlight = false
+                        AppLog.putDebug(
+                            "[磁力网络诊断] resume data 被拒绝，回退磁力恢复：" +
+                                "task=${task.taskKey.take(12)}"
+                        )
+                    }
+                }
+                AlertType.STATE_CHANGED -> Unit
                 else -> Unit
             }
         } catch (error: Throwable) {
@@ -1276,7 +1357,7 @@ object MagnetTorrentEngine : MagnetEnginePort {
     private fun logTorrentPaused(snapshot: AlertSnapshot, generation: Long) {
         val detail = synchronized(lock) {
             val task = findTaskLocked(snapshot.infoHash)
-            val handle = snapshot.handle?.takeIf {
+            val handle = task?.handle?.takeIf {
                 runCatching { it.isValid() }.getOrDefault(false)
             }
             fun flag(flag: torrent_flags_t): Boolean =
@@ -1308,7 +1389,7 @@ object MagnetTorrentEngine : MagnetEnginePort {
      * 直接补发布。无 Tracker 时只走 DHT/LSD/PEX，不注入公共 tracker。
      */
     /** 用户开关公共 Tracker：立即增删 tracker 并重新 announce。 */
-    override fun setPublicTrackers(taskKey: String, enabled: Boolean) {
+    override fun setPublicTrackers(taskKey: String, enabled: Boolean) { return nativeCall {
         synchronized(lock) {
             val task = findTaskLocked(taskKey) ?: return
             val handle = recoverHandleLocked(task) ?: return
@@ -1323,9 +1404,9 @@ object MagnetTorrentEngine : MagnetEnginePort {
                 handle.forceReannounce()
             }
         }
-    }
+    } }
 
-    override fun resumeAndNudgeMetadata(taskKey: String) {
+    override fun resumeAndNudgeMetadata(taskKey: String) { return nativeCall {
         val handleToPublish: TorrentHandle?
         val generation: Long
         synchronized(lock) {
@@ -1400,7 +1481,7 @@ object MagnetTorrentEngine : MagnetEnginePort {
             }
         }
         handleToPublish?.let { publishMetadata(it, generation) }
-    }
+    } }
 
     /**
      * alert 回调线程预节流，避免诊断 alert 淹没单线程处理队列。
@@ -1520,6 +1601,7 @@ object MagnetTorrentEngine : MagnetEnginePort {
                 // 重复元数据事件按当前选择重新应用优先级，绝不把已选文件重置为 IGNORE。
                 applyFilePrioritiesLocked(task, handle)
                 applyPauseStateLocked(task, handle)
+                requestResumeDataLocked(task, force = true)
                 event = metadata
             }
         }
@@ -1581,6 +1663,7 @@ object MagnetTorrentEngine : MagnetEnginePort {
             // 只有全部 wanted 文件完成才暂停整个 torrent；还有暂停文件时保留任务，
             // 用户恢复该文件后继续下载。全部完成时停止做种，本地文件仍可播放。
             applyPauseStateLocked(task, handle)
+            requestResumeDataLocked(task, force = true)
             event = Event.Completed(
                 task.taskKey,
                 task.magnetUri,
@@ -1621,7 +1704,7 @@ object MagnetTorrentEngine : MagnetEnginePort {
         taskKey: String,
         fileIndex: Int,
         resumeTask: Boolean = true,
-    ): MagnetFileSelection {
+    ): MagnetFileSelection { return nativeCall {
         synchronized(lock) {
             val task = requireTaskLocked(taskKey)
             val now = System.currentTimeMillis()
@@ -1713,14 +1796,14 @@ object MagnetTorrentEngine : MagnetEnginePort {
             task.metadata = task.metadata?.copy(selectedFileIndex = fileIndex)
             return selection
         }
-    }
+    } }
 
     /** 直接下载/恢复单个文件，不打开播放器，也不改变当前播放文件。 */
     fun setWantedFile(
         taskKey: String,
         wanted: WantedFile,
         explicitResume: Boolean = true,
-    ) {
+    ) { return nativeCall {
         synchronized(lock) {
             val task = requireTaskLocked(taskKey)
             val now = System.currentTimeMillis()
@@ -1751,10 +1834,10 @@ object MagnetTorrentEngine : MagnetEnginePort {
                 if (explicitResume) kickActiveDownloadLocked(task, validHandle, "setWantedFile")
             }
         }
-    }
+    } }
 
     /** 删除下载任务时移出 wanted set；不删本地字节，也不影响同种子其他文件。 */
-    fun removeWantedFile(taskKey: String, fileIndex: Int) {
+    fun removeWantedFile(taskKey: String, fileIndex: Int) { return nativeCall {
         synchronized(lock) {
             val task = findTaskLocked(taskKey) ?: return
             task.wantedFiles.remove(fileIndex)
@@ -1768,10 +1851,10 @@ object MagnetTorrentEngine : MagnetEnginePort {
                 selectedFileIndex = task.selectedFile?.fileIndex,
             )
         }
-    }
+    } }
 
     /** 单文件暂停/继续。暂停靠 IGNORE 实现，其他文件继续下载。 */
-    fun setFilePaused(taskKey: String, fileIndex: Int, paused: Boolean) {
+    fun setFilePaused(taskKey: String, fileIndex: Int, paused: Boolean) { return nativeCall {
         synchronized(lock) {
             val task = findTaskLocked(taskKey) ?: return
             val wanted = task.wantedFiles[fileIndex] ?: return
@@ -1796,9 +1879,9 @@ object MagnetTorrentEngine : MagnetEnginePort {
                 }
             }
         }
-    }
+    } }
 
-    fun clearSelection(taskKey: String) {
+    fun clearSelection(taskKey: String) { return nativeCall {
         synchronized(lock) {
             val task = findTaskLocked(taskKey) ?: return
             // 只清当前播放标记，不取消下载意图；删除下载走 removeWantedFile。
@@ -1812,7 +1895,7 @@ object MagnetTorrentEngine : MagnetEnginePort {
                 selectedFileIndex = task.selectedFile?.fileIndex,
             )
         }
-    }
+    } }
 
     /**
      * 用户显式播放/下载后的强制启动：清 auto/upload、resume、重新
@@ -1839,7 +1922,7 @@ object MagnetTorrentEngine : MagnetEnginePort {
                 "wanted=${task.wantedFiles.size}, " +
                 "activeWanted=${task.wantedFiles.values.count { !it.desiredPaused && !it.completed }}, " +
                 "playback=${task.playbackFileIndex}, " +
-                "hasMetadata=${task.metadata != null}, " +
+                "hasMetadata=${task.nativeMetadataReady}, " +
                 "nativeMetadata=${task.nativeMetadataReady}, " +
                 "nativePaused=${flag(TorrentFlags.PAUSED)}, " +
                 "autoManaged=${flag(TorrentFlags.AUTO_MANAGED)}, " +
@@ -1887,7 +1970,6 @@ object MagnetTorrentEngine : MagnetEnginePort {
                 // 头部正文与尾部容器元数据同时保留优先级。
                 prioritizeRangeLocked(
                     task = task,
-                    handle = handle,
                     fileIndex = playbackIndex,
                     start = 0L,
                     length = minOf(storage.fileSize(playbackIndex), 64L * 1024L),
@@ -1899,7 +1981,7 @@ object MagnetTorrentEngine : MagnetEnginePort {
     /**
      * 返回所选视频在 BT 保存目录中的真实文件路径。
      */
-    fun streamFile(taskKey: String, fileIndex: Int): File {
+    fun streamFile(taskKey: String, fileIndex: Int): File { return nativeCall {
         synchronized(lock) {
             val task = requireTaskLocked(taskKey)
             val selection = task.wantedFiles[fileIndex]?.selection
@@ -1920,13 +2002,13 @@ object MagnetTorrentEngine : MagnetEnginePort {
             }
             return file
         }
-    }
+    } }
 
     /**
      * 为播放器请求的字节范围设置 piece deadline。
      * 保留头/尾/当前位置三类请求并向前预取窗口，避免并发 Range 互相清优先级。
      */
-    fun prioritizeRange(taskKey: String, fileIndex: Int, start: Long, length: Long) {
+    fun prioritizeRange(taskKey: String, fileIndex: Int, start: Long, length: Long) { return nativeCall {
         synchronized(lock) {
             val task = requireTaskLocked(taskKey)
             require(fileIndex in task.wantedFiles) {
@@ -1939,7 +2021,7 @@ object MagnetTorrentEngine : MagnetEnginePort {
             val handle = recoverHandleLocked(task) ?: return
             prioritizeRangeLocked(task, handle, fileIndex, start, length)
         }
-    }
+    } }
 
     private fun prioritizeRangeLocked(
         task: TaskState,
@@ -2017,7 +2099,7 @@ object MagnetTorrentEngine : MagnetEnginePort {
         fileIndex: Int,
         start: Long,
         length: Long,
-    ): Boolean {
+    ): Boolean { return nativeCall {
         synchronized(lock) {
             val task = requireTaskLocked(taskKey)
             val handle = recoverHandleLocked(task)
@@ -2054,9 +2136,9 @@ object MagnetTorrentEngine : MagnetEnginePort {
             }
             return (firstPiece..lastPiece).all { handle.havePiece(it) }
         }
-    }
+    } }
 
-    fun fileSize(taskKey: String, fileIndex: Int): Long {
+    fun fileSize(taskKey: String, fileIndex: Int): Long { return nativeCall {
         synchronized(lock) {
             val task = requireTaskLocked(taskKey)
             val handle = recoverHandleLocked(task)
@@ -2073,7 +2155,7 @@ object MagnetTorrentEngine : MagnetEnginePort {
                         ?: "种子元数据尚未就绪，请稍后重试"
                 )
         }
-    }
+    } }
 
     /**
      * 在 HTTP 流读取线程中等待当前字节范围涉及的 piece 下载完成。
@@ -2163,16 +2245,16 @@ object MagnetTorrentEngine : MagnetEnginePort {
         fileIndex: Int,
         positionMs: Long,
         durationMs: Long,
-    ) {
+    ) { return nativeCall {
         if (durationMs <= 0L) return
         val fileSize = fileSize(taskKey, fileIndex)
         if (fileSize <= 0L) return
         val ratio = positionMs.coerceIn(0L, durationMs).toDouble() / durationMs.toDouble()
         val bytePosition = (fileSize.toDouble() * ratio).toLong().coerceIn(0L, fileSize - 1L)
         prioritizeRange(taskKey, fileIndex, bytePosition, 2L * 1024L * 1024L)
-    }
+    } }
 
-    fun setTaskPaused(taskKey: String, paused: Boolean) {
+    fun setTaskPaused(taskKey: String, paused: Boolean) { return nativeCall {
         synchronized(lock) {
             val task = findTaskLocked(taskKey) ?: return
             task.desiredPaused = paused
@@ -2198,14 +2280,23 @@ object MagnetTorrentEngine : MagnetEnginePort {
                 }
             }
         }
-    }
+    } }
 
     fun pause(taskKey: String) = setTaskPaused(taskKey, true)
 
     fun resume(taskKey: String) = setTaskPaused(taskKey, false)
 
+    /** 宿主 onDestroy 在主线程调用：只入队，不同步等待 native。 */
+    fun suspendAllAsync(reason: String) {
+        nativeExecutor.execute { suspendAll(reason) }
+    }
+
+    fun pauseAllAsync() {
+        nativeExecutor.execute { pauseAll() }
+    }
+
     /** 暂停全部已知任务的期望状态；新任务按自己的记录状态加入，不被全局开关卡住。 */
-    fun pauseAll() {
+    fun pauseAll() { return nativeCall {
         synchronized(lock) {
             val now = System.currentTimeMillis()
             tasksByKey.values.forEach { task ->
@@ -2219,10 +2310,10 @@ object MagnetTorrentEngine : MagnetEnginePort {
                 }
             }
         }
-    }
+    } }
 
     /** 恢复全部任务；已完成任务仍保持暂停以停止做种。 */
-    fun resumeAll() {
+    fun resumeAll() { return nativeCall {
         synchronized(lock) {
             backgroundHostSuspended = false
             val now = System.currentTimeMillis()
@@ -2240,7 +2331,7 @@ object MagnetTorrentEngine : MagnetEnginePort {
                     }
             }
         }
-    }
+    } }
 
     /**
      * Job/Service 宿主停止时的临时挂起，不改用户期望的暂停状态。
@@ -2249,7 +2340,7 @@ object MagnetTorrentEngine : MagnetEnginePort {
      * 继续下载，租约释放后由 [onPlaybackStreamStopped] 重新挂起。
      * 用户明确暂停的任务不享受豁免。
      */
-    fun suspendAll(reason: String = "background_host_stopped") {
+    fun suspendAll(reason: String = "background_host_stopped") { return nativeCall {
         synchronized(lock) {
             backgroundHostSuspended = true
             var keptPlayback = false
@@ -2273,10 +2364,10 @@ object MagnetTorrentEngine : MagnetEnginePort {
                     "tasks=${tasksByKey.size}, keptActivePlayback=$keptPlayback"
             )
         }
-    }
+    } }
 
     /** 后台宿主重新启动后清逐任务挂起；重复周期调用不能反复绕过元数据恢复节流。 */
-    override fun resumeFromSuspend() {
+    override fun resumeFromSuspend() { return nativeCall {
         synchronized(lock) {
             val hostWasSuspended = backgroundHostSuspended
             backgroundHostSuspended = false
@@ -2295,13 +2386,13 @@ object MagnetTorrentEngine : MagnetEnginePort {
                     }
             }
         }
-    }
+    } }
 
     /**
      * 本地流租约释放后的收尾。后台宿主仍停止时重新挂起播放任务，
      * 避免播放豁免变成无宿主的无限后台下载；任务已删除时不复活。
      */
-    fun onPlaybackStreamStopped(identity: MagnetStreamIdentity) {
+    fun onPlaybackStreamStopped(identity: MagnetStreamIdentity) { return nativeCall {
         synchronized(lock) {
             val task = findTaskLocked(identity.taskKey)
             val action = MagnetSuspendPolicy.onStreamStopped(
@@ -2323,7 +2414,7 @@ object MagnetTorrentEngine : MagnetEnginePort {
                 )
             }
         }
-    }
+    } }
 
     private fun isActiveStreamLocked(
         task: TaskState,
@@ -2352,7 +2443,7 @@ object MagnetTorrentEngine : MagnetEnginePort {
         // 已完成任务重启后仍需先拿回元数据才能展示/播放本地文件；元数据到达后再暂停做种。
         // 全部 wanted 文件完成/暂停时才暂停整个 torrent；单文件完成只靠 IGNORE 停该文件。
         val decision = MagnetCenterPolicy.torrentMode(
-            hasMetadata = task.metadata != null,
+            hasMetadata = task.nativeMetadataReady,
             desiredPaused = task.desiredPaused,
             allWantedPausedOrCompleted = task.wantedFiles.isNotEmpty() &&
                 task.wantedFiles.values.all { it.desiredPaused || it.completed },
@@ -2381,19 +2472,40 @@ object MagnetTorrentEngine : MagnetEnginePort {
         if (decision.clearAutoManaged && hasFlag(TorrentFlags.AUTO_MANAGED)) {
             runCatching { handle.unsetFlags(TorrentFlags.AUTO_MANAGED) }
         }
+        val preview = addModeLocked(task) == LibreTorrentCore.AddMode.PREVIEW
         if (decision.shouldPause) {
+            // 上游 doPause：清 AUTO_MANAGED 后 pause，再清
+            // STOP_WHEN_READY 并保存 resume。
             if (!hasFlag(TorrentFlags.PAUSED)) {
                 runCatching { handle.pause() }
+                requestResumeDataLocked(task, force = true)
+            }
+            if (hasFlag(TorrentFlags.STOP_WHEN_READY)) {
+                runCatching { handle.unsetFlags(TorrentFlags.STOP_WHEN_READY) }
             }
         } else {
             // upload mode 不发 piece/metadata 请求，连接会被主动断开
             // （NOT_INTERESTED_UPLOAD_ONLY），元数据永不到达；等待元数据
             // 与活跃下载时必须明确退出，且永不主动设置该 flag。
-            if (decision.clearUploadMode && hasFlag(TorrentFlags.UPLOAD_MODE)) {
+            if (preview) {
+                // 上游 fetchMagnet preview：只取元数据不下 piece，
+                // 元数据到达后 STOP_WHEN_READY 自动暂停。
+                if (!hasFlag(TorrentFlags.UPLOAD_MODE)) {
+                    runCatching { handle.setFlags(TorrentFlags.UPLOAD_MODE) }
+                }
+                if (!hasFlag(TorrentFlags.STOP_WHEN_READY)) {
+                    runCatching { handle.setFlags(TorrentFlags.STOP_WHEN_READY) }
+                }
+            } else if (hasFlag(TorrentFlags.STOP_WHEN_READY)) {
+                runCatching { handle.unsetFlags(TorrentFlags.STOP_WHEN_READY) }
+            }
+            if (!preview && decision.clearUploadMode &&
+                hasFlag(TorrentFlags.UPLOAD_MODE)
+            ) {
                 runCatching { handle.unsetFlags(TorrentFlags.UPLOAD_MODE) }
                 AppLog.putDebug(
                     "[磁力网络诊断] 已退出 upload mode：task=${task.taskKey}, " +
-                        "hasMetadata=${task.metadata != null}"
+                        "hasMetadata=${task.nativeMetadataReady}"
                 )
             }
             if (hasFlag(TorrentFlags.PAUSED) && decision.resumePaused) {
@@ -2405,7 +2517,7 @@ object MagnetTorrentEngine : MagnetEnginePort {
                 }
                 // 已有元数据直接 resume；等待元数据走节流判定，
                 // 显式恢复（用户/宿主恢复）不受节流限制。
-                if (task.metadata != null ||
+                if (task.nativeMetadataReady ||
                     MagnetCenterPolicy.shouldResumeMetadata(
                         hasMetadata = false,
                         shouldPause = decision.shouldPause,
@@ -2414,7 +2526,10 @@ object MagnetTorrentEngine : MagnetEnginePort {
                     )
                 ) {
                     val resumeResult = runCatching { handle.resume() }
-                    if (task.metadata == null) {
+                    if (resumeResult.isSuccess) {
+                        requestResumeDataLocked(task, force = true)
+                    }
+                    if (!task.nativeMetadataReady) {
                         // 记录最近一次恢复尝试时间，失败也要节流，避免每 2 秒重复调用 native；
                         // 但只有 native 调用成功才报告已恢复。非 auto-managed
                         // 后无需 queuePositionTop（队列不再管理本 torrent）。
@@ -2447,7 +2562,7 @@ object MagnetTorrentEngine : MagnetEnginePort {
      * 重新 add 进 session；若不 prune，孤儿 torrent 会永久占连接与
      * active 槽位。只清理快照水位之前的任务，活跃流任务保留。
      */
-    override fun retainTasks(allowedAliases: Set<String>, generationCutoff: Long): Int {
+    override fun retainTasks(allowedAliases: Set<String>, generationCutoff: Long): Int { return nativeCall {
         var manager: SessionManager? = null
         val handles = synchronized(lock) {
             manager = sessionManager
@@ -2472,10 +2587,10 @@ object MagnetTorrentEngine : MagnetEnginePort {
             runCatching { manager?.remove(handle) }
         }
         return handles.size
-    }
+    } }
 
     /** 按磁力链接或 taskKey 移除任务；迟到元数据会被未知任务检查拦截。 */
-    override fun removeMagnet(magnetUriOrTaskKey: String, reason: String) {
+    override fun removeMagnet(magnetUriOrTaskKey: String, reason: String) { return nativeCall {
         var handleToRemove: TorrentHandle? = null
         var manager: SessionManager? = null
         synchronized(lock) {
@@ -2500,24 +2615,25 @@ object MagnetTorrentEngine : MagnetEnginePort {
         handleToRemove?.takeIf { it.isValid() }?.let { handle ->
             runCatching { manager?.remove(handle) }
         }
-    }
+    } }
 
     fun remove(taskKey: String) = removeMagnet(taskKey, reason = "explicit")
 
     /** 移除当前会话中的全部任务，但保留会话本身。 */
-    fun removeAll() {
+    fun removeAll() { return nativeCall {
         var manager: SessionManager? = null
         val handles = synchronized(lock) {
             val current = tasksByKey.values.mapNotNull { it.handle }
             manager = sessionManager
             tasksByKey.clear()
             aliasToTaskKey.clear()
+            sessionAdds.clear()
             current
         }
         handles.filter { it.isValid() }.forEach { handle ->
             runCatching { manager?.remove(handle) }
         }
-    }
+    } }
 
     private fun registerAliasesLocked(task: TaskState) {
         task.parsed.identityAliases.forEach { alias ->
@@ -2534,6 +2650,7 @@ object MagnetTorrentEngine : MagnetEnginePort {
     }
 
     private fun removeTaskLocked(task: TaskState) {
+        sessionAdds.abort(task.taskKey)
         tasksByKey.entries.removeAll { it.value === task }
         aliasToTaskKey.entries.removeAll { it.value == task.taskKey }
     }
@@ -2567,17 +2684,36 @@ object MagnetTorrentEngine : MagnetEnginePort {
      * 代次递增后，旧会话迟到的 alert 不会复活已清理任务。
      */
     override suspend fun shutdown(): Unit = withContext(Dispatchers.IO) {
-        val manager = synchronized(lock) {
-            val current = sessionManager
-            alertListener?.let { current?.removeListener(it) }
-            sessionManager = null
-            alertListener = null
-            sessionGeneration += 1L
-            backgroundHostSuspended = false
-            tasksByKey.clear()
-            aliasToTaskKey.clear()
-            current
+        // 上游 requestStop 语义：先请求全部 final resume save，等
+        // SAVE_RESUME_DATA alert 落 Room 后再停 session（上限 5 秒，
+        // 不无限阻塞宿主销毁）。
+        nativeCall {
+            synchronized(lock) {
+                tasksByKey.values.forEach { requestResumeDataLocked(it, force = true) }
+            }
         }
-        manager?.stop()
+        val deadline = SystemClock.elapsedRealtime() + 5_000L
+        while (SystemClock.elapsedRealtime() < deadline) {
+            val pending = synchronized(lock) {
+                tasksByKey.values.any { it.resumeSaveInFlight }
+            }
+            if (!pending) break
+            Thread.sleep(50L)
+        }
+        val manager = nativeCall {
+            synchronized(lock) {
+                val current = sessionManager
+                alertListener?.let { current?.removeListener(it) }
+                sessionManager = null
+                alertListener = null
+                sessionGeneration += 1L
+                backgroundHostSuspended = false
+                tasksByKey.clear()
+                aliasToTaskKey.clear()
+                sessionAdds.clear()
+                current
+            }
+        }
+        if (manager != null) nativeCall { manager.stop() }
     }
 }
