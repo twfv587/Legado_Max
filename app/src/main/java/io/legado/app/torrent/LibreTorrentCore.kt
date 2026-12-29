@@ -24,6 +24,7 @@ import java.util.concurrent.Callable
 import java.util.concurrent.FutureTask
 import java.util.concurrent.ThreadPoolExecutor
 import java.util.concurrent.TimeUnit
+import java.util.concurrent.TimeoutException
 
 /**
  * LibreTorrent 核心适配层。
@@ -121,7 +122,8 @@ internal object LibreTorrentCore {
      * 调用方必须在 IO/流线程，不得在主线程。
      */
     class NativeExecutor {
-        private val criticalQueue = ArrayBlockingQueue<Runnable>(512)
+        // 与 libtorrent alert_queue_size 对齐，避免应用侧小队列先于 native 队列丢关键状态。
+        private val criticalQueue = ArrayBlockingQueue<Runnable>(5_000)
         private val diagnosticQueue = ArrayBlockingQueue<Runnable>(128)
         @Volatile private var running = true
         private val thread = Thread({
@@ -138,21 +140,52 @@ internal object LibreTorrentCore {
 
         fun isNativeThread(): Boolean = Thread.currentThread() === thread
 
-        /** 关键 alert 入队；满时丢弃最旧诊断任务腾位，仍满则返回 false。 */
+        /**
+         * 关键状态事件采用有界背压，不因诊断队列或瞬时队列满而静默丢弃。
+         * Alert 回调只提交不可变快照；队列满时等待消费者腾出空间。
+         */
         fun postCritical(task: () -> Unit): Boolean {
-            if (criticalQueue.offer(Runnable { task() })) return true
-            diagnosticQueue.poll()
-            return criticalQueue.offer(Runnable { task() })
+            val queued = Runnable { task() }
+            while (running) {
+                try {
+                    if (criticalQueue.offer(queued, 100, TimeUnit.MILLISECONDS)) return true
+                    // 关键事件优先；持续拥堵时丢弃一条尚未处理的诊断事件。
+                    diagnosticQueue.poll()
+                } catch (interrupted: InterruptedException) {
+                    Thread.currentThread().interrupt()
+                    return false
+                }
+            }
+            return false
         }
 
         fun postDiagnostic(task: () -> Unit): Boolean =
             diagnosticQueue.offer(Runnable { task() })
 
-        fun <T> call(block: () -> T): T {
+        fun <T> call(block: () -> T): T = call(30_000L, block)
+
+        /**
+         * 超时后移除尚未执行的 Future，避免调用方已放弃的 JNI 操作稍后才执行。
+         * 若任务已经进入 native 调用，cancel(false) 不会中断 JNI；执行器仍保持
+         * 单线程串行，调用结果被丢弃，后续操作不会并发进入 native。
+         */
+        fun <T> call(timeoutMs: Long, block: () -> T): T {
+            require(timeoutMs > 0L) { "Native 调用超时时间必须大于 0" }
             if (isNativeThread()) return block()
             val future = FutureTask(Callable { block() })
             check(criticalQueue.offer(future)) { "磁力引擎队列已满，请稍后重试" }
-            return future.get(30, TimeUnit.SECONDS)
+            try {
+                return future.get(timeoutMs, TimeUnit.MILLISECONDS)
+            } catch (timeout: TimeoutException) {
+                criticalQueue.remove(future)
+                future.cancel(false)
+                throw timeout
+            } catch (interrupted: InterruptedException) {
+                criticalQueue.remove(future)
+                future.cancel(false)
+                Thread.currentThread().interrupt()
+                throw interrupted
+            }
         }
 
         fun execute(block: () -> Unit) {
