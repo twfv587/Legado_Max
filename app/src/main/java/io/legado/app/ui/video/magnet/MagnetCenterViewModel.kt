@@ -90,8 +90,6 @@ data class MagnetDownloadItem(
     val totalBytes: Long,
     val progressFraction: Float,
     val downloadRateBytesPerSecond: Int,
-    val effectivePeers: Int,
-    val payloadDownloadRateBytesPerSecond: Int,
     val peers: Int,
     val seeds: Int,
     val etaSeconds: Long?,
@@ -721,10 +719,6 @@ class MagnetCenterViewModel(
                     download.totalBytes,
                 ),
                 downloadRateBytesPerSecond = rate,
-                effectivePeers = if (restoring) 0 else snapshot?.effectivePeers ?: 0,
-                payloadDownloadRateBytesPerSecond = if (restoring) 0 else {
-                    snapshot?.payloadDownloadRateBytesPerSecond ?: 0
-                },
                 peers = if (restoring) 0 else snapshot?.peers ?: 0,
                 seeds = if (restoring) 0 else snapshot?.seeds ?: 0,
                 etaSeconds = eta,
