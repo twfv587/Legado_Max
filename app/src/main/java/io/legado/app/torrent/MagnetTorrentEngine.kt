@@ -1294,8 +1294,17 @@ object MagnetTorrentEngine : MagnetEnginePort {
                         .getOrDefault(-1),
                 )
             }
-            is TorrentPausedAlert, is TorrentResumedAlert,
             is TrackerReplyAlert -> {
+                val handle = alert.handle()
+                AlertSnapshot(
+                    alert.type(),
+                    infoHash = handleHash(handle),
+                    numPeers = runCatching { alert.numPeers() }.getOrDefault(0),
+                    detail = "tracker returned peers=" +
+                        runCatching { alert.numPeers() }.getOrDefault(0),
+                )
+            }
+            is TorrentPausedAlert, is TorrentResumedAlert -> {
                 val handle = (alert as TorrentAlert<*>).handle()
                 AlertSnapshot(
                     alert.type(),
