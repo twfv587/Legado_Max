@@ -149,6 +149,8 @@ object MagnetTorrentEngine : MagnetEnginePort {
         val desiredPaused: Boolean,
         val completed: Boolean,
         val playbackIntent: Boolean,
+        /** 文件累计进度采样得到的文件级 payload 速度，不是 Torrent 总速度。 */
+        val downloadRateBytesPerSecond: Int = 0,
     )
 
     /**
@@ -253,6 +255,7 @@ object MagnetTorrentEngine : MagnetEnginePort {
         var lastDeadlineMap: Map<Int, Int> = emptyMap()
         var lastDeadlineAppliedAtMs: Long = 0L
         val peerPayloadRateTracker = PeerPayloadRateTracker()
+        val filePayloadRateTracker = FilePayloadRateTracker()
         var lastHandleRecoveryAttemptAtMs: Long = 0L
         var lastHandleRecoveryError: String? = null
         var backgroundSuspended: Boolean = false
@@ -1080,6 +1083,13 @@ object MagnetTorrentEngine : MagnetEnginePort {
             val fileProgress = handle
                 ?.takeIf { nativeHasMetadata }
                 ?.let { runCatching { it.fileProgress() }.getOrNull() }
+            val fileRates = capture.task.filePayloadRateTracker.sample(
+                downloadedBytesByFile = capture.wanted.associate { wanted ->
+                    wanted.selection.fileIndex to
+                        (fileProgress?.getOrNull(wanted.selection.fileIndex) ?: 0L)
+                },
+                nowMs = SystemClock.elapsedRealtime(),
+            )
             val files = capture.wanted.map { wanted ->
                 val total = wanted.selection.sizeBytes
                 val downloaded = fileProgress
@@ -1094,6 +1104,7 @@ object MagnetTorrentEngine : MagnetEnginePort {
                     completed = wanted.completed ||
                         MagnetCenterPolicy.isFileCompleted(downloaded, total),
                     playbackIntent = wanted.playbackIntent,
+                    downloadRateBytesPerSecond = fileRates[wanted.selection.fileIndex] ?: 0,
                 )
             }
             if (files.any { it.completed }) {
