@@ -321,6 +321,7 @@ internal object MagnetCenterPolicy {
      */
     const val PUBLIC_TRACKER_OPT_OUT_KEY = "x.publictracker"
     const val PUBLIC_TRACKER_OPT_OUT_VALUE = "off"
+    const val PUBLIC_TRACKER_OPT_IN_VALUE = "on"
     val publicTrackers: List<String> = listOf(
         "udp://tracker.opentrackr.org:1337/announce",
         "udp://open.stealth.si:80/announce",
@@ -358,6 +359,24 @@ internal object MagnetCenterPolicy {
         optOut: Boolean,
     ): Boolean = !optOut && (hasPublicTrackers(linkTrackers) ||
         shouldUsePublicTrackers(linkTrackers, optOut, isPrivate = false))
+
+    /**
+     * 从 magnet extra 参数恢复用户选择。显式 on/off 优先；未设置时保持
+     * 产品默认策略：无自带 Tracker 默认开，自带专用 Tracker 默认不自动补充。
+     */
+    fun publicTrackersEnabled(
+        linkTrackers: Collection<String>,
+        extraParams: Collection<Pair<String, String>>,
+    ): Boolean {
+        val preference = extraParams.lastOrNull {
+            it.first == PUBLIC_TRACKER_OPT_OUT_KEY
+        }?.second
+        return when (preference) {
+            PUBLIC_TRACKER_OPT_OUT_VALUE -> false
+            PUBLIC_TRACKER_OPT_IN_VALUE -> true
+            else -> publicTrackersEnabled(linkTrackers, optOut = false)
+        }
+    }
 
     fun mergeTrackers(
         existing: Collection<String>,
