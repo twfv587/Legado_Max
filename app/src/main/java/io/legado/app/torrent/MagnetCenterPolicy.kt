@@ -86,9 +86,21 @@ internal object MagnetCenterPolicy {
     fun shouldSuspendOnUidtStop(stopReason: Int, hostWorkDesired: Boolean): Boolean {
         // 用户主动停止在 Service 中单独持久化暂停意图；所有其他系统停止原因
         // 都不能把仍有活跃工作意图的 torrent 挂起（包括 quota/系统回收）。
-        // onStopJob 返回 true 后由 JobScheduler 重调度接管宿主。
         return !hostWorkDesired
     }
+
+    /**
+     * 活跃工作被系统停止时请求 JobScheduler 重调度；同 ID 被应用主动替换时
+     * 不重调度旧 Job，避免旧宿主与新宿主重复争抢。用户停止由 Service 单独处理。
+     */
+    fun shouldRescheduleOnUidtStop(
+        stopReason: Int,
+        hostWorkDesired: Boolean,
+        userStopReason: Int,
+        appCancelledReason: Int,
+    ): Boolean = hostWorkDesired &&
+        stopReason != userStopReason &&
+        stopReason != appCancelledReason
 
     data class TorrentModeDecision(
         val shouldPause: Boolean,
