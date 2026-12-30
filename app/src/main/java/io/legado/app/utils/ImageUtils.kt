@@ -25,11 +25,15 @@ object ImageUtils {
         // 单文件 JS 书源使用可选 imageDecode(src, result, book) 钩子。
         // 图片原始字节由既有图片下载链路提供，不在 getContent() 中额外同步请求。
         if (!isCover && source is BookSource && hasJsImageDecode(source)) {
-            val decoded = kotlin.runCatching {
+            val decoded = try {
                 JsSourceEngine(source).decodeImageBytes(src, bytes, book)
-            }.onFailure {
-                AppLog.putDebug("${src} JS 图片解码错误", it)
-            }.getOrNull()
+            } catch (e: kotlinx.coroutines.CancellationException) {
+                // 图片加载任务被取消属于正常生命周期，不得吞掉取消信号或记为解码错误。
+                throw e
+            } catch (e: Exception) {
+                AppLog.putDebug("${src} JS 图片解码错误", e)
+                null
+            }
             if (decoded == null) return if (isImageBytes(bytes)) bytes else null
             return if (!isImageBytes(decoded) && isImageBytes(bytes)) bytes else decoded
         }
