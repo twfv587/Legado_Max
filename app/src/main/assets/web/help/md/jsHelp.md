@@ -755,6 +755,53 @@ var out = java.getQuickJsSandbox().evalString("(function(){ return (BigInt(1) <<
 沙箱每次都是一个全新的空作用域：看不到 `java`/`source`/`cache`，也不会污染或读取书源主脚本的全局变量，
 只按字符串返回结果（对象会转成 JSON），适合放签名、加密这类纯计算逻辑。
 
+### 纯 JS 单文件书源图片解密：imageDecode（可选）
+
+纯 JS 单文件书源可以在主脚本顶层声明 `imageDecode(src, result, book)`，用于解密图片请求返回的原始二进制数据。App 在图片已经下载后调用它，不会在 `getContent()` 中逐张同步请求图片。
+
+```javascript
+function imageDecode(src, result, book) {
+    // src：图片原始 URL
+    // result：原始图片字节（Java ByteArray）
+    // book：当前作品对象
+    return result; // 返回 Java ByteArray
+}
+```
+
+- **返回类型必须是 Java `ByteArray`**。不需要解密时返回 `result`；返回 `null` / `undefined` 时保留原始字节。
+- 不要返回 Base64 字符串、普通 JS 数组或 data URL。
+- XOR 示例：
+
+```javascript
+function imageDecode(src, result, book) {
+    var output = new java.io.ByteArrayOutputStream();
+    for (var i = 0; i < result.length; i++) {
+        output.write((result[i] ^ 0x55) & 0xff);
+    }
+    return output.toByteArray();
+}
+```
+
+- AES 示例（密钥、IV 和算法参数必须替换为网站真实值）：
+
+```javascript
+function imageDecode(src, result, book) {
+    var key = java.hexDecodeToByteArray("00112233445566778899aabbccddeeff");
+    var iv = java.hexDecodeToByteArray("0102030405060708090a0b0c0d0e0f10");
+    var cipher = java.createSymmetricCrypto("AES/CBC/PKCS5Padding", key, iv);
+    return cipher.decrypt(result);
+}
+```
+
+**适用范围与区别：**
+
+1. 仅适用于 `BookSource.mainJs` 非空的纯 JS 单文件书源；必须使用顶层标准函数声明 `function imageDecode(src, result, book)`。
+2. 当前用于正文插图和漫画图片，不替代封面解密。封面仍使用 `coverDecodeJs`。
+3. 传统 JSON 书源继续使用正文规则 `ruleContent.imageDecode`，不调用此 JS 单文件钩子。
+4. 函数只处理 App 已下载的图片字节，不负责网络请求、请求头或 Cookie。
+5. data URL 已经是成品图片时，不要重复解密，以免二次解密破坏图片。
+6. 当前接口已在代码中接入；不同站点的算法仍需使用实际图片在目标 APK 中验证。
+
 ### 目录与详情字段
 
 `getChapters` 返回目录后，引擎会自动回填这些 Book 字段（与声明式书源一致）：
