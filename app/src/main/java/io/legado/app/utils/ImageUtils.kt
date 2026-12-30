@@ -25,16 +25,13 @@ object ImageUtils {
         // 单文件 JS 书源使用可选 imageDecode(src, result, book) 钩子。
         // 图片原始字节由既有图片下载链路提供，不在 getContent() 中额外同步请求。
         if (!isCover && source is BookSource && !source.mainJs.isNullOrBlank()) {
-            return kotlin.runCatching {
+            val decoded = kotlin.runCatching {
                 JsSourceEngine(source).decodeImageBytes(src, bytes, book)
             }.onFailure {
                 AppLog.putDebug("${src} JS 图片解码错误", it)
-            }.getOrElse {
-                if (isImageBytes(bytes)) bytes else null
-            }.let { decoded ->
-                if (decoded != null && !isImageBytes(decoded) && isImageBytes(bytes)) bytes
-                else decoded
-            }
+            }.getOrNull()
+            if (decoded == null) return if (isImageBytes(bytes)) bytes else null
+            return if (!isImageBytes(decoded) && isImageBytes(bytes)) bytes else decoded
         }
         val ruleJs = getRuleJs(source, isCover)
         if (ruleJs.isNullOrBlank()) return bytes
