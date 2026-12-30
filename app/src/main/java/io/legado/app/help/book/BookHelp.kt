@@ -142,8 +142,10 @@ object BookHelp {
                         !CacheManifestHelper.hasManifest(bookFile)
                     ) {
                         // 删目录前先放掉 media3 缓存实例，否则实例会一直指向已删除的目录
-                        ExoPlayerHelper.releaseBookMediaCacheOf(bookFile)
-                        FileUtils.delete(bookFile.absolutePath)
+                        synchronized(this) {
+                            ExoPlayerHelper.releaseBookMediaCacheOf(bookFile)
+                            FileUtils.delete(bookFile.absolutePath)
+                        }
                     }
                 }
             downloadDir.getFile(cacheEpubFolderName)
@@ -294,7 +296,7 @@ object BookHelp {
             }
         }
 
-        val downloadSignal = ownerSignal
+        val downloadSignal = checkNotNull(ownerSignal)
         try {
             if (isImageExist(book, src)) {
                 return
