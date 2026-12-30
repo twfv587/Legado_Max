@@ -73,25 +73,27 @@ object BookHelp {
      */
     fun getCacheDir(book: Book): File = downloadDir.getFile(cacheFolderName, book.getFolderName())
 
-    @Synchronized
     fun clearCache() {
-        // 先停缓存任务，再释放 media3 缓存实例（实例持有目录锁），最后删目录
+        // 先停缓存任务，再释放 media3 缓存实例（实例持有目录锁），最后删目录。
+        // 只在真正删除目录时持有 BookHelp 监视器，避免 close() 等待图片任务退出时形成锁等待。
         CacheBook.close()
         ExoPlayerHelper.releaseAllBookCaches()
-        FileUtils.delete(
-            FileUtils.getPath(downloadDir, cacheFolderName),
-        )
+        synchronized(this) {
+            FileUtils.delete(
+                FileUtils.getPath(downloadDir, cacheFolderName),
+            )
+        }
     }
 
-    @Synchronized
     fun clearCache(book: Book) {
         CacheBook.cacheBookMap[book.bookUrl]?.stop()
         ExoPlayerHelper.releaseBookCaches(book)
         val filePath = FileUtils.getPath(downloadDir, cacheFolderName, book.getFolderName())
-        FileUtils.delete(filePath)
+        synchronized(this) {
+            FileUtils.delete(filePath)
+        }
     }
 
-    @Synchronized
     fun updateCacheFolder(oldBook: Book, newBook: Book) {
         val oldFolderName = oldBook.getFolderNameNoCache()
         val newFolderName = newBook.getFolderNameNoCache()
@@ -108,7 +110,9 @@ object BookHelp {
         )
         // 整个目录要挪走：先释放旧路径的缓存实例，否则新路径会再建一个实例指向同一物理目录
         ExoPlayerHelper.releaseBookMediaCacheOf(File(oldFolderPath))
-        FileUtils.move(oldFolderPath, newFolderPath)
+        synchronized(this) {
+            FileUtils.move(oldFolderPath, newFolderPath)
+        }
     }
 
     /**
