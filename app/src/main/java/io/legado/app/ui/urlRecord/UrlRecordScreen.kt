@@ -10,6 +10,8 @@
  */
 package io.legado.app.ui.urlRecord
 
+import io.legado.app.ui.widget.components.dialog.AppGlassDropdownMenu
+
 import io.legado.app.lib.theme.eInkGrayscale
 
 // ==================== 导入部分 ====================
@@ -146,11 +148,10 @@ fun UrlRecordScreen(
                         IconButton(onClick = { showMenu = true }) {
                             Icon(Icons.Default.MoreVert, contentDescription = stringResource(R.string.more))
                         }
-                        DropdownMenu(
+                        AppGlassDropdownMenu(
                             modifier = Modifier.eInkGrayscale(),
                             expanded = showMenu,
                             onDismissRequest = { showMenu = false },
-                            containerColor = MaterialTheme.colorScheme.surface,
                         ) {
                             DropdownMenuItem(
                                 text = {
@@ -751,7 +752,8 @@ private fun RecordDetailDialog(
     AlertDialog(
         modifier = Modifier.eInkGrayscale(),
         onDismissRequest = onDismiss,
-        containerColor = MaterialTheme.colorScheme.surface,
+        containerColor = MaterialTheme.colorScheme.surface.copy(alpha = 0.88f),
+        tonalElevation = 0.dp,
         title = {
             Text(
                 text = "请求详情",

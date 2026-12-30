@@ -14,21 +14,15 @@ import androidx.compose.material3.Text
 import androidx.compose.runtime.Composable
 import androidx.compose.ui.Alignment
 import androidx.compose.ui.Modifier
-import androidx.compose.ui.draw.shadow
-import androidx.compose.ui.graphics.lerp
-import androidx.compose.ui.graphics.luminance
 import androidx.compose.ui.platform.LocalContext
 import androidx.compose.ui.res.stringResource
 import androidx.compose.ui.text.TextStyle
 import androidx.compose.ui.text.font.FontWeight
 import androidx.compose.ui.unit.dp
 import io.legado.app.R
-import io.legado.app.ui.book.readRecord.readRecordCardBorder
 import io.legado.app.ui.book.readRecord.readRecordSecondaryTextColor
-import io.legado.app.ui.book.readRecord.readRecordSummaryCardContainerColor
 import io.legado.app.ui.theme.appCardContainerColor
 import io.legado.app.ui.theme.appCardSurface
-import io.legado.app.ui.theme.rememberIsBlackGoldTheme
 
 @Composable
 fun SummaryCard(
@@ -41,18 +35,6 @@ fun SummaryCard(
     bookCount: Int
 ) {
     val shape = RoundedCornerShape(16.dp)
-    val isDarkBackground = MaterialTheme.colorScheme.background.luminance() < 0.18f
-    val cardColor = if (isDarkBackground) {
-        lerp(
-            MaterialTheme.colorScheme.surface,
-            MaterialTheme.colorScheme.surfaceVariant,
-            0.72f
-        )
-    } else {
-        readRecordSummaryCardContainerColor()
-    }
-    val border = readRecordCardBorder()
-    val isBlackGold = rememberIsBlackGoldTheme()
     val secondaryTextColor = readRecordSecondaryTextColor()
     val context = LocalContext.current
 
@@ -60,10 +42,9 @@ fun SummaryCard(
         modifier = Modifier
             .fillMaxWidth()
             .padding(horizontal = 16.dp, vertical = 12.dp)
-            .then(if (isBlackGold) Modifier.appCardSurface(shape) else Modifier.shadow(if (isDarkBackground) 0.dp else 8.dp, shape, clip = false)),
+            .appCardSurface(shape),
         shape = shape,
-        color = appCardContainerColor(cardColor),
-        border = if (isBlackGold) null else border
+        color = appCardContainerColor(MaterialTheme.colorScheme.surface)
     ) {
         Column(
             modifier = Modifier

@@ -1241,12 +1241,12 @@ fun ResultDetailDialog(
     onEdit: () -> Unit,
     onDebug: () -> Unit,
 ) {
-    val dialogContainerColor = checkSourceCardContainerColor()
     val dialogTextColor = MaterialTheme.colorScheme.onSurface
     AlertDialog(
         modifier = Modifier.eInkGrayscale(),
         onDismissRequest = onDismiss,
-        containerColor = dialogContainerColor,
+        containerColor = MaterialTheme.colorScheme.surface.copy(alpha = 0.88f),
+        tonalElevation = 0.dp,
         titleContentColor = dialogTextColor,
         textContentColor = dialogTextColor,
         title = {
@@ -1300,13 +1300,13 @@ fun SourcePickerDialog(
     onClear: () -> Unit,
     onStart: () -> Unit,
 ) {
-    val sourceDialogContainerColor = checkSourceCardContainerColor()
     val sourceDialogTextColor = MaterialTheme.colorScheme.onSurface
     val sourceDialogSecondaryTextColor = pageSecondaryTextColor()
     AlertDialog(
         modifier = Modifier.eInkGrayscale(),
         onDismissRequest = onDismiss,
-        containerColor = sourceDialogContainerColor,
+        containerColor = MaterialTheme.colorScheme.surface.copy(alpha = 0.88f),
+        tonalElevation = 0.dp,
         titleContentColor = sourceDialogTextColor,
         textContentColor = sourceDialogTextColor,
         title = {

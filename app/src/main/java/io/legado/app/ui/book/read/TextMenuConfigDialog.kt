@@ -332,9 +332,11 @@ fun EditMenuTitleDialog(
     var value by remember(title) { mutableStateOf(title) }
 
     AlertDialog(
+        containerColor = MaterialTheme.colorScheme.surface.copy(alpha = 0.88f),
+        tonalElevation = 0.dp,
         modifier = Modifier.eInkGrayscale(),
         onDismissRequest = onDismiss,
-        shape = RectangleShape,
+        shape = MaterialTheme.shapes.extraLarge,
         title = {
             Text(text = stringResource(R.string.text_menu_edit_title))
         },

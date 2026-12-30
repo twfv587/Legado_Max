@@ -39,11 +39,7 @@ fun AppDialogScaffold(
     content: @Composable ColumnScope.() -> Unit
 ) {
     val topBarColors = pageTopBarColors()
-    Surface(
-        modifier = modifier,
-        shape = MaterialTheme.shapes.large,
-        color = containerColor
-    ) {
+    AppGlassSurface(modifier = modifier) {
         Column(modifier = Modifier.fillMaxWidth()) {
             TopAppBar(
                 title = {
@@ -63,7 +59,7 @@ fun AppDialogScaffold(
                 },
                 actions = actions,
                 colors = TopAppBarDefaults.topAppBarColors(
-                    containerColor = topBarContainerColor,
+                    containerColor = Color.Transparent,
                     titleContentColor = topBarColors.contentColor,
                     navigationIconContentColor = pageAccentColor(),
                     actionIconContentColor = pageAccentColor(),

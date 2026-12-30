@@ -5,16 +5,11 @@ import android.content.res.Configuration
 import android.os.Bundle
 import androidx.activity.viewModels
 import androidx.appcompat.app.AlertDialog
-import androidx.core.content.ContextCompat
-import androidx.core.graphics.toColorInt
 import androidx.lifecycle.lifecycleScope
-import com.jaredrummler.android.colorpicker.ColorPickerDialog
-import com.jaredrummler.android.colorpicker.ColorPickerDialogListener
 import io.legado.app.R
 import io.legado.app.base.BaseComposeActivity
 import io.legado.app.constant.PreferKey
 import io.legado.app.ui.file.HandleFileContract
-import io.legado.app.ui.widget.number.NumberPickerDialog
 import io.legado.app.utils.externalFiles
 import io.legado.app.utils.getFile
 import io.legado.app.utils.share
@@ -29,19 +24,15 @@ import java.io.File
  * 主题管理容器 Activity
  *
  * 为什么只留这点代码：
- * 作为纯粹的容器，仅充当系统级组件（如文件选择器 Intent、ColorPicker 碎片对话框）与界面的桥梁。
+ * 作为纯粹的容器，仅充当系统级组件（如文件选择器 Intent）与界面的桥梁。取色走 Compose 统一调色板。
  * 所有的业务状态流转和逻辑校验已经下沉到了 [ThemeManageViewModel]，
  * 此类仅负责把外部系统回调转换成 ViewModel 的方法调用，绝对禁止在此类中硬编码任何 UI 状态。
  */
-class ThemeManageActivity :
-    BaseComposeActivity(),
-    ColorPickerDialogListener {
+class ThemeManageActivity : BaseComposeActivity() {
 
     private val viewModel: ThemeManageViewModel by viewModels {
         ThemeManageViewModelFactory(application)
     }
-
-    private var pendingColorKey: String? = null
 
     private val selectImage = registerForActivityResult(HandleFileContract()) { result ->
         result.uri?.let { uri ->
@@ -190,47 +181,10 @@ class ThemeManageActivity :
             },
             onToast = { toastOnUi(it) },
             onToastMsg = { toastOnUi(it) },
-            onColorClick = { colorKey, currentColor ->
-                pendingColorKey = colorKey
-                val color = runCatching { currentColor.toColorInt() }
-                    .getOrDefault(ContextCompat.getColor(this, R.color.default_primary))
-                val dialog = ColorPickerDialog.newBuilder()
-                    .setDialogType(ColorPickerDialog.TYPE_CUSTOM)
-                    .setColor(color)
-                    .setShowAlphaSlider(false)
-                    .setAllowPresets(true)
-                    .setAllowCustom(true)
-                    .setDialogId(DIALOG_ID_THEME_COLOR)
-                    .create()
-                dialog.setColorPickerDialogListener(this@ThemeManageActivity)
-                supportFragmentManager
-                    .beginTransaction()
-                    .add(dialog, "theme_color_$colorKey")
-                    .commitAllowingStateLoss()
-            },
-            onBlurClick = { currentBlur ->
-                NumberPickerDialog(this)
-                    .setTitle(getString(R.string.background_image_blurring))
-                    .setMinValue(0)
-                    .setMaxValue(25)
-                    .setValue(currentBlur)
-                    .show { blur -> viewModel.updateDraftBlur(blur) }
-            },
         )
     }
 
-    override fun onColorSelected(dialogId: Int, color: Int) {
-        if (dialogId == DIALOG_ID_THEME_COLOR) {
-            val key = pendingColorKey ?: return
-            viewModel.updateDraftColor(key, color)
-        }
-    }
-
-    override fun onDialogDismissed(dialogId: Int) {}
-
     companion object {
-        private const val DIALOG_ID_THEME_COLOR = 401
-
         /**
          * 跨实例重建合并窗口。
          *

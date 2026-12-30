@@ -1,4 +1,5 @@
 package io.legado.app.ui.config
+import io.legado.app.ui.widget.components.dialog.AppGlassDropdownMenu
 
 import io.legado.app.lib.theme.eInkGrayscale
 
@@ -169,7 +170,7 @@ internal fun ShareNoteTemplateItemCard(
                             color = MaterialTheme.colorScheme.onSurfaceVariant,
                         )
                     }
-                    DropdownMenu(
+                    AppGlassDropdownMenu(
                         modifier = Modifier.eInkGrayscale(),
                         expanded = moreMenuExpanded,
                         onDismissRequest = { moreMenuExpanded = false },
@@ -293,7 +294,7 @@ private fun ShareNoteActionButton(
                 color = if (selected) {
                     MaterialTheme.colorScheme.primary
                 } else {
-                    MaterialTheme.colorScheme.surface
+                    appCardContainerColor(MaterialTheme.colorScheme.surface)
                 },
                 shape = RoundedCornerShape(20.dp),
             )

@@ -13,7 +13,7 @@ import androidx.compose.foundation.verticalScroll
 import androidx.compose.material3.BasicAlertDialog
 import androidx.compose.material3.ExperimentalMaterial3Api
 import androidx.compose.material3.MaterialTheme
-import androidx.compose.material3.Surface
+import io.legado.app.ui.widget.components.dialog.AppGlassSurface
 import androidx.compose.material3.Text
 import androidx.compose.material3.TextButton
 import androidx.compose.runtime.Composable
@@ -63,10 +63,7 @@ fun ConfigEditDialogFrame(
         // 弹层是独立窗口，页面那层灰阶罩不到，这里再贴一次
         modifier = modifier.eInkGrayscale(),
     ) {
-        Surface(
-            shape = MaterialTheme.shapes.large,
-            color = MaterialTheme.colorScheme.surfaceContainerHigh,
-        ) {
+        AppGlassSurface {
             // 弹窗高度按内容收缩，最多到屏幕 85%。
             //
             // 不能用 `Column { 标题; Box(Modifier.weight(1f, fill = false)) { 表单 }; 按钮 }`：

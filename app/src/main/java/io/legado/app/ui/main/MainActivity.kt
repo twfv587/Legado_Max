@@ -280,7 +280,12 @@ class MainActivity :
      * 计算当前主题背景的签名，统一委托 [ThemeConfig.getBackgroundSignature]，
      * 与 BaseActivity 的进程级背景缓存使用同一口径；未配置背景图时为 null。
      */
-    private fun currentBackgroundSignature(): String? = ThemeConfig.getBackgroundSignature(this)
+    // 签名必须含背景色与渐变配置：旧签名只有背景图，无背景图时恒为 null，
+    // 关渐变/换背景色后签名不变，upBackgroundImage 提前返回、旧光晕残留不消失。
+    private fun currentBackgroundSignature(): String =
+        (ThemeConfig.getBackgroundSignature(this) ?: "none") +
+            "|bg=$backgroundColor|accent=$accentColor" +
+            "|gradient=${GradientBackground.config(this, accentColor)}"
 
     /**
      * 系统原地 relaunch（字体/显示大小等配置变化）或低内存恢复时，系统会带着
@@ -1103,12 +1108,18 @@ class MainActivity :
             bottomNavigationView.restoreThemeIconTint(bgColor)
         }
         bottomNavigationView.itemBackground = Color.TRANSPARENT.toDrawable()
+        // 底栏只保留图标不显示文字（默认/浮动两种布局都生效）
+        bottomNavigationView.labelVisibilityMode =
+            com.google.android.material.navigation.NavigationBarView.LABEL_VISIBILITY_UNLABELED
         applyBottomNavigationShell(config, bgColor)
         val textIsDark = ColorUtils.isColorLight(bgColor)
         bottomNavigationView.itemTextColor = io.legado.app.lib.theme.Selector.colorBuild()
             .setDefaultColor(getSecondaryTextColor(textIsDark))
             .setSelectedColor(accentColor)
             .create()
+        // 选中指示器：主题强调色 18% 淡底胶囊，日夜自动跟随，只保留图标时选中态仍清晰。
+        bottomNavigationView.itemActiveIndicatorColor =
+            android.content.res.ColorStateList.valueOf(ColorUtils.withAlpha(accentColor, 0.18f))
         bottomNavigationView.post {
             applyBottomNavigationSelectedIndicator()
             refreshMainContentBottomPadding()
@@ -1149,8 +1160,10 @@ class MainActivity :
         val floating = config.layoutMode == NavigationBarConfig.LAYOUT_FLOATING
         val standard = config.layoutMode == NavigationBarConfig.LAYOUT_STANDARD
         val horizontalMargin = if (floating) 20.dpToPx() else 0
-        val bottomMargin = if (floating) 10.dpToPx() + bottomNavigationInset else 0
-        val shellHeight = if (floating) 48.dpToPx() else 50.dpToPx() + if (standard) bottomNavigationInset else 0
+        val bottomMargin = if (floating) 8.dpToPx() + bottomNavigationInset else 0
+        // unlabeled 只保留图标，高度收紧到 48dp（24dp 图标 + 32dp 选中胶囊上下各留 8dp）。
+        // 标准模式再加系统导航栏 inset，图标区仍是顶部 48dp。
+        val shellHeight = if (floating) 48.dpToPx() else 48.dpToPx() + if (standard) bottomNavigationInset else 0
         bottomNavigationGlass.layoutParams = (bottomNavigationGlass.layoutParams as FrameLayout.LayoutParams).apply {
             width = ViewGroup.LayoutParams.MATCH_PARENT
             height = shellHeight
@@ -1164,8 +1177,12 @@ class MainActivity :
             setMargins(0, 0, 0, 0)
         }
         bottomNavigationGlass.minimumHeight = shellHeight
-        bottomNavigationView.minimumHeight = if (floating) 48.dpToPx() else 50.dpToPx()
-        bottomNavigationView.itemIconSize = if (floating) 23.dpToPx() else 22.dpToPx()
+        bottomNavigationView.minimumHeight = 48.dpToPx()
+        bottomNavigationView.itemIconSize = 24.dpToPx()
+        // Material 默认 item 上下 padding 是给带文字布局留的，去字后不清掉图标会偏上、
+        // 下方留一截空位，底栏看起来整体偏高。清零后图标在 48dp 内垂直居中。
+        bottomNavigationView.itemPaddingTop = 0
+        bottomNavigationView.itemPaddingBottom = 0
         bottomNavigationView.setPadding(
             if (floating) 6.dpToPx() else 0,
             0,
@@ -1207,7 +1224,7 @@ class MainActivity :
         bottomNavigationView.setBackgroundColor(Color.TRANSPARENT)
         bottomNavigationView.background = Color.TRANSPARENT.toDrawable()
         val liquid = usesRealtimeGlassShell(config)
-        applyBottomNavigationGlassOutline(bottomNavigationGlass, if (floating) 24f.dpToPx() else 0f)
+        applyBottomNavigationGlassOutline(bottomNavigationGlass, if (floating) 32f.dpToPx() else 0f)
         if (liquid) {
             // 玻璃/磨砂效果：保留液态玻璃视图，即使不透明度为 0 也能反映页面滑动的折射/模糊效果
             bottomNavigationGlassView.visible()
@@ -1427,9 +1444,13 @@ class MainActivity :
             shape = GradientDrawable.RECTANGLE
             cornerRadius = radius
             setColor(bgColor)
+            // 标准模式也要描边作顶部分隔，否则默认底栏与页面内容糊在一起
             setStroke(
-                if (!standard && strokeColor != null) 1.dpToPx() else 0,
-                strokeColor ?: Color.TRANSPARENT,
+                1.dpToPx(),
+                strokeColor ?: ColorUtils.withAlpha(
+                    if (ColorUtils.isColorLight(bgColor)) Color.BLACK else Color.WHITE,
+                    0.12f,
+                ),
             )
         }
     }
@@ -1580,7 +1601,8 @@ class MainActivity :
         visibleItems.forEachIndexed { index, _ ->
             val child = menuView.getChildAt(index) ?: return@forEachIndexed
             child.background = Color.TRANSPARENT.toDrawable()
-            child.setPadding(0, 3.dpToPx(), 0, 3.dpToPx())
+            // 不要给 item 上下加 padding：会挤压图标的可用高度
+            child.setPadding(0, 0, 0, 0)
         }
     }
 

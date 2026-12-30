@@ -385,13 +385,11 @@ internal fun DetailPagesScreen(
                     onAction = onOpenToc,
                 ) {
                     chapters.take(8).forEachIndexed { index, chapter ->
+                        // 章节行不铺实色底：DetailSection 容器已是一层玻璃，内层只留分隔线，
+                        // 否则每行都是容器里的内层白框。
                         Row(
                             Modifier.fillMaxWidth()
                                 .clip(RoundedCornerShape(10.dp))
-                                .background(
-                                    if (rememberIsBlackGoldTheme()) MaterialTheme.colorScheme.surfaceContainerHigh
-                                    else MaterialTheme.colorScheme.surface,
-                                )
                                 .clickable(onClick = onOpenToc)
                                 .padding(horizontal = 10.dp, vertical = 13.dp),
                             verticalAlignment = Alignment.CenterVertically,
@@ -432,7 +430,7 @@ private fun DetailCover(book: Book, label: String, coverRevision: Int, modifier:
         modifier = modifier
             .aspectRatio(if (book.isVideo) 16f / 9f else 0.72f)
             .clip(coverShape)
-            .background(MaterialTheme.colorScheme.surfaceContainerHigh)
+            // 封面后不铺实色占位，留白透出外层容器玻璃。
             .then(
                 if (isBlackGold) Modifier.border(
                     1.dp,
@@ -507,7 +505,8 @@ private fun DetailTitleBlock(book: Book, typeLabel: String, author: String, onAu
         if (author.isNotBlank()) {
             TagChip("作者：${author}", onAuthor)
         }
-        Surface(shape = CircleShape, color = MaterialTheme.colorScheme.surfaceContainerHigh) {
+        // 来源胶囊透明：已在顶部玻璃容器内，不再叠一层实色底。
+        Surface(shape = CircleShape, color = Color.Transparent) {
             Text(
                 book.originName.ifBlank { book.origin }.ifBlank { typeLabel },
                 modifier = Modifier.padding(horizontal = 10.dp, vertical = 6.dp),
@@ -564,6 +563,8 @@ internal fun ProfileDetailPage(
     var workColumnCount by rememberSaveable(profile?.sourceUrl + profile?.sourceProfileId + name) { mutableStateOf(2) }
     if (showPageDialog) {
         AlertDialog(
+            containerColor = MaterialTheme.colorScheme.surface.copy(alpha = 0.88f),
+            tonalElevation = 0.dp,
             onDismissRequest = { showPageDialog = false },
             title = { Text("跳转作品页") },
             text = {
@@ -596,6 +597,8 @@ internal fun ProfileDetailPage(
     }
     if (showSortDialog) {
         AlertDialog(
+            containerColor = MaterialTheme.colorScheme.surface.copy(alpha = 0.88f),
+            tonalElevation = 0.dp,
             onDismissRequest = { showSortDialog = false },
             title = { Text("作品排序") },
             text = {
@@ -679,7 +682,8 @@ internal fun ProfileDetailPage(
         verticalArrangement = Arrangement.spacedBy(16.dp),
     ) {
         stickyHeader {
-            Surface(color = MaterialTheme.colorScheme.background, tonalElevation = 2.dp) {
+            // 顶栏假玻璃融入渐变，不再白底；吸顶时文字仍清晰。
+            ThemeGlassSurface(modifier = Modifier.fillMaxWidth(), shape = RoundedCornerShape(18.dp)) {
                 Row(Modifier.fillMaxWidth().height(56.dp).padding(start = 8.dp, end = 8.dp), verticalAlignment = Alignment.CenterVertically) {
                     IconButton(onClick = onBack) { Icon(Icons.AutoMirrored.Filled.ArrowBack, contentDescription = backLabel, modifier = Modifier.size(24.dp)) }
                     Column(Modifier.weight(1f), verticalArrangement = Arrangement.Center) {
@@ -707,7 +711,8 @@ internal fun ProfileDetailPage(
                 Row(Modifier.fillMaxWidth().padding(18.dp), horizontalArrangement = Arrangement.spacedBy(16.dp), verticalAlignment = Alignment.CenterVertically) {
                     val profileCover = profile?.avatarUrl?.takeIf(String::isNotBlank)
                         ?: works.firstNotNullOfOrNull { work -> resolveWorkCoverUrl(work.coverUrl, work.bookUrl) }
-                    Box(Modifier.width(164.dp).aspectRatio(16f / 9f).clip(RoundedCornerShape(12.dp)).background(MaterialTheme.colorScheme.surfaceContainerHigh), contentAlignment = Alignment.Center) {
+                    // 头像后不铺实色占位，透出外层容器玻璃。
+                    Box(Modifier.width(164.dp).aspectRatio(16f / 9f).clip(RoundedCornerShape(12.dp)), contentAlignment = Alignment.Center) {
                         if (profileCover != null) {
                             ProfileCoverImage(profileCover, profile?.sourceUrl.orEmpty(), Modifier.fillMaxSize(), RoundedCornerShape(12.dp))
                         } else {
@@ -772,14 +777,11 @@ internal fun ProfileDetailPage(
             }
         }
         item {
-            ThemeGlassSurface(
-                modifier = Modifier.fillMaxWidth(),
-                shape = RoundedCornerShape(16.dp),
+            // 按钮行不再套玻璃容器：按钮自身已是一层底，套壳会形成内层白框。
+            Row(
+                Modifier.fillMaxWidth(),
+                horizontalArrangement = Arrangement.spacedBy(10.dp),
             ) {
-                Row(
-                    Modifier.fillMaxWidth().padding(10.dp),
-                    horizontalArrangement = Arrangement.spacedBy(10.dp),
-                ) {
                     if (profile == null || profile.profileType != "maker") {
                         Button(onClick = onSearch, modifier = Modifier.weight(1f)) { Text("搜索相关作品") }
                     }
@@ -806,15 +808,15 @@ internal fun ProfileDetailPage(
                     } else {
                         OutlinedButton(onClick = onRefresh, modifier = Modifier.weight(1f)) { Text("刷新资料") }
                     }
-                }
             }
         }
         stickyHeader {
-            Surface(color = MaterialTheme.colorScheme.background, tonalElevation = 2.dp) {
+            // 全部作品按钮行假玻璃，不再白框；按钮本身已是玻璃钮。
+            ThemeGlassSurface(modifier = Modifier.fillMaxWidth(), shape = RoundedCornerShape(18.dp)) {
             UnifiedListControlBar(
-                modifier = Modifier
-                    .fillMaxWidth()
-                    .appCardSurface(RoundedCornerShape(16.dp)),
+                modifier = Modifier.fillMaxWidth(),
+                sortActive = selectedSortKey != null,
+                filterActive = selectedFilters.isNotEmpty(),
                 title = if (profile?.profileType == "maker") "发行商作品" else "全部作品",
                 showSort = sortOptions.isNotEmpty(),
                 showFilter = filterOptions.isNotEmpty(),
@@ -946,16 +948,17 @@ private fun DetailSection(
 @Composable
 private fun EntityChip(name: String, onClick: () -> Unit) {
     val isBlackGold = rememberIsBlackGoldTheme()
+    // 芯片透明：已在玻璃容器内，去实色底只留细描边保留可点感。
     Surface(
         onClick = onClick,
         shape = RoundedCornerShape(12.dp),
-        color = if (isBlackGold) MaterialTheme.colorScheme.surfaceContainerHigh
-            else MaterialTheme.colorScheme.secondaryContainer,
+        color = Color.Transparent,
         contentColor = MaterialTheme.colorScheme.onSurface,
-        border = if (isBlackGold) BorderStroke(
+        border = BorderStroke(
             1.dp,
-            MaterialTheme.colorScheme.primary.copy(alpha = 0.24f),
-        ) else null,
+            if (isBlackGold) MaterialTheme.colorScheme.primary.copy(alpha = 0.24f)
+            else MaterialTheme.colorScheme.outlineVariant.copy(alpha = 0.45f),
+        ),
     ) {
         Text(name, Modifier.padding(horizontal = 12.dp, vertical = 8.dp), style = MaterialTheme.typography.labelLarge, fontWeight = FontWeight.Medium)
     }
@@ -964,16 +967,17 @@ private fun EntityChip(name: String, onClick: () -> Unit) {
 @Composable
 private fun TagChip(name: String, onClick: () -> Unit) {
     val isBlackGold = rememberIsBlackGoldTheme()
+    // 芯片透明：已在玻璃容器内，去实色底只留细描边保留可点感。
     Surface(
         onClick = onClick,
         shape = RoundedCornerShape(12.dp),
-        color = if (isBlackGold) MaterialTheme.colorScheme.surfaceContainerHigh
-            else MaterialTheme.colorScheme.secondaryContainer,
+        color = Color.Transparent,
         contentColor = MaterialTheme.colorScheme.onSurface,
-        border = if (isBlackGold) BorderStroke(
+        border = BorderStroke(
             1.dp,
-            MaterialTheme.colorScheme.primary.copy(alpha = 0.24f),
-        ) else null,
+            if (isBlackGold) MaterialTheme.colorScheme.primary.copy(alpha = 0.24f)
+            else MaterialTheme.colorScheme.outlineVariant.copy(alpha = 0.45f),
+        ),
     ) {
         Text(
             name,
@@ -1010,7 +1014,11 @@ private fun InfoLine(label: String, value: String) {
 
 @Composable
 private fun EmptyProfileState(message: String) {
-    Surface(modifier = Modifier.fillMaxWidth(), shape = RoundedCornerShape(16.dp), color = MaterialTheme.colorScheme.surfaceContainerLow) {
+    Surface(
+        modifier = Modifier.fillMaxWidth().appCardSurface(RoundedCornerShape(16.dp)),
+        shape = RoundedCornerShape(16.dp),
+        color = Color.Transparent,
+    ) {
         Text(message, Modifier.padding(20.dp), style = MaterialTheme.typography.bodyMedium, color = MaterialTheme.colorScheme.onSurfaceVariant)
     }
 }
@@ -1028,7 +1036,11 @@ internal fun DetailPageLoadingState() {
 @Composable
 internal fun DetailPageErrorState(message: String, onRetry: () -> Unit) {
     Box(Modifier.fillMaxSize().padding(24.dp), contentAlignment = Alignment.Center) {
-        Card(shape = RoundedCornerShape(20.dp), colors = CardDefaults.cardColors(containerColor = MaterialTheme.colorScheme.surfaceContainerLow)) {
+        Card(
+            modifier = Modifier.appCardSurface(RoundedCornerShape(20.dp)),
+            shape = RoundedCornerShape(20.dp),
+            colors = CardDefaults.cardColors(containerColor = Color.Transparent),
+        ) {
             Column(Modifier.fillMaxWidth().padding(22.dp), horizontalAlignment = Alignment.CenterHorizontally, verticalArrangement = Arrangement.spacedBy(12.dp)) {
                 Text("详情加载失败", style = MaterialTheme.typography.titleLarge, fontWeight = FontWeight.Bold)
                 Text(message, style = MaterialTheme.typography.bodyMedium, color = MaterialTheme.colorScheme.onSurfaceVariant)

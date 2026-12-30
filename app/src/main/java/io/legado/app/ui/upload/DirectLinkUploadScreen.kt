@@ -16,6 +16,8 @@
  */
 package io.legado.app.ui.upload
 
+import io.legado.app.ui.widget.components.dialog.AppGlassDropdownMenu
+
 import io.legado.app.lib.theme.eInkGrayscale
 
 import android.content.ClipData
@@ -35,7 +37,6 @@ import androidx.compose.material3.*
 import androidx.compose.runtime.*
 import androidx.compose.ui.Alignment
 import androidx.compose.ui.Modifier
-import androidx.compose.ui.graphics.RectangleShape
 import androidx.compose.ui.input.pointer.pointerInput
 import androidx.compose.ui.platform.LocalContext
 import androidx.compose.ui.res.stringResource
@@ -115,11 +116,10 @@ fun DirectLinkUploadScreen(
                             Icon(Icons.Default.MoreVert, contentDescription = stringResource(R.string.more))
                         }
                         // 下拉菜单
-                        DropdownMenu(
+                        AppGlassDropdownMenu(
                             modifier = Modifier.eInkGrayscale(),
                             expanded = showMenu,
                             onDismissRequest = { showMenu = false },
-                            containerColor = MaterialTheme.colorScheme.surface,
                         ) {
                             DropdownMenuItem(
                                 text = { Text(stringResource(R.string.paste_rule)) },
@@ -280,7 +280,8 @@ fun DirectLinkUploadScreen(
                     AlertDialog(
                         modifier = Modifier.eInkGrayscale(),
                         onDismissRequest = { },
-                        containerColor = MaterialTheme.colorScheme.surface,
+                        containerColor = MaterialTheme.colorScheme.surface.copy(alpha = 0.88f),
+                        tonalElevation = 0.dp,
                         title = { Text("测试中") },
                         text = {
                             Row(
@@ -306,14 +307,15 @@ fun DirectLinkUploadScreen(
                             testingRule = null
                             viewModel.resetUploadState()
                         },
-                        containerColor = MaterialTheme.colorScheme.surface,
+                        containerColor = MaterialTheme.colorScheme.surface.copy(alpha = 0.88f),
+                        tonalElevation = 0.dp,
                         title = { Text("测试成功") },
                         text = {
                             Column {
                                 Text("下载链接:")
                                 Spacer(modifier = Modifier.height(8.dp))
                                 Surface(
-                                    color = MaterialTheme.colorScheme.surfaceVariant,
+                                    color = MaterialTheme.colorScheme.surfaceVariant.copy(alpha = 0.55f),
                                     shape = MaterialTheme.shapes.small,
                                 ) {
                                     Text(
@@ -344,7 +346,8 @@ fun DirectLinkUploadScreen(
                             testingRule = null
                             viewModel.resetUploadState()
                         },
-                        containerColor = MaterialTheme.colorScheme.surface,
+                        containerColor = MaterialTheme.colorScheme.surface.copy(alpha = 0.88f),
+                        tonalElevation = 0.dp,
                         title = { Text("测试失败") },
                         text = { Text(state.message) },
                         confirmButton = {
@@ -498,11 +501,10 @@ fun RuleCard(
                         Icon(Icons.Default.MoreVert, "更多")
                     }
 
-                    DropdownMenu(
+                    AppGlassDropdownMenu(
                         modifier = Modifier.eInkGrayscale(),
                         expanded = showMenu,
                         onDismissRequest = { showMenu = false },
-                        containerColor = MaterialTheme.colorScheme.surface,
                     ) {
                         DropdownMenuItem(
                             text = { Text("设为默认") },
@@ -658,8 +660,9 @@ fun HistoryCard(
         AlertDialog(
             modifier = Modifier.eInkGrayscale(),
             onDismissRequest = { showFullFileNameDialog = false },
-            shape = RectangleShape,
-            containerColor = MaterialTheme.colorScheme.surface,
+            shape = MaterialTheme.shapes.extraLarge,
+            containerColor = MaterialTheme.colorScheme.surface.copy(alpha = 0.88f),
+            tonalElevation = 0.dp,
             titleContentColor = MaterialTheme.colorScheme.onSurface,
             textContentColor = MaterialTheme.colorScheme.onSurfaceVariant,
             title = { Text("完整名称") },
@@ -684,8 +687,9 @@ fun HistoryCard(
         AlertDialog(
             modifier = Modifier.eInkGrayscale(),
             onDismissRequest = { showFullRuleSummaryDialog = false },
-            shape = RectangleShape,
-            containerColor = MaterialTheme.colorScheme.surface,
+            shape = MaterialTheme.shapes.extraLarge,
+            containerColor = MaterialTheme.colorScheme.surface.copy(alpha = 0.88f),
+            tonalElevation = 0.dp,
             titleContentColor = MaterialTheme.colorScheme.onSurface,
             textContentColor = MaterialTheme.colorScheme.onSurfaceVariant,
             title = { Text("完整规则") },
@@ -951,7 +955,8 @@ fun RuleEditDialog(
     AlertDialog(
         modifier = Modifier.eInkGrayscale(),
         onDismissRequest = onDismiss,
-        containerColor = MaterialTheme.colorScheme.surface,
+        containerColor = MaterialTheme.colorScheme.surface.copy(alpha = 0.88f),
+        tonalElevation = 0.dp,
         title = { Text(if (rule == null) "添加上传规则" else "编辑上传规则") },
         text = {
             // 表单内容

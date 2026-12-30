@@ -42,6 +42,22 @@ object SurfaceMaterialConfig {
     const val DEFAULT_OPACITY = 86
     const val DEFAULT_BORDER_ALPHA = 100
 
+    /** 纯玻璃重构：卡片/容器各一个透明度，不分材质、不分日夜。
+     * 透明度 0 = 不透明，100 = 全透明，alpha 直接映射 (100 - t) / 100。 */
+    const val PREF_CARD_TRANSPARENCY = "surfaceGlassCardTransparency"
+    const val PREF_CONTAINER_TRANSPARENCY = "surfaceGlassContainerTransparency"
+    private const val PREF_GLASS_MIGRATED = "surfaceGlassTransparencyMigrated"
+    private const val PREF_GLASS_DEFAULTS_V2 = "surfaceGlassDefaultsV3"
+    // 效果图定版：容器白底 alpha 0.34、卡片 0.40，渐变透出才是玻璃；
+    // 旧默认 45/55（alpha 0.55/0.45）浅色下发白成实板。
+    const val DEFAULT_CARD_TRANSPARENCY = 60
+    const val DEFAULT_CONTAINER_TRANSPARENCY = 66
+
+    /**
+     * 材质只保留 effect（玻璃/磨砂/实色）与 opacity。
+     * backgroundColor/borderColor/borderAlpha 仅为旧 JSON 兼容保留，
+     * 渲染与管理页一律忽略，底色统一弹窗透明玻璃配方跟随主题。
+     */
     data class Profile(
         var id: String,
         var name: String,
@@ -72,6 +88,96 @@ object SurfaceMaterialConfig {
 
     fun borderAlpha(context: Context, target: String): Int =
         activeConfig(context, target).borderAlpha.coerceIn(0, 100)
+
+    /**
+     * 玻璃/磨砂底色不透明度：滑杆 0–100 直接映射到 alpha 0.30–0.98，
+     * 拉动变化明显（旧映射只在 0.80–0.98 窄区间，白底上几乎看不出，
+     * 用户反馈设置没效果）。默认 86 时卡片约 0.88、容器约 0.91，
+     * 磨砂比玻璃高一档。Compose 与 View 渲染共用，预览与实际一致。
+     */
+    fun glassAlpha(target: String, effect: String, opacity: Int): Float {
+        val containerBoost = if (target == TARGET_CONTAINER) 0.03f else 0f
+        val frostedBoost = if (effect == EFFECT_FROSTED) 0.06f else 0f
+        return (0.30f + 0.68f * opacity.coerceIn(0, 100) / 100f + containerBoost + frostedBoost)
+            .coerceIn(0.30f, 0.98f)
+    }
+
+    /** 当前透明度 0–100（0 不透明，100 全透明），卡片/容器各一份，不分日夜。 */
+    fun transparency(context: Context, target: String): Int {
+        requireValidTarget(target)
+        migrateGlassIfNeeded(context)
+        resetGlassDefaultsOnce(context)
+        val fallback = if (target == TARGET_CARD) {
+            DEFAULT_CARD_TRANSPARENCY
+        } else {
+            DEFAULT_CONTAINER_TRANSPARENCY
+        }
+        return context.defaultSharedPreferences
+            .getInt(transparencyKey(target), fallback).coerceIn(0, 100)
+    }
+
+    fun setTransparency(context: Context, target: String, transparency: Int) {
+        requireValidTarget(target)
+        migrateGlassIfNeeded(context)
+        context.defaultSharedPreferences.edit {
+            putInt(transparencyKey(target), transparency.coerceIn(0, 100))
+        }
+    }
+
+    /** 透明度直接映射 alpha：0% 透明 → 1，100% 透明 → 0。 */
+    fun alphaForTransparency(transparency: Int): Float =
+        (100 - transparency.coerceIn(0, 100)) / 100f
+
+    fun alpha(context: Context, target: String): Float =
+        alphaForTransparency(transparency(context, target))
+
+    private fun transparencyKey(target: String) =
+        if (target == TARGET_CARD) PREF_CARD_TRANSPARENCY else PREF_CONTAINER_TRANSPARENCY
+
+    /**
+     * 玻璃定版默认值重置一次（V3）：覆盖此前手动调过的透明度，
+     * 卡片 60 / 容器 66 呈现效果图效果；之后用户再调正常保留。
+     */
+    private fun resetGlassDefaultsOnce(context: Context) {
+        val prefs = context.defaultSharedPreferences
+        if (prefs.getBoolean(PREF_GLASS_DEFAULTS_V2, false)) return
+        prefs.edit(commit = true) {
+            putInt(PREF_CARD_TRANSPARENCY, DEFAULT_CARD_TRANSPARENCY)
+            putInt(PREF_CONTAINER_TRANSPARENCY, DEFAULT_CONTAINER_TRANSPARENCY)
+            putBoolean(PREF_GLASS_DEFAULTS_V2, true)
+        }
+    }
+
+    /**
+     * 旧三材质/日夜方案迁移到新透明度：自定义方案按旧有效 alpha 换算，
+     * 保持原观感（实色 → 0 不透明）；从未自定义的内置默认改用新纯玻璃
+     * 默认值（卡片 45 / 容器 55，同弹窗半透效果）。旧数据不删。
+     */
+    private fun migrateGlassIfNeeded(context: Context) {
+        val prefs = context.defaultSharedPreferences
+        if (prefs.getBoolean(PREF_GLASS_MIGRATED, false)) return
+        val values = listOf(TARGET_CARD, TARGET_CONTAINER).associateWith { target ->
+            if (prefs.contains(transparencyKey(target))) {
+                prefs.getInt(transparencyKey(target), 0).coerceIn(0, 100)
+            } else {
+                val active = activeConfig(context, target)
+                when {
+                    active.isBuiltin -> if (target == TARGET_CARD) {
+                        DEFAULT_CARD_TRANSPARENCY
+                    } else {
+                        DEFAULT_CONTAINER_TRANSPARENCY
+                    }
+                    active.effect == EFFECT_SOLID -> 0
+                    else -> ((1f - glassAlpha(target, active.effect, active.opacity)) * 100f + 0.5f)
+                        .toInt().coerceIn(0, 100)
+                }
+            }
+        }
+        prefs.edit(commit = true) {
+            values.forEach { (target, value) -> putInt(transparencyKey(target), value) }
+            putBoolean(PREF_GLASS_MIGRATED, true)
+        }
+    }
 
     fun setEffect(context: Context, target: String, effect: String) {
         requireValidTarget(target)

@@ -52,6 +52,8 @@ fun NewWorkRowCard(
     extras: WorkRowExtras = WorkRowExtras(),
     onClick: () -> Unit,
     onLongClick: (() -> Unit)? = null,
+    // 嵌在外层玻璃容器里时传 false，去掉内层卡底只留一层纯玻璃。
+    showCardBackground: Boolean = true,
 ) {
     AndroidView(
         modifier = modifier,
@@ -63,6 +65,7 @@ fun NewWorkRowCard(
                 extras = extras,
                 onClick = onClick,
                 onLongClick = onLongClick,
+                showBackground = showCardBackground,
             )
         },
     )

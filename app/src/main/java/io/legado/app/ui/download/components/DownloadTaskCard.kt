@@ -1,4 +1,5 @@
 package io.legado.app.ui.download.components
+import io.legado.app.ui.widget.components.dialog.AppGlassDropdownMenu
 
 import io.legado.app.lib.theme.eInkGrayscale
 
@@ -52,7 +53,6 @@ import io.legado.app.service.DownloadStatus
 import io.legado.app.service.DownloadTask
 import io.legado.app.ui.theme.appCardContainerColor
 import io.legado.app.ui.theme.appCardSurface
-import io.legado.app.ui.theme.pageCardContainerColor
 import io.legado.app.utils.ConvertUtils
 
 /**
@@ -68,7 +68,6 @@ fun DownloadTaskCard(
     onOpenFolderClick: () -> Unit = {},
     onCopyPathClick: () -> Unit = {},
 ) {
-    val containerColor = pageCardContainerColor()
     var showMenu by remember { mutableStateOf(false) }
 
     val cardShape = RoundedCornerShape(12.dp)
@@ -86,8 +85,10 @@ fun DownloadTaskCard(
                 },
             ),
         shape = cardShape,
-        colors = CardDefaults.cardColors(containerColor = appCardContainerColor(containerColor)),
-        elevation = CardDefaults.cardElevation(defaultElevation = 2.dp),
+        colors = CardDefaults.cardColors(
+            containerColor = appCardContainerColor(MaterialTheme.colorScheme.surface)
+        ),
+        elevation = CardDefaults.cardElevation(defaultElevation = 0.dp),
     ) {
         Column(
             modifier = Modifier
@@ -240,7 +241,7 @@ fun DownloadTaskCard(
             }
 
             // 操作菜单（仅已完成状态）
-            DropdownMenu(
+            AppGlassDropdownMenu(
                 modifier = Modifier.eInkGrayscale(),
                 expanded = showMenu,
                 onDismissRequest = { showMenu = false },

@@ -1,4 +1,6 @@
 package io.legado.app.ui.blockrule
+import io.legado.app.ui.widget.components.dialog.AppGlassDropdownMenu
+import io.legado.app.ui.widget.components.dialog.AppGlassExposedDropdownMenu
 
 import io.legado.app.lib.theme.eInkGrayscale
 
@@ -14,6 +16,7 @@ import androidx.compose.foundation.layout.FlowRow
 import androidx.compose.foundation.layout.Row
 import androidx.compose.foundation.layout.Spacer
 import androidx.compose.foundation.layout.WindowInsets
+import androidx.compose.foundation.layout.navigationBarsPadding
 import androidx.compose.foundation.layout.WindowInsetsSides
 import androidx.compose.foundation.layout.asPaddingValues
 import androidx.compose.foundation.layout.fillMaxWidth
@@ -86,7 +89,10 @@ import io.legado.app.data.entities.RssSourceLite
 import io.legado.app.data.entities.RssArticle
 import io.legado.app.data.entities.SearchBook
 import io.legado.app.ui.theme.LegadoTheme
-import io.legado.app.ui.theme.pageCardContainerColor
+import androidx.compose.foundation.background
+import androidx.compose.foundation.shape.RoundedCornerShape
+import androidx.compose.ui.graphics.Color
+import io.legado.app.ui.widget.components.dialog.AppGlassSurface
 import io.legado.app.ui.theme.pageSecondaryTextColor
 import io.legado.app.ui.theme.pageAccentColor
 import io.legado.app.ui.widget.components.dialog.AppConfirmDialog
@@ -202,6 +208,8 @@ private fun BlockRuleConfigContent(
     // Delete confirm dialog
     deletingRule?.let { rule ->
         AlertDialog(
+            containerColor = MaterialTheme.colorScheme.surface.copy(alpha = 0.88f),
+            tonalElevation = 0.dp,
             modifier = Modifier.eInkGrayscale(),
             onDismissRequest = { deletingRule = null },
             title = { Text(stringResource(R.string.explore_block_rule_delete_confirm, rule.name.ifBlank { rule.pattern })) },
@@ -273,26 +281,45 @@ private fun BlockRuleConfigContent(
     ModalBottomSheet(
         onDismissRequest = onDismiss,
         sheetState = rememberModalBottomSheetState(skipPartiallyExpanded = true),
-        containerColor = pageCardContainerColor(),
+        // 容器透明、无 tonal 阴影：玻璃底只由内层 AppGlassSurface 画一层，避免双层白框重影；
+        // 默认拖拽条占独立底色区，取消后在玻璃内自绘。
+        containerColor = Color.Transparent,
+        shape = RoundedCornerShape(topStart = 28.dp, topEnd = 28.dp),
+        tonalElevation = 0.dp,
+        dragHandle = null,
         // 只保留 Bottom 侧 insets：M3 默认的 safeDrawing(Top+Bottom) 中 Top 部分会因
         // ModalBottomSheet 内部 consumeWindowInsets(top = sheetState.offset) 随 offset 变化，
         // 导致内容顶 padding → sheet 高度 → Expanded 锚点(fullHeight-sheetHeight) 联动。
         // 规则较多时内容高度接近满屏，形成正反馈，滑动列表时整个弹窗持续上下抖动；
         // 去掉 Top 侧即可切断该反馈回路。
-        contentWindowInsets = { WindowInsets.safeDrawing.only(WindowInsetsSides.Bottom) },
+        contentWindowInsets = { WindowInsets(0, 0, 0, 0) },
     ) {
         // 顶部用不受消耗链影响的静态状态栏高度补偿（asPaddingValues 不扣除
         // consumeWindowInsets 传入的 offset），满屏时标题不会顶到状态栏下
         val statusBarTop = WindowInsets.statusBars.asPaddingValues().calculateTopPadding()
         // 灰阶贴在内容根：sheet 宿主带 offset 平移，贴在 ModalBottomSheet 的 modifier 上会被图层边界裁掉下半截
+        AppGlassSurface(
+            modifier = Modifier.fillMaxWidth(),
+            shape = RoundedCornerShape(topStart = 28.dp, topEnd = 28.dp),
+        ) {
         Column(
             modifier = Modifier
                 .fillMaxWidth()
                 .eInkGrayscale()
                 .padding(top = statusBarTop)
                 .padding(horizontal = 16.dp)
-                .padding(bottom = 32.dp),
+                .padding(bottom = 32.dp)
+                .navigationBarsPadding(),
         ) {
+            Box(
+                Modifier.align(Alignment.CenterHorizontally)
+                    .padding(bottom = 12.dp)
+                    .size(width = 36.dp, height = 4.dp)
+                    .background(
+                        MaterialTheme.colorScheme.primary.copy(alpha = 0.35f),
+                        RoundedCornerShape(999.dp),
+                    ),
+            )
             // Top bar
             Row(
                 modifier = Modifier.fillMaxWidth(),
@@ -318,7 +345,7 @@ private fun BlockRuleConfigContent(
                     IconButton(onClick = { showMoreMenu = true }) {
                         Icon(Icons.Filled.MoreVert, contentDescription = "更多")
                     }
-                    DropdownMenu(
+                    AppGlassDropdownMenu(
                         modifier = Modifier.eInkGrayscale(),
                         expanded = showMoreMenu,
                         onDismissRequest = { showMoreMenu = false },
@@ -484,6 +511,7 @@ private fun BlockRuleConfigContent(
                 }
             }
         }
+        }
     }
 
     // 开启屏蔽规则后起效的规则弹窗：显示实际匹配到书籍/文章的规则，可展开查看匹配的内容
@@ -494,6 +522,8 @@ private fun BlockRuleConfigContent(
             BlockRuleStore.getMatchedRules(context, allBooks, sourceUrl)
         }
         AlertDialog(
+            containerColor = MaterialTheme.colorScheme.surface.copy(alpha = 0.88f),
+            tonalElevation = 0.dp,
             modifier = Modifier.eInkGrayscale(),
             onDismissRequest = { showActiveRules = false },
             title = { Text(stringResource(R.string.explore_block_rule_active_rules)) },
@@ -789,6 +819,8 @@ private fun BlockRuleEditContent(
     }
 
     AlertDialog(
+        containerColor = MaterialTheme.colorScheme.surface.copy(alpha = 0.88f),
+        tonalElevation = 0.dp,
         modifier = Modifier.eInkGrayscale(),
         onDismissRequest = onDismiss,
         title = {
@@ -876,7 +908,7 @@ private fun BlockRuleEditContent(
                         trailingIcon = { ExposedDropdownMenuDefaults.TrailingIcon(expanded = groupExpanded) },
                         modifier = Modifier.fillMaxWidth().menuAnchor(),
                     )
-                    ExposedDropdownMenu(
+                    AppGlassExposedDropdownMenu(
                         expanded = groupExpanded,
                         onDismissRequest = { groupExpanded = false },
                     ) {
@@ -1176,6 +1208,8 @@ private fun BlockRuleGroupManageContent(
     inputDialog?.let { dialog ->
         var inputName by remember { mutableStateOf(dialog.initialName) }
         AlertDialog(
+            containerColor = MaterialTheme.colorScheme.surface.copy(alpha = 0.88f),
+            tonalElevation = 0.dp,
             modifier = Modifier.eInkGrayscale(),
             onDismissRequest = { inputDialog = null },
             title = { Text(dialog.title) },
@@ -1219,6 +1253,8 @@ private fun BlockRuleGroupManageContent(
     }
 
     AlertDialog(
+        containerColor = MaterialTheme.colorScheme.surface.copy(alpha = 0.88f),
+        tonalElevation = 0.dp,
         modifier = Modifier.eInkGrayscale(),
         onDismissRequest = onDismiss,
         title = { Text(stringResource(R.string.explore_block_rule_group_manage)) },
@@ -1333,6 +1369,8 @@ private fun BookSourceSelectorDialog(
     }
 
     AlertDialog(
+        containerColor = MaterialTheme.colorScheme.surface.copy(alpha = 0.88f),
+        tonalElevation = 0.dp,
         modifier = Modifier.eInkGrayscale(),
         onDismissRequest = onDismiss,
         title = { Text(title) },
@@ -1525,6 +1563,8 @@ private fun RssSourceSelectorDialog(
     }
 
     AlertDialog(
+        containerColor = MaterialTheme.colorScheme.surface.copy(alpha = 0.88f),
+        tonalElevation = 0.dp,
         modifier = Modifier.eInkGrayscale(),
         onDismissRequest = onDismiss,
         title = { Text(title) },

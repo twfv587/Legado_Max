@@ -1,7 +1,9 @@
 package io.legado.app.ui.main.homepage
+import io.legado.app.ui.widget.components.dialog.AppGlassDropdownMenu
 
 import io.legado.app.lib.theme.eInkGrayscale
 
+import android.content.Intent
 import android.widget.Toast
 import androidx.compose.animation.AnimatedVisibility
 import androidx.compose.animation.scaleIn
@@ -99,6 +101,8 @@ import io.legado.app.ui.main.homepage.modules.GridModule
 import io.legado.app.ui.main.homepage.modules.GridRankingModule
 import io.legado.app.ui.main.homepage.modules.HomepageModuleSkeleton
 import io.legado.app.ui.main.homepage.modules.HomepageBookCover
+import io.legado.app.model.VideoPlay
+import io.legado.app.ui.book.info.NewBookDetailActivity
 import io.legado.app.ui.book.search.GlobalSearchActivity
 import io.legado.app.ui.rss.read.ReadRssActivity
 import io.legado.app.ui.main.homepage.modules.RankingModule
@@ -230,14 +234,6 @@ fun HomepageScreen(
                             .weight(1f)
                             .padding(start = 16.dp),
                     )
-                    // 全局搜索快捷入口
-                    IconButton(onClick = { GlobalSearchActivity.start(context) }) {
-                        Icon(
-                            imageVector = Icons.Default.Search,
-                            contentDescription = "全局搜索",
-                            tint = topBarColors.contentColor,
-                        )
-                    }
                     // 模块管理
                     IconButton(onClick = { showManageSheet = true }) {
                         Icon(
@@ -255,7 +251,7 @@ fun HomepageScreen(
                                 tint = topBarColors.contentColor,
                             )
                         }
-                        DropdownMenu(
+                        AppGlassDropdownMenu(
                             modifier = Modifier.eInkGrayscale(),
                             expanded = showOverflowMenu,
                             onDismissRequest = { showOverflowMenu = false },
@@ -305,7 +301,7 @@ fun HomepageScreen(
                             )
                         }
                         // 布局选择子菜单
-                        DropdownMenu(
+                        AppGlassDropdownMenu(
                             modifier = Modifier.eInkGrayscale(),
                             expanded = showLayoutMenu,
                             onDismissRequest = { showLayoutMenu = false },
@@ -490,7 +486,23 @@ fun HomepageScreen(
         onDismiss = { showBookSheet = false },
         onAddToShelf = { book -> viewModel.onAddToShelf(book) },
         onShowInfo = { book ->
-            viewModel.onBookClick(book)
+            // 查看详情始终进详情页，不复用点击逻辑（视频点击会直接播放）。
+            // RSS 文章没有书籍详情，仍走原点击路径进文章阅读。
+            if (isRssArticle) {
+                viewModel.onBookClick(book)
+            } else {
+                showBookSheet = false
+                val playlistId = VideoPlay.registerVideoPlaylist(listOf(book), book.bookUrl, book.origin)
+                context.startActivity(
+                    Intent(context, NewBookDetailActivity::class.java).apply {
+                        putExtra("name", book.name)
+                        putExtra("author", book.author)
+                        putExtra("bookUrl", book.bookUrl)
+                        putExtra("origin", book.origin)
+                        playlistId?.let { putExtra("videoPlaylistId", it) }
+                    }
+                )
+            }
         },
         isRssArticle = isRssArticle,
         enableVideoPreview = selectedBook?.let { (it.type and io.legado.app.constant.BookType.video) != 0 } == true,

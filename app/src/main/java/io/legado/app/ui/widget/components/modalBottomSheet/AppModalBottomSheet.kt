@@ -11,6 +11,7 @@ import androidx.compose.foundation.layout.WindowInsetsSides
 import androidx.compose.foundation.layout.asPaddingValues
 import androidx.compose.foundation.layout.fillMaxWidth
 import androidx.compose.foundation.layout.height
+import androidx.compose.foundation.layout.navigationBarsPadding
 import androidx.compose.foundation.layout.only
 import androidx.compose.foundation.layout.padding
 import androidx.compose.foundation.layout.safeDrawing
@@ -28,7 +29,11 @@ import androidx.compose.ui.Alignment
 import androidx.compose.ui.Modifier
 import androidx.compose.ui.text.font.FontWeight
 import androidx.compose.ui.unit.dp
+import androidx.compose.foundation.layout.Box
+import androidx.compose.foundation.shape.RoundedCornerShape
+import androidx.compose.ui.graphics.Color
 import io.legado.app.ui.theme.pageAccentColor
+import io.legado.app.ui.widget.components.dialog.AppGlassSurface
 
 @OptIn(ExperimentalMaterial3Api::class)
 @Composable
@@ -50,7 +55,8 @@ fun AppModalBottomSheet(
             onDismissRequest = onDismissRequest,
             sheetState = sheetState,
             modifier = modifier,
-            containerColor = MaterialTheme.colorScheme.surfaceContainerHigh,
+            containerColor = Color.Transparent,
+            shape = RoundedCornerShape(topStart = 28.dp, topEnd = 28.dp),
             contentColor = MaterialTheme.colorScheme.onSurface,
             // 拖动手柄跟随当前主题强调色；黑金主题显示香槟金，其他主题仍使用各自主色。
             dragHandle = {
@@ -63,7 +69,7 @@ fun AppModalBottomSheet(
             // 导致内容顶 padding → sheet 高度 → Expanded 锚点(fullHeight-sheetHeight) 联动。
             // 当内容高度接近满屏时形成正反馈，滑动内层列表时整个弹窗持续上下抖动；
             // 去掉 Top 侧即可切断该反馈回路。
-            contentWindowInsets = { WindowInsets.safeDrawing.only(WindowInsetsSides.Bottom) },
+            contentWindowInsets = { WindowInsets(0, 0, 0, 0) },
         ) {
             // 顶部用不受消耗链影响的静态状态栏高度补偿（asPaddingValues 不扣除
             // consumeWindowInsets 传入的 offset），满屏时标题不会顶到状态栏下
@@ -71,6 +77,10 @@ fun AppModalBottomSheet(
             // 内容区域自适应高度，超长时支持滚动，样式与 BookBottomSheet 保持一致。
             // 灰阶贴在内容根而不是 ModalBottomSheet 的 modifier 上：sheet 的宿主带 offset 平移，
             // 而 saveLayer 的图层按节点尺寸从原点截取，贴在 modifier 上会让平移后的内容只剩下半截。
+            AppGlassSurface(
+                modifier = Modifier.fillMaxWidth(),
+                shape = RoundedCornerShape(topStart = 28.dp, topEnd = 28.dp),
+            ) {
             Column(
                 modifier = Modifier
                     .fillMaxWidth()
@@ -78,6 +88,7 @@ fun AppModalBottomSheet(
                     .padding(top = statusBarTop)
                     .padding(horizontal = 16.dp)
                     .padding(bottom = 16.dp)
+                    .navigationBarsPadding()
                     .verticalScroll(scrollState),
             ) {
                 Row(
@@ -99,6 +110,7 @@ fun AppModalBottomSheet(
                 Spacer(modifier = Modifier.height(16.dp))
 
                 content()
+            }
             }
         }
     }

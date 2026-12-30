@@ -2,6 +2,7 @@ package io.legado.app.ui.widget.components.dialog
 
 import io.legado.app.lib.theme.eInkGrayscale
 
+import androidx.compose.foundation.background
 import androidx.compose.foundation.clickable
 import androidx.compose.foundation.layout.Arrangement
 import androidx.compose.foundation.layout.Column
@@ -27,6 +28,7 @@ import androidx.compose.ui.Modifier
 import androidx.compose.ui.res.stringResource
 import androidx.compose.ui.text.font.FontWeight
 import androidx.compose.ui.text.style.TextOverflow
+import androidx.compose.ui.unit.dp
 import io.legado.app.R
 import io.legado.app.ui.theme.AppDimens
 import io.legado.app.ui.theme.composeActionRadius
@@ -58,10 +60,7 @@ fun AppRadioChoiceDialog(
         // 弹层是独立窗口，页面那层灰阶罩不到，这里再贴一次
         modifier = modifier.eInkGrayscale(),
     ) {
-        Surface(
-            shape = MaterialTheme.shapes.large,
-            color = MaterialTheme.colorScheme.surfaceContainerHigh,
-        ) {
+        AppGlassSurface {
             Column(modifier = Modifier.fillMaxWidth()) {
                 Text(
                     text = title,
@@ -120,6 +119,12 @@ private fun DialogOptionRow(
         verticalAlignment = Alignment.CenterVertically,
         modifier = Modifier
             .fillMaxWidth()
+            .padding(horizontal = 12.dp, vertical = 2.dp)
+            .background(
+                if (selected) MaterialTheme.colorScheme.primary.copy(alpha = 0.14f)
+                else androidx.compose.ui.graphics.Color.Transparent,
+                RoundedCornerShape(14.dp),
+            )
             .clickable(onClick = onClick)
             .padding(
                 start = AppDimens.panelRowTitleSpacing,

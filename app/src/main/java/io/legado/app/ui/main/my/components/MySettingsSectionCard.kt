@@ -8,22 +8,21 @@ import androidx.compose.material3.Switch
 import androidx.compose.runtime.Composable
 import androidx.compose.ui.Modifier
 import androidx.compose.ui.res.stringResource
-import androidx.compose.ui.viewinterop.AndroidView
 import io.legado.app.help.config.SurfaceMaterialConfig
 import io.legado.app.ui.main.my.MySettingsAction
 import io.legado.app.ui.main.my.MySettingsRowKind
 import io.legado.app.ui.main.my.MySettingsSection
 import io.legado.app.ui.theme.AppDimens
-import io.legado.app.ui.widget.MaterialSurfaceView
+import io.legado.app.ui.theme.appCardSurface
+import io.legado.app.ui.theme.composePanelShape
 import io.legado.app.ui.widget.components.settings.AppSettingsActionRow
 import io.legado.app.ui.widget.components.settings.AppSettingsSectionTitle
 
 /**
  * 「我的」页的一个功能分组。
  *
- * 分组背景统一由共享 MaterialSurfaceView 使用页面容器方案绘制；
+ * 分组背景统一由 appCardSurface 纯玻璃绘制（页面容器透明度）；
  * 分组标题、入口行和交互继续由 Compose 组件负责。
- * 各分组各自拥有一个容器实例，材质参数统一读取「页面容器管理」的激活方案。
  */
 @Composable
 internal fun MySettingsSectionCard(
@@ -33,21 +32,18 @@ internal fun MySettingsSectionCard(
     webServiceSummary: String,
     onAction: (MySettingsAction) -> Unit
 ) {
+    // 单层 Compose 玻璃：此前 AndroidView(MaterialSurfaceView) 半透底 +
+    // elevation 阴影会透过底色在内侧形成一圈内框、整体发白；改与
+    // AppSettingsPanel 同一 appCardSurface，一层绘制无内框。
     Box(
         modifier = Modifier
             .fillMaxWidth()
             .padding(horizontal = AppDimens.panelHorizontalPadding)
+            .appCardSurface(
+                shape = composePanelShape(),
+                target = SurfaceMaterialConfig.TARGET_CONTAINER
+            )
     ) {
-        // 背景层使用共享原生容器；BoxScope.matchParentSize 不参与 Box 测量，
-        // 因此分组高度仍完全由实际入口内容决定，分组高度由入口内容自然撑开。
-        AndroidView(
-            modifier = Modifier.matchParentSize(),
-            factory = { context ->
-                MaterialSurfaceView(context).apply {
-                    setMaterialTarget(SurfaceMaterialConfig.TARGET_CONTAINER)
-                }
-            }
-        )
 
         Column(modifier = Modifier.fillMaxWidth()) {
             section.titleRes?.let { titleRes ->

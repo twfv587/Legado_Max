@@ -12,6 +12,7 @@ import androidx.compose.foundation.layout.height
 import androidx.compose.material.icons.Icons
 import androidx.compose.material.icons.automirrored.filled.ArrowBack
 import androidx.compose.material3.AlertDialog
+import androidx.compose.material3.MaterialTheme
 import androidx.compose.material3.Icon
 import androidx.compose.material3.IconButton
 import androidx.compose.material3.OutlinedTextField
@@ -324,6 +325,8 @@ fun HomepageModuleManageSheet(
         if (showCreateSetDialog) {
             var newSetName by remember { mutableStateOf("") }
             AlertDialog(
+                containerColor = MaterialTheme.colorScheme.surface.copy(alpha = 0.88f),
+                tonalElevation = 0.dp,
                 modifier = Modifier.eInkGrayscale(),
                 onDismissRequest = {
                     showCreateSetDialog = false
@@ -369,6 +372,8 @@ fun HomepageModuleManageSheet(
         if (renameSetId != null) {
             var newName by remember(renameSetId) { mutableStateOf("") }
             AlertDialog(
+                containerColor = MaterialTheme.colorScheme.surface.copy(alpha = 0.88f),
+                tonalElevation = 0.dp,
                 modifier = Modifier.eInkGrayscale(),
                 onDismissRequest = {
                     renameSetId = null
@@ -406,6 +411,8 @@ fun HomepageModuleManageSheet(
         // 删除集确认对话框
         if (deleteSetConfirmId != null) {
             AlertDialog(
+                containerColor = MaterialTheme.colorScheme.surface.copy(alpha = 0.88f),
+                tonalElevation = 0.dp,
                 modifier = Modifier.eInkGrayscale(),
                 onDismissRequest = { deleteSetConfirmId = null },
                 title = { Text(stringResource(R.string.homepage_delete_set)) },
@@ -431,6 +438,8 @@ fun HomepageModuleManageSheet(
         // 删除模块确认对话框
         if (deleteModuleConfirmId != null) {
             AlertDialog(
+                containerColor = MaterialTheme.colorScheme.surface.copy(alpha = 0.88f),
+                tonalElevation = 0.dp,
                 modifier = Modifier.eInkGrayscale(),
                 onDismissRequest = { deleteModuleConfirmId = null },
                 title = { Text(stringResource(R.string.homepage_delete_module)) },
@@ -487,6 +496,8 @@ fun HomepageModuleManageSheet(
         if (customSetTitleEdit != null) {
             var customTitle by remember(customSetTitleEdit) { mutableStateOf("") }
             AlertDialog(
+                containerColor = MaterialTheme.colorScheme.surface.copy(alpha = 0.88f),
+                tonalElevation = 0.dp,
                 modifier = Modifier.eInkGrayscale(),
                 onDismissRequest = {
                     customSetTitleEdit = null

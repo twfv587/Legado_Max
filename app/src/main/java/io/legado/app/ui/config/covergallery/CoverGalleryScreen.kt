@@ -1,4 +1,5 @@
 package io.legado.app.ui.config.covergallery
+import io.legado.app.ui.widget.components.dialog.AppGlassDropdownMenu
 
 import io.legado.app.lib.theme.eInkGrayscale
 
@@ -158,10 +159,11 @@ fun CoverGalleryScreen(
         AlertDialog(
             modifier = Modifier.eInkGrayscale(),
             onDismissRequest = { viewModel.dismissMessageDialog() },
-            containerColor = elevatedContainerColor,
+            containerColor = MaterialTheme.colorScheme.surface.copy(alpha = 0.88f),
+            tonalElevation = 0.dp,
             titleContentColor = MaterialTheme.colorScheme.onSurface,
             textContentColor = secondaryTextColor,
-            shape = RoundedCornerShape(0.dp),
+            shape = RoundedCornerShape(22.dp),
             title = { Text(dialog.title) },
             text = { Text(dialog.message) },
             confirmButton = {
@@ -192,10 +194,11 @@ fun CoverGalleryScreen(
         AlertDialog(
             modifier = Modifier.eInkGrayscale(),
             onDismissRequest = { deleteGroup = null },
-            containerColor = elevatedContainerColor,
+            containerColor = MaterialTheme.colorScheme.surface.copy(alpha = 0.88f),
+            tonalElevation = 0.dp,
             titleContentColor = MaterialTheme.colorScheme.onSurface,
             textContentColor = secondaryTextColor,
-            shape = RoundedCornerShape(0.dp),
+            shape = RoundedCornerShape(22.dp),
             title = { Text("删除分组") },
             text = { Text("确定删除“${groupWithImages.group.name}”及其中 ${groupWithImages.images.size} 张图片吗？") },
             confirmButton = {
@@ -220,10 +223,11 @@ fun CoverGalleryScreen(
         AlertDialog(
             modifier = Modifier.eInkGrayscale(),
             onDismissRequest = { deleteImage = null },
-            containerColor = elevatedContainerColor,
+            containerColor = MaterialTheme.colorScheme.surface.copy(alpha = 0.88f),
+            tonalElevation = 0.dp,
             titleContentColor = MaterialTheme.colorScheme.onSurface,
             textContentColor = secondaryTextColor,
-            shape = RoundedCornerShape(0.dp),
+            shape = RoundedCornerShape(22.dp),
             title = { Text("删除图片") },
             text = { Text("确定从图集中删除这张图片吗？") },
             confirmButton = {
@@ -532,11 +536,10 @@ private fun CoverGalleryGroupCard(
                             tint = pageMutedIconTint(),
                         )
                     }
-                    DropdownMenu(
+                    AppGlassDropdownMenu(
                         modifier = Modifier.eInkGrayscale(),
                         expanded = showMenu,
                         onDismissRequest = { showMenu = false },
-                        containerColor = pageCardElevatedContainerColor(),
                     ) {
                         DropdownMenuItem(
                             text = { Text(if (group.isDefault) "取消默认" else "设为默认") },
@@ -681,10 +684,11 @@ private fun GroupNameDialog(
     AlertDialog(
         modifier = Modifier.eInkGrayscale(),
         onDismissRequest = onDismiss,
-        containerColor = pageCardElevatedContainerColor(),
+        containerColor = MaterialTheme.colorScheme.surface.copy(alpha = 0.88f),
+        tonalElevation = 0.dp,
         titleContentColor = MaterialTheme.colorScheme.onSurface,
         textContentColor = pageSecondaryTextColor(),
-        shape = RoundedCornerShape(0.dp),
+        shape = RoundedCornerShape(22.dp),
         title = { Text(title) },
         text = {
             OutlinedTextField(

@@ -22,6 +22,8 @@
  */
 package io.legado.app.ui.debug
 
+import io.legado.app.ui.widget.components.dialog.AppGlassDropdownMenu
+
 import io.legado.app.lib.theme.eInkGrayscale
 
 import androidx.compose.foundation.layout.*
@@ -46,6 +48,7 @@ import io.legado.app.help.http.StrResponse
 import io.legado.app.help.http.newCallStrResponse
 import io.legado.app.ui.widget.components.AppPageTopBar
 import io.legado.app.ui.widget.components.AppScaffold
+import io.legado.app.ui.widget.components.dialog.AppGlassExposedDropdownMenu
 import io.legado.app.utils.sendToClip
 import io.legado.app.utils.toastOnUi
 import kotlinx.coroutines.Dispatchers
@@ -125,6 +128,8 @@ fun HttpDebugScreen(
     if (showUaDialog) {
         var tempUa by remember { mutableStateOf(customUa.ifEmpty { AppConfig.userAgent }) }
         AlertDialog(
+            containerColor = MaterialTheme.colorScheme.surface.copy(alpha = 0.88f),
+            tonalElevation = 0.dp,
             modifier = Modifier.eInkGrayscale(),
             onDismissRequest = {
                 showUaDialog = false
@@ -204,7 +209,7 @@ fun HttpDebugScreen(
                         IconButton(onClick = { showMenu = true }) {
                             Icon(Icons.Default.MoreVert, contentDescription = "更多")
                         }
-                        DropdownMenu(
+                        AppGlassDropdownMenu(
                             modifier = Modifier.eInkGrayscale(),
                             expanded = showMenu,
                             onDismissRequest = { showMenu = false },
@@ -316,7 +321,7 @@ fun HttpDebugScreen(
                                 },
                             )
 
-                            ExposedDropdownMenu(
+                            AppGlassExposedDropdownMenu(
                                 expanded = methodExpanded,
                                 onDismissRequest = { methodExpanded = false },
                             ) {
@@ -380,7 +385,7 @@ fun HttpDebugScreen(
                             },
                         )
 
-                        ExposedDropdownMenu(
+                        AppGlassExposedDropdownMenu(
                             expanded = uaExpanded,
                             onDismissRequest = { uaExpanded = false },
                         ) {

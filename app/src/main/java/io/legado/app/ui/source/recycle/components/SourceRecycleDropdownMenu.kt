@@ -1,4 +1,5 @@
 package io.legado.app.ui.source.recycle.components
+import io.legado.app.ui.widget.components.dialog.AppGlassDropdownMenu
 
 import io.legado.app.lib.theme.eInkGrayscale
 
@@ -6,7 +7,6 @@ import androidx.compose.foundation.background
 import androidx.compose.foundation.layout.ColumnScope
 import androidx.compose.material.icons.Icons
 import androidx.compose.material.icons.filled.Check
-import androidx.compose.material3.DropdownMenu
 import androidx.compose.material3.DropdownMenuItem
 import androidx.compose.material3.Icon
 import androidx.compose.material3.MaterialTheme
@@ -16,7 +16,6 @@ import androidx.compose.runtime.Composable
 import androidx.compose.ui.Modifier
 import androidx.compose.ui.graphics.Color
 import androidx.compose.ui.unit.DpOffset
-import androidx.compose.ui.unit.dp
 
 /**
  * 回收站下拉菜单容器
@@ -29,14 +28,11 @@ fun SourceRecycleDropdownMenu(
     offset: DpOffset = DpOffset.Zero,
     content: @Composable ColumnScope.() -> Unit,
 ) {
-    DropdownMenu(
+    AppGlassDropdownMenu(
         expanded = expanded,
         onDismissRequest = onDismissRequest,
         modifier = modifier.eInkGrayscale(),
         offset = offset,
-        containerColor = MaterialTheme.colorScheme.surface,
-        tonalElevation = 0.dp,
-        shadowElevation = 8.dp,
         content = content,
     )
 }

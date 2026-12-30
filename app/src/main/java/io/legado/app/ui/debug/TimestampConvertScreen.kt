@@ -35,6 +35,7 @@ import androidx.compose.ui.unit.dp
 import io.legado.app.R
 import io.legado.app.ui.widget.components.AppPageTopBar
 import io.legado.app.ui.widget.components.AppScaffold
+import io.legado.app.ui.widget.components.dialog.AppGlassExposedDropdownMenu
 import io.legado.app.utils.sendToClip
 import io.legado.app.utils.toastOnUi
 import java.text.SimpleDateFormat
@@ -205,7 +206,7 @@ fun TimestampConvertScreen(
                             }
                         )
                         
-                        ExposedDropdownMenu(
+                        AppGlassExposedDropdownMenu(
                             expanded = formatExpanded,
                             onDismissRequest = { formatExpanded = false }
                         ) {

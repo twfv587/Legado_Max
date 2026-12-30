@@ -245,8 +245,9 @@ class BookshelfFragment1() :
             binding.titleBar.toolbar.addView(tabLayoutView)
             tabLayout = tabLayoutView.findViewById(R.id.tab_layout)
             tabLayout?.let { tab ->
-                tab.isTabIndicatorFullWidth = false
+                tab.isTabIndicatorFullWidth = true
                 tab.tabMode = TabLayout.MODE_SCROLLABLE
+                tab.tabGravity = TabLayout.GRAVITY_START
                 tab.setSelectedTabIndicatorColor(requireContext().accentColor)
                 tab.setupWithViewPager(binding.viewPagerBookshelf)
             }

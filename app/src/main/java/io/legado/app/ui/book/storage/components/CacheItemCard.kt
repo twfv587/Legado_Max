@@ -53,25 +53,23 @@ fun CacheItemCard(
     onDetailClearClick: (String) -> Unit,
     onOpenPathClick: (String) -> Unit
 ) {
-    val borderColor = if (item.isExpanded) {
-        MaterialTheme.colorScheme.primary
-    } else {
-        MaterialTheme.colorScheme.outline.copy(alpha = 0.3f)
-    }
+    val borderColor = MaterialTheme.colorScheme.primary
 
     Card(
         modifier = Modifier
             .fillMaxWidth()
             // 无障碍：合并卡片内文本节点（accessibility.md §15.2）
             .semantics(mergeDescendants = true) {}
+            .appCardSurface(RoundedCornerShape(12.dp))
             .then(
                 if (item.isExpanded) Modifier.border(1.dp, borderColor, RoundedCornerShape(12.dp))
-                else Modifier.appCardSurface(RoundedCornerShape(12.dp))
+                else Modifier
             ),
         shape = RoundedCornerShape(12.dp),
         colors = CardDefaults.cardColors(
-            containerColor = if (item.isExpanded) MaterialTheme.colorScheme.surface else appCardContainerColor(MaterialTheme.colorScheme.surface)
-        )
+            containerColor = appCardContainerColor(MaterialTheme.colorScheme.surface)
+        ),
+        elevation = CardDefaults.cardElevation(defaultElevation = 0.dp)
     ) {
         Column {
             BoxWithConstraints(
@@ -158,7 +156,7 @@ fun CacheItemCard(
                             item.expandBadge?.let { badge ->
                                 Spacer(Modifier.height(8.dp))
                                 Surface(
-                                    color = MaterialTheme.colorScheme.surfaceVariant,
+                                    color = appCardContainerColor(MaterialTheme.colorScheme.surfaceVariant),
                                     shape = RoundedCornerShape(6.dp)
                                 ) {
                                     Text(
@@ -218,7 +216,6 @@ fun CacheItemCard(
 
                 Column(
                     modifier = Modifier
-                        .background(MaterialTheme.colorScheme.surfaceVariant.copy(alpha = 0.5f))
                         .padding(8.dp),
                     verticalArrangement = Arrangement.spacedBy(6.dp)
                 ) {
@@ -246,7 +243,7 @@ private fun CacheDetailItem(
     Surface(
         modifier = Modifier.fillMaxWidth(),
         shape = RoundedCornerShape(8.dp),
-        color = MaterialTheme.colorScheme.surface
+        color = appCardContainerColor(MaterialTheme.colorScheme.surface)
     ) {
         Row(
             modifier = Modifier

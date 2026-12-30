@@ -32,7 +32,6 @@ import com.bumptech.glide.integration.compose.ExperimentalGlideComposeApi
 import com.bumptech.glide.integration.compose.GlideImage
 import io.legado.app.R
 import io.legado.app.ui.book.cacheSelector.BookCacheItem
-import io.legado.app.ui.book.cacheSelector.cacheSelectorTintContainerColor
 import io.legado.app.model.BookCover
 import io.legado.app.help.config.AppConfig
 import io.legado.app.ui.theme.appCardContainerColor
@@ -46,25 +45,19 @@ fun BookCacheItemCard(
     accentColor: Color
 ) {
     val shape = RoundedCornerShape(12.dp)
-    val borderColor = if (item.isSelected) {
-        accentColor.copy(alpha = 0.55f)
-    } else {
-        MaterialTheme.colorScheme.outline.copy(alpha = 0.22f)
-    }
+    val borderColor = accentColor.copy(alpha = 0.55f)
 
     Card(
         modifier = Modifier
             .fillMaxWidth()
-            .then(if (item.isSelected) Modifier.border(1.dp, borderColor, shape) else Modifier.appCardSurface(shape))
+            .appCardSurface(shape)
+            .then(if (item.isSelected) Modifier.border(1.dp, borderColor, shape) else Modifier)
             .clickable { onToggleSelect() },
         shape = shape,
         colors = CardDefaults.cardColors(
-            containerColor = if (item.isSelected) {
-                cacheSelectorTintContainerColor(accentColor)
-            } else {
-                appCardContainerColor(MaterialTheme.colorScheme.surface)
-            }
-        )
+            containerColor = appCardContainerColor(MaterialTheme.colorScheme.surface)
+        ),
+        elevation = CardDefaults.cardElevation(defaultElevation = 0.dp)
     ) {
         Row(
             modifier = Modifier

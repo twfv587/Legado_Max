@@ -2,6 +2,11 @@ package io.legado.app.ui.book.explore.compose
 
 import android.content.Context
 import android.graphics.Color
+import android.graphics.Outline
+import android.graphics.RenderEffect
+import android.graphics.Shader
+import android.os.Build
+import android.view.ViewOutlineProvider
 import android.graphics.drawable.GradientDrawable
 import android.view.Gravity
 import android.view.View
@@ -27,7 +32,20 @@ class NativeWorkRowCardView(context: Context) : MaterialSurfaceView(context) {
         gravity = Gravity.CENTER_VERTICAL
         setPadding(dp(10), dp(10), dp(10), dp(10))
     }
-    private val coverFrame = FrameLayout(context)
+    private val coverFrame = FrameLayout(context).apply {
+        clipToOutline = true
+        outlineProvider = object : ViewOutlineProvider() {
+            override fun getOutline(view: View, outline: Outline) {
+                outline.setRoundRect(0, 0, view.width, view.height, dp(12).toFloat())
+            }
+        }
+    }
+    private val coverBlur = ImageView(context).apply {
+        scaleType = ImageView.ScaleType.CENTER_CROP
+        if (Build.VERSION.SDK_INT >= Build.VERSION_CODES.S) {
+            setRenderEffect(RenderEffect.createBlurEffect(28f, 28f, Shader.TileMode.CLAMP))
+        }
+    }
     private val cover = ImageView(context).apply {
         scaleType = ImageView.ScaleType.FIT_CENTER
         adjustViewBounds = true
@@ -89,7 +107,10 @@ class NativeWorkRowCardView(context: Context) : MaterialSurfaceView(context) {
     init {
         setMaterialTarget(SurfaceMaterialConfig.TARGET_CARD)
         setCornerRadiusDp(16f)
+        // 预留外阴影空间：View 画到 bounds 外会被裁掉，不预留就没有阴影。
+        setShadowInsetDp(7f)
         row.addView(coverFrame, LinearLayout.LayoutParams(dp(116), dp(160)))
+        coverFrame.addView(coverBlur, FrameLayout.LayoutParams(LayoutParams.MATCH_PARENT, LayoutParams.MATCH_PARENT))
         coverFrame.addView(cover, FrameLayout.LayoutParams(LayoutParams.MATCH_PARENT, LayoutParams.MATCH_PARENT))
         coverFrame.addView(loading, FrameLayout.LayoutParams(dp(28), dp(28), Gravity.CENTER))
         coverFrame.addView(unread, FrameLayout.LayoutParams(LayoutParams.WRAP_CONTENT, LayoutParams.WRAP_CONTENT, Gravity.TOP or Gravity.END))
@@ -123,7 +144,13 @@ class NativeWorkRowCardView(context: Context) : MaterialSurfaceView(context) {
         extras: WorkRowExtras,
         onClick: () -> Unit,
         onLongClick: (() -> Unit)?,
+        // 嵌在外层玻璃容器里（如首页排行榜）时关掉自身底，只留外层一层纯玻璃，
+        // 避免同底双层叠加形成内层白框；独立使用时保持原卡片底。
+        showBackground: Boolean = true,
     ) {
+        setPreviewTransparency(if (showBackground) null else 100)
+        // 关底时连阴影预留一起关，避免嵌套行多出一圈空白。
+        setShadowInsetDp(if (showBackground) 7f else 0f)
         coverAspect = (data.coverAspect ?: defaultWorkCoverAspect(data.mediaKind)).coerceIn(0.5f, 1.9f)
         val coverHeight = (dp(116) / coverAspect).roundToInt()
         (coverFrame.layoutParams as LinearLayout.LayoutParams).height = coverHeight
@@ -135,6 +162,8 @@ class NativeWorkRowCardView(context: Context) : MaterialSurfaceView(context) {
         if (boundKey != key) {
             boundKey = key
             coverRequestStarted = false
+            cover.setImageDrawable(null)
+            coverBlur.setImageDrawable(null)
         }
         loadCoverIfNeeded()
         mediaBadge.text = when (data.mediaKind) {
@@ -198,14 +227,24 @@ class NativeWorkRowCardView(context: Context) : MaterialSurfaceView(context) {
         val book = boundBook ?: return
         if (coverRequestStarted) return
         coverRequestStarted = true
+        val identity = listOf(book.bookUrl, book.origin, book.name, book.author)
+            .joinToString("|")
+        CoverLoader.load(
+            imageView = coverBlur,
+            path = boundCoverUrl,
+            name = book.name,
+            author = book.author,
+            sourceOrigin = book.origin,
+            galleryIdentity = identity,
+            fixedRatio = false,
+        )
         CoverLoader.load(
             imageView = cover,
             path = boundCoverUrl,
             name = book.name,
             author = book.author,
             sourceOrigin = book.origin,
-            galleryIdentity = listOf(book.bookUrl, book.origin, book.name, book.author)
-                .joinToString("|"),
+            galleryIdentity = identity,
             fixedRatio = false,
         )
     }

@@ -1,4 +1,5 @@
 package io.legado.app.ui.main.homepage.manage
+import io.legado.app.ui.widget.components.dialog.AppGlassDropdownMenu
 
 import io.legado.app.lib.theme.eInkGrayscale
 
@@ -113,7 +114,7 @@ fun BrowseRssSourcesPage(
                         contentDescription = stringResource(R.string.homepage_group_filter),
                     )
                 }
-                DropdownMenu(
+                AppGlassDropdownMenu(
                     modifier = Modifier.eInkGrayscale(),
                     expanded = showGroupMenu,
                     onDismissRequest = { showGroupMenu = false },

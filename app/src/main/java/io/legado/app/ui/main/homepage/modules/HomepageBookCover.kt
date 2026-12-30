@@ -1,10 +1,8 @@
 package io.legado.app.ui.main.homepage.modules
 
-import androidx.compose.foundation.background
 import androidx.compose.foundation.layout.Box
 import androidx.compose.foundation.layout.fillMaxSize
 import androidx.compose.foundation.shape.RoundedCornerShape
-import androidx.compose.material3.MaterialTheme
 import androidx.compose.runtime.Composable
 import androidx.compose.ui.Modifier
 import androidx.compose.ui.draw.clip
@@ -38,18 +36,13 @@ fun HomepageBookCover(
 ) {
     val galleryDefaultCover = BookCover.getGalleryDefaultCover(identity, coverUrl)
     val useDefaultCover = AppConfig.useDefaultCover
-    val coverShadowEnabled = AppConfig.bookCoverShadow
     // 图集默认封面优先于 useDefaultCover，使每本书获得随机图集封面
     val displayCover = galleryDefaultCover ?: if (useDefaultCover) null else coverUrl
     val shouldDrawName = (galleryDefaultCover == null && useDefaultCover || coverUrl == null) && BookCover.drawBookName
 
+    // 封面后不铺实色底：嵌在玻璃卡里时只留外层一层，留白处透出玻璃。
     Box(
-        modifier = modifier
-            .clip(RoundedCornerShape(cornerRadius))
-            .then(
-                if (coverShadowEnabled) Modifier.background(MaterialTheme.colorScheme.surfaceVariant)
-                else Modifier
-            )
+        modifier = modifier.clip(RoundedCornerShape(cornerRadius))
     ) {
         if (displayCover != null) {
             GlideImage(

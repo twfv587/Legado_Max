@@ -74,12 +74,14 @@ fun GridRankingModule(
                             color = if (rank <= 3) pageAccentColor() else MaterialTheme.colorScheme.onSurfaceVariant,
                             textAlign = TextAlign.Center,
                         )
+                        // 外层 GlassCard 已是一层纯玻璃，内层作品卡关底，避免双层同底白框。
                         NewWorkRowCard(
                             book = item.book,
                             data = item.book.toWorkCardData(),
                             modifier = Modifier.weight(1f),
                             onClick = { onClick(item) },
                             onLongClick = { onLongClick(item) },
+                            showCardBackground = false,
                         )
                     }
                 }

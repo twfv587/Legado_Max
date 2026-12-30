@@ -5,29 +5,9 @@ import io.legado.app.lib.theme.eInkGrayscale
 import androidx.compose.foundation.layout.Box
 import androidx.compose.foundation.layout.Column
 import androidx.compose.foundation.layout.fillMaxSize
-import androidx.compose.foundation.background
-import androidx.compose.foundation.clickable
-import androidx.compose.foundation.layout.Arrangement
-import androidx.compose.foundation.layout.Row
+import androidx.compose.foundation.layout.fillMaxWidth
 import androidx.compose.foundation.layout.padding
-import androidx.compose.foundation.layout.size
-import androidx.compose.foundation.shape.CircleShape
-import androidx.compose.material3.FilterChip
 import androidx.compose.material3.MaterialTheme
-import androidx.compose.material3.Slider
-import androidx.compose.material3.Switch
-import androidx.compose.runtime.mutableFloatStateOf
-import androidx.compose.runtime.mutableIntStateOf
-import androidx.compose.ui.draw.clip
-import androidx.compose.ui.graphics.Color
-import androidx.compose.ui.unit.dp
-import androidx.core.content.edit
-import io.legado.app.constant.PreferKey
-import io.legado.app.help.config.AppConfig
-import io.legado.app.utils.defaultSharedPreferences
-import io.legado.app.utils.getPrefBoolean
-import io.legado.app.utils.getPrefInt
-import io.legado.app.utils.getPrefString
 import androidx.compose.foundation.lazy.rememberLazyListState
 import androidx.compose.material3.AlertDialog
 import androidx.compose.material3.Text
@@ -42,10 +22,11 @@ import androidx.compose.runtime.setValue
 import androidx.compose.ui.Alignment
 import androidx.compose.ui.Modifier
 import androidx.compose.ui.res.stringResource
+import androidx.compose.ui.unit.dp
 import io.legado.app.R
 import io.legado.app.help.config.ThemeConfig
 import io.legado.app.ui.config.theme.manage.components.ThemeCard
-import io.legado.app.ui.config.theme.manage.components.ThemeEditDialog
+import io.legado.app.ui.config.theme.manage.components.ThemeEditPage
 import io.legado.app.ui.config.widget.ConfigAddBottomBar
 import io.legado.app.ui.config.widget.ConfigList
 import io.legado.app.ui.config.widget.ConfigManageScaffold
@@ -69,8 +50,6 @@ fun ThemeManageScreen(
     onDeleteConfirm: () -> Unit,
     onToast: (Int) -> Unit = {},
     onToastMsg: (String) -> Unit = {},
-    onColorClick: (colorKey: String, currentColor: String) -> Unit = { _, _ -> },
-    onBlurClick: (currentBlur: Int) -> Unit = {},
 ) {
     val state = rememberSharedConfigManageState()
     var searchQuery by remember { mutableStateOf("") }
@@ -148,13 +127,13 @@ fun ThemeManageScreen(
                 .fillMaxSize()
                 .padding(contentPadding),
         ) {
-            GradientSettingsSection(isNight = state.tab.isNight)
             AppSearchBar(
                 query = searchQuery,
                 onQueryChange = { searchQuery = it },
                 hint = stringResource(R.string.search),
             )
             DayNightPager(
+                modifier = Modifier.weight(1f),
                 state = state,
                 onTabChange = state::switchTab,
                 summaryText = themeSummary,
@@ -198,7 +177,7 @@ fun ThemeManageScreen(
     }
 
     if (state.editDialog.visible && editDraft != null) {
-        ThemeEditDialog(
+        ThemeEditPage(
             draft = editDraft!!,
             isNew = state.editDialog.isNew,
             onDismiss = {
@@ -211,15 +190,14 @@ fun ThemeManageScreen(
             },
             onSelectImage = onSelectImage,
             onUpdateDraft = viewModel::updateDraftConfig,
-            onColorClick = onColorClick,
-            onBlurClick = onBlurClick,
         )
     }
 
     pendingDeleteItem?.let { item ->
         AlertDialog(
             modifier = Modifier.eInkGrayscale(),
-            containerColor = MaterialTheme.colorScheme.surfaceContainerHigh,
+            containerColor = MaterialTheme.colorScheme.surface.copy(alpha = 0.88f),
+            tonalElevation = 0.dp,
             titleContentColor = MaterialTheme.colorScheme.onSurface,
             textContentColor = MaterialTheme.colorScheme.onSurfaceVariant,
             onDismissRequest = { pendingDeleteItem = null },
@@ -284,60 +262,5 @@ private fun ThemeList(
             state = listState,
             modifier = Modifier.align(Alignment.CenterEnd),
         )
-    }
-}
-
-
-/** 背景渐变自定义：开关/光晕色/强度/位置/范围，写入当前日夜主题 prefs 并防抖重建预览。 */
-@Composable
-private fun GradientSettingsSection(isNight: Boolean) {
-    val context = androidx.compose.ui.platform.LocalContext.current
-    val keyEnabled = if (isNight) PreferKey.gradientEnabledN else PreferKey.gradientEnabled
-    val keyColor = if (isNight) PreferKey.gradientColorN else PreferKey.gradientColor
-    val keyIntensity = if (isNight) PreferKey.gradientIntensityN else PreferKey.gradientIntensity
-    val keyPosition = if (isNight) PreferKey.gradientPositionN else PreferKey.gradientPosition
-    val keyRange = if (isNight) PreferKey.gradientRangeN else PreferKey.gradientRange
-    var enabled by remember(isNight) { mutableStateOf(context.getPrefBoolean(keyEnabled, true)) }
-    var color by remember(isNight) { mutableStateOf(context.getPrefString(keyColor)) }
-    var intensity by remember(isNight) { mutableFloatStateOf(context.getPrefInt(keyIntensity, 35).toFloat()) }
-    var range by remember(isNight) { mutableFloatStateOf(context.getPrefInt(keyRange, 60).toFloat()) }
-    var position by remember(isNight) { mutableIntStateOf(context.getPrefInt(keyPosition, 3)) }
-    fun save() {
-        context.defaultSharedPreferences.edit {
-            putBoolean(keyEnabled, enabled)
-            putString(keyColor, color)
-            putInt(keyIntensity, intensity.toInt())
-            putInt(keyRange, range.toInt())
-            putInt(keyPosition, position)
-        }
-        if (isNight == AppConfig.isNightTheme) ThemeConfig.notifyRecreate()
-    }
-    Column(modifier = Modifier.padding(horizontal = 16.dp, vertical = 8.dp)) {
-        Row(verticalAlignment = Alignment.CenterVertically) {
-            Text("背景渐变", style = MaterialTheme.typography.titleMedium, modifier = Modifier.weight(1f))
-            Switch(checked = enabled, onCheckedChange = { enabled = it; save() })
-        }
-        if (enabled) {
-            Row(horizontalArrangement = Arrangement.spacedBy(10.dp), verticalAlignment = Alignment.CenterVertically) {
-                Text("光晕色", style = MaterialTheme.typography.bodyMedium)
-                FilterChip(selected = color == null, onClick = { color = null; save() }, label = { Text("跟随主题") })
-                listOf("#FF0F766E", "#FFEA580C", "#FF7C3AED", "#FF2563EB", "#FFDB2777").forEach { hex ->
-                    Box(
-                        modifier = Modifier.size(28.dp).clip(CircleShape)
-                            .background(Color(android.graphics.Color.parseColor(hex)))
-                            .clickable { color = hex; save() }
-                    )
-                }
-            }
-            Text("强度 ${intensity.toInt()}", style = MaterialTheme.typography.bodyMedium)
-            Slider(value = intensity, onValueChange = { intensity = it }, onValueChangeFinished = { save() }, valueRange = 0f..100f)
-            Text("范围 ${range.toInt()}", style = MaterialTheme.typography.bodyMedium)
-            Slider(value = range, onValueChange = { range = it }, onValueChangeFinished = { save() }, valueRange = 20f..100f)
-            Row(horizontalArrangement = Arrangement.spacedBy(8.dp)) {
-                listOf("左上", "右上", "居中", "双光晕").forEachIndexed { index, label ->
-                    FilterChip(selected = position == index, onClick = { position = index; save() }, label = { Text(label) })
-                }
-            }
-        }
     }
 }

@@ -170,6 +170,8 @@ private fun InputNumberDialogContent(
     val confirmValue = parseInRange(inputText) ?: lastValidValue
 
     androidx.compose.material3.AlertDialog(
+        containerColor = MaterialTheme.colorScheme.surface.copy(alpha = 0.88f),
+        tonalElevation = 0.dp,
         onDismissRequest = onCancel,
         title = {
             Text(

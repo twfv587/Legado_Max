@@ -1,4 +1,5 @@
 package io.legado.app.ui.main.bookshelf
+import io.legado.app.ui.widget.components.dialog.AppGlassDropdownMenu
 
 import io.legado.app.lib.theme.eInkGrayscale
 
@@ -141,7 +142,7 @@ internal fun BookshelfTagManageScreen(
                             )
                         }
                         val isBlackGoldMenu = rememberIsBlackGoldTheme() && !AppConfig.isEInkMode
-                        DropdownMenu(
+                        AppGlassDropdownMenu(
                             modifier = Modifier.eInkGrayscale().then(
                                 if (isBlackGoldMenu) {
                                     Modifier.border(
@@ -244,6 +245,8 @@ internal fun BookshelfTagManageScreen(
         }
         is BookshelfTagDialogState.DeleteConfirm -> {
             AlertDialog(
+                containerColor = MaterialTheme.colorScheme.surface.copy(alpha = 0.88f),
+                tonalElevation = 0.dp,
                 modifier = Modifier.eInkGrayscale(),
                 onDismissRequest = callbacks.onDismissDialog,
                 title = { Text(stringResource(R.string.bookshelf_tag_delete_title)) },

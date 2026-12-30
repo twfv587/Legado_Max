@@ -433,6 +433,8 @@ private fun AddDocDialog(
     onSelectFolder: () -> Unit,
 ) {
     AlertDialog(
+        containerColor = MaterialTheme.colorScheme.surface.copy(alpha = 0.88f),
+        tonalElevation = 0.dp,
         modifier = Modifier.eInkGrayscale(),
         onDismissRequest = onDismiss,
         title = { Text("添加文件") },
@@ -468,6 +470,8 @@ private fun NameInputDialog(
 ) {
     var name by remember(initialName) { mutableStateOf(initialName) }
     AlertDialog(
+        containerColor = MaterialTheme.colorScheme.surface.copy(alpha = 0.88f),
+        tonalElevation = 0.dp,
         modifier = Modifier.eInkGrayscale(),
         onDismissRequest = onDismiss,
         title = { Text(title) },

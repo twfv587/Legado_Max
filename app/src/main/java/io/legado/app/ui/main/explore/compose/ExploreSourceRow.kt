@@ -5,7 +5,6 @@ import io.legado.app.lib.theme.eInkGrayscale
 import androidx.compose.foundation.ExperimentalFoundationApi
 import androidx.compose.foundation.Image
 import androidx.compose.foundation.background
-import androidx.compose.foundation.border
 import androidx.compose.foundation.combinedClickable
 import androidx.compose.foundation.layout.Box
 import androidx.compose.foundation.layout.Column
@@ -15,10 +14,24 @@ import androidx.compose.foundation.layout.fillMaxWidth
 import androidx.compose.foundation.layout.padding
 import androidx.compose.foundation.layout.size
 import androidx.compose.foundation.layout.width
+import androidx.compose.foundation.layout.height
+import androidx.compose.foundation.layout.WindowInsets
+import androidx.compose.foundation.layout.navigationBarsPadding
+import androidx.compose.foundation.shape.RoundedCornerShape
+import androidx.compose.material.icons.Icons
+import androidx.compose.material.icons.filled.AccountCircle
+import androidx.compose.material.icons.filled.ArrowUpward
+import androidx.compose.material.icons.filled.Delete
+import androidx.compose.material.icons.filled.Edit
+import androidx.compose.material.icons.filled.Info
+import androidx.compose.material.icons.filled.Refresh
+import androidx.compose.material.icons.filled.Search
 import androidx.compose.material3.CircularProgressIndicator
-import androidx.compose.material3.DropdownMenu
-import androidx.compose.material3.DropdownMenuItem
+import androidx.compose.material3.ExperimentalMaterial3Api
+import androidx.compose.material3.Icon
 import androidx.compose.material3.MaterialTheme
+import androidx.compose.material3.ModalBottomSheet
+import androidx.compose.material3.rememberModalBottomSheetState
 import androidx.compose.material3.Text
 import androidx.compose.runtime.Composable
 import androidx.compose.runtime.LaunchedEffect
@@ -39,8 +52,11 @@ import androidx.compose.ui.text.style.TextOverflow
 import androidx.compose.ui.unit.dp
 import io.legado.app.R
 import io.legado.app.ui.theme.AppDimens
+import io.legado.app.ui.theme.appCardSurface
 import io.legado.app.ui.theme.composePanelShape
+import androidx.compose.ui.graphics.Color
 import io.legado.app.ui.theme.pageSecondaryTextColor
+import io.legado.app.ui.widget.components.dialog.AppGlassSurface
 
 /**
  * 发现页的书源条目：标题行 + 展开后的分类区。
@@ -49,7 +65,7 @@ import io.legado.app.ui.theme.pageSecondaryTextColor
  * 展开期间标题行尾部显示加载指示器。菜单里的"刷新"由本组件就地转成 [ExploreKindsState.requestReload]，
  * 因为它影响的只是本行的分类区状态。
  */
-@OptIn(ExperimentalFoundationApi::class)
+@OptIn(ExperimentalFoundationApi::class, ExperimentalMaterial3Api::class)
 @Composable
 internal fun ExploreSourceRow(
     modifier: Modifier = Modifier,
@@ -85,13 +101,8 @@ internal fun ExploreSourceRow(
             Row(
                 modifier = Modifier
                     .fillMaxWidth()
-                    .clip(composePanelShape())
-                    .background(MaterialTheme.colorScheme.surfaceContainerHigh)
-                    .border(
-                        width = 1.dp,
-                        color = MaterialTheme.colorScheme.outlineVariant,
-                        shape = composePanelShape(),
-                    )
+                    // 纯玻璃一层（材质透明度可调），不再写死 alpha + 描边叠白框。
+                    .appCardSurface(composePanelShape())
                     .combinedClickable(
                         onClick = { actions.onToggleExpand(sourceItem) },
                         onLongClick = { menuExpanded = true },
@@ -129,27 +140,75 @@ internal fun ExploreSourceRow(
                     modifier = Modifier.size(AppDimens.exploreTitleIconSize),
                 )
             }
-            DropdownMenu(
-                modifier = Modifier.eInkGrayscale(),
-                expanded = menuExpanded,
-                onDismissRequest = { menuExpanded = false },
-            ) {
-                ExploreSourceMenuAction.entries.forEach { action ->
-                    if (action == ExploreSourceMenuAction.Login && !sourceItem.hasLoginUrl) {
-                        return@forEach
-                    }
-                    DropdownMenuItem(
-                        text = { Text(text = stringResource(action.titleRes()), style = MaterialTheme.typography.bodyMedium) },
-                        onClick = {
-                            menuExpanded = false
-                            if (action == ExploreSourceMenuAction.Refresh) {
-                                // 刷新只影响本行的分类区状态，就地处理
-                                controller.requestRefresh(sourceItem.sourceUrl)
-                            } else {
-                                actions.onMenuAction(sourceItem, action)
+            if (menuExpanded) {
+                ModalBottomSheet(
+                    onDismissRequest = { menuExpanded = false },
+                    sheetState = rememberModalBottomSheetState(),
+                    // 容器透明、无 tonal 阴影：玻璃底只由内层 AppGlassSurface 画一层，避免双层白框重影；
+                    // 拖拽条改在玻璃内自绘，不再占独立底色区。
+                    containerColor = Color.Transparent,
+                    contentWindowInsets = { WindowInsets(0, 0, 0, 0) },
+                    contentColor = MaterialTheme.colorScheme.onSurface,
+                    shape = RoundedCornerShape(topStart = 28.dp, topEnd = 28.dp),
+                    tonalElevation = 0.dp,
+                    dragHandle = null,
+                ) {
+                    AppGlassSurface(
+                        modifier = Modifier.fillMaxWidth(),
+                        shape = RoundedCornerShape(topStart = 28.dp, topEnd = 28.dp),
+                    ) {
+                    // 灰阶贴内容根而非 sheet modifier：sheet 宿主带 offset 平移，贴 modifier 会被图层边界裁掉下半截
+                    Column(Modifier.fillMaxWidth().eInkGrayscale().navigationBarsPadding().padding(horizontal = 16.dp, vertical = 8.dp)) {
+                        Box(
+                            Modifier.align(Alignment.CenterHorizontally)
+                                .padding(top = 2.dp, bottom = 10.dp)
+                                .size(width = 36.dp, height = 4.dp)
+                                .background(
+                                    MaterialTheme.colorScheme.primary.copy(alpha = 0.35f),
+                                    RoundedCornerShape(999.dp),
+                                ),
+                        )
+                        Text(
+                            sourceItem.sourceName,
+                            color = MaterialTheme.colorScheme.onSurface,
+                            style = MaterialTheme.typography.titleMedium,
+                            maxLines = 1,
+                            overflow = TextOverflow.Ellipsis,
+                        )
+                        Spacer(Modifier.height(10.dp))
+                        ExploreSourceMenuAction.entries.forEach { action ->
+                            if (action == ExploreSourceMenuAction.Login && !sourceItem.hasLoginUrl) {
+                                return@forEach
                             }
-                        },
-                    )
+                            val itemColor = if (action == ExploreSourceMenuAction.Delete) {
+                                MaterialTheme.colorScheme.error
+                            } else {
+                                MaterialTheme.colorScheme.onSurface
+                            }
+                            val label = stringResource(action.titleRes())
+                            Row(
+                                modifier = Modifier
+                                    .fillMaxWidth()
+                                    .clip(RoundedCornerShape(12.dp))
+                                    .combinedClickable(onClick = {
+                                        menuExpanded = false
+                                        if (action == ExploreSourceMenuAction.Refresh) {
+                                            controller.requestRefresh(sourceItem.sourceUrl)
+                                        } else {
+                                            actions.onMenuAction(sourceItem, action)
+                                        }
+                                    })
+                                    .padding(horizontal = 10.dp, vertical = 12.dp),
+                                verticalAlignment = Alignment.CenterVertically,
+                            ) {
+                                Icon(action.icon(), contentDescription = label, tint = itemColor, modifier = Modifier.size(20.dp))
+                                Spacer(Modifier.width(12.dp))
+                                Text(label, color = itemColor, style = MaterialTheme.typography.bodyLarge)
+                            }
+                        }
+                        Spacer(Modifier.height(14.dp))
+                    }
+                    }
                 }
             }
         }
@@ -162,6 +221,16 @@ internal fun ExploreSourceRow(
             )
         }
     }
+}
+
+private fun ExploreSourceMenuAction.icon() = when (this) {
+    ExploreSourceMenuAction.Edit -> Icons.Filled.Edit
+    ExploreSourceMenuAction.ToTop -> Icons.Filled.ArrowUpward
+    ExploreSourceMenuAction.Query -> Icons.Filled.Info
+    ExploreSourceMenuAction.Login -> Icons.Filled.AccountCircle
+    ExploreSourceMenuAction.Search -> Icons.Filled.Search
+    ExploreSourceMenuAction.Refresh -> Icons.Filled.Refresh
+    ExploreSourceMenuAction.Delete -> Icons.Filled.Delete
 }
 
 /** 菜单文案复用 View 版菜单（[R.menu.explore_item]）的同一批字符串资源 */

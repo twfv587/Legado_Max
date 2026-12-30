@@ -17,7 +17,7 @@ fun TextCard(
     text: String,
     modifier: Modifier = Modifier,
     textStyle: TextStyle = MaterialTheme.typography.bodyMedium,
-    backgroundColor: Color = MaterialTheme.colorScheme.surfaceVariant,
+    backgroundColor: Color = MaterialTheme.colorScheme.primary.copy(alpha = 0.12f),
     contentColor: Color = MaterialTheme.colorScheme.onSurfaceVariant,
     cornerRadius: Dp = 8.dp,
     horizontalPadding: Dp = 12.dp,

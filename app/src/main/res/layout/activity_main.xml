@@ -45,9 +45,10 @@
             android:layout_width="match_parent"
             android:layout_height="match_parent"
             android:background="@color/transparent"
-            app:itemActiveIndicatorStyle="@color/transparent"
-            app:labelVisibilityMode="labeled"
-            android:minHeight="56dp"
+            app:labelVisibilityMode="unlabeled"
+            android:minHeight="48dp"
+            app:itemPaddingTop="0dp"
+            app:itemPaddingBottom="0dp"
             app:menu="@menu/main_bnv" />
 
     </FrameLayout>

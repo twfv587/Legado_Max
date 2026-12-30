@@ -1,4 +1,5 @@
 package io.legado.app.ui.debug
+import io.legado.app.ui.widget.components.dialog.AppGlassDropdownMenu
 
 import io.legado.app.lib.theme.eInkGrayscale
 
@@ -67,6 +68,8 @@ fun CurlTestScreen(
 
     if (showParsedDialog && parsedCurl != null) {
         AlertDialog(
+            containerColor = MaterialTheme.colorScheme.surface.copy(alpha = 0.88f),
+            tonalElevation = 0.dp,
             modifier = Modifier.eInkGrayscale(),
             onDismissRequest = { showParsedDialog = false },
             title = { Text(stringResource(R.string.debug_curl_parsed)) },
@@ -135,6 +138,8 @@ fun CurlTestScreen(
 
     if (showResponseHeadersDialog && responseHeaders.isNotEmpty()) {
         AlertDialog(
+            containerColor = MaterialTheme.colorScheme.surface.copy(alpha = 0.88f),
+            tonalElevation = 0.dp,
             modifier = Modifier.eInkGrayscale(),
             onDismissRequest = { showResponseHeadersDialog = false },
             title = { Text(stringResource(R.string.debug_response_headers)) },
@@ -387,7 +392,7 @@ fun CurlTestScreen(
                                 IconButton(onClick = { expanded = true }) {
                                     Icon(Icons.Default.MoreVert, contentDescription = "更多")
                                 }
-                                DropdownMenu(
+                                AppGlassDropdownMenu(
                                     modifier = Modifier.eInkGrayscale(),
                                     expanded = expanded,
                                     onDismissRequest = { expanded = false },

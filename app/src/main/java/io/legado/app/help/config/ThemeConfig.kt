@@ -683,6 +683,8 @@ object ThemeConfig {
                     putInt(PreferKey.gradientIntensityN, config.gradientIntensity)
                     putInt(PreferKey.gradientPositionN, config.gradientPosition)
                     putInt(PreferKey.gradientRangeN, config.gradientRange)
+                    putInt(PreferKey.gradientModeN, config.gradientMode)
+                    putString(PreferKey.gradientBallsN, config.gradientBalls)
                 } else {
                     putString(PreferKey.dThemeName, config.themeName)
                     putInt(PreferKey.cPrimary, primary)
@@ -697,6 +699,8 @@ object ThemeConfig {
                     putInt(PreferKey.gradientIntensity, config.gradientIntensity)
                     putInt(PreferKey.gradientPosition, config.gradientPosition)
                     putInt(PreferKey.gradientRange, config.gradientRange)
+                    putInt(PreferKey.gradientMode, config.gradientMode)
+                    putString(PreferKey.gradientBalls, config.gradientBalls)
                 }
             }
             if (applyNow) {
@@ -753,6 +757,8 @@ object ThemeConfig {
             gradientIntensity = context.getPrefInt(PreferKey.gradientIntensity, 35),
             gradientPosition = context.getPrefInt(PreferKey.gradientPosition, 3),
             gradientRange = context.getPrefInt(PreferKey.gradientRange, 60),
+            gradientMode = context.getPrefInt(PreferKey.gradientMode, 1),
+            gradientBalls = context.getPrefString(PreferKey.gradientBalls),
         )
     }
 
@@ -797,6 +803,8 @@ object ThemeConfig {
             gradientIntensity = context.getPrefInt(PreferKey.gradientIntensityN, 35),
             gradientPosition = context.getPrefInt(PreferKey.gradientPositionN, 3),
             gradientRange = context.getPrefInt(PreferKey.gradientRangeN, 60),
+            gradientMode = context.getPrefInt(PreferKey.gradientModeN, 1),
+            gradientBalls = context.getPrefString(PreferKey.gradientBallsN),
         )
     }
 
@@ -831,12 +839,12 @@ object ThemeConfig {
                     getPrefInt(PreferKey.cNPrimary, getCompatColor(R.color.default_night_primary))
                 val accent =
                     getPrefInt(PreferKey.cNAccent, getCompatColor(R.color.default_night_accent))
-                var background =
+                // 尊重用户设置的背景色，不再因亮度不合日/夜预期就重置为默认色：
+                // 旧逻辑把饱和中色（如粉 #FE8383，亮度约 0.39）判定为深色，
+                // 白天应用时整块背景被换成默认白，只剩光晕，呈现与编辑/卡片预览完全不一致。
+                // 文字对比度改由 LegadoTheme 按背景亮度推导。
+                val background =
                     getPrefInt(PreferKey.cNBackground, getCompatColor(R.color.default_night_background))
-                if (ColorUtils.isColorLight(background)) {
-                    background = getCompatColor(R.color.default_night_background)
-                    putPrefInt(PreferKey.cNBackground, background)
-                }
                 val bBackground =
                     getPrefInt(PreferKey.cNBBackground, getCompatColor(R.color.default_night_bottom_background))
                 val transparentNavBar =
@@ -855,12 +863,9 @@ object ThemeConfig {
                     getPrefInt(PreferKey.cPrimary, getCompatColor(R.color.default_primary))
                 val accent =
                     getPrefInt(PreferKey.cAccent, getCompatColor(R.color.default_accent))
-                var background =
+                // 同夜间分支：尊重用户背景色，不按亮度重置（见上注释）
+                val background =
                     getPrefInt(PreferKey.cBackground, getCompatColor(R.color.default_background))
-                if (!ColorUtils.isColorLight(background)) {
-                    background = getCompatColor(R.color.default_background)
-                    putPrefInt(PreferKey.cBackground, background)
-                }
                 val bBackground =
                     getPrefInt(PreferKey.cBBackground, getCompatColor(R.color.default_bottom_background))
                 val transparentNavBar =
@@ -928,6 +933,8 @@ object ThemeConfig {
         var gradientIntensity: Int = 35,
         var gradientPosition: Int = 3,
         var gradientRange: Int = 60,
+        var gradientMode: Int = 1,
+        var gradientBalls: String? = null,
     ) {
 
         override fun hashCode(): Int = GSON.toJson(this).hashCode()
@@ -948,7 +955,9 @@ object ThemeConfig {
                     other.gradientColor == gradientColor &&
                     other.gradientIntensity == gradientIntensity &&
                     other.gradientPosition == gradientPosition &&
-                    other.gradientRange == gradientRange
+                    other.gradientRange == gradientRange &&
+                    other.gradientMode == gradientMode &&
+                    other.gradientBalls == gradientBalls
             }
             return false
         }
@@ -968,6 +977,8 @@ object ThemeConfig {
             "gradientIntensity" to gradientIntensity,
             "gradientPosition" to gradientPosition,
             "gradientRange" to gradientRange,
+            "gradientMode" to gradientMode,
+            "gradientBalls" to gradientBalls,
         )
     }
 }

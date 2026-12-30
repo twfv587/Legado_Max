@@ -23,6 +23,7 @@ import androidx.compose.ui.Modifier
 import androidx.compose.ui.res.stringResource
 import androidx.compose.ui.text.font.FontWeight
 import androidx.compose.ui.text.style.TextOverflow
+import androidx.compose.ui.unit.dp
 import io.legado.app.R
 import io.legado.app.ui.book.storage.CacheBookItem
 import io.legado.app.ui.book.storage.toCacheSizeText
@@ -53,7 +54,8 @@ fun CacheManageBookCard(
     Card(
         modifier = modifier.fillMaxWidth().appCardSurface(composePanelShape()),
         shape = composePanelShape(),
-        colors = CardDefaults.cardColors(containerColor = appCardContainerColor(MaterialTheme.colorScheme.surface))
+        colors = CardDefaults.cardColors(containerColor = appCardContainerColor(MaterialTheme.colorScheme.surface)),
+        elevation = CardDefaults.cardElevation(defaultElevation = 0.dp)
     ) {
         Row(
             modifier = Modifier
@@ -154,7 +156,7 @@ fun ManageActionButton(
         onClick = onClick,
         enabled = enabled,
         shape = composeActionShape(),
-        color = MaterialTheme.colorScheme.surfaceVariant
+        color = appCardContainerColor(MaterialTheme.colorScheme.surfaceVariant)
     ) {
         Box(
             modifier = Modifier

@@ -17,11 +17,25 @@ import android.widget.FrameLayout
 import android.widget.Toast
 import androidx.activity.result.contract.ActivityResultContracts
 import androidx.activity.viewModels
+import androidx.compose.foundation.clickable
+import androidx.compose.foundation.layout.Column
+import androidx.compose.foundation.layout.Spacer
+import androidx.compose.foundation.layout.fillMaxWidth
+import androidx.compose.foundation.layout.height
+import androidx.compose.foundation.layout.padding
+import androidx.compose.material3.BasicAlertDialog
+import androidx.compose.material3.ExperimentalMaterial3Api
+import androidx.compose.material3.MaterialTheme
+import androidx.compose.material3.Text
 import androidx.compose.runtime.getValue
 import androidx.compose.runtime.mutableIntStateOf
 import androidx.compose.runtime.mutableStateOf
 import androidx.compose.runtime.referentialEqualityPolicy
 import androidx.compose.runtime.setValue
+import androidx.compose.ui.Modifier
+import androidx.compose.ui.text.font.FontWeight
+import androidx.compose.ui.unit.dp
+import io.legado.app.ui.widget.components.dialog.AppGlassSurface
 import androidx.viewbinding.ViewBinding
 import androidx.compose.ui.platform.ComposeView
 import androidx.compose.ui.platform.ViewCompositionStrategy
@@ -90,6 +104,7 @@ class NewBookDetailActivity : VMBaseActivity<ComposeOnlyBinding, BookInfoViewMod
     private var authorWorksError by mutableStateOf<String?>(null)
     private var loading by mutableStateOf(true)
     private var loadError by mutableStateOf<String?>(null)
+    private var showMoreActionsDialog by mutableStateOf(false)
 
     private val readResult = registerForActivityResult(
         ActivityResultContracts.StartActivityForResult(),
@@ -120,6 +135,7 @@ class NewBookDetailActivity : VMBaseActivity<ComposeOnlyBinding, BookInfoViewMod
         }
     }
 
+    @OptIn(ExperimentalMaterial3Api::class)
     override fun onActivityCreated(savedInstanceState: Bundle?) {
         val composeView = ComposeView(this).apply {
             layoutParams = FrameLayout.LayoutParams(
@@ -143,7 +159,7 @@ class NewBookDetailActivity : VMBaseActivity<ComposeOnlyBinding, BookInfoViewMod
                             onShelf = { detailBook?.let(::toggleShelf) },
                             inBookshelf = isInBookshelf,
                             onDownload = { detailBook?.let(::showDownloadDialog) },
-                            onMore = { detailBook?.let(::showMoreActions) },
+                            onMore = { showMoreActionsDialog = true },
                             onRefresh = { detailBook?.let(viewModel::refreshBook) },
                             onLoadAuthorWorks = { authorName -> viewModel.searchAuthorOtherWorks(authorName) },
                             onOpenWork = ::openRelatedWork,
@@ -188,6 +204,38 @@ class NewBookDetailActivity : VMBaseActivity<ComposeOnlyBinding, BookInfoViewMod
                                 viewModel.initData(intent)
                             },
                         )
+                    }
+                    if (showMoreActionsDialog && detailBook != null) {
+                        val book = detailBook!!
+                        BasicAlertDialog(onDismissRequest = { showMoreActionsDialog = false }) {
+                            AppGlassSurface(modifier = Modifier.fillMaxWidth()) {
+                                Column(modifier = Modifier.padding(vertical = 12.dp)) {
+                                    Text(
+                                        "更多操作",
+                                        style = MaterialTheme.typography.titleLarge,
+                                        fontWeight = FontWeight.Bold,
+                                        color = MaterialTheme.colorScheme.onSurface,
+                                        modifier = Modifier.padding(horizontal = 24.dp, vertical = 12.dp),
+                                    )
+                                    listOf("复制作品名称", "复制作品地址", "在浏览器中打开", "源登录")
+                                        .forEachIndexed { which, label ->
+                                            Text(
+                                                label,
+                                                style = MaterialTheme.typography.bodyLarge,
+                                                color = MaterialTheme.colorScheme.onSurface,
+                                                modifier = Modifier
+                                                    .fillMaxWidth()
+                                                    .clickable {
+                                                        showMoreActionsDialog = false
+                                                        handleMoreAction(book, which)
+                                                    }
+                                                    .padding(horizontal = 24.dp, vertical = 14.dp),
+                                            )
+                                        }
+                                    Spacer(Modifier.height(4.dp))
+                                }
+                            }
+                        }
                     }
                 }
             }
@@ -374,11 +422,7 @@ class NewBookDetailActivity : VMBaseActivity<ComposeOnlyBinding, BookInfoViewMod
             .show()
     }
 
-    private fun showMoreActions(book: Book) {
-        val actions = arrayOf("复制作品名称", "复制作品地址", "在浏览器中打开", "源登录")
-        AlertDialog.Builder(this)
-            .setTitle("更多操作")
-            .setItems(actions) { _, which ->
+    private fun handleMoreAction(book: Book, which: Int) {
                 when (which) {
                     0 -> copyText("作品名称", book.name)
                     1 -> copyText("作品地址", book.bookUrl)
@@ -400,9 +444,7 @@ class NewBookDetailActivity : VMBaseActivity<ComposeOnlyBinding, BookInfoViewMod
                             }
                         }
                     }
-            }
                 }
-            .show()
     }
 
     private fun copyText(label: String, value: String) {

@@ -17,6 +17,7 @@ import androidx.compose.material3.Text
 import androidx.compose.runtime.Composable
 import androidx.compose.ui.Alignment
 import androidx.compose.ui.Modifier
+import androidx.compose.ui.graphics.Color
 import androidx.compose.ui.text.input.ImeAction
 import androidx.compose.ui.unit.dp
 
@@ -39,7 +40,7 @@ internal fun SearchInputField(
         onValueChange = onValueChange,
         modifier = modifier.fillMaxWidth(),
         singleLine = true,
-        shape = RoundedCornerShape(16.dp),
+        shape = RoundedCornerShape(999.dp),
         keyboardOptions = KeyboardOptions(imeAction = ImeAction.Search),
         keyboardActions = KeyboardActions(onSearch = { onSearch() }),
         placeholder = { Text(placeholder) },
@@ -58,10 +59,10 @@ internal fun SearchInputField(
         colors = OutlinedTextFieldDefaults.colors(
             focusedTextColor = colors.onSurface,
             unfocusedTextColor = colors.onSurface,
-            focusedContainerColor = colors.surfaceContainerLow,
-            unfocusedContainerColor = colors.surfaceContainerLow,
+            focusedContainerColor = colors.surface.copy(alpha = 0.65f),
+            unfocusedContainerColor = colors.surface.copy(alpha = 0.55f),
             focusedBorderColor = colors.primary,
-            unfocusedBorderColor = colors.outlineVariant,
+            unfocusedBorderColor = Color.White.copy(alpha = 0.65f),
             cursorColor = colors.primary,
             focusedPlaceholderColor = colors.onSurfaceVariant,
             unfocusedPlaceholderColor = colors.onSurfaceVariant,

@@ -1,4 +1,5 @@
 package io.legado.app.ui.main.rss.compose
+import io.legado.app.ui.widget.components.dialog.AppGlassDropdownMenu
 
 import io.legado.app.lib.theme.eInkGrayscale
 
@@ -46,7 +47,7 @@ internal fun RssSourceGridItem(
                 )
             },
         )
-        DropdownMenu(
+        AppGlassDropdownMenu(
             modifier = Modifier.eInkGrayscale(),
             expanded = menuExpanded,
             onDismissRequest = { menuExpanded = false },

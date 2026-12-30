@@ -105,14 +105,12 @@ private fun AppAdaptiveDialogPanel(
         modifier = Modifier.fillMaxWidth(),
         contentAlignment = Alignment.Center,
     ) {
-        Surface(
+        AppGlassSurface(
             modifier = modifier
                 .fillMaxWidth()
                 .sizeIn(minWidth = minWidth, maxWidth = maxWidth)
                 .wrapContentHeight()
                 .heightIn(max = maxHeight * maxHeightFraction),
-            shape = MaterialTheme.shapes.extraLarge,
-            color = MaterialTheme.colorScheme.surfaceContainerHigh,
         ) {
             Column(modifier = Modifier.padding(24.dp)) {
                 Text(

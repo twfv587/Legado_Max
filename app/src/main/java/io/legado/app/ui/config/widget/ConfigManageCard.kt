@@ -2,7 +2,6 @@ package io.legado.app.ui.config.widget
 
 import androidx.compose.foundation.ExperimentalFoundationApi
 import androidx.compose.foundation.background
-import androidx.compose.foundation.border
 import androidx.compose.foundation.combinedClickable
 import androidx.compose.foundation.layout.Arrangement
 import androidx.compose.foundation.layout.Box
@@ -22,7 +21,6 @@ import androidx.compose.runtime.Composable
 import androidx.compose.ui.Alignment
 import androidx.compose.ui.Modifier
 import androidx.compose.ui.draw.clip
-import androidx.compose.ui.graphics.luminance
 import androidx.compose.ui.res.stringResource
 import androidx.compose.ui.semantics.semantics
 import androidx.compose.ui.text.font.FontWeight
@@ -33,7 +31,6 @@ import io.legado.app.ui.theme.AppDimens
 import io.legado.app.ui.theme.appCardContainerColor
 import io.legado.app.ui.theme.appCardSurface
 import io.legado.app.ui.theme.composePanelShape
-import io.legado.app.ui.theme.rememberIsBlackGoldTheme
 
 /**
  * 配置管理页统一卡片（主题列表/应用主题/底栏/顶栏/气泡共用）。
@@ -74,18 +71,14 @@ fun ConfigManageCard(
     onToggleSelect: () -> Unit = {},
     actions: @Composable RowScope.() -> Unit = {},
 ) {
-    val isLightBg = MaterialTheme.colorScheme.background.luminance() > 0.5f
-    val cardColor = MaterialTheme.colorScheme.surfaceVariant.copy(alpha = if (isLightBg) 0.55f else 0.42f)
-    val borderColor = MaterialTheme.colorScheme.outline.copy(alpha = if (isLightBg) 0.06f else 0.10f)
-    val isBlackGold = rememberIsBlackGoldTheme()
     val shape = composePanelShape()
 
     Surface(
         modifier = modifier
             .fillMaxWidth()
-            .then(if (isBlackGold) Modifier.appCardSurface(shape) else Modifier.clip(shape).border(AppDimens.manageCardBorderWidth, borderColor, shape)),
+            .appCardSurface(shape),
         shape = shape,
-        color = appCardContainerColor(cardColor),
+        color = appCardContainerColor(MaterialTheme.colorScheme.surfaceVariant),
         shadowElevation = 0.dp,
     ) {
         Row(
@@ -179,7 +172,7 @@ fun ConfigBadge(
     val background = if (highlighted) {
         MaterialTheme.colorScheme.primary.copy(alpha = 0.16f)
     } else {
-        MaterialTheme.colorScheme.surface.copy(alpha = 0.6f)
+        appCardContainerColor(MaterialTheme.colorScheme.surface)
     }
     Box(
         modifier = modifier

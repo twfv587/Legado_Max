@@ -5,6 +5,7 @@ import androidx.compose.foundation.layout.Column
 import androidx.compose.foundation.layout.Row
 import androidx.compose.foundation.layout.fillMaxWidth
 import androidx.compose.material3.AlertDialog
+import androidx.compose.ui.unit.dp
 import androidx.compose.material3.MaterialTheme
 import androidx.compose.material3.Slider
 import androidx.compose.material3.Text
@@ -46,6 +47,8 @@ fun ConfigSliderDialog(
         mutableIntStateOf(value.coerceIn(range.first, range.last))
     }
     AlertDialog(
+        containerColor = MaterialTheme.colorScheme.surface.copy(alpha = 0.88f),
+        tonalElevation = 0.dp,
         modifier = Modifier.eInkGrayscale(),
         onDismissRequest = onDismissRequest,
         title = { Text(title) },

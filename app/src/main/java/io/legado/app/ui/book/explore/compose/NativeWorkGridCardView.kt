@@ -2,6 +2,11 @@ package io.legado.app.ui.book.explore.compose
 
 import android.content.Context
 import android.graphics.Color
+import android.graphics.Outline
+import android.graphics.RenderEffect
+import android.graphics.Shader
+import android.os.Build
+import android.view.ViewOutlineProvider
 import android.graphics.drawable.GradientDrawable
 import android.util.TypedValue
 import android.view.Gravity
@@ -29,11 +34,24 @@ class NativeWorkGridCardView(context: Context) : MaterialSurfaceView(context) {
         orientation = LinearLayout.VERTICAL
         setPadding(dp(8), dp(8), dp(8), dp(8))
     }
-    private val coverFrame = FrameLayout(context)
+    private val coverFrame = FrameLayout(context).apply {
+        clipToOutline = true
+        outlineProvider = object : ViewOutlineProvider() {
+            override fun getOutline(view: View, outline: Outline) {
+                outline.setRoundRect(0, 0, view.width, view.height, dp(12).toFloat())
+            }
+        }
+    }
+    // 封面模糊铺满填充留边，前景完整不裁；静态 RenderEffect，不随滚动重算内容
+    private val coverBlur = ImageView(context).apply {
+        scaleType = ImageView.ScaleType.CENTER_CROP
+        if (Build.VERSION.SDK_INT >= Build.VERSION_CODES.S) {
+            setRenderEffect(RenderEffect.createBlurEffect(28f, 28f, Shader.TileMode.CLAMP))
+        }
+    }
     private val cover = ImageView(context).apply {
         scaleType = ImageView.ScaleType.FIT_CENTER
         adjustViewBounds = true
-        setBackgroundColor(resolveColor(android.R.attr.colorBackground, Color.DKGRAY))
     }
     private val overlayTitle = TextView(context).apply {
         setTextColor(Color.WHITE)
@@ -84,10 +102,15 @@ class NativeWorkGridCardView(context: Context) : MaterialSurfaceView(context) {
     init {
         setMaterialTarget(io.legado.app.help.config.SurfaceMaterialConfig.TARGET_CARD)
         setCornerRadiusDp(16f)
+        // 预留外阴影空间：View 画到 bounds 外会被裁掉，不预留就没有阴影。
+        setShadowInsetDp(7f)
         clipChildren = true
         clipToPadding = true
         content.addView(coverFrame, LinearLayout.LayoutParams(
             LayoutParams.MATCH_PARENT, LayoutParams.WRAP_CONTENT
+        ))
+        coverFrame.addView(coverBlur, FrameLayout.LayoutParams(
+            LayoutParams.MATCH_PARENT, LayoutParams.MATCH_PARENT
         ))
         coverFrame.addView(cover, FrameLayout.LayoutParams(
             LayoutParams.MATCH_PARENT, LayoutParams.MATCH_PARENT
@@ -150,6 +173,8 @@ class NativeWorkGridCardView(context: Context) : MaterialSurfaceView(context) {
         if (boundKey != key) {
             boundKey = key
             coverRequestStarted = false
+            cover.setImageDrawable(null)
+            coverBlur.setImageDrawable(null)
         }
         loadCoverIfNeeded()
         val label = titleOnCover?.takeIf(String::isNotBlank)
@@ -198,14 +223,25 @@ class NativeWorkGridCardView(context: Context) : MaterialSurfaceView(context) {
         val book = boundBook ?: return
         if (coverRequestStarted) return
         coverRequestStarted = true
+        val identity = listOf(book.bookUrl, book.origin, book.name, book.author)
+            .joinToString("|")
+        // 同图 Glide 缓存命中，模糊层不额外下载
+        CoverLoader.load(
+            imageView = coverBlur,
+            path = boundCoverUrl,
+            name = book.name,
+            author = book.author,
+            sourceOrigin = book.origin,
+            galleryIdentity = identity,
+            fixedRatio = false,
+        )
         CoverLoader.load(
             imageView = cover,
             path = boundCoverUrl,
             name = book.name,
             author = book.author,
             sourceOrigin = book.origin,
-            galleryIdentity = listOf(book.bookUrl, book.origin, book.name, book.author)
-                .joinToString("|"),
+            galleryIdentity = identity,
             fixedRatio = false,
         )
     }
@@ -217,8 +253,8 @@ class NativeWorkGridCardView(context: Context) : MaterialSurfaceView(context) {
      */
     override fun onMeasure(widthMeasureSpec: Int, heightMeasureSpec: Int) {
         super.onMeasure(widthMeasureSpec, heightMeasureSpec)
-        val availableWidth = (measuredWidth - content.paddingLeft - content.paddingRight)
-            .coerceAtLeast(1)
+        val availableWidth = (measuredWidth - paddingLeft - paddingRight -
+            content.paddingLeft - content.paddingRight).coerceAtLeast(1)
         val desiredHeight = fixedCoverHeightPx ?: (availableWidth / coverAspect).roundToInt()
         val params = coverFrame.layoutParams as? LinearLayout.LayoutParams
         if (params != null && params.height != desiredHeight) {
@@ -249,7 +285,8 @@ class NativeWorkGridCardView(context: Context) : MaterialSurfaceView(context) {
     }
 
     private fun updateCoverHeight() {
-        val availableWidth = (width - content.paddingLeft - content.paddingRight).coerceAtLeast(1)
+        val availableWidth = (width - paddingLeft - paddingRight -
+            content.paddingLeft - content.paddingRight).coerceAtLeast(1)
         val desiredHeight = fixedCoverHeightPx ?: (availableWidth / coverAspect).roundToInt()
         val params = coverFrame.layoutParams as? LinearLayout.LayoutParams ?: return
         if (params.height != desiredHeight) {

@@ -1,4 +1,5 @@
 package io.legado.app.ui.book.search
+import io.legado.app.ui.widget.components.dialog.AppGlassDropdownMenu
 
 import android.content.Context
 import android.content.Intent
@@ -16,6 +17,7 @@ import androidx.compose.foundation.layout.fillMaxSize
 import androidx.compose.foundation.layout.fillMaxWidth
 import androidx.compose.foundation.layout.heightIn
 import androidx.compose.foundation.layout.padding
+import androidx.compose.foundation.layout.size
 import androidx.compose.foundation.lazy.LazyColumn
 import androidx.compose.foundation.lazy.itemsIndexed
 import androidx.compose.foundation.lazy.rememberLazyListState
@@ -48,6 +50,8 @@ import androidx.compose.material3.Surface
 import androidx.compose.material3.Text
 import androidx.compose.material3.TextButton
 import androidx.compose.material3.TopAppBar
+import androidx.compose.material3.TopAppBarDefaults
+import androidx.compose.ui.graphics.Color
 import androidx.compose.runtime.Composable
 import androidx.compose.runtime.LaunchedEffect
 import androidx.compose.runtime.getValue
@@ -62,6 +66,7 @@ import androidx.compose.ui.focus.onFocusChanged
 import androidx.compose.ui.text.font.FontWeight
 import androidx.compose.ui.text.style.TextOverflow
 import androidx.compose.ui.unit.dp
+import androidx.compose.foundation.shape.CircleShape
 import androidx.compose.foundation.shape.RoundedCornerShape
 import androidx.compose.foundation.BorderStroke
 import androidx.lifecycle.Lifecycle
@@ -245,6 +250,18 @@ class ModernSourceSearchActivity : BaseComposeActivity(), SearchScopeDialog.Call
         }
     }
 
+    /** 长按弹窗「查看详情」：始终进详情页，视频也在详情页内再播放。 */
+    private fun openBookDetail(book: SearchBook) {
+        val playlistId = VideoPlay.registerVideoPlaylist(books, book.bookUrl, book.origin)
+        startActivity<NewBookDetailActivity> {
+            putExtra("name", book.name)
+            putExtra("author", book.author)
+            putExtra("bookUrl", book.bookUrl)
+            putExtra("origin", book.origin)
+            playlistId?.let { putExtra("videoPlaylistId", it) }
+        }
+    }
+
     private fun togglePrecision() {
         precisionSearch = !precisionSearch
         putPrefBoolean(PreferKey.precisionSearch, precisionSearch)
@@ -277,6 +294,7 @@ class ModernSourceSearchActivity : BaseComposeActivity(), SearchScopeDialog.Call
             onSearch = { submitSearch(keyword) },
             onHistoryClick = { submitSearch(it) },
             onClearHistory = { viewModel.clearHistory() },
+            onDeleteHistory = { word -> history.firstOrNull { it.word == word }?.let { viewModel.deleteHistory(it) } },
             onScopeClick = ::openScopeDialog,
             onLayoutChange = { layoutMode = (layoutMode + 1) % 3 },
             onSortChange = { sortMode = it },
@@ -294,7 +312,7 @@ class ModernSourceSearchActivity : BaseComposeActivity(), SearchScopeDialog.Call
                 shelfState = selectedBook?.let { viewModel.getBookShelfState(it) } ?: BookShelfState.NOT_IN_SHELF,
                 onDismiss = { showBookSheet = false },
                 onAddToShelf = { viewModel.addToBookshelf(it) },
-                onShowInfo = { showBookSheet = false; openBook(it) },
+                onShowInfo = { showBookSheet = false; openBookDetail(it) },
                 enableVideoPreview = true,
             )
         }
@@ -360,6 +378,7 @@ private fun ModernSourceSearchScreen(
     onSearch: () -> Unit,
     onHistoryClick: (String) -> Unit,
     onClearHistory: () -> Unit,
+    onDeleteHistory: (String) -> Unit,
     onScopeClick: () -> Unit,
     onLayoutChange: () -> Unit,
     onSortChange: (Int) -> Unit,
@@ -403,7 +422,7 @@ private fun ModernSourceSearchScreen(
             onDismissRequest = { showSortDialog = false },
             title = { Text("作品排序") },
             shape = RoundedCornerShape(22.dp),
-            containerColor = MaterialTheme.colorScheme.surfaceContainerHigh,
+            containerColor = MaterialTheme.colorScheme.surface.copy(alpha = 0.88f),
             tonalElevation = 0.dp,
             text = {
                 Column(
@@ -438,7 +457,7 @@ private fun ModernSourceSearchScreen(
             onDismissRequest = { showFilterDialog = false },
             title = { Text("作品筛选") },
             shape = RoundedCornerShape(22.dp),
-            containerColor = MaterialTheme.colorScheme.surfaceContainerHigh,
+            containerColor = MaterialTheme.colorScheme.surface.copy(alpha = 0.88f),
             tonalElevation = 0.dp,
             text = {
                 Column(
@@ -497,8 +516,10 @@ private fun ModernSourceSearchScreen(
         )
     }
     Scaffold(
+        containerColor = Color.Transparent,
         topBar = {
             TopAppBar(
+                colors = TopAppBarDefaults.topAppBarColors(containerColor = Color.Transparent, scrolledContainerColor = Color.Transparent),
                 title = { Text("站内搜索") },
                 navigationIcon = {
                     IconButton(onClick = onBack) {
@@ -510,7 +531,7 @@ private fun ModernSourceSearchScreen(
                         IconButton(onClick = { onMoreMenu(true) }) {
                             Icon(Icons.Default.MoreVert, contentDescription = "更多搜索设置")
                         }
-                        DropdownMenu(expanded = showMoreMenu, onDismissRequest = { onMoreMenu(false) }) {
+                        AppGlassDropdownMenu(expanded = showMoreMenu, onDismissRequest = { onMoreMenu(false) }) {
                             DropdownMenuItem(
                                 text = { Text(if (precisionSearch) "关闭精准搜索" else "开启精准搜索") },
                                 onClick = { onPrecisionToggle(); onMoreMenu(false) },
@@ -545,9 +566,20 @@ private fun ModernSourceSearchScreen(
                 }
                 Spacer(Modifier.weight(1f))
                 if (searching) {
-                    TextButton(onClick = onStop) {
-                        Icon(Icons.Default.Stop, contentDescription = null)
-                        Text("停止")
+                    Surface(
+                        shape = CircleShape,
+                        color = MaterialTheme.colorScheme.surface.copy(alpha = 0.55f),
+                        contentColor = MaterialTheme.colorScheme.primary,
+                        shadowElevation = 3.dp,
+                        border = BorderStroke(1.dp, Color.White.copy(alpha = 0.65f)),
+                    ) {
+                        IconButton(onClick = onStop, modifier = Modifier.size(36.dp)) {
+                            Icon(
+                                Icons.Default.Stop,
+                                contentDescription = "停止搜索",
+                                modifier = Modifier.size(19.dp),
+                            )
+                        }
                     }
                 }
             }
@@ -561,43 +593,13 @@ private fun ModernSourceSearchScreen(
                 }
             }
             if (!hasSearched && history.isNotEmpty()) {
-                Column(verticalArrangement = Arrangement.spacedBy(6.dp)) {
-                    Row(verticalAlignment = Alignment.CenterVertically) {
-                        Text("最近搜索", style = MaterialTheme.typography.titleSmall, fontWeight = FontWeight.SemiBold)
-                        Spacer(Modifier.weight(1f))
-                        TextButton(onClick = onClearHistory) { Text("清空记录") }
-                    }
-                    Column(
-                        Modifier.fillMaxWidth().heightIn(max = 190.dp).verticalScroll(rememberScrollState()),
-                        verticalArrangement = Arrangement.spacedBy(7.dp),
-                    ) {
-                        history.chunked(3).forEach { rowItems ->
-                            Row(Modifier.fillMaxWidth(), horizontalArrangement = Arrangement.spacedBy(7.dp)) {
-                                rowItems.forEach { item ->
-                                    Surface(
-                                        modifier = Modifier.weight(1f).heightIn(min = 42.dp)
-                                            .clickable { hasSearched = true; onHistoryClick(item.word) },
-                                        shape = RoundedCornerShape(14.dp),
-                                        color = MaterialTheme.colorScheme.surfaceContainerHighest,
-                                        contentColor = MaterialTheme.colorScheme.onSurface,
-                                        tonalElevation = 2.dp,
-                                        shadowElevation = 1.dp,
-                                        border = BorderStroke(1.dp, MaterialTheme.colorScheme.outlineVariant),
-                                    ) {
-                                        Text(
-                                            item.word,
-                                            Modifier.padding(horizontal = 12.dp, vertical = 9.dp),
-                                            maxLines = 1,
-                                            overflow = TextOverflow.Ellipsis,
-                                            style = MaterialTheme.typography.bodySmall,
-                                        )
-                                    }
-                                }
-                                repeat(3 - rowItems.size) { Spacer(Modifier.weight(1f)) }
-                            }
-                        }
-                    }
-                }
+                SearchHistorySection(
+                    words = history.map { it.word },
+                    onWordClick = { hasSearched = true; onHistoryClick(it) },
+                    onWordLongClick = onDeleteHistory,
+                    onClearHistory = onClearHistory,
+                    modifier = Modifier.weight(1f).fillMaxWidth(),
+                )
             }
             if (hasSearched) {
                 Row(verticalAlignment = Alignment.CenterVertically) {
@@ -639,16 +641,24 @@ private fun ModernSourceSearchScreen(
                             } else "筛选", style = MaterialTheme.typography.labelLarge)
                         }
                     }
-                    TextButton(onClick = onLayoutChange) {
-                        Icon(
-                            when (layoutMode) {
-                                0 -> Icons.Default.GridView
-                                1 -> Icons.Default.ViewList
-                                else -> Icons.Default.Image
-                            },
-                            contentDescription = null,
-                        )
-                        Text(listOf("网格", "图文", "海报")[layoutMode])
+                    Surface(
+                        shape = CircleShape,
+                        color = MaterialTheme.colorScheme.surface.copy(alpha = 0.55f),
+                        contentColor = MaterialTheme.colorScheme.primary,
+                        shadowElevation = 3.dp,
+                        border = BorderStroke(1.dp, Color.White.copy(alpha = 0.65f)),
+                    ) {
+                        IconButton(onClick = onLayoutChange, modifier = Modifier.size(38.dp)) {
+                            Icon(
+                                when (layoutMode) {
+                                    0 -> Icons.Default.GridView
+                                    1 -> Icons.Default.ViewList
+                                    else -> Icons.Default.Image
+                                },
+                                contentDescription = "切换布局：" + listOf("网格", "图文", "海报")[layoutMode],
+                                modifier = Modifier.size(20.dp),
+                            )
+                        }
                     }
                 }
                 if (sortedBooks.isEmpty() && !searching) {

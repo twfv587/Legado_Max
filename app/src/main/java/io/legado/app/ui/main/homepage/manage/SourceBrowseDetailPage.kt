@@ -71,6 +71,7 @@ import io.legado.app.ui.theme.pageSecondaryTextColor
 import io.legado.app.ui.widget.components.VerticalScrollbar
 import io.legado.app.ui.widget.components.card.GlassCard
 import io.legado.app.ui.widget.components.card.TextCard
+import io.legado.app.ui.widget.components.dialog.AppGlassExposedDropdownMenu
 import io.legado.app.utils.GSON
 import sh.calvin.reorderable.ReorderableItem
 import sh.calvin.reorderable.rememberReorderableLazyListState
@@ -305,7 +306,7 @@ private fun DiscoverTab(
                     .menuAnchor()
                     .fillMaxWidth()
             )
-            ExposedDropdownMenu(
+            AppGlassExposedDropdownMenu(
                 expanded = typeMenuExpanded,
                 onDismissRequest = { typeMenuExpanded = false }
             ) {

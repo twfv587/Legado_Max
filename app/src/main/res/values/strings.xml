@@ -2286,6 +2286,8 @@
     <string name="intro">Intro</string>
     <string name="view_details">View Details</string>
     <string name="added_to_bookshelf">Added to Bookshelf: %s</string>
+    <string name="remove_from_shelf">Remove from Bookshelf</string>
+    <string name="removed_from_shelf">Removed from Bookshelf: %s</string>
 
     <!-- Homepage Management Strings -->
     <string name="homepage_search_source">Search Book Source</string>

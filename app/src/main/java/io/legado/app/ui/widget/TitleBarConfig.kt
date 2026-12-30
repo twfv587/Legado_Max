@@ -558,8 +558,17 @@ private fun TabLayout.applyCapsuleTabs(contentColor: Int) {
         cornerRadius = 999f * density
         setColor(accent)
     }
+    tabMode = TabLayout.MODE_SCROLLABLE
+    tabGravity = TabLayout.GRAVITY_START
+    // tabMinWidth 只有 getter、无 setter（只能 XML app:tabMinWidth 设置），
+    // 不能在此赋值；scrollable 下默认最小宽 72dp 只是下限，胶囊仍随文字自适应变宽。
+    // 胶囊必须占满 tab 宽度（含左右 padding）且固定高度居中；
+    // 此前 fullWidth=false 只按文字宽度 + STRETCH 拉满工具栏高度，
+    // 两字分组就变成竖椭圆。
+    isTabIndicatorFullWidth = true
     setSelectedTabIndicator(capsule)
-    setSelectedTabIndicatorGravity(TabLayout.INDICATOR_GRAVITY_STRETCH)
+    setSelectedTabIndicatorGravity(TabLayout.INDICATOR_GRAVITY_CENTER)
+    setSelectedTabIndicatorHeight((36f * density).toInt())
     setSelectedTabIndicatorColor(accent)
     val selectedText = if (ColorUtils.calculateLuminance(accent) > 0.5) Color.BLACK else Color.WHITE
     setTabTextColors(

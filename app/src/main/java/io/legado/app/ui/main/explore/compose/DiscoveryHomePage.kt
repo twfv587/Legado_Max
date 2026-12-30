@@ -1,7 +1,6 @@
 package io.legado.app.ui.main.explore.compose
 
 import androidx.compose.foundation.background
-import androidx.compose.foundation.border
 import androidx.compose.foundation.combinedClickable
 import androidx.compose.foundation.horizontalScroll
 import androidx.compose.foundation.layout.Arrangement
@@ -16,6 +15,8 @@ import androidx.compose.foundation.layout.height
 import androidx.compose.foundation.layout.padding
 import androidx.compose.foundation.layout.size
 import androidx.compose.foundation.layout.statusBarsPadding
+import androidx.compose.foundation.layout.WindowInsets
+import androidx.compose.foundation.layout.navigationBarsPadding
 import androidx.compose.foundation.layout.width
 import androidx.compose.foundation.layout.widthIn
 import androidx.compose.foundation.lazy.LazyColumn
@@ -23,9 +24,17 @@ import androidx.compose.foundation.lazy.items
 import androidx.compose.foundation.rememberScrollState
 import androidx.compose.foundation.shape.CircleShape
 import androidx.compose.foundation.shape.RoundedCornerShape
-import androidx.compose.material3.DropdownMenu
-import androidx.compose.material3.DropdownMenuItem
+import androidx.compose.material.icons.Icons
+import androidx.compose.material.icons.filled.AccountCircle
+import androidx.compose.material.icons.filled.Delete
+import androidx.compose.material.icons.filled.Edit
+import androidx.compose.material.icons.filled.Refresh
+import androidx.compose.material.icons.filled.Search
+import androidx.compose.material3.ExperimentalMaterial3Api
+import androidx.compose.material3.Icon
 import androidx.compose.material3.MaterialTheme
+import androidx.compose.material3.ModalBottomSheet
+import androidx.compose.material3.rememberModalBottomSheetState
 import androidx.compose.material3.Text
 import androidx.compose.runtime.Composable
 import androidx.compose.runtime.getValue
@@ -34,7 +43,10 @@ import androidx.compose.runtime.remember
 import androidx.compose.runtime.setValue
 import androidx.compose.ui.Alignment
 import androidx.compose.ui.Modifier
+import androidx.compose.ui.draw.clip
+import androidx.compose.ui.graphics.Brush
 import androidx.compose.ui.graphics.Color
+import io.legado.app.constant.BookType
 import androidx.compose.ui.text.font.FontWeight
 import androidx.compose.ui.text.style.TextOverflow
 import androidx.compose.ui.unit.dp
@@ -42,7 +54,9 @@ import androidx.compose.ui.unit.sp
 import androidx.compose.ui.input.pointer.pointerInput
 import androidx.compose.ui.input.pointer.PointerEventPass
 import io.legado.app.data.entities.BookSourcePart
+import io.legado.app.ui.theme.appCardSurface
 import io.legado.app.ui.theme.composePanelShape
+import io.legado.app.ui.widget.components.dialog.AppGlassSurface
 
 @Composable
 private fun discoveryBackground() = MaterialTheme.colorScheme.background
@@ -70,6 +84,16 @@ private fun discoveryOk() = MaterialTheme.colorScheme.primary
 
 @Composable
 private fun discoveryWarn() = MaterialTheme.colorScheme.error
+
+// 源卡片底统一走 appCardSurface 纯玻璃（材质透明度可调），不再写死 alpha + 描边，
+// 描边与半透底叠加会在浅色下形成内层白框。
+
+private fun sourceTypeLabel(source: BookSourcePart): String = when {
+    source.bookSourceType and BookType.video != 0 -> "视频"
+    source.bookSourceType and BookType.audio != 0 -> "音频"
+    source.bookSourceType and BookType.image != 0 -> "图片"
+    else -> "小说"
+}
 
 private const val ALL_GROUP_FILTER = "全部分类"
 private const val UNGROUPED_FILTER = "未分组"
@@ -182,14 +206,11 @@ internal fun DiscoveryHomePage(
                 val selected = activeGroup == group
                 Box(
                     modifier = Modifier
-                        .background(
-                            if (selected) MaterialTheme.colorScheme.primary else discoverySurfaceSoft(),
-                            RoundedCornerShape(18.dp),
-                        )
-                        .border(
-                            if (selected) 0.dp else 1.dp,
-                            if (selected) Color.Transparent else discoveryLine(),
-                            RoundedCornerShape(18.dp),
+                        .then(
+                            if (selected) Modifier.background(
+                                MaterialTheme.colorScheme.primary,
+                                RoundedCornerShape(999.dp),
+                            ) else Modifier.appCardSurface(RoundedCornerShape(999.dp))
                         )
                         .combinedClickable(onClick = {
                             focusManager.clearFocus()
@@ -301,10 +322,9 @@ private fun DiscoveryRecentItem(
     Box {
         Row(
             modifier = Modifier
-                .background(discoverySurface(), cardShape)
-                .border(1.dp, discoveryLine(), cardShape)
+                .appCardSurface(cardShape)
                 .combinedClickable(onClick = onClick, onLongClick = { menuExpanded = true })
-                .padding(horizontal = 9.dp, vertical = 7.dp),
+                .padding(horizontal = 11.dp, vertical = 9.dp),
             verticalAlignment = Alignment.CenterVertically,
         ) {
             DiscoveryAvatar(source, typeColor, Modifier.size(38.dp))
@@ -320,7 +340,7 @@ private fun DiscoveryRecentItem(
                     modifier = Modifier.widthIn(max = 84.dp),
                 )
                 Text(
-                    if (isLastOpened) "上次打开" else "最近使用",
+                    "${sourceTypeLabel(source)} · ${if (isLastOpened) "上次打开" else "最近使用"}",
                     color = discoveryMuted(),
                     fontSize = 10.sp,
                 )
@@ -347,10 +367,9 @@ private fun DiscoverySourceRow(
         Row(
             modifier = Modifier
                 .fillMaxWidth()
-                .background(discoverySurface(), cardShape)
-                .border(1.dp, discoveryLine(), cardShape)
+                .appCardSurface(cardShape)
                 .combinedClickable(onClick = onClick, onLongClick = { menuExpanded = true })
-                .padding(horizontal = 11.dp, vertical = 9.dp),
+                .padding(horizontal = 12.dp, vertical = 11.dp),
             verticalAlignment = Alignment.CenterVertically,
         ) {
             DiscoveryAvatar(source, typeColor, Modifier.size(40.dp))
@@ -366,8 +385,8 @@ private fun DiscoverySourceRow(
                     Text(
                         source.bookSourceName,
                         color = discoveryText(),
-                        fontSize = 13.sp,
-                        fontWeight = FontWeight.SemiBold,
+                        fontSize = 14.sp,
+                        fontWeight = FontWeight.Bold,
                         maxLines = 1,
                         overflow = TextOverflow.Ellipsis,
                         modifier = Modifier.weight(1f, fill = false),
@@ -383,7 +402,13 @@ private fun DiscoverySourceRow(
                 )
             }
             Spacer(Modifier.width(8.dp))
-            Text("›", color = discoveryMuted(), fontSize = 19.sp)
+            Box(
+                modifier = Modifier
+                    .background(typeColor.copy(alpha = 0.12f), RoundedCornerShape(999.dp))
+                    .padding(horizontal = 10.dp, vertical = 4.dp),
+            ) {
+                Text(sourceTypeLabel(source), color = typeColor, fontSize = 12.sp)
+            }
         }
         DiscoverySourceMenu(menuExpanded, { menuExpanded = false }, source, onSourceAction)
     }
@@ -395,19 +420,32 @@ private fun DiscoveryAvatar(
     color: Color,
     modifier: Modifier = Modifier,
 ) {
+    val palette = listOf(
+        Color(0xFF0F766E) to Color(0xFF2DD4BF),
+        Color(0xFFF472B6) to Color(0xFFFB923C),
+        Color(0xFF6366F1) to Color(0xFFA5B4FC),
+        Color(0xFF0EA5E9) to Color(0xFF67E8F9),
+    )
+    val (start, end) = palette[
+        (source.bookSourceName.hashCode() and Int.MAX_VALUE) % palette.size
+    ]
     Box(
-        modifier = modifier.background(color.copy(alpha = 0.14f), RoundedCornerShape(10.dp)),
+        modifier = modifier.background(
+            Brush.linearGradient(listOf(start, end)),
+            RoundedCornerShape(12.dp),
+        ),
         contentAlignment = Alignment.Center,
     ) {
         Text(
             text = source.bookSourceName.firstOrNull()?.uppercase() ?: "源",
-            color = color,
-            fontSize = 13.sp,
+            color = Color.White,
+            fontSize = 14.sp,
             fontWeight = FontWeight.Bold,
         )
     }
 }
 
+@OptIn(ExperimentalMaterial3Api::class)
 @Composable
 private fun DiscoverySourceMenu(
     expanded: Boolean,
@@ -415,30 +453,88 @@ private fun DiscoverySourceMenu(
     source: BookSourcePart,
     onSourceAction: (BookSourcePart, DiscoverySourceAction) -> Unit,
 ) {
-    DropdownMenu(expanded = expanded, onDismissRequest = onDismiss) {
-        listOf(
-            DiscoverySourceAction.Login to "登录",
-            DiscoverySourceAction.Edit to "编辑",
-            DiscoverySourceAction.Search to "搜索",
-            DiscoverySourceAction.Refresh to "刷新",
-            DiscoverySourceAction.Delete to "删除",
-        ).forEach { (action, label) ->
-            DropdownMenuItem(
-                text = {
-                    Text(
-                        label,
-                        color = if (action == DiscoverySourceAction.Delete) {
-                            MaterialTheme.colorScheme.error
-                        } else {
-                            MaterialTheme.colorScheme.onSurface
-                        },
-                    )
-                },
-                onClick = {
-                    onDismiss()
-                    onSourceAction(source, action)
-                },
+    if (!expanded) return
+    ModalBottomSheet(
+        onDismissRequest = onDismiss,
+        sheetState = rememberModalBottomSheetState(),
+        // 容器透明、无 tonal 阴影：玻璃底只由内层 AppGlassSurface 画一层，避免双层白框重影；
+        // 拖拽条改在玻璃内自绘，不再占独立底色区。
+        containerColor = Color.Transparent,
+        contentWindowInsets = { WindowInsets(0, 0, 0, 0) },
+        contentColor = discoveryText(),
+        shape = RoundedCornerShape(topStart = 28.dp, topEnd = 28.dp),
+        tonalElevation = 0.dp,
+        dragHandle = null,
+    ) {
+        AppGlassSurface(
+            modifier = Modifier.fillMaxWidth(),
+            shape = RoundedCornerShape(topStart = 28.dp, topEnd = 28.dp),
+        ) {
+        Column(
+            modifier = Modifier
+                .fillMaxWidth()
+                .navigationBarsPadding()
+                .padding(horizontal = 16.dp, vertical = 8.dp),
+        ) {
+            Box(
+                Modifier.align(Alignment.CenterHorizontally)
+                    .padding(top = 2.dp, bottom = 10.dp)
+                    .size(width = 36.dp, height = 4.dp)
+                    .background(
+                        MaterialTheme.colorScheme.primary.copy(alpha = 0.35f),
+                        RoundedCornerShape(999.dp),
+                    ),
             )
+            Row(verticalAlignment = Alignment.CenterVertically) {
+                DiscoveryAvatar(source, MaterialTheme.colorScheme.primary, Modifier.size(46.dp))
+                Spacer(Modifier.width(12.dp))
+                Column {
+                    Text(
+                        source.bookSourceName,
+                        color = discoveryText(),
+                        fontSize = 16.sp,
+                        fontWeight = FontWeight.Bold,
+                        maxLines = 1,
+                        overflow = TextOverflow.Ellipsis,
+                    )
+                    Text(
+                        "${sourceTypeLabel(source)}源 · ${if (source.enabled) "已启用" else "已停用"}",
+                        color = discoveryMuted(),
+                        fontSize = 12.sp,
+                    )
+                }
+            }
+            Spacer(Modifier.height(10.dp))
+            listOf(
+                Triple(DiscoverySourceAction.Login, "登录", Icons.Filled.AccountCircle),
+                Triple(DiscoverySourceAction.Edit, "编辑", Icons.Filled.Edit),
+                Triple(DiscoverySourceAction.Search, "搜索", Icons.Filled.Search),
+                Triple(DiscoverySourceAction.Refresh, "刷新", Icons.Filled.Refresh),
+                Triple(DiscoverySourceAction.Delete, "删除", Icons.Filled.Delete),
+            ).forEach { (action, label, icon) ->
+                val itemColor = if (action == DiscoverySourceAction.Delete) {
+                    MaterialTheme.colorScheme.error
+                } else {
+                    discoveryText()
+                }
+                Row(
+                    modifier = Modifier
+                        .fillMaxWidth()
+                        .clip(RoundedCornerShape(12.dp))
+                        .combinedClickable(onClick = {
+                            onDismiss()
+                            onSourceAction(source, action)
+                        })
+                        .padding(horizontal = 10.dp, vertical = 12.dp),
+                    verticalAlignment = Alignment.CenterVertically,
+                ) {
+                    Icon(icon, contentDescription = label, tint = itemColor, modifier = Modifier.size(20.dp))
+                    Spacer(Modifier.width(12.dp))
+                    Text(label, color = itemColor, fontSize = 15.sp)
+                }
+            }
+            Spacer(Modifier.height(14.dp))
+        }
         }
     }
 }

@@ -277,11 +277,11 @@ class ThemeConfigFragment :
 
             "shareNoteTemplateManage" -> startActivity<ShareNoteTemplateManageActivity>()
 
-            "surfaceCardManage" -> startActivity<SurfaceMaterialManageActivity> {
-                putExtra(SurfaceMaterialManageActivity.EXTRA_TARGET, SurfaceMaterialConfig.TARGET_CARD)
-            }
-
-            "surfaceContainerManage" -> startActivity<SurfaceMaterialManageActivity>()
+            // 卡片/容器两个旧入口合并为材质管理单页，旧 key 兼容跳转同一页。
+            "surfaceMaterialManage",
+            "surfaceCardManage",
+            "surfaceContainerManage",
+            -> startActivity<SurfaceMaterialManageActivity>()
 
             "navigationBarManage" -> startActivity<NavigationBarManageActivity>()
 

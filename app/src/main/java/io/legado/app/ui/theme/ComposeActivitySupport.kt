@@ -43,8 +43,10 @@ import androidx.compose.foundation.layout.Box
 import androidx.compose.foundation.layout.fillMaxSize
 import androidx.compose.material3.MaterialTheme
 import androidx.compose.runtime.Composable
+import androidx.compose.runtime.LaunchedEffect
 import androidx.compose.runtime.MutableState
 import androidx.compose.runtime.mutableStateOf
+import androidx.compose.runtime.remember
 import androidx.compose.ui.Modifier
 import androidx.compose.ui.geometry.Offset
 import androidx.compose.ui.graphics.Brush
@@ -56,12 +58,12 @@ import androidx.compose.ui.platform.LocalContext
 import androidx.core.graphics.drawable.toBitmap
 import androidx.lifecycle.DefaultLifecycleObserver
 import androidx.lifecycle.LifecycleOwner
-import androidx.lifecycle.lifecycleScope
 import io.legado.app.R
 import io.legado.app.constant.EventBus
 import io.legado.app.constant.Theme
 import io.legado.app.help.config.AppConfig
 import io.legado.app.help.config.ThemeConfig
+import io.legado.app.lib.theme.ThemeStateStore
 import io.legado.app.lib.theme.ThemeStore
 import io.legado.app.lib.theme.accentColor
 import io.legado.app.lib.theme.primaryColor
@@ -80,7 +82,7 @@ import io.legado.app.utils.setNavigationBarColorAuto
 import io.legado.app.utils.setStatusBarColorAuto
 import io.legado.app.utils.startActivity
 import kotlinx.coroutines.Dispatchers
-import kotlinx.coroutines.launch
+import kotlinx.coroutines.withContext
 
 /**
  * 初始化 Compose Activity 的 XML 主题。
@@ -185,41 +187,63 @@ fun LegadoBackgroundBox(
         } else {
             // 无背景图时铺主题渐变光晕（静态径向渐变，无实时模糊），
             // 详情/搜索等所有走 LegadoThemeWithBackground 的 Compose 页统一生效。
-            val context = LocalContext.current
-            val glow = GradientBackground.config(context, context.accentColor)
             Box(
                 modifier = Modifier
                     .fillMaxSize()
                     .background(backgroundColor)
             ) {
-                if (glow != null) {
-                    Canvas(Modifier.fillMaxSize()) {
-                        val radius = maxOf(size.width, size.height) * glow.range / 100f
-                        val alpha = glow.intensity / 100f * 0.45f
-                        val color = Color(glow.glowColor).copy(alpha = alpha)
-                        fun halo(cx: Float, cy: Float, c: Color) {
-                            drawRect(
-                                brush = Brush.radialGradient(
-                                    colors = listOf(c, Color.Transparent),
-                                    center = Offset(cx, cy),
-                                    radius = radius,
-                                )
-                            )
-                        }
-                        when (glow.position) {
-                            0 -> halo(size.width * 0.15f, size.height * 0.08f, color)
-                            1 -> halo(size.width * 0.88f, size.height * 0.10f, color)
-                            2 -> halo(size.width * 0.5f, size.height * 0.28f, color)
-                            else -> {
-                                halo(size.width * 0.12f, size.height * 0.06f, color)
-                                halo(size.width * 0.92f, size.height * 0.32f, color.copy(alpha = alpha * 0.7f))
-                            }
-                        }
-                    }
-                }
+                GradientGlowCanvas(Modifier.fillMaxSize())
             }
         }
         content()
+    }
+}
+
+/** 主题渐变光晕画布（静态径向渐变，无实时模糊），弹窗/抽屉可复用铺底。 */
+@Composable
+fun GradientGlowCanvas(modifier: Modifier = Modifier) {
+    val context = LocalContext.current
+    // 订阅主题版本号：渐变配置存 prefs、本身无可观察源，不读 version 时
+    // 保存主题关闭渐变后本组合会被跳过、旧光晕残留（主题列表关渐变仍粉绿即此因）。
+    // applyTheme 递增 version 后这里重组重读 prefs，关闭即不画、只剩纯背景色。
+    val themeVersion = ThemeStateStore.version
+    val glow = remember(themeVersion, context) {
+        GradientBackground.config(context, context.accentColor)
+    } ?: return
+    Canvas(modifier) {
+        val radius = maxOf(size.width, size.height) * glow.range / 100f
+        val alpha = glow.intensity / 100f * 0.45f
+        val color = Color(glow.glowColor).copy(alpha = alpha)
+        fun halo(cx: Float, cy: Float, c: Color) {
+            drawRect(
+                brush = Brush.radialGradient(
+                    colors = listOf(c, Color.Transparent),
+                    center = Offset(cx, cy),
+                    radius = radius,
+                )
+            )
+        }
+        if (glow.mode == 1) {
+            glow.balls.forEach { ball ->
+                val (fx, fy) = GradientBackground.ballCenter(ball.position)
+                val a = glow.intensity / 100f * ball.intensity / 100f * 0.55f
+                drawRect(
+                    brush = Brush.radialGradient(
+                        colors = listOf(Color(ball.color).copy(alpha = a), Color.Transparent),
+                        center = Offset(size.width * fx, size.height * fy),
+                        radius = (radius * ball.size / 60f).coerceAtLeast(1f),
+                    )
+                )
+            }
+        } else when (glow.position) {
+            0 -> halo(size.width * 0.15f, size.height * 0.08f, color)
+            1 -> halo(size.width * 0.88f, size.height * 0.10f, color)
+            2 -> halo(size.width * 0.5f, size.height * 0.28f, color)
+            else -> {
+                halo(size.width * 0.12f, size.height * 0.06f, color)
+                halo(size.width * 0.92f, size.height * 0.32f, color.copy(alpha = alpha * 0.7f))
+            }
+        }
     }
 }
 
@@ -269,6 +293,12 @@ fun ComponentActivity.setLegadoContent(
     val bgState: MutableState<Drawable?> = mutableStateOf(null)
     enableEdgeToEdge()
     setContent {
+        val themeVersion = ThemeStateStore.version
+        LaunchedEffect(themeVersion) {
+            bgState.value = withContext(Dispatchers.Default) {
+                loadLegadoBackgroundDrawable()
+            }
+        }
         LegadoThemeWithBackground(
             backgroundDrawable = bgState.value,
             overlayAlpha = overlayAlpha
@@ -277,10 +307,6 @@ fun ComponentActivity.setLegadoContent(
         }
     }
     (this as? AppCompatActivity)?.installComposeGlobalUi()
-    lifecycleScope.launch(Dispatchers.Default) {
-        val drawable = loadLegadoBackgroundDrawable()
-        launch(Dispatchers.Main) { bgState.value = drawable }
-    }
 }
 
 private fun AppCompatActivity.installComposeGlobalUi() {

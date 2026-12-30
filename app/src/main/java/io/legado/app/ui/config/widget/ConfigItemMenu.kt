@@ -1,4 +1,5 @@
 package io.legado.app.ui.config.widget
+import io.legado.app.ui.widget.components.dialog.AppGlassDropdownMenu
 
 import androidx.compose.foundation.clickable
 import androidx.compose.foundation.layout.Box
@@ -104,7 +105,7 @@ fun ConfigActionIconMenu(
     IconButton(onClick = { expanded = true }, modifier = modifier) {
         Icon(imageVector = icon, contentDescription = contentDescription)
     }
-    DropdownMenu(
+    AppGlassDropdownMenu(
         expanded = expanded,
         onDismissRequest = { expanded = false },
         modifier = Modifier.eInkGrayscale(),
@@ -146,7 +147,7 @@ fun RowScope.ConfigItemMoreButton(
             color = MaterialTheme.colorScheme.onSurface,
         )
     }
-    DropdownMenu(
+    AppGlassDropdownMenu(
         expanded = expanded,
         onDismissRequest = { expanded = false },
         // 下拉菜单是独立窗口，页面那层灰阶罩不到，这里再贴一次

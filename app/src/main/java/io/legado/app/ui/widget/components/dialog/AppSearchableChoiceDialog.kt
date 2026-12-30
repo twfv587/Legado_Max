@@ -2,6 +2,8 @@ package io.legado.app.ui.widget.components.dialog
 
 import io.legado.app.lib.theme.eInkGrayscale
 
+import androidx.compose.foundation.background
+import androidx.compose.foundation.border
 import androidx.compose.foundation.clickable
 import androidx.compose.foundation.layout.Arrangement
 import androidx.compose.foundation.layout.Box
@@ -9,6 +11,7 @@ import androidx.compose.foundation.layout.Column
 import androidx.compose.foundation.layout.PaddingValues
 import androidx.compose.foundation.layout.Row
 import androidx.compose.foundation.layout.Spacer
+import androidx.compose.foundation.layout.fillMaxSize
 import androidx.compose.foundation.layout.fillMaxWidth
 import androidx.compose.foundation.layout.heightIn
 import androidx.compose.foundation.layout.padding
@@ -24,7 +27,9 @@ import androidx.compose.material3.MaterialTheme
 import androidx.compose.material3.Icon
 import androidx.compose.material3.IconButton
 import androidx.compose.material3.OutlinedTextField
+import androidx.compose.material3.OutlinedTextFieldDefaults
 import androidx.compose.material3.RadioButton
+import androidx.compose.material3.RadioButtonDefaults
 import androidx.compose.material3.Surface
 import androidx.compose.material3.Text
 import androidx.compose.material3.TextButton
@@ -35,13 +40,16 @@ import androidx.compose.runtime.remember
 import androidx.compose.runtime.setValue
 import androidx.compose.ui.Alignment
 import androidx.compose.ui.Modifier
+import androidx.compose.ui.draw.clip
+import androidx.compose.ui.graphics.Color
 import androidx.compose.ui.res.stringResource
+import androidx.compose.ui.unit.dp
 import androidx.compose.ui.text.TextStyle
 import androidx.compose.ui.text.style.TextOverflow
 import androidx.compose.material3.BasicAlertDialog
 import io.legado.app.R
 import io.legado.app.ui.theme.AppDimens
-import io.legado.app.ui.theme.composeActionRadius
+import io.legado.app.ui.theme.GradientGlowCanvas
 import io.legado.app.ui.widget.components.VerticalScrollbar
 
 /**
@@ -80,12 +88,16 @@ fun AppSearchableChoiceDialog(
     }
 
     BasicAlertDialog(onDismissRequest = onDismissRequest) {
+        val dialogShape = RoundedCornerShape(22.dp)
         Surface(
             // 弹层是独立窗口，页面那层灰阶罩不到，这里再贴一次
             modifier = modifier.fillMaxWidth().eInkGrayscale(),
-            shape = MaterialTheme.shapes.large,
-            color = MaterialTheme.colorScheme.surfaceContainerHigh,
+            shape = dialogShape,
+            color = MaterialTheme.colorScheme.surface.copy(alpha = 0.88f),
+            border = androidx.compose.foundation.BorderStroke(1.dp, Color.White.copy(alpha = 0.45f)),
         ) {
+          Box(modifier = Modifier.fillMaxWidth().clip(dialogShape)) {
+            GradientGlowCanvas(Modifier.fillMaxSize())
             Column(modifier = Modifier.fillMaxWidth()) {
                 Text(
                     text = title,
@@ -119,7 +131,13 @@ fun AppSearchableChoiceDialog(
                             }
                         }
                     },
-                    shape = RoundedCornerShape(composeActionRadius()),
+                    shape = RoundedCornerShape(999.dp),
+                    colors = OutlinedTextFieldDefaults.colors(
+                        focusedContainerColor = MaterialTheme.colorScheme.surface.copy(alpha = 0.55f),
+                        unfocusedContainerColor = MaterialTheme.colorScheme.surface.copy(alpha = 0.45f),
+                        focusedBorderColor = MaterialTheme.colorScheme.primary,
+                        unfocusedBorderColor = Color.White.copy(alpha = 0.55f),
+                    ),
                     textStyle = TextStyle.Default.copy(
                         color = MaterialTheme.colorScheme.onSurface,
                     ),
@@ -173,10 +191,11 @@ fun AppSearchableChoiceDialog(
                         ),
                 ) {
                     TextButton(onClick = onDismissRequest) {
-                        Text(text = stringResource(R.string.cancel))
+                        Text(text = stringResource(R.string.cancel), color = MaterialTheme.colorScheme.primary)
                     }
                 }
             }
+          }
         }
     }
 }
@@ -187,17 +206,35 @@ private fun DialogOptionRow(
     selected: Boolean,
     onClick: () -> Unit,
 ) {
+    val rowShape = RoundedCornerShape(14.dp)
     Row(
         verticalAlignment = Alignment.CenterVertically,
         modifier = Modifier
             .fillMaxWidth()
+            .padding(horizontal = 12.dp, vertical = 3.dp)
+            .clip(rowShape)
+            .background(
+                if (selected) MaterialTheme.colorScheme.primary.copy(alpha = 0.14f)
+                else MaterialTheme.colorScheme.surface.copy(alpha = 0.36f),
+                rowShape,
+            )
+            .border(
+                1.dp,
+                if (selected) MaterialTheme.colorScheme.primary.copy(alpha = 0.45f)
+                else Color.White.copy(alpha = 0.45f),
+                rowShape,
+            )
             .clickable(onClick = onClick)
             .padding(
                 start = AppDimens.panelRowTitleSpacing,
                 end = AppDimens.panelRowHorizontalPadding,
             ),
     ) {
-        RadioButton(selected = selected, onClick = onClick)
+        RadioButton(
+            selected = selected,
+            onClick = onClick,
+            colors = RadioButtonDefaults.colors(selectedColor = MaterialTheme.colorScheme.primary),
+        )
         Spacer(modifier = Modifier.width(AppDimens.panelRowTitleSpacing))
         Text(
             text = label,

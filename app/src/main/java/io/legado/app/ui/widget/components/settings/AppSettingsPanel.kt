@@ -34,18 +34,10 @@ fun AppSettingsPanel(
     content: @Composable ColumnScope.() -> Unit
 ) {
     val shape = composePanelShape()
-    val isBlackGold = rememberIsBlackGoldTheme()
     Column(
         modifier = modifier
             .fillMaxWidth()
-            .then(
-                if (isBlackGold) Modifier.appCardSurface(shape)
-                else Modifier
-                    .clip(shape)
-                    .background(pagePanelContainerColor())
-                    .border(AppDimens.dividerThickness, MaterialTheme.colorScheme.outlineVariant, shape)
-            )
-            .background(if (isBlackGold) appCardContainerColor(pagePanelContainerColor()) else androidx.compose.ui.graphics.Color.Transparent),
+            .appCardSurface(shape, target = io.legado.app.help.config.SurfaceMaterialConfig.TARGET_CONTAINER),
         content = content
     )
 }

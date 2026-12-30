@@ -44,6 +44,7 @@ import io.legado.app.R
 import io.legado.app.domain.model.HomepageModuleType
 import io.legado.app.domain.model.ModuleDef
 import io.legado.app.ui.main.homepage.HomepageViewModel
+import io.legado.app.ui.widget.components.dialog.AppGlassExposedDropdownMenu
 
 /**
  * 模块添加/编辑对话框
@@ -92,6 +93,8 @@ fun AddCustomModuleDialog(
     }
 
     AlertDialog(
+        containerColor = MaterialTheme.colorScheme.surface.copy(alpha = 0.88f),
+        tonalElevation = 0.dp,
         modifier = Modifier.eInkGrayscale(),
         onDismissRequest = onDismiss,
         title = {
@@ -145,7 +148,7 @@ fun AddCustomModuleDialog(
                             .menuAnchor()
                             .fillMaxWidth(),
                     )
-                    ExposedDropdownMenu(
+                    AppGlassExposedDropdownMenu(
                         expanded = typeMenuExpanded,
                         onDismissRequest = { typeMenuExpanded = false },
                     ) {

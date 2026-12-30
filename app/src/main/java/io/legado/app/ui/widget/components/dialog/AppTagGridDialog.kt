@@ -69,16 +69,8 @@ fun AppTagGridDialog(
     itemSpecs: List<FlexWrapItemSpec>? = null,
 ) {
     BasicAlertDialog(onDismissRequest = onDismissRequest) {
-        Surface(
-            // 弹层是独立窗口，页面那层灰阶罩不到，这里再贴一次
+        AppGlassSurface(
             modifier = modifier.fillMaxWidth().eInkGrayscale(),
-            shape = MaterialTheme.shapes.large,
-            // 半透明：透出底层内容（对齐参考分支 tag picker 的磨砂观感），
-            // 取 surfaceContainerHigh 保证深浅色主题下都与背景有对比
-            color = MaterialTheme.colorScheme.surfaceContainerHigh.copy(
-                alpha = AppDimens.TAG_DIALOG_CONTAINER_ALPHA,
-            ),
-            tonalElevation = 6.dp,
         ) {
             Column(modifier = Modifier.fillMaxWidth()) {
                 Text(

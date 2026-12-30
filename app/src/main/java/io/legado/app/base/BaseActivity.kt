@@ -3,6 +3,7 @@ package io.legado.app.base
 import android.annotation.SuppressLint
 import android.content.Context
 import android.content.res.Configuration
+import android.graphics.drawable.ColorDrawable
 import android.graphics.drawable.Drawable
 import android.os.Build
 import android.os.Bundle
@@ -94,8 +95,46 @@ abstract class BaseActivity<VB : ViewBinding>(
         context: Context,
         attrs: AttributeSet,
     ): View? {
-        if (AppConst.menuViewNames.contains(name) && parent?.parent is FrameLayout) {
-            (parent.parent as View).setBackgroundColor(backgroundColor)
+        if (AppConst.menuViewNames.contains(name) && parent is android.widget.ListView) {
+            // 菜单项第一次 inflate 发生在 ListPopupWindow 测量阶段：此时 ListView 还没
+            // 挂到 PopupDecorView，parent.parent 为 null；正式显示时 ListView 复用测量
+            // 阶段的 scrap view，不再 inflate。所以上一版以 parent.parent is FrameLayout
+            // 为条件清 ListView 背景的代码根本没执行，内层白框一直都在。
+            // 这里无条件先清 ListView 自带底，再 post 到挂载后清一遍并给 decor 挂玻璃，
+            // 只留 decor 一层假玻璃（夜间走 drawable-night，黑金走黑金版，墨水屏纯色）。
+            val list = parent
+            list.background = null
+            list.cacheColorHint = 0
+            list.post {
+                list.background = null
+                list.cacheColorHint = 0
+                // 菜单项底统一为 selectable（默认透明），防止 itemBackground 带白底叠层
+                val tv = android.util.TypedValue()
+                if (list.context.theme.resolveAttribute(
+                        android.R.attr.selectableItemBackground, tv, true
+                    ) && tv.resourceId != 0
+                ) {
+                    for (i in 0 until list.childCount) {
+                        list.getChildAt(i).setBackgroundResource(tv.resourceId)
+                    }
+                }
+                var container: android.view.ViewParent? = list.parent
+                while (container is ViewGroup && container !is FrameLayout) {
+                    container.background = null
+                    container = container.parent
+                }
+                (container as? View)?.let { popupContainer ->
+                    when {
+                        AppConfig.isEInkMode ->
+                            popupContainer.setBackgroundColor(backgroundColor)
+                        isBlackGoldNightTheme() -> popupContainer.setBackgroundResource(
+                            R.drawable.bg_popup_menu_black_gold
+                        )
+                        else ->
+                            popupContainer.setBackgroundResource(R.drawable.bg_popup_menu)
+                    }
+                }
+            }
         }
         return super.onCreateView(parent, name, context, attrs)
     }
@@ -133,6 +172,8 @@ abstract class BaseActivity<VB : ViewBinding>(
 
     override fun onResume() {
         super.onResume()
+        // 从主题设置返回时刷新背景：关渐变/清背景图后立即纯色，不等重建
+        upBackgroundImage()
         DebugFloatingBallManager.onActivityResumed(this)
         refreshReadAloudMiniBar()
     }
@@ -307,12 +348,14 @@ abstract class BaseActivity<VB : ViewBinding>(
     protected open fun onBackgroundDrawableLoaded(drawable: Drawable?) {
         // 无背景图时铺主题渐变光晕（静态绘制），所有 View 子页面统一生效；
         // 渐变未开启时回落主题纯色。阅读页 imageBg=false、播放页 gradientBg=false 不受影响。
+        // 渐变关闭时回落当前主题背景纯色（不用进入界面时捕获的旧底色，
+        // 否则保存主题关渐变/换背景色后仍停在旧颜色）
         window.decorView.background = drawable
             ?: if (gradientBg) {
                 GradientBackground.drawable(this, backgroundColor, accentColor)
-                    ?: defaultDecorBackground
+                    ?: ColorDrawable(backgroundColor)
             } else {
-                defaultDecorBackground
+                ColorDrawable(backgroundColor)
             }
     }
 

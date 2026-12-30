@@ -5,6 +5,14 @@
     <style name="AppTheme.PopupOverlay" parent="ThemeOverlay.AppCompat.Dark">
         <item name="overlapAnchor">false</item>
         <item name="colorAccent">@color/md_grey_100</item>
+        <!-- bg_popup_menu 夜间自动走 drawable-night 深色版 -->
+        <item name="android:popupBackground">@drawable/bg_popup_menu</item>
+        <item name="android:popupElevation">12dp</item>
+        <item name="actionOverflowMenuStyle">@style/Style.PopupMenu</item>
+        <item name="popupMenuStyle">@style/Style.PopupMenu</item>
+        <item name="android:popupMenuStyle">@style/Style.PopupMenu</item>
+        <item name="android:itemTextAppearance">@style/Style.MenuItemText</item>
+        <item name="android:listPreferredItemHeightSmall">44dp</item>
     </style>
 
     <style name="Style.Shadow.Top" parent="android:Widget">

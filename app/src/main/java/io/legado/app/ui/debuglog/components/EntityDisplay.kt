@@ -1,5 +1,6 @@
 package io.legado.app.ui.debuglog.components
 
+
 import androidx.compose.animation.AnimatedVisibility
 import androidx.compose.animation.expandVertically
 import androidx.compose.animation.shrinkVertically
@@ -47,6 +48,7 @@ import io.legado.app.data.entities.rule.ExploreRule
 import io.legado.app.data.entities.rule.SearchRule
 import io.legado.app.data.entities.rule.TocRule
 import io.legado.app.ui.widget.components.VerticalScrollbar
+import io.legado.app.ui.widget.components.dialog.AppGlassExposedDropdownMenu
 
 /**
  * 实体显示主组件
@@ -90,7 +92,7 @@ fun EntityDisplay(
                     .menuAnchor(MenuAnchorType.PrimaryNotEditable)
                     .fillMaxWidth()
             )
-            ExposedDropdownMenu(
+            AppGlassExposedDropdownMenu(
                 expanded = expanded,
                 onDismissRequest = { expanded = false }
             ) {
@@ -468,7 +470,7 @@ fun RssSourceEntityDisplay(
                     .menuAnchor(MenuAnchorType.PrimaryNotEditable)
                     .fillMaxWidth()
             )
-            ExposedDropdownMenu(
+            AppGlassExposedDropdownMenu(
                 expanded = expanded,
                 onDismissRequest = { expanded = false }
             ) {

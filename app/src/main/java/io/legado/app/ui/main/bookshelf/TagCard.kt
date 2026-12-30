@@ -41,7 +41,8 @@ internal fun TagCard(
         shape = MaterialTheme.shapes.medium,
         colors = CardDefaults.cardColors(
             containerColor = appCardContainerColor(MaterialTheme.colorScheme.surfaceContainerLow)
-        )
+        ),
+        elevation = CardDefaults.cardElevation(defaultElevation = 0.dp)
     ) {
         Column(modifier = Modifier.padding(16.dp)) {
             Row(

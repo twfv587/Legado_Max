@@ -37,6 +37,8 @@ fun DebugCategoryVisibilityDialog(
     val categories = DebugCategory.entries.filter { it != DebugCategory.ALL }
 
     AlertDialog(
+        containerColor = MaterialTheme.colorScheme.surface.copy(alpha = 0.88f),
+        tonalElevation = 0.dp,
         modifier = Modifier.eInkGrayscale(),
         onDismissRequest = onDismiss,
         title = { Text("调试专属日志") },

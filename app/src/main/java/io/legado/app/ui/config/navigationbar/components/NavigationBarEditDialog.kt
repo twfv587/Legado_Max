@@ -1,4 +1,5 @@
 package io.legado.app.ui.config.navigationbar.components
+import io.legado.app.ui.widget.components.dialog.AppGlassDropdownMenu
 
 import androidx.compose.foundation.Image
 import androidx.compose.foundation.layout.Row
@@ -358,7 +359,7 @@ private fun NavBarIconButton(
                 modifier = Modifier.size(AppDimens.panelRowIconSize),
             )
         }
-        DropdownMenu(
+        AppGlassDropdownMenu(
             expanded = expanded,
             onDismissRequest = { expanded = false },
             modifier = Modifier.eInkGrayscale(),

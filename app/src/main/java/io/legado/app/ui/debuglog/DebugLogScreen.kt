@@ -1,4 +1,5 @@
 package io.legado.app.ui.debuglog
+import io.legado.app.ui.widget.components.dialog.AppGlassDropdownMenu
 
 import io.legado.app.lib.theme.eInkGrayscale
 
@@ -204,11 +205,10 @@ fun DebugLogScreen(
                                     contentDescription = stringResource(R.string.more),
                                 )
                             }
-                            DropdownMenu(
+                            AppGlassDropdownMenu(
                                 modifier = Modifier.eInkGrayscale(),
                                 expanded = showOverflowMenu,
                                 onDismissRequest = { showOverflowMenu = false },
-                                containerColor = cardColor,
                             ) {
                                 DropdownMenuItem(
                                     text = { Text(stringResource(R.string.export_log)) },

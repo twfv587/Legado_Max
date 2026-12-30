@@ -4,23 +4,29 @@ import android.content.Context
 import android.content.SharedPreferences
 import android.graphics.Canvas
 import android.graphics.Color
+import android.graphics.LinearGradient
 import android.graphics.Paint
 import android.graphics.RectF
-import android.graphics.drawable.GradientDrawable
-import android.graphics.drawable.LayerDrawable
+import android.graphics.Shader
 import android.os.Build
 import android.view.View
 import android.view.ViewOutlineProvider
 import android.widget.FrameLayout
+import io.legado.app.help.config.AppConfig
 import io.legado.app.help.config.SurfaceMaterialConfig
+import io.legado.app.help.config.ThemeConfig
+import io.legado.app.lib.theme.ThemeStore
 import io.legado.app.utils.defaultSharedPreferences
 import kotlin.math.roundToInt
 
 /**
- * Shared lightweight material surface for work cards and page containers.
- *
- * Glass/frosted surfaces use independent static drawable layers. No window snapshots,
- * bitmap crops, periodic invalidation, real-time blur, or refraction renderer is used.
+ * Shared pure-glass surface for work cards and page containers:
+ * translucent theme surface + obvious top highlight gradient + fine
+ * top-bright border + soft shadow, all in the same bounds in one layer
+ * (no inset second layer, so no inner white frame). One transparency
+ * per target (0 opaque → 100 fully transparent), no material modes,
+ * no day/night split. Static drawing only: no snapshots, real-time
+ * blur or refraction. Mirrors Compose appCardSurface.
  */
 open class MaterialSurfaceView @JvmOverloads constructor(
     context: Context,
@@ -29,23 +35,28 @@ open class MaterialSurfaceView @JvmOverloads constructor(
 ) : FrameLayout(context, attrs, defStyleAttr) {
 
     private var target: String = SurfaceMaterialConfig.TARGET_CARD
-    private var previewProfile: SurfaceMaterialConfig.Profile? = null
+    private var previewTransparency: Int? = null
     private var cornerRadiusPx: Float = 14f * resources.displayMetrics.density
-    private var highlightAlpha: Int = 0
-    private var edgeAlpha: Int = 0
+    // 外阴影预留空间（见 setShadowInsetDp）：0 时玻璃体铺满 bounds。
+    private var shadowInsetPx: Float = 0f
 
-    private val edgePaint = Paint(Paint.ANTI_ALIAS_FLAG).apply {
+    // 单层同 bounds 绘制：高光渐变底 + 细描边，柔阴影走 elevation。
+    private var bodyBase: Int = Color.TRANSPARENT
+    private var bodyAlpha: Int = 255
+    private var darkBase: Boolean = false
+    private val fillPaint = Paint(Paint.ANTI_ALIAS_FLAG)
+    private val strokePaint = Paint(Paint.ANTI_ALIAS_FLAG).apply {
         style = Paint.Style.STROKE
-        strokeWidth = resources.displayMetrics.density
     }
-    private val highlightPaint = Paint(Paint.ANTI_ALIAS_FLAG).apply {
-        style = Paint.Style.STROKE
-        strokeWidth = resources.displayMetrics.density
-    }
-    private val surfaceRect = RectF()
+    private val drawRect = RectF()
+    private var cachedHeight: Int = -1
 
     private val preferenceListener = SharedPreferences.OnSharedPreferenceChangeListener { _, key ->
-        if (key in materialPreferenceKeys()) post { refreshMaterial() }
+        if (key == SurfaceMaterialConfig.PREF_CARD_TRANSPARENCY ||
+            key == SurfaceMaterialConfig.PREF_CONTAINER_TRANSPARENCY
+        ) {
+            post { refreshMaterial() }
+        }
     }
 
     init {
@@ -66,27 +77,6 @@ open class MaterialSurfaceView @JvmOverloads constructor(
         super.onDetachedFromWindow()
     }
 
-    private fun materialPreferenceKeys(): Set<String> = when (target) {
-        SurfaceMaterialConfig.TARGET_CARD -> setOf(
-            SurfaceMaterialConfig.PREF_CARD_EFFECT,
-            SurfaceMaterialConfig.PREF_CARD_BACKGROUND,
-            SurfaceMaterialConfig.PREF_CARD_OPACITY,
-            SurfaceMaterialConfig.PREF_CARD_BORDER,
-            SurfaceMaterialConfig.PREF_PROFILES_CARD,
-            SurfaceMaterialConfig.PREF_ACTIVE_CARD_DAY,
-            SurfaceMaterialConfig.PREF_ACTIVE_CARD_NIGHT,
-        )
-        else -> setOf(
-            SurfaceMaterialConfig.PREF_CONTAINER_EFFECT,
-            SurfaceMaterialConfig.PREF_CONTAINER_BACKGROUND,
-            SurfaceMaterialConfig.PREF_CONTAINER_OPACITY,
-            SurfaceMaterialConfig.PREF_CONTAINER_BORDER,
-            SurfaceMaterialConfig.PREF_PROFILES_CONTAINER,
-            SurfaceMaterialConfig.PREF_ACTIVE_CONTAINER_DAY,
-            SurfaceMaterialConfig.PREF_ACTIVE_CONTAINER_NIGHT,
-        )
-    }
-
     fun setMaterialTarget(value: String) {
         require(
             value == SurfaceMaterialConfig.TARGET_CARD ||
@@ -103,205 +93,186 @@ open class MaterialSurfaceView @JvmOverloads constructor(
         applyMaterial()
     }
 
-    fun refreshMaterial() = applyMaterial()
-
-    fun setPreviewConfig(profile: SurfaceMaterialConfig.Profile?) {
-        require(profile == null || profile.target == target) {
-            "Preview profile target does not match surface target"
-        }
-        previewProfile = profile
+    /**
+     * 外阴影预留空间：View 的 onDraw 画到 bounds 外会被自身 clipToOutline
+     * 与父容器 clipChildren 裁掉（Compose 源卡 drawBehind 不受此限，所以
+     * 源卡有阴影、作品卡没有）。把玻璃体按 inset 内缩（走 padding，子内容
+     * 同步内缩）、阴影画在预留区域内，阴影才看得见。阴影下移 2dp，
+     * 底部多留 2dp、顶部少留 2dp。传 0 恢复铺满（嵌在外层玻璃里关底时）。
+     */
+    fun setShadowInsetDp(insetDp: Float) {
+        val density = resources.displayMetrics.density
+        shadowInsetPx = insetDp.coerceAtLeast(0f) * density
+        val side = shadowInsetPx.roundToInt()
+        val offset = (2f * density).roundToInt()
+        setPadding(
+            side,
+            (side - offset).coerceAtLeast(0),
+            side,
+            if (side == 0) 0 else side + offset,
+        )
         applyMaterial()
     }
 
+    fun refreshMaterial() = applyMaterial()
+
+    /** 材质管理页预览：直接指定透明度，不写配置。 */
+    fun setPreviewTransparency(transparency: Int?) {
+        previewTransparency = transparency?.coerceIn(0, 100)
+        applyMaterial()
+    }
+
+    /** 旧预览入口兼容：旧方案不透明度换算成透明度。 */
+    fun setPreviewConfig(profile: SurfaceMaterialConfig.Profile?) {
+        setPreviewTransparency(profile?.let { 100 - it.opacity.coerceIn(0, 100) })
+    }
+
     private fun applyMaterial() {
-        val preview = previewProfile
-        val active = if (preview == null) SurfaceMaterialConfig.activeConfig(context, target) else null
-        val effect = preview?.effect ?: active!!.effect
-        val opacity = (preview?.opacity ?: active!!.opacity).coerceIn(0, 100)
-        val customBackground = preview?.backgroundColor ?: active?.backgroundColor
-        val customBorder = preview?.borderColor ?: active?.borderColor
-        val configuredBorderAlpha =
-            (preview?.borderAlpha ?: active!!.borderAlpha).coerceIn(0, 100) / 100f
-
-        val themeSurface = resolveThemeColor(android.R.attr.colorBackground, Color.DKGRAY)
-        val themeAccent = resolveThemeColor(android.R.attr.colorAccent, Color.WHITE)
-        val base = blend(
-            customBackground ?: themeSurface,
-            themeAccent,
-            when (effect) {
-                SurfaceMaterialConfig.EFFECT_SOLID -> 0f
-                SurfaceMaterialConfig.EFFECT_FROSTED -> 0.075f
-                else -> 0.11f
-            },
-        )
-        val density = resources.displayMetrics.density
-        val radius = cornerRadiusPx
-        val borderColor = createBorderColor(
-            customBorder, themeSurface, themeAccent, effect, configuredBorderAlpha,
-        )
-
-        if (effect == SurfaceMaterialConfig.EFFECT_SOLID) {
-            background = GradientDrawable().apply {
-                shape = GradientDrawable.RECTANGLE
-                cornerRadius = radius
-                setColor(withAlpha(base, (opacity * 255f / 100f).roundToInt()))
-                setStroke((1.25f * density).roundToInt().coerceAtLeast(1), borderColor)
+        val transparency = previewTransparency
+            ?: SurfaceMaterialConfig.transparency(context, target)
+        bodyAlpha = (SurfaceMaterialConfig.alphaForTransparency(transparency) * 255f).roundToInt()
+        // 底色与 Compose 一致：同 LegadoTheme 的 surface 推导（背景色向白 4% /
+        // 向黑 10% / 黑金向文字色 6%），不再用 colorBackground，避免两边观感差一截。
+        val bgColor = ThemeStore.backgroundColor(context)
+        val isLight = androidx.core.graphics.ColorUtils.calculateLuminance(bgColor) >= 0.18
+        val isBlackGold = AppConfig.isNightTheme &&
+            ThemeConfig.getDurConfig(context).themeName == "黑金"
+        bodyBase = when {
+            isBlackGold -> {
+                val textPrimary = ThemeStore.textColorPrimary(context)
+                val textIsDark =
+                    androidx.core.graphics.ColorUtils.calculateLuminance(textPrimary) < 0.18
+                val onBackground = if (isLight == textIsDark) textPrimary
+                    else if (isLight) 0xFF1A1A1A.toInt() else 0xFFF5F5F5.toInt()
+                blendColor(bgColor, onBackground, 0.06f)
             }
-            highlightAlpha = 0
-            edgeAlpha = 0
-        } else {
-            val frosted = effect == SurfaceMaterialConfig.EFFECT_FROSTED
-            val bodyAlpha = if (frosted) 0.30f + opacity / 100f * 0.16f
-                else 0.16f + opacity / 100f * 0.12f
-            val mistAlpha = if (frosted) 0.10f + opacity / 100f * 0.07f
-                else 0.035f + opacity / 100f * 0.035f
-            val highlightStrength = if (frosted) 0.12f else 0.20f
-            val shadeStrength = if (frosted) 0.075f else 0.13f
-            val inset = density.roundToInt().coerceAtLeast(1)
-
-            val shadowLayer = roundedGradient(
-                intArrayOf(
-                    withAlpha(Color.BLACK, if (frosted) 15 else 22),
-                    withAlpha(Color.BLACK, if (frosted) 25 else 34),
-                ), radius,
-            )
-            val bodyLayer = roundedGradient(
-                intArrayOf(
-                    withAlpha(blend(base, Color.WHITE, if (frosted) 0.13f else 0.18f), (bodyAlpha * 255f).roundToInt()),
-                    withAlpha(base, (bodyAlpha * 0.94f * 255f).roundToInt()),
-                    withAlpha(blend(base, Color.BLACK, if (frosted) 0.055f else 0.075f), (bodyAlpha * 0.88f * 255f).roundToInt()),
-                ), radius,
-            )
-            val mistLayer = roundedGradient(
-                intArrayOf(
-                    withAlpha(Color.WHITE, 0),
-                    withAlpha(blend(base, Color.WHITE, 0.72f), (mistAlpha * 255f).roundToInt()),
-                    withAlpha(Color.WHITE, (mistAlpha * 0.35f * 255f).roundToInt()),
-                    withAlpha(Color.WHITE, 0),
-                ), radius,
-            )
-            val highlightLayer = roundedGradient(
-                intArrayOf(
-                    withAlpha(Color.WHITE, (highlightStrength * 255f).roundToInt()),
-                    withAlpha(Color.WHITE, (highlightStrength * 0.42f * 255f).roundToInt()),
-                    withAlpha(Color.WHITE, 0),
-                ), radius,
-            )
-            val bottomShadeLayer = roundedGradient(
-                intArrayOf(
-                    withAlpha(Color.BLACK, 0),
-                    withAlpha(Color.BLACK, (shadeStrength * 255f).roundToInt()),
-                ), radius,
-            )
-            val borderLayer = GradientDrawable().apply {
-                shape = GradientDrawable.RECTANGLE
-                cornerRadius = radius
-                setColor(Color.TRANSPARENT)
-                setStroke((1.1f * density).roundToInt().coerceAtLeast(1), borderColor)
-            }
-
-            background = LayerDrawable(
-                arrayOf(shadowLayer, bodyLayer, mistLayer, highlightLayer, bottomShadeLayer, borderLayer),
-            ).apply {
-                setLayerInset(0, 0, 0, 0, 0)
-                setLayerInset(1, 0, 0, 0, inset)
-                setLayerInset(2, inset, inset, inset, inset)
-                setLayerInset(3, inset, inset, inset, inset)
-                setLayerInset(4, inset, inset, inset, inset)
-                setLayerInset(5, 0, 0, 0, 0)
-            }
-            highlightAlpha = if (frosted) 24 else 42
-            edgeAlpha = if (frosted) 22 else 34
+            // 浅色只轻微向白靠拢同 Compose：向白 0.65 时中心成近白实板，
+            // 与外圈形成明显内框；0.30 保留主题色，背景渐变能透出来。
+            isLight -> blendWhite(bgColor, 0.30f)
+            else -> blendColor(bgColor, Color.BLACK, 0.10f)
         }
-
+        darkBase = !isLight
+        cachedHeight = -1
+        background = null
         if (Build.VERSION.SDK_INT >= 21) {
-            clipToOutline = true
+            // 预留阴影空间时不能 clipToOutline：它会把画在玻璃体外侧的
+            // 外阴影一起裁掉。子内容已被 padding 内缩，圆角外无内容。
+            clipToOutline = shadowInsetPx <= 0f
             outlineProvider = object : ViewOutlineProvider() {
                 override fun getOutline(view: View, outline: android.graphics.Outline) {
-                    outline.setRoundRect(0, 0, view.width, view.height, cornerRadiusPx)
+                    val left = if (shadowInsetPx > 0f) view.paddingLeft else 0
+                    val top = if (shadowInsetPx > 0f) view.paddingTop else 0
+                    val right = if (shadowInsetPx > 0f) view.paddingRight else 0
+                    val bottom = if (shadowInsetPx > 0f) view.paddingBottom else 0
+                    outline.setRoundRect(
+                        left, top, view.width - right, view.height - bottom,
+                        cornerRadiusPx,
+                    )
                 }
             }
         }
+        // 不用 elevation：半透底下系统阴影会透进卡内，在四边形成一圈
+        // 内框（真机作品卡内框主因）。外阴影改 onDraw 裁掉内侧只画外侧。
         elevation = 0f
         alpha = 1f
         invalidate()
     }
 
-    private fun roundedGradient(colors: IntArray, radius: Float): GradientDrawable =
-        GradientDrawable(GradientDrawable.Orientation.TOP_BOTTOM, colors).apply {
-            shape = GradientDrawable.RECTANGLE
-            cornerRadius = radius
-        }
+    private val shadowPaint = Paint(Paint.ANTI_ALIAS_FLAG).apply {
+        style = Paint.Style.STROKE
+    }
+    private val shadowPath = android.graphics.Path()
 
-    private fun createBorderColor(
-        customBorder: Int?,
-        themeSurface: Int,
-        themeAccent: Int,
-        effect: String,
-        configuredAlpha: Float,
-    ): Int {
-        val borderBase = customBorder ?: blend(themeSurface, themeAccent, 0.32f)
-        val strength = when (effect) {
-            SurfaceMaterialConfig.EFFECT_SOLID -> 0.42f
-            SurfaceMaterialConfig.EFFECT_FROSTED -> 0.72f
-            else -> 0.86f
+    override fun onDraw(canvas: Canvas) {
+        super.onDraw(canvas)
+        if (width == 0 || height == 0) return
+        // 全透明（嵌在外层玻璃里关底）时连阴影描边一起不画，避免残留内框。
+        if (bodyAlpha == 0) return
+        val radius = cornerRadiusPx
+        // 玻璃体 bounds：预留阴影空间时内缩到 padding 内，阴影画在外侧预留区。
+        val bodyLeft = if (shadowInsetPx > 0f) paddingLeft.toFloat() else 0f
+        val bodyTop = if (shadowInsetPx > 0f) paddingTop.toFloat() else 0f
+        val bodyRight = if (shadowInsetPx > 0f) (width - paddingRight).toFloat() else width.toFloat()
+        val bodyBottom = if (shadowInsetPx > 0f) (height - paddingBottom).toFloat() else height.toFloat()
+        drawOuterShadow(canvas, radius, bodyLeft, bodyTop, bodyRight, bodyBottom)
+        if (cachedHeight != height) {
+            cachedHeight = height
+            // 内外阴影玻璃：内层上下淡阴影（顶/底微暗、中间透），不再向白提亮。
+            val top = blendColor(bodyBase, Color.BLACK, if (darkBase) 0.18f else 0.03f)
+            val bottom = blendColor(bodyBase, Color.BLACK, if (darkBase) 0.14f else 0.025f)
+            fillPaint.shader = LinearGradient(
+                0f, bodyTop, 0f, bodyBottom,
+                intArrayOf(
+                    withAlpha(top, bodyAlpha),
+                    withAlpha(bodyBase, bodyAlpha),
+                    withAlpha(bodyBase, bodyAlpha),
+                    withAlpha(bottom, bodyAlpha),
+                ),
+                floatArrayOf(0f, 0.18f, 0.82f, 1f),
+                Shader.TileMode.CLAMP,
+            )
+            // 细描边上亮下淡，同 bounds 不内缩。
+            strokePaint.shader = LinearGradient(
+                0f, bodyTop, 0f, bodyBottom,
+                intArrayOf(
+                    // 描边调淡并与 Compose 对齐，避免勾出内框。
+                    Color.argb(if (darkBase) 71 else 46, 255, 255, 255),
+                    Color.argb(if (darkBase) 26 else 18, 255, 255, 255),
+                ),
+                null,
+                Shader.TileMode.CLAMP,
+            )
+            strokePaint.strokeWidth = resources.displayMetrics.density
         }
-        return withAlpha(
-            borderBase,
-            (Color.alpha(borderBase) * strength * configuredAlpha).roundToInt().coerceIn(0, 255),
-        )
+        drawRect.set(bodyLeft, bodyTop, bodyRight, bodyBottom)
+        canvas.drawRoundRect(drawRect, radius, radius, fillPaint)
+        // 描边中心对齐边缘内缩半个线宽，避免外溢裁切（非内层框）。
+        val inset = strokePaint.strokeWidth / 2f
+        drawRect.inset(inset, inset)
+        canvas.drawRoundRect(drawRect, radius, radius, strokePaint)
     }
 
-    /** Draw edge accents after children so full-bleed content cannot cover them. */
-    override fun dispatchDraw(canvas: Canvas) {
-        super.dispatchDraw(canvas)
-        if (width <= 0 || height <= 0 || (highlightAlpha == 0 && edgeAlpha == 0)) return
-
+    /** 外阴影只画卡片外侧：裁掉卡片内部，阴影不透进半透底形成内框。 */
+    private fun drawOuterShadow(
+        canvas: Canvas, radius: Float,
+        bodyLeft: Float, bodyTop: Float, bodyRight: Float, bodyBottom: Float,
+    ) {
+        if (Build.VERSION.SDK_INT < Build.VERSION_CODES.O) return
         val density = resources.displayMetrics.density
-        val halfStroke = density * 0.5f
-        surfaceRect.set(halfStroke, halfStroke, width.toFloat() - halfStroke, height.toFloat() - halfStroke)
-        if (edgeAlpha > 0) {
-            edgePaint.color = Color.argb(edgeAlpha, 0, 0, 0)
-            edgePaint.strokeWidth = density * 1.5f
-            canvas.drawRoundRect(
-                surfaceRect,
-                (cornerRadiusPx - density).coerceAtLeast(0f),
-                (cornerRadiusPx - density).coerceAtLeast(0f),
-                edgePaint,
+        val save = canvas.save()
+        shadowPath.reset()
+        shadowPath.addRoundRect(
+            bodyLeft, bodyTop, bodyRight, bodyBottom, radius, radius,
+            android.graphics.Path.Direction.CW,
+        )
+        canvas.clipOutPath(shadowPath)
+        // 多层扩散描边模拟柔阴影，略向下偏移做出立体感；静态绘制。
+        val layers = 4
+        for (i in layers downTo 1) {
+            val spread = i * density
+            shadowPaint.strokeWidth = 2f * density
+            shadowPaint.color = Color.argb(
+                ((if (darkBase) 20 else 12) * (layers - i + 1) / layers),
+                0, 0, 0,
             )
-        }
-        if (highlightAlpha > 0) {
-            highlightPaint.color = Color.argb(highlightAlpha, 255, 255, 255)
-            highlightPaint.strokeWidth = density
-            canvas.drawRoundRect(
-                surfaceRect,
-                (cornerRadiusPx - halfStroke).coerceAtLeast(0f),
-                (cornerRadiusPx - halfStroke).coerceAtLeast(0f),
-                highlightPaint,
+            drawRect.set(
+                bodyLeft - spread, bodyTop - spread + 2f * density,
+                bodyRight + spread, bodyBottom + spread + 2f * density,
             )
+            canvas.drawRoundRect(drawRect, radius + spread, radius + spread, shadowPaint)
         }
+        canvas.restoreToCount(save)
     }
 
-    private fun resolveThemeColor(attribute: Int, fallback: Int): Int {
-        val value = android.util.TypedValue()
-        return if (context.theme.resolveAttribute(attribute, value, true)) {
-            when {
-                value.resourceId != 0 -> runCatching {
-                    androidx.core.content.ContextCompat.getColor(context, value.resourceId)
-                }.getOrDefault(fallback)
-                value.type in android.util.TypedValue.TYPE_FIRST_COLOR_INT..android.util.TypedValue.TYPE_LAST_COLOR_INT ->
-                    value.data
-                else -> fallback
-            }
-        } else fallback
-    }
+    private fun blendWhite(color: Int, fraction: Float): Int =
+        blendColor(color, Color.WHITE, fraction)
 
-    private fun blend(from: Int, to: Int, fraction: Float): Int {
-        val amount = fraction.coerceIn(0f, 1f)
+    private fun blendColor(from: Int, to: Int, fraction: Float): Int {
+        fun mix(a: Int, b: Int) = (a + (b - a) * fraction).roundToInt().coerceIn(0, 255)
         return Color.rgb(
-            (Color.red(from) * (1f - amount) + Color.red(to) * amount).roundToInt(),
-            (Color.green(from) * (1f - amount) + Color.green(to) * amount).roundToInt(),
-            (Color.blue(from) * (1f - amount) + Color.blue(to) * amount).roundToInt(),
+            mix(Color.red(from), Color.red(to)),
+            mix(Color.green(from), Color.green(to)),
+            mix(Color.blue(from), Color.blue(to)),
         )
     }
 

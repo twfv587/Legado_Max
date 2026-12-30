@@ -214,7 +214,8 @@ data class NavigationBarConfig(
             isBuiltin = true,
             layoutMode = LAYOUT_STANDARD,
             effectMode = EFFECT_SOLID,
-            opacity = 30,
+            // 实色默认必须接近不透明：30% 时底栏近乎透明，文字压在滚动内容上看不清
+            opacity = 100,
             updatedAt = 0L,
         )
 
@@ -225,7 +226,7 @@ data class NavigationBarConfig(
             isBuiltin = true,
             layoutMode = LAYOUT_STANDARD,
             effectMode = EFFECT_SOLID,
-            opacity = 30,
+            opacity = 100,
             updatedAt = 0L,
         )
 

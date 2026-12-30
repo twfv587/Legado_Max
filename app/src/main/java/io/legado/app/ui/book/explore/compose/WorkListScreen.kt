@@ -10,6 +10,8 @@ import androidx.compose.ui.draw.clip
 import androidx.compose.foundation.shape.CircleShape
 import android.widget.ImageView
 import androidx.compose.foundation.background
+import androidx.compose.foundation.border
+import io.legado.app.ui.theme.GradientGlowCanvas
 import androidx.compose.foundation.clickable
 import androidx.compose.foundation.horizontalScroll
 import androidx.compose.foundation.layout.*
@@ -144,6 +146,9 @@ fun WorkListContent(
                 showFilter = controller.exploreFilterOptions.isNotEmpty() || selectKinds.isNotEmpty(),
                 showLayout = true,
                 showColumns = true,
+                sortActive = controller.selectedExploreSortKey != null,
+                filterActive = controller.selectedExploreFilters.isNotEmpty() ||
+                    selectedFilterValues.any { (k, v) -> v != defaultFilterValues[k].orEmpty() },
                 layout = when (controller.layoutMode) {
                     EXPLORE_LAYOUT_GRID -> UnifiedWorkLayout.GRID
                     EXPLORE_LAYOUT_POSTER -> UnifiedWorkLayout.POSTER
@@ -158,13 +163,26 @@ fun WorkListContent(
                 },
                 trailingContent = {
                     if (onPagePick != null) {
-                        TextButton(
-                            onClick = {
-                                pageDraft = controller.currentPage.toString()
-                                showPageSheet = true
-                            },
-                            contentPadding = PaddingValues(horizontal = 4.dp),
-                        ) { Text("第 ${controller.currentPage} 页") }
+                        val pageShape = RoundedCornerShape(999.dp)
+                        Box(
+                            modifier = Modifier.height(40.dp)
+                                .clip(pageShape)
+                                .background(MaterialTheme.colorScheme.surface.copy(alpha = 0.55f), pageShape)
+                                .border(1.dp, Color.White.copy(alpha = 0.55f), pageShape)
+                                .clickable {
+                                    pageDraft = controller.currentPage.toString()
+                                    showPageSheet = true
+                                }
+                                .padding(horizontal = 14.dp),
+                            contentAlignment = Alignment.Center,
+                        ) {
+                            Text(
+                                "第 ${controller.currentPage} 页",
+                                style = MaterialTheme.typography.labelLarge,
+                                color = MaterialTheme.colorScheme.primary,
+                                fontWeight = FontWeight.SemiBold,
+                            )
+                        }
                     }
                 },
             )
@@ -207,17 +225,7 @@ fun WorkListContent(
     }
 
     if (showSortDialog) {
-        ModalBottomSheet(
-            onDismissRequest = { showSortDialog = false },
-            sheetState = rememberModalBottomSheetState(skipPartiallyExpanded = true),
-            containerColor = MaterialTheme.colorScheme.surface,
-            dragHandle = { BottomSheetDefaults.DragHandle() },
-        ) {
-            Column(
-                Modifier.fillMaxWidth().navigationBarsPadding()
-                    .padding(start = 20.dp, end = 20.dp, bottom = 24.dp),
-                verticalArrangement = Arrangement.spacedBy(12.dp),
-            ) {
+        UnifiedGlassSheet(onDismiss = { showSortDialog = false }) {
                 Text("作品排序", style = MaterialTheme.typography.titleLarge, fontWeight = FontWeight.Bold)
                 Text(
                     "排序方式由当前书源提供，选择后重新请求作品列表。",
@@ -229,7 +237,7 @@ fun WorkListContent(
                     horizontalArrangement = Arrangement.spacedBy(8.dp),
                     verticalArrangement = Arrangement.spacedBy(8.dp),
                 ) {
-                    FilterChip(
+                    UnifiedGlassFilterChip(
                         selected = controller.selectedExploreSortKey == null,
                         onClick = {
                             controller.applyExploreQuery(null, controller.selectedExploreFilters)
@@ -238,7 +246,7 @@ fun WorkListContent(
                         label = { Text("网站默认") },
                     )
                     controller.exploreSortOptions.forEach { option ->
-                        FilterChip(
+                        UnifiedGlassFilterChip(
                             selected = controller.selectedExploreSortKey == option.key,
                             onClick = {
                                 controller.applyExploreQuery(option.key, controller.selectedExploreFilters)
@@ -252,7 +260,6 @@ fun WorkListContent(
                     onClick = { showSortDialog = false },
                     modifier = Modifier.align(Alignment.End),
                 ) { Text("关闭") }
-            }
         }
     }
 
@@ -293,7 +300,7 @@ fun WorkListContent(
                                         val isAll = value == "所有" || value == "全部"
                                         val selected = if (isMultiSelect) value in selectedSet
                                             else if (isAll) current.isBlank() else value == current
-                                        FilterChip(
+                                        UnifiedGlassFilterChip(
                                             selected = selected,
                                             onClick = {
                                                 if (isAll) {
@@ -338,7 +345,7 @@ fun WorkListContent(
                                     horizontalArrangement = Arrangement.spacedBy(7.dp),
                                     verticalArrangement = Arrangement.spacedBy(6.dp),
                                 ) {
-                                    FilterChip(
+                                    UnifiedGlassFilterChip(
                                         selected = current == defaultFilterValues[kind.title].orEmpty(),
                                         onClick = {
                                             draftValues = draftValues + (
@@ -349,7 +356,7 @@ fun WorkListContent(
                                     )
                                     options.forEach { option ->
                                         val selected = if (isMultiSelect) option in selectedSet else option == current
-                                        FilterChip(
+                                        UnifiedGlassFilterChip(
                                             selected = selected,
                                             onClick = {
                                                 if (isMultiSelect) {
@@ -421,17 +428,7 @@ fun WorkListContent(
         )
     }
     if (onPagePick != null && showPageSheet) {
-        ModalBottomSheet(
-            onDismissRequest = { showPageSheet = false },
-            sheetState = rememberModalBottomSheetState(skipPartiallyExpanded = true),
-            containerColor = MaterialTheme.colorScheme.surface,
-            dragHandle = { BottomSheetDefaults.DragHandle() },
-        ) {
-            Column(
-                Modifier.fillMaxWidth().navigationBarsPadding()
-                    .padding(horizontal = 20.dp).padding(bottom = 24.dp),
-                verticalArrangement = Arrangement.spacedBy(12.dp),
-            ) {
+        UnifiedGlassSheet(onDismiss = { showPageSheet = false }) {
                 Text("跳转页数", style = MaterialTheme.typography.titleLarge, fontWeight = FontWeight.Bold)
                 Text(
                     "当前第 ${controller.currentPage} 页",
@@ -459,7 +456,6 @@ fun WorkListContent(
                         },
                     ) { Text("跳转") }
                 }
-            }
         }
     }
 }
@@ -519,13 +515,13 @@ private fun ProfileDirectoryList(
                             horizontalArrangement = Arrangement.spacedBy(7.dp),
                             verticalArrangement = Arrangement.spacedBy(6.dp),
                         ) {
-                            FilterChip(
+                            UnifiedGlassFilterChip(
                                 selected = currentValues.isEmpty(),
                                 onClick = { draftSelected = draftSelected - filter.key },
                                 label = { Text("全部") },
                             )
                             filter.values.forEach { value ->
-                                FilterChip(
+                                UnifiedGlassFilterChip(
                                     selected = value in currentValues,
                                     onClick = {
                                         val next = if (multi) {
@@ -910,20 +906,20 @@ fun WorkListScreen(
                     IconButton(onClick = { controller.refreshCurrent() }) { Icon(Icons.Default.Refresh, contentDescription = "刷新") }
                     Box {
                         IconButton(onClick = { showMore = true }) { Text("⋮") }
-                        DropdownMenu(expanded = showMore, onDismissRequest = { showMore = false }) {
+                        UnifiedGlassDropdownMenu(expanded = showMore, onDismissRequest = { showMore = false }) {
                             if (!controller.isProfileDirectory) {
-                                DropdownMenuItem(text = { Text("添加当前页全部作品到书架") }, onClick = { showMore = false; actions.onAddAllToShelfClick() })
+                                UnifiedGlassDropdownMenuItem(text = "添加当前页全部作品到书架", onClick = { showMore = false; actions.onAddAllToShelfClick() })
                             }
-                            DropdownMenuItem(
-                                text = { Text("跳转当前URL") },
+                            UnifiedGlassDropdownMenuItem(
+                                text = "跳转当前URL",
                                 onClick = { showMore = false; onOpenCurrentAddress() },
                             )
                             if (!controller.isProfileDirectory) {
-                                DropdownMenuItem(text = { Text("切换布局") }, onClick = { showMore = false; controller.switchLayout() })
+                                UnifiedGlassDropdownMenuItem(text = "切换布局", onClick = { showMore = false; controller.switchLayout() })
                             }
                             if (controller.isProfileDirectory || controller.layoutMode == EXPLORE_LAYOUT_GRID) {
-                                DropdownMenuItem(
-                                    text = { Text(if (controller.isProfileDirectory) "调整目录列数" else "调整网格列数") },
+                                UnifiedGlassDropdownMenuItem(
+                                    text = if (controller.isProfileDirectory) "调整目录列数" else "调整网格列数",
                                     onClick = {
                                         showMore = false
                                         columnDraft = controller.effectiveColumnCount()
@@ -932,7 +928,7 @@ fun WorkListScreen(
                                 )
                             }
                             if (!controller.isProfileDirectory) {
-                                DropdownMenuItem(text = { Text("屏蔽规则") }, onClick = { showMore = false; actions.onShowBlockRuleClick() })
+                                UnifiedGlassDropdownMenuItem(text = "屏蔽规则", onClick = { showMore = false; actions.onShowBlockRuleClick() })
                             }
                         }
                     }
@@ -987,27 +983,36 @@ fun WorkListScreen(
                         indication = null,
                     ) { showCategoryDialog = false },
             ) {
-                val categoryShape = RoundedCornerShape(topEnd = 16.dp, bottomEnd = 16.dp)
-                Column(
+                val categoryShape = RoundedCornerShape(topEnd = 22.dp, bottomEnd = 22.dp)
+                Box(
                     Modifier.align(Alignment.CenterStart)
                         .widthIn(max = 308.dp)
                         .fillMaxWidth()
                         .fillMaxHeight()
                         .shadow(14.dp, categoryShape)
-                        .background(MaterialTheme.colorScheme.surfaceContainerHigh, categoryShape)
+                        .clip(categoryShape)
+                        .background(MaterialTheme.colorScheme.surface.copy(alpha = 0.88f), categoryShape)
+                        .border(1.dp, Color.White.copy(alpha = 0.45f), categoryShape)
                         .clickable(
                             interactionSource = remember { androidx.compose.foundation.interaction.MutableInteractionSource() },
                             indication = null,
                         ) { },
                 ) {
+                    GradientGlowCanvas(Modifier.fillMaxSize())
+                    Column(Modifier.fillMaxSize()) {
                     Row(
                         Modifier.fillMaxWidth().statusBarsPadding().padding(horizontal = 18.dp, vertical = 12.dp),
                         verticalAlignment = Alignment.CenterVertically,
                     ) {
                         Text("网站分类", fontSize = 18.sp, fontWeight = FontWeight.Bold, color = MaterialTheme.colorScheme.onSurface)
                         Spacer(Modifier.weight(1f))
-                        IconButton(onClick = { showCategoryDialog = false }) {
-                            Icon(Icons.Default.Close, contentDescription = "关闭", tint = MaterialTheme.colorScheme.onSurfaceVariant)
+                        IconButton(
+                            onClick = { showCategoryDialog = false },
+                            modifier = Modifier.size(34.dp)
+                                .background(MaterialTheme.colorScheme.surface.copy(alpha = 0.55f), RoundedCornerShape(999.dp))
+                                .border(1.dp, Color.White.copy(alpha = 0.55f), RoundedCornerShape(999.dp)),
+                        ) {
+                            Icon(Icons.Default.Close, contentDescription = "关闭", tint = MaterialTheme.colorScheme.onSurfaceVariant, modifier = Modifier.size(18.dp))
                         }
                     }
                     if (sourceKindsLoading && sourceKinds.isEmpty()) {
@@ -1032,6 +1037,7 @@ fun WorkListScreen(
                         if (!sourceKindsLoading && sourceKindsError == null && controller.kinds.isEmpty()) {
                             Text("当前书源没有可用的发现分类", color = MaterialTheme.colorScheme.onSurfaceVariant, fontSize = 13.sp)
                         }
+                    }
                     }
                 }
             }

@@ -13,6 +13,7 @@ import androidx.compose.ui.res.stringResource
 import androidx.compose.ui.text.SpanStyle
 import androidx.compose.ui.text.buildAnnotatedString
 import androidx.compose.ui.text.withStyle
+import androidx.compose.ui.unit.dp
 import io.legado.app.R
 import io.legado.app.help.storage.ValidationResult
 
@@ -52,8 +53,10 @@ fun ValidationErrorDetailDialog(
     AlertDialog(
         modifier = Modifier.eInkGrayscale(),
         onDismissRequest = onDismiss,
-        containerColor = MaterialTheme.colorScheme.surface,
-        shape = MaterialTheme.shapes.medium,
+        // 一层假玻璃底：半透明 surface + 无 tonal 叠色，避免内层白框重影
+        containerColor = MaterialTheme.colorScheme.surface.copy(alpha = 0.88f),
+        tonalElevation = 0.dp,
+        shape = MaterialTheme.shapes.extraLarge,
         title = {
             Text(text = result.fileName)
         },

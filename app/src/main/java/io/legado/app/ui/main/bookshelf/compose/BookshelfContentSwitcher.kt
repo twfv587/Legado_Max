@@ -5,8 +5,8 @@ import androidx.compose.foundation.border
 import androidx.compose.foundation.clickable
 import androidx.compose.foundation.layout.Box
 import androidx.compose.foundation.layout.Row
-import androidx.compose.foundation.layout.fillMaxWidth
 import androidx.compose.foundation.layout.padding
+import androidx.compose.foundation.layout.wrapContentWidth
 import androidx.compose.foundation.shape.RoundedCornerShape
 import androidx.compose.material3.MaterialTheme
 import androidx.compose.material3.Text
@@ -33,10 +33,12 @@ fun BookshelfContentSwitcher(
         MaterialTheme.colorScheme.surfaceVariant
     }
     Row(
+        // ComposeView 在 XML 里 match_parent 会给根节点精确宽度约束，
+        // 不 wrap 的话背景条拉满整行、看起来像分段条；强制自适应左对齐。
         modifier = modifier
-            .fillMaxWidth()
+            .wrapContentWidth(Alignment.Start)
             .padding(horizontal = 16.dp, vertical = 6.dp)
-            .clip(RoundedCornerShape(12.dp))
+            .clip(RoundedCornerShape(999.dp))
             .then(
                 if (isBlackGold) Modifier.background(
                     Brush.linearGradient(
@@ -51,7 +53,7 @@ fun BookshelfContentSwitcher(
                 if (isBlackGold) Modifier.border(
                     width = 0.75.dp,
                     color = MaterialTheme.colorScheme.primary.copy(alpha = 0.24f),
-                    shape = RoundedCornerShape(12.dp),
+                    shape = RoundedCornerShape(999.dp),
                 ) else Modifier
             )
             .padding(3.dp),
@@ -59,14 +61,14 @@ fun BookshelfContentSwitcher(
         SwitchItem(
             text = "作品",
             selected = !showProfiles,
-            modifier = Modifier.weight(1f),
+            modifier = Modifier,
             onClick = { onSelect(false) },
             isBlackGold = isBlackGold,
         )
         SwitchItem(
             text = "人物",
             selected = showProfiles,
-            modifier = Modifier.weight(1f),
+            modifier = Modifier,
             onClick = { onSelect(true) },
             isBlackGold = isBlackGold,
         )
@@ -83,7 +85,7 @@ private fun SwitchItem(
 ) {
     Box(
         modifier = modifier
-            .clip(RoundedCornerShape(9.dp))
+            .clip(RoundedCornerShape(999.dp))
             .background(
                 if (selected) MaterialTheme.colorScheme.primary
                 else if (isBlackGold) MaterialTheme.colorScheme.surfaceContainerLow
@@ -93,11 +95,11 @@ private fun SwitchItem(
                 if (selected && isBlackGold) Modifier.border(
                     width = 0.75.dp,
                     color = MaterialTheme.colorScheme.primary.copy(alpha = 0.56f),
-                    shape = RoundedCornerShape(9.dp),
+                    shape = RoundedCornerShape(999.dp),
                 ) else Modifier
             )
             .clickable(onClick = onClick)
-            .padding(vertical = 9.dp),
+            .padding(horizontal = 20.dp, vertical = 8.dp),
         contentAlignment = Alignment.Center,
     ) {
         Text(

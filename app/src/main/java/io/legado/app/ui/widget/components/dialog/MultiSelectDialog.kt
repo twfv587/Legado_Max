@@ -95,13 +95,11 @@ fun MultiSelectDialogContent(
     ) {
         // 弹层是独立窗口，页面那层灰阶罩不到，这里再贴一次
         BoxWithConstraints(Modifier.fillMaxWidth().eInkGrayscale()) {
-            Surface(
+            AppGlassSurface(
                 modifier = Modifier
                     .fillMaxWidth()
                     .wrapContentHeight()
                     .heightIn(max = maxHeight * 0.92f),
-                shape = MaterialTheme.shapes.large,
-                color = cardColor,
             ) {
                 Column(
                     modifier = Modifier.fillMaxWidth(),
@@ -110,7 +108,7 @@ fun MultiSelectDialogContent(
                     Row(
                         modifier = Modifier
                             .fillMaxWidth()
-                            .background(topBarColor)
+                            .background(androidx.compose.ui.graphics.Color.Transparent)
                             .padding(horizontal = 20.dp, vertical = 16.dp),
                         horizontalArrangement = Arrangement.SpaceBetween,
                         verticalAlignment = Alignment.Top,

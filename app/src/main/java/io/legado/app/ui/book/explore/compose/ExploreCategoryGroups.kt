@@ -100,53 +100,47 @@ internal fun ExploreCategoryGroups(
                 )
             } else {
                 val expanded = group.id in expandedGroupIds
-                Surface(
-                    modifier = Modifier.fillMaxWidth(),
-                    color = MaterialTheme.colorScheme.surfaceContainerLow,
-                    shape = RoundedCornerShape(10.dp),
-                    border = androidx.compose.foundation.BorderStroke(1.dp, MaterialTheme.colorScheme.outlineVariant),
-                ) {
-                    Column {
-                        Row(
-                            modifier = Modifier
-                                .fillMaxWidth()
-                                .clickable {
-                                    expandedGroupIds = if (expanded) {
-                                        expandedGroupIds - group.id
-                                    } else {
-                                        expandedGroupIds + group.id
-                                    }
+                // 分组不再套容器底/描边，避免与芯片半透底叠成双层白框；只留标题行+芯片一层
+                Column(modifier = Modifier.fillMaxWidth()) {
+                    Row(
+                        modifier = Modifier
+                            .fillMaxWidth()
+                            .clickable {
+                                expandedGroupIds = if (expanded) {
+                                    expandedGroupIds - group.id
+                                } else {
+                                    expandedGroupIds + group.id
                                 }
-                                .padding(horizontal = 12.dp, vertical = 10.dp),
-                            verticalAlignment = Alignment.CenterVertically,
-                        ) {
-                            Text(
-                                text = group.title,
-                                modifier = Modifier.weight(1f),
-                                style = MaterialTheme.typography.titleSmall,
-                                color = MaterialTheme.colorScheme.onSurface,
-                                maxLines = 1,
-                                overflow = TextOverflow.Ellipsis,
-                            )
-                            Text(
-                                text = group.entries.size.toString(),
-                                style = MaterialTheme.typography.labelSmall,
-                                color = MaterialTheme.colorScheme.onSurfaceVariant,
-                            )
-                            Icon(
-                                imageVector = if (expanded) Icons.Default.ExpandLess else Icons.Default.ExpandMore,
-                                contentDescription = null,
-                                tint = MaterialTheme.colorScheme.onSurfaceVariant,
-                            )
-                        }
-                        if (expanded) {
-                            CategoryChips(
-                                entries = group.entries,
-                                selectedIndex = selectedIndex,
-                                onCategorySelected = onCategorySelected,
-                                modifier = Modifier.padding(start = 10.dp, end = 10.dp, bottom = 9.dp),
-                            )
-                        }
+                            }
+                            .padding(horizontal = 12.dp, vertical = 10.dp),
+                        verticalAlignment = Alignment.CenterVertically,
+                    ) {
+                        Text(
+                            text = group.title,
+                            modifier = Modifier.weight(1f),
+                            style = MaterialTheme.typography.titleSmall,
+                            color = MaterialTheme.colorScheme.onSurface,
+                            maxLines = 1,
+                            overflow = TextOverflow.Ellipsis,
+                        )
+                        Text(
+                            text = group.entries.size.toString(),
+                            style = MaterialTheme.typography.labelSmall,
+                            color = MaterialTheme.colorScheme.onSurfaceVariant,
+                        )
+                        Icon(
+                            imageVector = if (expanded) Icons.Default.ExpandLess else Icons.Default.ExpandMore,
+                            contentDescription = null,
+                            tint = MaterialTheme.colorScheme.onSurfaceVariant,
+                        )
+                    }
+                    if (expanded) {
+                        CategoryChips(
+                            entries = group.entries,
+                            selectedIndex = selectedIndex,
+                            onCategorySelected = onCategorySelected,
+                            modifier = Modifier.padding(start = 12.dp, end = 12.dp, bottom = 9.dp),
+                        )
                     }
                 }
             }
@@ -163,7 +157,14 @@ fun UnifiedExploreCategoryChip(
     Surface(
         onClick = onClick,
         shape = RoundedCornerShape(999.dp),
-        color = if (selected) MaterialTheme.colorScheme.primary else MaterialTheme.colorScheme.surfaceContainerHigh,
+        // 选中用主题强调色（primary 跟随主题 accent），不写死颜色
+        color = if (selected) {
+            MaterialTheme.colorScheme.primary
+        } else {
+            MaterialTheme.colorScheme.surface.copy(alpha = 0.45f)
+        },
+        // 只留一层半透底（选中为 primary 实色）：去白描边与阴影，避免与页面底叠成双层白框
+        border = null,
         tonalElevation = 0.dp,
         shadowElevation = 0.dp,
     ) {

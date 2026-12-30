@@ -35,8 +35,6 @@ import androidx.compose.material.icons.filled.Search
 import androidx.compose.material.icons.filled.Close
 import androidx.compose.material.icons.filled.ExpandLess
 import androidx.compose.material.icons.filled.ExpandMore
-import androidx.compose.material3.DropdownMenu
-import androidx.compose.material3.DropdownMenuItem
 import androidx.compose.material3.Icon
 import androidx.compose.material3.IconButton
 import androidx.compose.material3.MaterialTheme
@@ -69,7 +67,11 @@ import io.legado.app.ui.book.explore.compose.ExploreShowActions
 import io.legado.app.ui.book.explore.compose.ExploreShowController
 import io.legado.app.ui.book.explore.compose.WorkListContent
 import io.legado.app.ui.book.explore.compose.UnifiedExploreCategoryChip
+import io.legado.app.ui.book.explore.compose.UnifiedGlassDropdownMenu
+import io.legado.app.ui.book.explore.compose.UnifiedGlassDropdownMenuItem
 import io.legado.app.ui.theme.AppDimens
+import io.legado.app.ui.theme.GradientGlowCanvas
+import androidx.compose.ui.draw.clip
 import io.legado.app.ui.theme.pageTopBarBackground
 import io.legado.app.ui.theme.pageTopBarColors
 import io.legado.app.ui.widget.components.dialog.AppSearchableChoiceDialog
@@ -292,7 +294,7 @@ fun ModernExploreContent(
 
     if (showCategoryDialog) {
         var categoryQuery by remember { mutableStateOf("") }
-        val drawerShape = RoundedCornerShape(topEnd = 16.dp, bottomEnd = 16.dp)
+        val drawerShape = RoundedCornerShape(topEnd = 22.dp, bottomEnd = 22.dp)
         Dialog(
             onDismissRequest = { showCategoryDialog = false },
             properties = DialogProperties(
@@ -308,18 +310,22 @@ fun ModernExploreContent(
                         indication = null,
                     ) { showCategoryDialog = false },
             ) {
-                Column(
+                Box(
                     Modifier.align(Alignment.CenterStart)
                         .widthIn(max = 308.dp)
                         .fillMaxWidth()
                         .fillMaxHeight()
                         .shadow(14.dp, drawerShape)
-                        .background(MaterialTheme.colorScheme.surfaceContainerHigh, drawerShape)
+                        .clip(drawerShape)
+                        .background(MaterialTheme.colorScheme.surface.copy(alpha = 0.88f), drawerShape)
+                        .border(1.dp, Color.White.copy(alpha = 0.45f), drawerShape)
                         .clickable(
                             interactionSource = remember { androidx.compose.foundation.interaction.MutableInteractionSource() },
                             indication = null,
                         ) { },
                 ) {
+                    GradientGlowCanvas(Modifier.fillMaxSize())
+                    Column(Modifier.fillMaxSize()) {
                     Row(
                         Modifier.fillMaxWidth()
                             .statusBarsPadding()
@@ -333,8 +339,13 @@ fun ModernExploreContent(
                             color = MaterialTheme.colorScheme.onSurface,
                         )
                         androidx.compose.foundation.layout.Spacer(Modifier.weight(1f))
-                        IconButton(onClick = { showCategoryDialog = false }) {
-                            Icon(Icons.Default.Close, contentDescription = "关闭", tint = MaterialTheme.colorScheme.onSurfaceVariant)
+                        IconButton(
+                            onClick = { showCategoryDialog = false },
+                            modifier = Modifier.size(34.dp)
+                                .background(MaterialTheme.colorScheme.surface.copy(alpha = 0.55f), RoundedCornerShape(999.dp))
+                                .border(1.dp, Color.White.copy(alpha = 0.55f), RoundedCornerShape(999.dp)),
+                        ) {
+                            Icon(Icons.Default.Close, contentDescription = "关闭", tint = MaterialTheme.colorScheme.onSurfaceVariant, modifier = Modifier.size(18.dp))
                         }
                     }
                     OutlinedTextField(
@@ -342,6 +353,13 @@ fun ModernExploreContent(
                         onValueChange = { categoryQuery = it },
                         modifier = Modifier.fillMaxWidth().padding(horizontal = 14.dp),
                         singleLine = true,
+                        shape = RoundedCornerShape(999.dp),
+                        colors = androidx.compose.material3.OutlinedTextFieldDefaults.colors(
+                            focusedContainerColor = MaterialTheme.colorScheme.surface.copy(alpha = 0.55f),
+                            unfocusedContainerColor = MaterialTheme.colorScheme.surface.copy(alpha = 0.55f),
+                            focusedBorderColor = MaterialTheme.colorScheme.primary,
+                            unfocusedBorderColor = Color.White.copy(alpha = 0.55f),
+                        ),
                         placeholder = { Text("搜索当前书源内容") },
                         keyboardOptions = androidx.compose.foundation.text.KeyboardOptions(
                             imeAction = androidx.compose.ui.text.input.ImeAction.Search,
@@ -379,10 +397,9 @@ fun ModernExploreContent(
                         categoryGroups.forEach { (groupName, items) ->
                             if (items.isNotEmpty()) {
                                 val expanded = groupName in expandedCategoryGroups
-                                Column(
-                                    modifier = Modifier.fillMaxWidth()
-                                        .background(MaterialTheme.colorScheme.surfaceContainerLow, RoundedCornerShape(16.dp)),
-                                ) {
+                                // 分组不再自带半透底+白描边：抽屉已是一层玻璃，内层只留标题与芯片，
+                                // 避免抽屉底、分组底、芯片底三层叠出内层白框。
+                                Column(modifier = Modifier.fillMaxWidth()) {
                                     Row(
                                         modifier = Modifier.fillMaxWidth()
                                             .clickable {
@@ -441,10 +458,8 @@ fun ModernExploreContent(
                             }
                         }
                         if (visibleLegacyCategories.isNotEmpty()) {
-                            Column(
-                                modifier = Modifier.fillMaxWidth()
-                                    .background(MaterialTheme.colorScheme.surfaceContainerLow, RoundedCornerShape(16.dp)),
-                            ) {
+                            // 同上：分组去内层底，只留抽屉一层玻璃 + 芯片自身底。
+                            Column(modifier = Modifier.fillMaxWidth()) {
                                 Row(
                                     modifier = Modifier.fillMaxWidth()
                                         .clickable { legacyCategoriesExpanded = !legacyCategoriesExpanded }
@@ -494,6 +509,7 @@ fun ModernExploreContent(
                         if (!kindsState.loading && categoryGroups.isEmpty() && visibleLegacyCategories.isEmpty()) {
                             Text("当前书源没有可用的发现分类", color = MaterialTheme.colorScheme.onSurfaceVariant, fontSize = 13.sp)
                         }
+                    }
                     }
                 }
             }
@@ -599,36 +615,36 @@ private fun ModernExploreHeader(
                     tint = topBarColors.contentColor,
                 )
             }
-            DropdownMenu(
+            UnifiedGlassDropdownMenu(
                 modifier = Modifier.eInkGrayscale(),
                 expanded = showMoreMenu,
                 onDismissRequest = { showMoreMenu = false },
             ) {
                 if (hasSettings) {
-                    DropdownMenuItem(text = { Text(stringResource(R.string.setting)) }, onClick = {
+                    UnifiedGlassDropdownMenuItem(text = stringResource(R.string.setting), onClick = {
                         showMoreMenu = false
                         onOpenSettings()
                     })
                 }
-                DropdownMenuItem(text = { Text(stringResource(R.string.refresh)) }, onClick = {
+                UnifiedGlassDropdownMenuItem(text = stringResource(R.string.refresh), onClick = {
                     showMoreMenu = false; onRefreshSource()
                 })
-                DropdownMenuItem(text = { Text("跳转当前URL") }, onClick = {
+                UnifiedGlassDropdownMenuItem(text = "跳转当前URL", onClick = {
                     showMoreMenu = false; onViewCurrentAddress()
                 })
-                if (hasLoginUrl) DropdownMenuItem(text = { Text(stringResource(R.string.login)) }, onClick = {
+                if (hasLoginUrl) UnifiedGlassDropdownMenuItem(text = stringResource(R.string.login), onClick = {
                     showMoreMenu = false; onLogin()
                 })
-                DropdownMenuItem(text = { Text(stringResource(R.string.add_all_to_shelf)) }, onClick = {
+                UnifiedGlassDropdownMenuItem(text = stringResource(R.string.add_all_to_shelf), onClick = {
                     showMoreMenu = false; actions.onAddAllToShelfClick()
                 })
-                DropdownMenuItem(text = { Text(stringResource(R.string.explore_block_rule)) }, onClick = {
+                UnifiedGlassDropdownMenuItem(text = stringResource(R.string.explore_block_rule), onClick = {
                     showMoreMenu = false; actions.onShowBlockRuleClick()
                 })
-                DropdownMenuItem(text = { Text(stringResource(R.string.edit)) }, onClick = {
+                UnifiedGlassDropdownMenuItem(text = stringResource(R.string.edit), onClick = {
                     showMoreMenu = false; onEditSource()
                 })
-                DropdownMenuItem(text = { Text(stringResource(R.string.switch_to_old_explore)) }, onClick = {
+                UnifiedGlassDropdownMenuItem(text = stringResource(R.string.switch_to_old_explore), onClick = {
                     showMoreMenu = false; onSwitchLegacy()
                 })
             }
@@ -672,6 +688,8 @@ private fun ModernExploreSettingsSheet(
     }
 
     AlertDialog(
+        containerColor = MaterialTheme.colorScheme.surface.copy(alpha = 0.88f),
+        tonalElevation = 0.dp,
         modifier = Modifier.eInkGrayscale(),
         onDismissRequest = { dismissWithRefresh() },
         title = { Text(text = stringResource(R.string.setting)) },

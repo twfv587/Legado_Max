@@ -53,6 +53,9 @@
         <item name="actionOverflowMenuStyle">@style/Style.PopupMenu</item>
         <item name="android:itemTextAppearance">@style/Style.MenuItemText</item>
         <item name="android:popupMenuStyle">@style/Style.PopupMenu</item>
+        <!-- 下拉菜单 ListView 不带底，只留 PopupWindow decor 一层玻璃，避免内层白框 -->
+        <item name="dropDownListViewStyle">@style/Style.DropDownListView</item>
+        <item name="android:dropDownListViewStyle">@style/Style.DropDownListView</item>
         <item name="alertDialogTheme">@style/AppTheme.AlertDialog</item>
         <item name="android:statusBarColor">@color/transparent</item>
         <item name="android:windowDrawsSystemBarBackgrounds">true</item>
@@ -66,18 +69,34 @@
         <item name="colorAccent">@color/md_grey_50</item>
     </style>
 
+    <!-- 浅色弹出层：必须挂 popupMenuStyle，否则 Toolbar 溢出菜单走 AppCompat 默认白板直角 -->
     <style name="AppTheme.PopupOverlay" parent="ThemeOverlay.AppCompat.Light">
         <item name="overlapAnchor">false</item>
-        <item name="colorAccent">@color/md_grey_900</item>
+        <item name="colorAccent">@color/accent</item>
+        <!-- 假玻璃底直接挂在弹出层主题上：PopupWindow 先读主题里的 popupBackground，
+             不必只靠 actionOverflowMenuStyle 的嵌套样式传递 -->
+        <item name="android:popupBackground">@drawable/bg_popup_menu</item>
+        <item name="android:popupElevation">12dp</item>
+        <!-- Toolbar 溢出菜单实际走 actionOverflowMenuStyle，只挂 popupMenuStyle 不生效 -->
+        <item name="actionOverflowMenuStyle">@style/Style.PopupMenu</item>
+        <item name="popupMenuStyle">@style/Style.PopupMenu</item>
+        <item name="android:popupMenuStyle">@style/Style.PopupMenu</item>
+        <item name="android:itemTextAppearance">@style/Style.MenuItemText</item>
+        <item name="android:listPreferredItemHeightSmall">44dp</item>
     </style>
 
     <!-- 黑金主题专用弹出层：深色文字/图标体系与香槟金控件强调色。 -->
     <style name="AppTheme.PopupOverlay.BlackGold" parent="ThemeOverlay.AppCompat.Dark">
         <item name="overlapAnchor">false</item>
         <item name="colorAccent">#FFD7B477</item>
+        <item name="android:popupBackground">@drawable/bg_popup_menu_black_gold</item>
+        <item name="android:popupElevation">12dp</item>
+        <!-- 此前漏挂 actionOverflowMenuStyle：黑金下 Toolbar 溢出菜单走不到黑金样式 -->
+        <item name="actionOverflowMenuStyle">@style/Style.PopupMenu.BlackGold</item>
         <item name="popupMenuStyle">@style/Style.PopupMenu.BlackGold</item>
         <item name="android:popupMenuStyle">@style/Style.PopupMenu.BlackGold</item>
         <item name="android:itemTextAppearance">@style/Style.MenuItemText.BlackGold</item>
+        <item name="android:listPreferredItemHeightSmall">44dp</item>
     </style>
 
     <!-- 书架布局配置专用 Spinner：继承当前 Activity 主题的强调色，保留原 14sp 字号。 -->
@@ -94,6 +113,16 @@
 
     <style name="Style.NavigationView" parent="android:Widget">
         <item name="android:listPreferredItemHeightSmall">44dp</item>
+    </style>
+
+    <!-- 底栏文字：选中/未选中同字号，避免选中时字号变大挤压裁切 -->
+    <style name="Style.BottomNavText.Active" parent="@android:style/TextAppearance.Widget.IconMenu.Item">
+        <item name="android:textSize">12sp</item>
+        <item name="android:textStyle">bold</item>
+    </style>
+
+    <style name="Style.BottomNavText.Inactive" parent="@android:style/TextAppearance.Widget.IconMenu.Item">
+        <item name="android:textSize">12sp</item>
     </style>
 
     <style name="Style.Toolbar.NoPadding" parent="Base.Widget.AppCompat.Toolbar">
@@ -116,12 +145,27 @@
         <item name="android:windowBackground">@drawable/bg_popup_menu</item>
     </style>
 
+    <!-- 下拉菜单列表透明底：玻璃只画在 PopupWindow decor 一层 -->
+    <style name="Style.DropDownListView" parent="Widget.AppCompat.ListView.DropDown">
+        <item name="android:background">@android:color/transparent</item>
+        <item name="android:cacheColorHint">@android:color/transparent</item>
+        <item name="android:divider">@android:color/transparent</item>
+        <item name="android:dividerHeight">0dp</item>
+    </style>
+
+    <!-- 溢出菜单假玻璃：半透明圆角底 + 紧凑行高，宽度随内容自适应 -->
     <style name="Style.PopupMenu" parent="Widget.AppCompat.PopupMenu">
         <item name="android:popupBackground">@drawable/bg_popup_menu</item>
+        <item name="android:popupElevation">12dp</item>
+        <item name="android:dropDownVerticalOffset">4dp</item>
+        <item name="android:dropDownHorizontalOffset">-4dp</item>
     </style>
 
     <style name="Style.PopupMenu.BlackGold" parent="Widget.AppCompat.PopupMenu">
         <item name="android:popupBackground">@drawable/bg_popup_menu_black_gold</item>
+        <item name="android:popupElevation">12dp</item>
+        <item name="android:dropDownVerticalOffset">4dp</item>
+        <item name="android:dropDownHorizontalOffset">-4dp</item>
     </style>
 
 
@@ -142,9 +186,14 @@
     <style name="AppTheme.PopupOverlay.Dark" parent="ThemeOverlay.AppCompat.Dark">
         <item name="overlapAnchor">false</item>
         <item name="colorAccent">@color/accent</item>
+        <!-- bg_popup_menu 夜间自动走 drawable-night 深色版 -->
+        <item name="android:popupBackground">@drawable/bg_popup_menu</item>
+        <item name="android:popupElevation">12dp</item>
+        <item name="actionOverflowMenuStyle">@style/Style.PopupMenu</item>
         <item name="popupMenuStyle">@style/Style.PopupMenu</item>
         <item name="android:popupMenuStyle">@style/Style.PopupMenu</item>
         <item name="android:itemTextAppearance">@style/Style.MenuItemText</item>
+        <item name="android:listPreferredItemHeightSmall">44dp</item>
     </style>
 
     //*******************Widget Style**********************************//

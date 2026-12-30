@@ -5,6 +5,9 @@ import android.content.Intent
 import android.os.Bundle
 import androidx.compose.foundation.layout.*
 import androidx.compose.foundation.BorderStroke
+import androidx.compose.foundation.Canvas
+import androidx.compose.foundation.background
+import androidx.compose.foundation.border
 import androidx.compose.foundation.rememberScrollState
 import androidx.compose.foundation.verticalScroll
 import androidx.compose.foundation.shape.RoundedCornerShape
@@ -13,12 +16,19 @@ import androidx.compose.foundation.lazy.LazyColumn
 import androidx.compose.foundation.lazy.LazyRow
 import androidx.compose.foundation.lazy.items
 import androidx.compose.material.icons.Icons
+import androidx.compose.foundation.shape.CircleShape
 import androidx.compose.material.icons.automirrored.filled.ArrowBack
-import androidx.compose.material.icons.filled.Tune
+import androidx.compose.material.icons.automirrored.filled.ArrowForward
+import androidx.compose.material.icons.filled.GpsFixed
 import androidx.compose.material3.*
 import androidx.compose.runtime.*
 import androidx.compose.ui.Alignment
 import androidx.compose.ui.Modifier
+import androidx.compose.ui.draw.clip
+import androidx.compose.ui.geometry.Offset
+import androidx.compose.ui.graphics.Brush
+import androidx.compose.ui.graphics.Color
+import androidx.compose.ui.platform.LocalContext
 import androidx.compose.ui.text.font.FontWeight
 import androidx.compose.ui.focus.onFocusChanged
 import androidx.compose.ui.unit.dp
@@ -38,6 +48,8 @@ import io.legado.app.ui.book.explore.compose.NewWorkGridCard
 import io.legado.app.ui.widgets.work.toWorkCardData
 import io.legado.app.domain.model.BookShelfState
 import io.legado.app.help.book.BookshelfMatcher
+import io.legado.app.lib.theme.accentColor
+import io.legado.app.ui.theme.GradientBackground
 import io.legado.app.ui.widget.components.BookBottomSheet
 import io.legado.app.utils.getPrefBoolean
 import io.legado.app.utils.putPrefBoolean
@@ -223,6 +235,20 @@ class GlobalSearchActivity : BaseComposeActivity() {
         }
     }
 
+    /** 长按弹窗「查看详情」：始终进详情页，视频也在详情页内再播放。 */
+    private fun openBookDetail(book: SearchBook) {
+        val playlistId = VideoPlay.registerVideoPlaylist(
+            results.flatMap { it.books }, book.bookUrl, book.origin
+        )
+        startActivity<NewBookDetailActivity> {
+            putExtra("name", book.name)
+            putExtra("author", book.author)
+            putExtra("bookUrl", book.bookUrl)
+            putExtra("origin", book.origin)
+            playlistId?.let { putExtra("videoPlaylistId", it) }
+        }
+    }
+
     private fun openSourceSearch(source: BookSourcePart) {
         source.getBookSource()?.let { ModernSourceSearchActivity.start(this, it, keyword) }
     }
@@ -257,6 +283,12 @@ class GlobalSearchActivity : BaseComposeActivity() {
                 lifecycleScope.launch(Dispatchers.IO) { appDb.searchKeywordDao.deleteAll() }
                 history = emptyList()
             },
+            onDeleteHistory = { word ->
+                history = history - word
+                lifecycleScope.launch(Dispatchers.IO) {
+                    appDb.searchKeywordDao.get(word)?.let { appDb.searchKeywordDao.delete(it) }
+                }
+            },
             onOpenBook = ::openBook,
             onOpenSourceSearch = ::openSourceSearch,
             onLongClickBook = { selectedBook = it; showBookSheet = true },
@@ -268,7 +300,7 @@ class GlobalSearchActivity : BaseComposeActivity() {
                 shelfState = selectedBook?.let { BookshelfMatcher.getState(it.name, it.author, it.bookUrl) } ?: BookShelfState.NOT_IN_SHELF,
                 onDismiss = { showBookSheet = false },
                 onAddToShelf = { book -> lifecycleScope.launch(Dispatchers.IO) { appDb.bookDao.insert(book.toBook()) } },
-                onShowInfo = { showBookSheet = false; openBook(it) },
+                onShowInfo = { showBookSheet = false; openBookDetail(it) },
                 enableVideoPreview = true,
             )
         }
@@ -342,6 +374,7 @@ private fun GlobalSearchScreen(
     onPrecisionToggle: () -> Unit,
     onHistoryFocus: (Boolean) -> Unit,
     onClearHistory: () -> Unit,
+    onDeleteHistory: (String) -> Unit,
     onOpenBook: (SearchBook) -> Unit,
     onOpenSourceSearch: (BookSourcePart) -> Unit,
     onLongClickBook: (SearchBook) -> Unit,
@@ -359,8 +392,9 @@ private fun GlobalSearchScreen(
         "group" -> selectedGroup.ifBlank { "书源分组" }
         else -> "全部书源"
     }
-    Scaffold(topBar = {
+    Scaffold(containerColor = Color.Transparent, topBar = {
         TopAppBar(
+            colors = TopAppBarDefaults.topAppBarColors(containerColor = Color.Transparent, scrolledContainerColor = Color.Transparent),
             title = { Text("全局搜索") },
             navigationIcon = {
                 IconButton(onClick = onBack) {
@@ -368,11 +402,26 @@ private fun GlobalSearchScreen(
                 }
             },
             actions = {
-                TextButton(onClick = onPrecisionToggle) {
-                    Icon(Icons.Default.Tune, contentDescription = null)
-                    Spacer(Modifier.width(4.dp))
-                    Text(if (precisionSearch) "精确搜索：开" else "精确搜索")
+                Box(
+                    modifier = Modifier.size(40.dp)
+                        .clip(CircleShape)
+                        .background(
+                            if (precisionSearch) MaterialTheme.colorScheme.primary
+                            else MaterialTheme.colorScheme.surface.copy(alpha = 0.55f)
+                        )
+                        .border(1.dp, Color.White.copy(alpha = 0.65f), CircleShape)
+                        .clickable(onClick = onPrecisionToggle),
+                    contentAlignment = Alignment.Center,
+                ) {
+                    Icon(
+                        Icons.Default.GpsFixed,
+                        contentDescription = if (precisionSearch) "精确搜索：开" else "精确搜索",
+                        tint = if (precisionSearch) MaterialTheme.colorScheme.onPrimary
+                        else MaterialTheme.colorScheme.primary,
+                        modifier = Modifier.size(20.dp),
+                    )
                 }
+                Spacer(Modifier.width(10.dp))
             },
         )
     }) { padding ->
@@ -408,8 +457,73 @@ private fun GlobalSearchScreen(
                         )
                     }
                     if (sourceMenuExpanded) {
-                        ModalBottomSheet(onDismissRequest = { onSourceMenu(false) }) {
-                            Column(Modifier.fillMaxWidth().padding(horizontal = 20.dp).padding(bottom = 24.dp), verticalArrangement = Arrangement.spacedBy(10.dp)) {
+                        ModalBottomSheet(
+                            onDismissRequest = { onSourceMenu(false) },
+                            containerColor = Color.Transparent,
+                            dragHandle = null,
+                            contentWindowInsets = { WindowInsets(0, 0, 0, 0) },
+                        ) {
+                            val scopeContext = LocalContext.current
+                            val scopeGlow = remember(scopeContext) {
+                                GradientBackground.config(scopeContext, scopeContext.accentColor)
+                            }
+                            Box(
+                                Modifier.fillMaxWidth()
+                                    .clip(RoundedCornerShape(topStart = 28.dp, topEnd = 28.dp))
+                                    .background(MaterialTheme.colorScheme.surface.copy(alpha = 0.88f))
+                                    .border(
+                                        1.dp,
+                                        Color.White.copy(alpha = 0.55f),
+                                        RoundedCornerShape(topStart = 28.dp, topEnd = 28.dp),
+                                    )
+                            ) {
+                                if (scopeGlow != null) {
+                                    Canvas(Modifier.matchParentSize()) {
+                                        val radius = maxOf(size.width, size.height) * scopeGlow.range / 100f
+                                        if (scopeGlow.mode == 1) {
+                                            scopeGlow.balls.forEach { ball ->
+                                                val (fx, fy) = GradientBackground.ballCenter(ball.position)
+                                                val a = scopeGlow.intensity / 100f * ball.intensity / 100f * 0.55f
+                                                drawRect(
+                                                    brush = Brush.radialGradient(
+                                                        colors = listOf(Color(ball.color).copy(alpha = a), Color.Transparent),
+                                                        center = Offset(size.width * fx, size.height * fy),
+                                                        radius = (radius * ball.size / 60f).coerceAtLeast(1f),
+                                                    )
+                                                )
+                                            }
+                                        } else {
+                                            val alpha = scopeGlow.intensity / 100f * 0.45f
+                                            val color = Color(scopeGlow.glowColor).copy(alpha = alpha)
+                                            fun halo(cx: Float, cy: Float, c: Color) {
+                                                drawRect(
+                                                    brush = Brush.radialGradient(
+                                                        colors = listOf(c, Color.Transparent),
+                                                        center = Offset(cx, cy),
+                                                        radius = radius,
+                                                    )
+                                                )
+                                            }
+                                            when (scopeGlow.position) {
+                                                0 -> halo(size.width * 0.15f, size.height * 0.08f, color)
+                                                1 -> halo(size.width * 0.88f, size.height * 0.10f, color)
+                                                2 -> halo(size.width * 0.5f, size.height * 0.28f, color)
+                                                else -> {
+                                                    halo(size.width * 0.12f, size.height * 0.06f, color)
+                                                    halo(size.width * 0.92f, size.height * 0.32f, color.copy(alpha = alpha * 0.7f))
+                                                }
+                                            }
+                                        }
+                                    }
+                                }
+                            Column(Modifier.fillMaxWidth().navigationBarsPadding().padding(horizontal = 20.dp).padding(top = 10.dp, bottom = 24.dp), verticalArrangement = Arrangement.spacedBy(10.dp)) {
+                                Box(Modifier.fillMaxWidth(), contentAlignment = Alignment.Center) {
+                                    Box(
+                                        Modifier.width(36.dp).height(4.dp)
+                                            .clip(RoundedCornerShape(999.dp))
+                                            .background(MaterialTheme.colorScheme.primary.copy(alpha = 0.35f))
+                                    )
+                                }
                                 Text("搜索范围", style = MaterialTheme.typography.titleLarge, fontWeight = FontWeight.Bold)
                                 LazyColumn(Modifier.fillMaxWidth().heightIn(max = 520.dp), verticalArrangement = Arrangement.spacedBy(8.dp)) {
                                     item { ScopeOptionRow("全部书源", selectedScopeMode == "all") { onSelectScope("all", "") } }
@@ -429,6 +543,7 @@ private fun GlobalSearchScreen(
                                     }
                                 }
                             }
+                            }
                         }
                     }
                 }
@@ -436,46 +551,13 @@ private fun GlobalSearchScreen(
                 if (searching) Text("搜索中…", color = MaterialTheme.colorScheme.primary)
             }
             if (!hasSearched && history.isNotEmpty()) {
-                Column(verticalArrangement = Arrangement.spacedBy(6.dp)) {
-                    Row(verticalAlignment = Alignment.CenterVertically) {
-                        Text("最近搜索", style = MaterialTheme.typography.titleSmall, fontWeight = FontWeight.SemiBold)
-                        Spacer(Modifier.weight(1f))
-                        TextButton(onClick = onClearHistory) { Text("清空记录") }
-                    }
-                    Column(
-                        Modifier.fillMaxWidth().heightIn(max = 190.dp).verticalScroll(rememberScrollState()),
-                        verticalArrangement = Arrangement.spacedBy(7.dp),
-                    ) {
-                        history.chunked(3).forEach { rowItems ->
-                            Row(Modifier.fillMaxWidth(), horizontalArrangement = Arrangement.spacedBy(7.dp)) {
-                                rowItems.forEach { item ->
-                                    Surface(
-                                        modifier = Modifier.weight(1f).heightIn(min = 42.dp)
-                                            .clickable { onHistoryClick(item) },
-                                        shape = RoundedCornerShape(14.dp),
-                                        color = MaterialTheme.colorScheme.surfaceContainerHighest,
-                                        contentColor = MaterialTheme.colorScheme.onSurface,
-                                        tonalElevation = 2.dp,
-                                        shadowElevation = 1.dp,
-                                        border = androidx.compose.foundation.BorderStroke(
-                                            1.dp,
-                                            MaterialTheme.colorScheme.outlineVariant,
-                                        ),
-                                    ) {
-                                        Text(
-                                            item,
-                                            Modifier.padding(horizontal = 12.dp, vertical = 9.dp),
-                                            maxLines = 1,
-                                            overflow = androidx.compose.ui.text.style.TextOverflow.Ellipsis,
-                                            style = MaterialTheme.typography.bodySmall,
-                                        )
-                                    }
-                                }
-                                repeat(3 - rowItems.size) { Spacer(Modifier.weight(1f)) }
-                            }
-                        }
-                    }
-                }
+                SearchHistorySection(
+                    words = history,
+                    onWordClick = onHistoryClick,
+                    onWordLongClick = onDeleteHistory,
+                    onClearHistory = onClearHistory,
+                    modifier = Modifier.weight(1f).fillMaxWidth(),
+                )
             }
             if (hasSearched) {
                 LazyColumn(
@@ -510,7 +592,21 @@ private fun GlobalSearchScreen(
                                         )
                                     }
                                     if (group.books.isNotEmpty()) {
-                                        TextButton(onClick = { onOpenSourceSearch(group.source) }) { Text("全部") }
+                                        Box(
+                                            modifier = Modifier.size(36.dp)
+                                                .clip(CircleShape)
+                                                .background(MaterialTheme.colorScheme.surface.copy(alpha = 0.55f))
+                                                .border(1.dp, Color.White.copy(alpha = 0.65f), CircleShape)
+                                                .clickable { onOpenSourceSearch(group.source) },
+                                            contentAlignment = Alignment.Center,
+                                        ) {
+                                            Icon(
+                                                Icons.AutoMirrored.Filled.ArrowForward,
+                                                contentDescription = "查看全部",
+                                                tint = MaterialTheme.colorScheme.primary,
+                                                modifier = Modifier.size(19.dp),
+                                            )
+                                        }
                                     }
                                 }
                                 if (group.books.isNotEmpty()) {
@@ -550,9 +646,14 @@ private fun ScopeOptionRow(label: String, selected: Boolean, onClick: () -> Unit
     Surface(
         modifier = Modifier.fillMaxWidth().clickable(onClick = onClick),
         shape = RoundedCornerShape(14.dp),
-        color = if (selected) MaterialTheme.colorScheme.primaryContainer else MaterialTheme.colorScheme.surfaceContainerLow,
-        contentColor = if (selected) MaterialTheme.colorScheme.onPrimaryContainer else MaterialTheme.colorScheme.onSurface,
-        border = BorderStroke(1.dp, if (selected) MaterialTheme.colorScheme.primary.copy(alpha = 0.45f) else MaterialTheme.colorScheme.outlineVariant),
+        color = if (selected) MaterialTheme.colorScheme.primary.copy(alpha = 0.14f)
+        else MaterialTheme.colorScheme.surface.copy(alpha = 0.45f),
+        contentColor = MaterialTheme.colorScheme.onSurface,
+        border = BorderStroke(
+            1.dp,
+            if (selected) MaterialTheme.colorScheme.primary.copy(alpha = 0.45f)
+            else Color.White.copy(alpha = 0.55f),
+        ),
     ) {
         Row(Modifier.fillMaxWidth().padding(horizontal = 14.dp, vertical = 12.dp), verticalAlignment = Alignment.CenterVertically) {
             Text(label, Modifier.weight(1f), maxLines = 1, style = MaterialTheme.typography.bodyMedium, fontWeight = if (selected) FontWeight.SemiBold else FontWeight.Normal)

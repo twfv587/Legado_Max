@@ -104,12 +104,21 @@ private fun buildLegadoColorScheme(
     textSecondaryColor: Int,
     isBlackGoldTheme: Boolean,
 ): ColorScheme {
-    val isLight = !isNightTheme && ColorUtils.isColorLight(bgColor)
+    // 明暗按背景实际亮度判定，阈值 0.18 是黑/白文字对比度交叉点：
+    // 饱和中色（如粉 #FE8383，亮度约 0.39）用浅色方案+深色文字才可读。
+    // 旧阈值 0.5 会把这类背景判成深色，与编辑页/卡片预览不一致。
+    val bgLuminance = androidx.core.graphics.ColorUtils.calculateLuminance(bgColor)
+    val isLight = bgLuminance >= 0.18
     val background = Color(bgColor)
     val primary = Color(accentColor)
     val secondary = Color(primaryColorValue)
-    val onBackground = Color(textPrimaryColor)
-    val onBackgroundVariant = Color(textSecondaryColor)
+    // 文字色与背景明暗不匹配时（如白天主题配深背景）改用对比色，避免同色不可读；
+    // 匹配时保留原文字色。编辑页预览的 onBg 用同一阈值。
+    val textIsDark = androidx.core.graphics.ColorUtils.calculateLuminance(textPrimaryColor) < 0.18
+    val onBackground = if (isLight == textIsDark) Color(textPrimaryColor)
+        else if (isLight) Color(0xFF1A1A1A) else Color(0xFFF5F5F5)
+    val onBackgroundVariant = if (isLight == textIsDark) Color(textSecondaryColor)
+        else onBackground.copy(alpha = 0.7f)
 
     val surface = when {
         isBlackGoldTheme -> lerp(background, onBackground, 0.06f)
