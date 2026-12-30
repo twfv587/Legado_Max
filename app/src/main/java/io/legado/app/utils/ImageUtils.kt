@@ -24,7 +24,7 @@ object ImageUtils {
     ): ByteArray? {
         // 单文件 JS 书源使用可选 imageDecode(src, result, book) 钩子。
         // 图片原始字节由既有图片下载链路提供，不在 getContent() 中额外同步请求。
-        if (!isCover && source is BookSource && !source.mainJs.isNullOrBlank()) {
+        if (!isCover && source is BookSource && hasJsImageDecode(source)) {
             val decoded = kotlin.runCatching {
                 JsSourceEngine(source).decodeImageBytes(src, bytes, book)
             }.onFailure {
@@ -82,7 +82,7 @@ object ImageUtils {
 
     fun skipDecode(source: BaseSource?, isCover: Boolean): Boolean {
         // 单文件 JS 书源可能在 mainJs 中声明 imageDecode，不能按 ruleContent 为空直接跳过。
-        if (!isCover && source is BookSource && !source.mainJs.isNullOrBlank()) return false
+        if (!isCover && source is BookSource && hasJsImageDecode(source)) return false
         return getRuleJs(source, isCover).isNullOrBlank()
     }
 
@@ -115,6 +115,12 @@ object ImageUtils {
             .trimStart('\uFEFF', ' ', '\n', '\r', '\t')
         return head.startsWith("<svg", ignoreCase = true) ||
             head.startsWith("<?xml", ignoreCase = true)
+    }
+
+    private val jsImageDecodePattern = Regex("""(?:^|\\n)\\s*function\\s+imageDecode\\s*\\(""")
+
+    private fun hasJsImageDecode(source: BookSource): Boolean {
+        return jsImageDecodePattern.containsMatchIn(source.mainJs.orEmpty())
     }
 
     private fun getRuleJs(
