@@ -5,6 +5,7 @@ import io.legado.app.data.entities.BaseSource
 import io.legado.app.data.entities.Book
 import io.legado.app.data.entities.BookSource
 import io.legado.app.data.entities.RssSource
+import io.legado.app.model.jsSource.JsSourceEngine
 import java.io.ByteArrayInputStream
 import java.io.InputStream
 
@@ -21,6 +22,20 @@ object ImageUtils {
         src: String, bytes: ByteArray, isCover: Boolean,
         source: BaseSource?, book: Book? = null
     ): ByteArray? {
+        // 单文件 JS 书源使用可选 imageDecode(src, result, book) 钩子。
+        // 图片原始字节由既有图片下载链路提供，不在 getContent() 中额外同步请求。
+        if (!isCover && source is BookSource && !source.mainJs.isNullOrBlank()) {
+            return kotlin.runCatching {
+                JsSourceEngine(source).decodeImageBytes(src, bytes, book)
+            }.onFailure {
+                AppLog.putDebug("${src} JS 图片解码错误", it)
+            }.getOrElse {
+                if (isImageBytes(bytes)) bytes else null
+            }.let { decoded ->
+                if (decoded != null && !isImageBytes(decoded) && isImageBytes(bytes)) bytes
+                else decoded
+            }
+        }
         val ruleJs = getRuleJs(source, isCover)
         if (ruleJs.isNullOrBlank()) return bytes
         // data URL 里通常已是书源规则自己内联好的成品图片（常见做法：JS 里下载并解密后 base64 成 data URL），
@@ -69,6 +84,8 @@ object ImageUtils {
     }
 
     fun skipDecode(source: BaseSource?, isCover: Boolean): Boolean {
+        // 单文件 JS 书源可能在 mainJs 中声明 imageDecode，不能按 ruleContent 为空直接跳过。
+        if (!isCover && source is BookSource && !source.mainJs.isNullOrBlank()) return false
         return getRuleJs(source, isCover).isNullOrBlank()
     }
 
