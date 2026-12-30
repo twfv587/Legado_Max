@@ -3,7 +3,7 @@
  *
  * 一个文件就是完整书源：`config` 提供书源信息，函数提供抓取逻辑。
  * 必需函数：search / getChapters / getContent；可选：explore（与 config.exploreUrl 成对）、
- * getBookInfo、登录（loginUi v2）。保存时会做校验：config 的 bookSourceUrl / bookSourceName
+ * getBookInfo、图片解码（imageDecode）、登录（loginUi v2）。保存时会做校验：config 的 bookSourceUrl / bookSourceName
  * 必须非空、必备函数必须齐全；规则字段（ruleSearch/ruleToc 等）写进来也会被自动剥离，不用管。
  *
  * ── 可用的绑定 ──────────────────────────────────────────────
@@ -162,6 +162,19 @@ function getContent(chapter, book, nextChapterUrl) {
     // return java.htmlFormat(Jsoup.parse(html).select("div.content").html());
     return html;
 }
+
+/**
+ * 图片解码（可选）：仅在图片实际下载后调用，不会在 getContent() 中逐张同步下载。
+ * @param src 图片原始 URL
+ * @param result 图片原始字节（Java ByteArray）
+ * @param book 当前作品
+ * @return 解码后的 Java ByteArray；不需要处理时 return result
+ *
+ * function imageDecode(src, result, book) {
+ *     // 在这里使用 BitmapFactory / Bitmap / Canvas 等完成解密或分片还原。
+ *     return result;
+ * }
+ */
 
 /**
  * ── 人物主页作品列表扩展（可选，legado.profile v1）──────────────────
