@@ -11,6 +11,7 @@ import com.script.rhino.RhinoContext
 import com.script.rhino.RhinoScriptEngine
 import io.legado.app.R
 import io.legado.app.data.entities.BaseSource
+import io.legado.app.data.entities.Book
 import io.legado.app.data.entities.BookSource
 import io.legado.app.exception.NoStackTraceException
 import io.legado.app.help.CacheManager
@@ -139,6 +140,35 @@ class JsSourceEngine(
             else -> ByteArrayInputStream(input)
         }
         return stream.use { it.readBytes().toString(Charsets.UTF_8) }
+    }
+
+    /**
+     * 执行单文件 JS 书源可选的图片解码钩子。
+     *
+     * 参数沿用声明式书源 imageDecode 的语义：src 为图片地址，result 为原始 ByteArray，
+     * book 为当前作品。返回值必须是 ByteArray；未声明钩子或返回 null 时保留原始字节。
+     * 这里刻意不经过 normalizeJsResult，避免二进制数据被 JSON / 字符串化破坏。
+     */
+    fun decodeImageBytes(src: String, bytes: ByteArray, book: Book?): ByteArray {
+        val scope = buildScope(
+            listOf(
+                "src" to src,
+                "result" to bytes,
+                "book" to book,
+            ),
+        )
+        if (ScriptableObject.getProperty(scope, "imageDecode") !is Function) {
+            return bytes
+        }
+        val raw = compile("imageDecode(src, result, book)").eval(scope, coroutineContext)
+        val value = if (raw is Wrapper) raw.unwrap() else raw
+        return when (value) {
+            null, is Undefined -> bytes
+            is ByteArray -> value
+            else -> throw NoStackTraceException(
+                "JS 图片解码函数 imageDecode 必须返回 Java ByteArray；实际类型：${value.javaClass.name}",
+            )
+        }
     }
 
     fun callFunction(name: String, args: List<Pair<String, Any?>>): String? =
