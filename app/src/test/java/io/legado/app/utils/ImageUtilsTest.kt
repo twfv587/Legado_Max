@@ -9,7 +9,7 @@ import org.junit.Assert.assertTrue
 import org.junit.Test
 
 /**
- * ImageUtils 的图片头识别与 data URL 跳过解密。
+ * ImageUtils 图片头识别、data URL 跳过解密，以及单文件 JS 图片解码钩子的可选检测。
  * 书源规则把图片内联成 data URL 时字节已是成品图片，不能再套一次解密规则。
  */
 class ImageUtilsTest {
