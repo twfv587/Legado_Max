@@ -40,8 +40,9 @@ import kotlinx.coroutines.ensureActive
 import kotlinx.coroutines.flow.Flow
 import kotlinx.coroutines.flow.collect
 import kotlinx.coroutines.flow.flow
-import kotlinx.coroutines.sync.Mutex
+import kotlinx.coroutines.CompletableDeferred
 import kotlinx.coroutines.withContext
+import kotlinx.coroutines.withTimeoutOrNull
 import splitties.init.appCtx
 import java.io.ByteArrayInputStream
 import java.io.File
@@ -60,7 +61,10 @@ object BookHelp {
     private const val cacheFolderName = "book_cache"
     private const val cacheImageFolderName = "images"
     private const val cacheEpubFolderName = "epub"
-    private val downloadImages = ConcurrentHashMap<String, Mutex>()
+    // 以最终缓存文件路径为 key：同一 URL 在不同作品中的缓存互不干扰，
+    // 阅读页与离线缓存对同一张图的并发请求则共享完成信号。
+    private val downloadImages = ConcurrentHashMap<String, CompletableDeferred<Unit>>()
+    private const val IMAGE_DOWNLOAD_WAIT_MS = 15_000L
 
     val cachePath = FileUtils.getPath(downloadDir, cacheFolderName)
 
@@ -69,6 +73,7 @@ object BookHelp {
      */
     fun getCacheDir(book: Book): File = downloadDir.getFile(cacheFolderName, book.getFolderName())
 
+    @Synchronized
     fun clearCache() {
         // 先停缓存任务，再释放 media3 缓存实例（实例持有目录锁），最后删目录
         CacheBook.close()
@@ -78,6 +83,7 @@ object BookHelp {
         )
     }
 
+    @Synchronized
     fun clearCache(book: Book) {
         CacheBook.cacheBookMap[book.bookUrl]?.stop()
         ExoPlayerHelper.releaseBookCaches(book)
@@ -85,6 +91,7 @@ object BookHelp {
         FileUtils.delete(filePath)
     }
 
+    @Synchronized
     fun updateCacheFolder(oldBook: Book, newBook: Book) {
         val oldFolderName = oldBook.getFolderNameNoCache()
         val newFolderName = newBook.getFolderNameNoCache()
@@ -154,6 +161,7 @@ object BookHelp {
     }
 
     // 清除已经看过的漫画数据
+    @Synchronized
     private fun clearComicCache(book: Book) {
         // 只处理漫画
         // 为0的时候，不清除已缓存数据
@@ -254,10 +262,39 @@ object BookHelp {
         if (isImageExist(book, src)) {
             return
         }
-        val mutex = synchronized(this) {
-            downloadImages.getOrPut(src) { Mutex() }
+        val target = getImage(book, src)
+        val targetKey = target.absolutePath
+
+        // 不再使用 URL -> Mutex 后立即 remove 的模式：
+        // 等待者可能已经拿到旧 Mutex，移除后新请求会创建第二把锁，造成同图重复下载。
+        // 这里按目标缓存路径共享 Deferred；下载结束（成功、失败或取消）都会唤醒等待者。
+        var ownerSignal: CompletableDeferred<Unit>? = null
+        while (ownerSignal == null) {
+            val (signal, isOwner) = synchronized(this) {
+                val active = downloadImages[targetKey]
+                if (active != null) {
+                    active to false
+                } else {
+                    CompletableDeferred<Unit>().also {
+                        downloadImages[targetKey] = it
+                    } to true
+                }
+            }
+            if (isOwner) {
+                ownerSignal = signal
+            } else {
+                withTimeoutOrNull(IMAGE_DOWNLOAD_WAIT_MS) {
+                    signal.await()
+                }
+                currentCoroutineContext().ensureActive()
+                if (isImageExist(book, src)) {
+                    return
+                }
+                // 等待超时或前一个请求失败：重新竞争下载权，不并发抢写同一缓存。
+            }
         }
-        mutex.lock()
+
+        val downloadSignal = ownerSignal
         try {
             if (isImageExist(book, src)) {
                 return
@@ -268,7 +305,7 @@ object BookHelp {
                 coroutineContext = currentCoroutineContext(),
             )
             val bytes = analyzeUrl.getByteArrayAwait()
-            // 某些图片被加密，需要进一步解密
+            // 某些图片被加密，需要进一步解密。保留现有 JS/传统书源解密链路。
             runScriptWithContext {
                 ImageUtils.decode(
                     src,
@@ -297,8 +334,11 @@ object BookHelp {
             val msg = "${book.name} ${chapter?.title} 图片 $src 下载失败\n${e.localizedMessage}"
             AppLog.put(msg, e)
         } finally {
-            downloadImages.remove(src)
-            mutex.unlock()
+            // 与注册动作使用同一把监视器，避免“移除旧信号”和“新请求注册”之间出现空窗。
+            synchronized(this) {
+                downloadImages.remove(targetKey, downloadSignal)
+                downloadSignal.complete(Unit)
+            }
         }
     }
 
@@ -311,16 +351,36 @@ object BookHelp {
 
     @Synchronized
     fun writeImage(book: Book, src: String, bytes: ByteArray) {
-        // 原子替换，避免异常中断留下一个“存在但不完整”的缓存文件。
         val target = getImage(book, src)
-        val temp = File(target.parentFile, "${target.name}.tmp")
-        temp.writeBytes(bytes)
-        if (!temp.renameTo(target)) {
-            target.delete()
+        // 已有非空文件时不覆盖：并发请求或缓存清理边界上，优先保留已落盘的完整图片。
+        if (target.length() > 0L) return
+
+        val parent = target.parentFile
+            ?: throw IOException("图片缓存目录无效：${target.absolutePath}")
+        if (!parent.isDirectory && !parent.mkdirs() && !parent.isDirectory) {
+            throw IOException("创建图片缓存目录失败：${parent.absolutePath}")
+        }
+
+        // 临时文件名使用 UUID，而不是所有写入共用的 .tmp，避免并发写入互相覆盖。
+        val temp = File(parent, "${target.name}.${java.util.UUID.randomUUID()}.tmp")
+        try {
+            temp.outputStream().use { output ->
+                output.write(bytes)
+                output.flush()
+            }
+            // 写入期间若其他流程已经生成了有效缓存，不得删除或覆盖它。
+            if (target.length() > 0L) return
+            if (target.exists() && !target.delete()) {
+                if (target.length() > 0L) return
+                throw IOException("清理空图片缓存文件失败：${target.absolutePath}")
+            }
             if (!temp.renameTo(target)) {
-                temp.delete()
+                // rename 失败时保留已有目标文件，不做“先删目标再原地复制”的非原子回退。
+                if (target.length() > 0L) return
                 throw IOException("写入图片缓存失败：${target.absolutePath}")
             }
+        } finally {
+            temp.delete()
         }
     }
 
