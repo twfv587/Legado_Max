@@ -117,7 +117,7 @@ object ImageUtils {
             head.startsWith("<?xml", ignoreCase = true)
     }
 
-    private val jsImageDecodePattern = Regex("""(?:^|\\n)\\s*function\\s+imageDecode\\s*\\(""")
+    private val jsImageDecodePattern = Regex("""(?:^|\n)\s*function\s+imageDecode\s*\(""")
 
     private fun hasJsImageDecode(source: BookSource): Boolean {
         return jsImageDecodePattern.containsMatchIn(source.mainJs.orEmpty())
