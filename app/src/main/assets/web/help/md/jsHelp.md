@@ -774,7 +774,7 @@ function imageDecode(src, result, book) {
 
 ```javascript
 function imageDecode(src, result, book) {
-    var output = new java.io.ByteArrayOutputStream();
+    var output = new Packages.java.io.ByteArrayOutputStream();
     for (var i = 0; i < result.length; i++) {
         output.write((result[i] ^ 0x55) & 0xff);
     }
