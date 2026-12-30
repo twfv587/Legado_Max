@@ -278,11 +278,11 @@ object BookHelp {
                     book,
                 )
             }?.let {
+                // 只缓存可实际解码的图片。仅检查文件头会把截断的 WebP、
+                // 服务端错误页或解码失败的分片图永久缓存，导致刷新后仍固定失败。
                 if (!checkImage(it)) {
-                    // 如果部分图片失效，每次进入正文都会花很长时间再次获取图片数据
-                    // 所以无论如何都要将数据写入到文件里
-                    // throw NoStackTraceException("数据异常")
-                    AppLog.put("${book.name} ${chapter?.title} 图片 $src 下载错误 数据异常")
+                    AppLog.put("${book.name} ${chapter?.title} 图片 $src 下载错误：图片数据无效，已丢弃缓存")
+                    return@let
                 }
                 writeImage(book, src, it)
             }
@@ -311,11 +311,28 @@ object BookHelp {
 
     @Synchronized
     fun writeImage(book: Book, src: String, bytes: ByteArray) {
-        getImage(book, src).createFileIfNotExist().writeBytes(bytes)
+        // 原子替换，避免异常中断留下一个“存在但不完整”的缓存文件。
+        val target = getImage(book, src)
+        val temp = File(target.parentFile, "${target.name}.tmp")
+        temp.writeBytes(bytes)
+        if (!temp.renameTo(target)) {
+            target.delete()
+            if (!temp.renameTo(target)) {
+                temp.delete()
+                throw IOException("写入图片缓存失败：${target.absolutePath}")
+            }
+        }
     }
 
     @Synchronized
-    fun isImageExist(book: Book, src: String): Boolean = getImage(book, src).exists()
+    fun isImageExist(book: Book, src: String): Boolean {
+        val image = getImage(book, src)
+        if (!image.exists()) return false
+        if (checkImage(image.readBytes())) return true
+        // 清除历史版本遗留的损坏缓存，让下一次请求可以重新下载。
+        image.delete()
+        return false
+    }
 
     fun getImageSuffix(src: String): String = UrlUtil.getSuffix(src, "jpg")
 
