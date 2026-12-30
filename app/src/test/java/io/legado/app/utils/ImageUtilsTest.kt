@@ -60,4 +60,26 @@ class ImageUtilsTest {
         val decoded = ImageUtils.decode("data:image/webp;base64,AAAA", webpBytes.inputStream(), false, source)
         assertArrayEquals(webpBytes, decoded?.readBytes())
     }
+
+    @Test
+    fun `单文件 JS 源声明图片解码函数时不跳过解码流程`() {
+        val jsSource = BookSource(
+            bookSourceUrl = "https://example.com/js",
+            bookSourceName = "js-test",
+            mainJs = "function imageDecode(src, result, book) { return result; }",
+        )
+
+        assertFalse(ImageUtils.skipDecode(jsSource, isCover = false))
+    }
+
+    @Test
+    fun `单文件 JS 源未声明图片解码函数时可跳过解码`() {
+        val jsSource = BookSource(
+            bookSourceUrl = "https://example.com/js",
+            bookSourceName = "js-test",
+            mainJs = "function getContent() { return ''; }",
+        )
+
+        assertTrue(ImageUtils.skipDecode(jsSource, isCover = false))
+    }
 }
