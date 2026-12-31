@@ -35,7 +35,7 @@
         <item name="android:windowAnimationStyle">@style/Animation.TocSheet</item>
     </style>
 
-    <style name="Animation.TocSheet">
+    <style name="Animation.TocSheet" parent="@android:style/Animation">
         <item name="android:windowEnterAnimation">@anim/toc_sheet_enter</item>
         <item name="android:windowExitAnimation">@anim/toc_sheet_exit</item>
     </style>
