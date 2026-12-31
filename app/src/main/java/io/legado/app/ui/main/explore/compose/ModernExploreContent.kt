@@ -133,6 +133,7 @@ fun ModernExploreContent(
     val context = androidx.compose.ui.platform.LocalContext.current
     var showSourcePicker by remember { mutableStateOf(false) }
     var showBookSheet by remember { mutableStateOf(false) }
+    var sheetAutoStart by remember { mutableStateOf(false) }
     var sheetBook by remember { mutableStateOf<SearchBook?>(null) }
     var sheetShelfState by remember { mutableStateOf(BookShelfState.NOT_IN_SHELF) }
     var showSettingsSheet by remember { mutableStateOf(false) }
@@ -244,12 +245,15 @@ fun ModernExploreContent(
                 onOpenBook = { book ->
                     sheetBook = book
                     sheetShelfState = controller.getBookShelfState(book)
+                    sheetAutoStart = false
                     showBookSheet = true
                 },
                 onOpenProfile = actions.onOpenProfile,
                 onBookLongClick = { book ->
+                    // 长按直接进正文/播放，点击才弹窗口。
                     sheetBook = book
                     sheetShelfState = controller.getBookShelfState(book)
+                    sheetAutoStart = true
                     showBookSheet = true
                 },
                 onShowBlockRuleClick = actions.onShowBlockRuleClick,
@@ -540,7 +544,8 @@ fun ModernExploreContent(
             show = true,
             book = sheetBook,
             shelfState = sheetShelfState,
-            onDismiss = { showBookSheet = false },
+            onDismiss = { showBookSheet = false; sheetAutoStart = false },
+            autoStart = sheetAutoStart,
             onAddToShelf = { actions.addToShelf(it) },
             onShowInfo = { actions.onShowBookInfo(it) },
             onStart = { book ->

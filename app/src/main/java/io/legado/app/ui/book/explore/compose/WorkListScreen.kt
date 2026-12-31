@@ -874,6 +874,7 @@ fun WorkListScreen(
     var columnDraft by remember(controller.effectiveColumnCount()) { mutableIntStateOf(controller.effectiveColumnCount()) }
     val context = LocalContext.current
     var showBookSheet by remember { mutableStateOf(false) }
+    var sheetAutoStart by remember { mutableStateOf(false) }
     var selectedBook by remember { mutableStateOf<SearchBook?>(null) }
     var selectedShelfState by remember { mutableStateOf(BookShelfState.NOT_IN_SHELF) }
     var showCategoryDialog by remember { mutableStateOf(false) }
@@ -958,6 +959,7 @@ fun WorkListScreen(
                     onOpenBook = { book ->
                         selectedBook = book
                         selectedShelfState = controller.getBookShelfState(book)
+                        sheetAutoStart = false
                         showBookSheet = true
                     },
                     onOpenProfile = actions.onOpenProfile,
@@ -967,8 +969,10 @@ fun WorkListScreen(
                     filterKindsLoading = sourceKindsLoading,
                     filterKindsError = sourceKindsError,
                     onBookLongClick = { book ->
+                        // 长按直接进正文/播放，点击才弹窗口。
                         selectedBook = book
                         selectedShelfState = controller.getBookShelfState(book)
+                        sheetAutoStart = true
                         showBookSheet = true
                     },
                     onShowBlockRuleClick = actions.onShowBlockRuleClick,
@@ -1068,7 +1072,8 @@ fun WorkListScreen(
             show = true,
             book = selectedBook,
             shelfState = selectedShelfState,
-            onDismiss = { showBookSheet = false },
+            onDismiss = { showBookSheet = false; sheetAutoStart = false },
+            autoStart = sheetAutoStart,
             onAddToShelf = actions.addToShelf,
             onShowInfo = actions.onShowBookInfo,
             onStart = { book ->

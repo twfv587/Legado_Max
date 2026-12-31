@@ -11,6 +11,8 @@ import androidx.compose.animation.scaleOut
 import androidx.compose.foundation.background
 import androidx.compose.foundation.BorderStroke
 import androidx.compose.foundation.clickable
+import androidx.compose.foundation.combinedClickable
+import androidx.compose.foundation.ExperimentalFoundationApi
 import androidx.compose.foundation.horizontalScroll
 import androidx.compose.foundation.layout.Arrangement
 import androidx.compose.foundation.layout.Box
@@ -158,6 +160,8 @@ fun HomepageScreen(
 
     // 书籍底部弹窗状态
     var showBookSheet by remember { mutableStateOf(false) }
+    // 长按作品卡片直达正文；点击只弹窗口。
+    var sheetAutoStart by remember { mutableStateOf(false) }
     var selectedBook by remember { mutableStateOf<SearchBook?>(null) }
     var selectedBookShelfState by remember { mutableStateOf(BookShelfState.NOT_IN_SHELF) }
 
@@ -343,7 +347,16 @@ fun HomepageScreen(
                     onSearchClick = { GlobalSearchActivity.start(context) },
                     onRecentAllClick = { showRecentWorks = true },
                     onRecentBookClick = { book ->
-                        onBookClick(book.name, book.author, book.bookUrl, book.origin, book.getDisplayCover(), book.type)
+                        selectedBook = book.toRecentSearchBook()
+                        selectedBookShelfState = BookShelfState.IN_SHELF
+                        sheetAutoStart = false
+                        showBookSheet = true
+                    },
+                    onRecentBookLongClick = { book ->
+                        selectedBook = book.toRecentSearchBook()
+                        selectedBookShelfState = BookShelfState.IN_SHELF
+                        sheetAutoStart = true
+                        showBookSheet = true
                     },
                 )
                 Box(
@@ -377,14 +390,32 @@ fun HomepageScreen(
                 recentBooks = recentBooks,
                 onSearchClick = { GlobalSearchActivity.start(context) },
                 onRecentAllClick = { showRecentWorks = true },
-                onRecentBookClick = { book -> onBookClick(book.name, book.author, book.bookUrl, book.origin, book.getDisplayCover(), book.type) },
+                onRecentBookClick = { book ->
+                    selectedBook = book.toRecentSearchBook()
+                    selectedBookShelfState = BookShelfState.IN_SHELF
+                    sheetAutoStart = false
+                    showBookSheet = true
+                },
+                onRecentBookLongClick = { book ->
+                    selectedBook = book.toRecentSearchBook()
+                    selectedBookShelfState = BookShelfState.IN_SHELF
+                    sheetAutoStart = true
+                    showBookSheet = true
+                },
                 viewModel = viewModel,
                 context = context,
                 isRefreshing = uiState.isRefreshing,
                 onRefresh = viewModel::onRefresh,
+                onBookClick = { book ->
+                    selectedBook = book
+                    selectedBookShelfState = viewModel.getCurrentBookShelfState(book)
+                    sheetAutoStart = false
+                    showBookSheet = true
+                },
                 onBookLongClick = { book ->
                     selectedBook = book
                     selectedBookShelfState = viewModel.getCurrentBookShelfState(book)
+                    sheetAutoStart = true
                     showBookSheet = true
                 },
             )
@@ -418,7 +449,18 @@ fun HomepageScreen(
                                 recentBooks = recentBooks,
                                 onSearchClick = { GlobalSearchActivity.start(context) },
                                 onRecentAllClick = { showRecentWorks = true },
-                                onRecentBookClick = { book -> onBookClick(book.name, book.author, book.bookUrl, book.origin, book.getDisplayCover(), book.type) },
+                                onRecentBookClick = { book ->
+                                    selectedBook = book.toRecentSearchBook()
+                                    selectedBookShelfState = BookShelfState.IN_SHELF
+                                    sheetAutoStart = false
+                                    showBookSheet = true
+                                },
+                                onRecentBookLongClick = { book ->
+                                    selectedBook = book.toRecentSearchBook()
+                                    selectedBookShelfState = BookShelfState.IN_SHELF
+                                    sheetAutoStart = true
+                                    showBookSheet = true
+                                },
                             )
                         }
                         items(sortedModules, key = { it.globalId }) { module ->
@@ -429,11 +471,14 @@ fun HomepageScreen(
                                     // 点击卡片先弹作品窗口，上滑进详情，按钮开始播放/阅读。
                                     selectedBook = book
                                     selectedBookShelfState = viewModel.getCurrentBookShelfState(book)
+                                    sheetAutoStart = false
                                     showBookSheet = true
                                 },
                                 onBookLongClick = { book ->
+                                    // 长按卡片直接进正文/播放，不停在窗口。
                                     selectedBook = book
                                     selectedBookShelfState = viewModel.getCurrentBookShelfState(book)
+                                    sheetAutoStart = true
                                     showBookSheet = true
                                 },
                                 onModuleHeaderClick = { title, sourceUrl, exploreUrl ->
@@ -463,7 +508,17 @@ fun HomepageScreen(
             onDismiss = { showRecentWorks = false },
             onBookClick = { book ->
                 showRecentWorks = false
-                onBookClick(book.name, book.author, book.bookUrl, book.origin, book.getDisplayCover(), book.type)
+                selectedBook = book.toRecentSearchBook()
+                selectedBookShelfState = BookShelfState.IN_SHELF
+                sheetAutoStart = false
+                showBookSheet = true
+            },
+            onBookLongClick = { book ->
+                showRecentWorks = false
+                selectedBook = book.toRecentSearchBook()
+                selectedBookShelfState = BookShelfState.IN_SHELF
+                sheetAutoStart = true
+                showBookSheet = true
             },
         )
     }
@@ -486,7 +541,8 @@ fun HomepageScreen(
         show = showBookSheet,
         book = selectedBook,
         shelfState = selectedBookShelfState,
-        onDismiss = { showBookSheet = false },
+        onDismiss = { showBookSheet = false; sheetAutoStart = false },
+        autoStart = sheetAutoStart,
         onAddToShelf = { book -> viewModel.onAddToShelf(book) },
         onStart = { book ->
             if (isRssArticle || (book.type and io.legado.app.constant.BookType.video) != 0) {
@@ -570,10 +626,12 @@ private fun SourceTabLayout(
     onSearchClick: () -> Unit,
     onRecentAllClick: () -> Unit,
     onRecentBookClick: (BookShelfDisplay) -> Unit,
+    onRecentBookLongClick: (BookShelfDisplay) -> Unit,
     viewModel: HomepageViewModel,
     context: android.content.Context,
     isRefreshing: Boolean,
     onRefresh: (String?) -> Unit,
+    onBookClick: (SearchBook) -> Unit,
     onBookLongClick: (SearchBook) -> Unit,
 ) {
     // 使用管理状态中的集列表作为Tab来源，确保顺序与排序同步
@@ -723,13 +781,14 @@ private fun SourceTabLayout(
                                 onSearchClick = onSearchClick,
                                 onRecentAllClick = onRecentAllClick,
                                 onRecentBookClick = onRecentBookClick,
+                                onRecentBookLongClick = onRecentBookLongClick,
                             )
                         }
                         items(currentModules, key = { it.globalId }) { module ->
                             HomepageModuleItem(
                                 module = module,
                                 viewModel = viewModel,
-                                onBookClick = { book -> onBookLongClick(book) },
+                                onBookClick = onBookClick,
                                 onBookLongClick = onBookLongClick,
                                 onModuleHeaderClick = { title, sourceUrl, exploreUrl ->
                                     viewModel.onModuleHeaderClick(sourceUrl, exploreUrl, title)
@@ -1286,6 +1345,7 @@ private fun HomepageQuickAccessHeader(
     onSearchClick: () -> Unit,
     onRecentAllClick: () -> Unit,
     onRecentBookClick: (BookShelfDisplay) -> Unit,
+    onRecentBookLongClick: (BookShelfDisplay) -> Unit,
 ) {
     Column(
         modifier = Modifier
@@ -1364,25 +1424,14 @@ private fun HomepageQuickAccessHeader(
                     horizontalArrangement = Arrangement.spacedBy(10.dp),
                 ) {
                     viewed.forEach { recent ->
-                        val work = SearchBook(
-                            bookUrl = recent.bookUrl,
-                            origin = recent.origin,
-                            originName = recent.originName,
-                            type = recent.type,
-                            name = recent.name,
-                            author = recent.author,
-                            kind = recent.kind,
-                            coverUrl = recent.getDisplayCover(),
-                            intro = recent.getDisplayIntro(),
-                            wordCount = recent.wordCount,
-                            latestChapterTitle = recent.durChapterTitle,
-                        )
+                        val work = recent.toRecentSearchBook()
                         io.legado.app.ui.book.explore.compose.NewWorkGridCard(
                             book = work,
                             data = work.toWorkCardData(),
                             modifier = Modifier.width(150.dp),
                             coverAspectOverride = 0.75f,
                             onClick = { onRecentBookClick(recent) },
+                            onLongClick = { onRecentBookLongClick(recent) },
                         )
                     }
                 }
@@ -1396,11 +1445,13 @@ private fun HomepageQuickAccessHeader(
  *
  * 复用首页当前的书架浏览时间数据与作品点击导航，不创建独立历史数据。
  */
+@OptIn(ExperimentalFoundationApi::class)
 @Composable
 private fun RecentWorksDialog(
     books: List<BookShelfDisplay>,
     onDismiss: () -> Unit,
     onBookClick: (BookShelfDisplay) -> Unit,
+    onBookLongClick: (BookShelfDisplay) -> Unit,
 ) {
     Dialog(
         onDismissRequest = onDismiss,
@@ -1456,7 +1507,10 @@ private fun RecentWorksDialog(
                             Surface(
                                 modifier = Modifier
                                     .fillMaxWidth()
-                                    .clickable { onBookClick(book) },
+                                    .combinedClickable(
+                                        onClick = { onBookClick(book) },
+                                        onLongClick = { onBookLongClick(book) },
+                                    ),
                                 shape = RoundedCornerShape(14.dp),
                                 color = MaterialTheme.colorScheme.surfaceVariant.copy(alpha = 0.36f),
                                 border = BorderStroke(
@@ -1520,3 +1574,19 @@ private fun RecentWorksDialog(
     }
 }
 
+
+
+/** 继续浏览的书架作品转成作品窗口用的 SearchBook，保留原封面/简介/进度标题。 */
+private fun BookShelfDisplay.toRecentSearchBook(): SearchBook = SearchBook(
+    bookUrl = bookUrl,
+    origin = origin,
+    originName = originName,
+    type = type,
+    name = name,
+    author = author,
+    kind = kind,
+    coverUrl = getDisplayCover(),
+    intro = getDisplayIntro(),
+    wordCount = wordCount,
+    latestChapterTitle = durChapterTitle,
+)

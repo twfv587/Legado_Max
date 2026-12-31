@@ -46,6 +46,7 @@ class ProfileDetailActivity : BaseComposeActivity() {
     private var isFavorited by mutableStateOf(false)
     private var selectedWork by mutableStateOf<SearchBook?>(null)
     private var showWorkActions by mutableStateOf(false)
+    private var sheetAutoStart by mutableStateOf(false)
 
     private var sourceUrl: String = ""
 
@@ -268,11 +269,14 @@ class ProfileDetailActivity : BaseComposeActivity() {
             onRefresh = { refreshProfile(current) },
             onOpenWork = { book ->
                 selectedWork = book
+                sheetAutoStart = false
                 showWorkActions = true
             },
             onSearch = { GlobalSearchActivity.start(this, current.name) },
             onWorkLongClick = { book ->
+                // 长按直接进正文/播放，点击才弹窗口。
                 selectedWork = book
+                sheetAutoStart = true
                 showWorkActions = true
             },
             profile = current,
@@ -297,7 +301,8 @@ class ProfileDetailActivity : BaseComposeActivity() {
             book = selectedWork,
             shelfState = selectedWork?.let { BookshelfMatcher.getState(it.name, it.author, it.bookUrl) }
                 ?: BookShelfState.NOT_IN_SHELF,
-            onDismiss = { showWorkActions = false },
+            onDismiss = { showWorkActions = false; sheetAutoStart = false },
+            autoStart = sheetAutoStart,
             onAddToShelf = { book ->
                 lifecycleScope.launch(Dispatchers.IO) {
                     runCatching { appDb.bookDao.insert(book.toBook()) }

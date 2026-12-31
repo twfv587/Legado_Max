@@ -94,6 +94,7 @@ class GlobalSearchActivity : BaseComposeActivity() {
     private var mediaFilterKey by mutableStateOf("all")
     private var selectedBook by mutableStateOf<SearchBook?>(null)
     private var showBookSheet by mutableStateOf(false)
+    private var sheetAutoStart by mutableStateOf(false)
     private var scopeLabel by mutableStateOf("全部分类 · 全部类型")
 
     override fun onActivityCreated(savedInstanceState: Bundle?) {
@@ -289,16 +290,18 @@ class GlobalSearchActivity : BaseComposeActivity() {
                     appDb.searchKeywordDao.get(word)?.let { appDb.searchKeywordDao.delete(it) }
                 }
             },
-            onOpenBook = { selectedBook = it; showBookSheet = true },
+            onOpenBook = { selectedBook = it; sheetAutoStart = false; showBookSheet = true },
             onOpenSourceSearch = ::openSourceSearch,
-            onLongClickBook = { selectedBook = it; showBookSheet = true },
+            // 长按直接进正文/播放，点击才弹窗口。
+            onLongClickBook = { selectedBook = it; sheetAutoStart = true; showBookSheet = true },
         )
         if (showBookSheet) {
             BookBottomSheet(
                 show = true,
                 book = selectedBook,
                 shelfState = selectedBook?.let { BookshelfMatcher.getState(it.name, it.author, it.bookUrl) } ?: BookShelfState.NOT_IN_SHELF,
-                onDismiss = { showBookSheet = false },
+                onDismiss = { showBookSheet = false; sheetAutoStart = false },
+                autoStart = sheetAutoStart,
                 onAddToShelf = { book -> lifecycleScope.launch(Dispatchers.IO) { appDb.bookDao.insert(book.toBook()) } },
                 onShowInfo = { showBookSheet = false; openBookDetail(it) },
                 onStart = { book ->

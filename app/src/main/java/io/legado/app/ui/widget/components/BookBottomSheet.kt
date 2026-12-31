@@ -135,7 +135,7 @@ import kotlinx.coroutines.launch
 import kotlin.math.abs
 
 /**
- * 作品窗口：点击/长按作品弹出。
+ * 作品窗口：点击作品弹出；长按作品以 autoStart 打开，加载后直达正文。
  *
  * 上滑整个窗口时，窗口本身向上展开变成详情页面（不跳转旧详情页）：
  * 封面/标题/底部双按钮（收藏、开始播放/阅读）和封面右上角下载/更多
@@ -156,6 +156,9 @@ fun BookBottomSheet(
     onAddToFavorites: ((SearchBook) -> Unit)? = null,
     onViewContent: ((SearchBook) -> Unit)? = null,
     enableVideoPreview: Boolean = false,
+    // 长按作品卡片直达正文：打开窗口即按「开始播放/阅读」走，
+    // 视频用调用方播放逻辑，小说/漫画/音频窗口内加载目录后直达，不经旧详情页。
+    autoStart: Boolean = false,
 ) {
     if (!show || book == null) return
     val context = LocalContext.current
@@ -318,6 +321,20 @@ fun BookBottomSheet(
                 pendingStart = false
                 expandTo(1f)
             }
+        }
+    }
+    // 长按直达：与点「开始播放/阅读」同一条路径。视频交给调用方
+    // （保留播放列表等入口逻辑），其余在窗口内加载后直达正文；
+    // RSS 文章不自动开始，仍停在窗口让用户选查看内容。
+    LaunchedEffect(book.bookUrl, autoStart) {
+        if (!autoStart || isRssArticle || pendingStart) return@LaunchedEffect
+        if ((book.type and BookType.video) != 0 && onStart != null) {
+            onStart.invoke(book)
+            onDismiss()
+        } else {
+            detailError = null
+            pendingStart = true
+            detailStarted = true
         }
     }
     LaunchedEffect(pendingStart) {
@@ -779,7 +796,7 @@ fun BookBottomSheet(
                                         readBookFromSheet(context, detailVm, detailBook!!)
                                         onDismiss()
                                     }
-                                    isPlayable && onStart != null -> {
+                                    (book.type and BookType.video) != 0 && onStart != null -> {
                                         onStart.invoke(book)
                                         onDismiss()
                                     }
