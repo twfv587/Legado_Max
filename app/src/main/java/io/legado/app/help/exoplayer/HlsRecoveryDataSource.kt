@@ -1,7 +1,7 @@
 package io.legado.app.help.exoplayer
 
 import android.net.Uri
-import androidx.media3.common.DataSpec
+import androidx.media3.datasource.DataSpec
 import androidx.media3.datasource.DataSource
 import androidx.media3.datasource.TransferListener
 import io.legado.app.model.jsSource.HlsAdapterConfig
