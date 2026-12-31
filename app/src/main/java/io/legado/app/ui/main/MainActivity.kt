@@ -1160,10 +1160,18 @@ class MainActivity :
         val floating = config.layoutMode == NavigationBarConfig.LAYOUT_FLOATING
         val standard = config.layoutMode == NavigationBarConfig.LAYOUT_STANDARD
         val horizontalMargin = if (floating) 20.dpToPx() else 0
-        val bottomMargin = if (floating) 8.dpToPx() + bottomNavigationInset else 0
+        // 三种布局整体下移 4dp（此前偏高）：浮动底部边距 8→4dp；标准模式
+        // 导航栏 inset 预留减 4dp（不低于 0，图标仍在手势条上方不裁）；
+        // 侧栏贴底无边距可减，高度 48→44dp 使顶边与图标中心下移。
+        val standardInset = (bottomNavigationInset - 4.dpToPx()).coerceAtLeast(0)
+        val bottomMargin = if (floating) 4.dpToPx() + bottomNavigationInset else 0
         // unlabeled 只保留图标，高度收紧到 48dp（24dp 图标 + 32dp 选中胶囊上下各留 8dp）。
-        // 标准模式再加系统导航栏 inset，图标区仍是顶部 48dp。
-        val shellHeight = if (floating) 48.dpToPx() else 48.dpToPx() + if (standard) bottomNavigationInset else 0
+        // 标准模式再加系统导航栏 inset（下移后减 4dp），图标区仍是顶部 48dp。
+        val shellHeight = when {
+            floating -> 48.dpToPx()
+            standard -> 48.dpToPx() + standardInset
+            else -> 44.dpToPx()
+        }
         bottomNavigationGlass.layoutParams = (bottomNavigationGlass.layoutParams as FrameLayout.LayoutParams).apply {
             width = ViewGroup.LayoutParams.MATCH_PARENT
             height = shellHeight
@@ -1177,7 +1185,7 @@ class MainActivity :
             setMargins(0, 0, 0, 0)
         }
         bottomNavigationGlass.minimumHeight = shellHeight
-        bottomNavigationView.minimumHeight = 48.dpToPx()
+        bottomNavigationView.minimumHeight = if (floating || standard) 48.dpToPx() else 44.dpToPx()
         bottomNavigationView.itemIconSize = 24.dpToPx()
         // Material 默认 item 上下 padding 是给带文字布局留的，去字后不清掉图标会偏上、
         // 下方留一截空位，底栏看起来整体偏高。清零后图标在 48dp 内垂直居中。
@@ -1187,7 +1195,7 @@ class MainActivity :
             if (floating) 6.dpToPx() else 0,
             0,
             if (floating) 6.dpToPx() else 0,
-            if (standard) bottomNavigationInset else 0,
+            if (standard) standardInset else 0,
         )
         bottomNavigationView.alpha = 1f
         bottomNavigationView.elevation = 0f

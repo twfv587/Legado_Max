@@ -347,7 +347,7 @@ abstract class BaseActivity<VB : ViewBinding>(
      */
     protected open fun onBackgroundDrawableLoaded(drawable: Drawable?) {
         // 无背景图时铺主题渐变光晕（静态绘制），所有 View 子页面统一生效；
-        // 渐变未开启时回落主题纯色。阅读页 imageBg=false、播放页 gradientBg=false 不受影响。
+        // 渐变未开启时回落主题纯色。阅读页 imageBg=false 不受影响；视频播放页跟随主题背景/渐变。
         // 渐变关闭时回落当前主题背景纯色（不用进入界面时捕获的旧底色，
         // 否则保存主题关渐变/换背景色后仍停在旧颜色）
         window.decorView.background = drawable

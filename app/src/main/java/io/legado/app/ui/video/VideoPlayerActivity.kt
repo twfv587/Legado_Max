@@ -73,7 +73,6 @@ import io.legado.app.help.webView.WebViewPool.installInlineContentRefitOnTouch
 import io.legado.app.help.webView.WebViewPool.prepareForInlineContent
 import io.legado.app.help.webView.WebViewPool.scheduleInlineContentFit
 import io.legado.app.lib.dialogs.alert
-import io.legado.app.lib.theme.backgroundColor
 import io.legado.app.model.CacheBook
 import io.legado.app.model.VideoPlay
 import io.legado.app.model.webBook.WebBook
@@ -129,7 +128,7 @@ import kotlinx.coroutines.launch
 import kotlinx.coroutines.withContext
 
 class VideoPlayerActivity :
-    VMBaseActivity<ActivityVideoPlayerBinding, VideoPlayerViewModel>(gradientBg = false),
+    VMBaseActivity<ActivityVideoPlayerBinding, VideoPlayerViewModel>(),
     SettingsDialog.CallBack,
     RssFavoritesDialog.Callback {
 
@@ -362,7 +361,7 @@ class VideoPlayerActivity :
 
     private fun initView() {
         viewModel.upStarMenuData.observe(this) { upStarMenu() }
-        binding.root.setBackgroundColor(backgroundColor)
+        // 根布局不设实色底：透出 BaseActivity 的主题背景/渐变/背景图，换主题即生效
         binding.btnQuality.setOnClickListener { showVideoQualityDialog() }
         binding.btnSpeed.setOnClickListener { playerView.showSpeedDialog() }
         binding.btnTimer.setOnClickListener { showSleepTimerDialog() }

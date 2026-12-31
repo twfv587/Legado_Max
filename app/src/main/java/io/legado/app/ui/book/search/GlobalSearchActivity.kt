@@ -612,13 +612,14 @@ private fun GlobalSearchScreen(
                                 if (group.books.isNotEmpty()) {
                                     LazyRow(
                                         contentPadding = PaddingValues(horizontal = 2.dp),
-                                        horizontalArrangement = Arrangement.spacedBy(12.dp),
+                                        // 卡片自带 7dp 阴影预留，外间距收紧避免间隙叠加。
+                                        horizontalArrangement = Arrangement.spacedBy(2.dp),
                                     ) {
                                         items(group.books, key = { "${it.origin}_${it.bookUrl}" }) { book ->
                                             NewWorkGridCard(
                                                 book = book,
                                                 data = book.toWorkCardData(),
-                                                modifier = Modifier.width(148.dp),
+                                                modifier = Modifier.width(162.dp),
                                                 onClick = { onOpenBook(book) },
                                                 onLongClick = { onLongClickBook(book) },
                                             )

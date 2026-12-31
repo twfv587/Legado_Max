@@ -698,8 +698,9 @@ private fun NewWorkRowsContent(
         LazyColumn(
             state = state,
             modifier = Modifier.fillMaxSize(),
-            contentPadding = PaddingValues(start = 13.dp, end = 13.dp, top = 5.dp, bottom = bottomInset),
-            verticalArrangement = Arrangement.spacedBy(9.dp),
+            // 卡片自带 7dp 阴影预留，外间距收紧后玻璃卡面更大、间隙不叠加。
+            contentPadding = PaddingValues(start = 6.dp, end = 6.dp, top = 2.dp, bottom = bottomInset),
+            verticalArrangement = Arrangement.spacedBy(2.dp),
         ) {
             if (controller.topFooter.visible) {
                 item(key = "new_work_top_footer") {
@@ -771,9 +772,10 @@ private fun NewWorkGridContent(
             columns = GridCells.Fixed((if (posterMode) controller.columnWaterfall else controller.columnGrid).coerceIn(1, 10)),
             state = state,
             modifier = Modifier.fillMaxSize(),
-            contentPadding = PaddingValues(start = 10.dp, top = 6.dp, end = 10.dp, bottom = bottomInset),
-            horizontalArrangement = Arrangement.spacedBy(10.dp),
-            verticalArrangement = Arrangement.spacedBy(13.dp),
+            // 卡片自带 7dp 阴影预留，外间距收紧后玻璃卡面更大、间隙不叠加。
+            contentPadding = PaddingValues(start = 4.dp, top = 2.dp, end = 4.dp, bottom = bottomInset),
+            horizontalArrangement = Arrangement.spacedBy(2.dp),
+            verticalArrangement = Arrangement.spacedBy(4.dp),
         ) {
             if (controller.topFooter.visible) {
                 item(key = "new_work_grid_top_footer", span = { GridItemSpan(maxLineSpan) }) {

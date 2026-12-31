@@ -11,9 +11,10 @@ import androidx.compose.foundation.layout.Column
 import androidx.compose.foundation.layout.PaddingValues
 import androidx.compose.foundation.layout.Row
 import androidx.compose.foundation.layout.Spacer
-import androidx.compose.foundation.layout.fillMaxSize
+import androidx.compose.foundation.layout.WindowInsets
 import androidx.compose.foundation.layout.fillMaxWidth
 import androidx.compose.foundation.layout.heightIn
+import androidx.compose.foundation.layout.navigationBarsPadding
 import androidx.compose.foundation.layout.padding
 import androidx.compose.foundation.layout.width
 import androidx.compose.foundation.lazy.LazyColumn
@@ -28,10 +29,12 @@ import androidx.compose.material3.Icon
 import androidx.compose.material3.IconButton
 import androidx.compose.material3.OutlinedTextField
 import androidx.compose.material3.OutlinedTextFieldDefaults
+import androidx.compose.material3.BottomSheetDefaults
+import androidx.compose.material3.ModalBottomSheet
 import androidx.compose.material3.RadioButton
 import androidx.compose.material3.RadioButtonDefaults
-import androidx.compose.material3.Surface
 import androidx.compose.material3.Text
+import androidx.compose.material3.rememberModalBottomSheetState
 import androidx.compose.material3.TextButton
 import androidx.compose.runtime.Composable
 import androidx.compose.runtime.getValue
@@ -46,10 +49,9 @@ import androidx.compose.ui.res.stringResource
 import androidx.compose.ui.unit.dp
 import androidx.compose.ui.text.TextStyle
 import androidx.compose.ui.text.style.TextOverflow
-import androidx.compose.material3.BasicAlertDialog
 import io.legado.app.R
 import io.legado.app.ui.theme.AppDimens
-import io.legado.app.ui.theme.GradientGlowCanvas
+import io.legado.app.ui.theme.pageAccentColor
 import io.legado.app.ui.widget.components.VerticalScrollbar
 
 /**
@@ -87,18 +89,26 @@ fun AppSearchableChoiceDialog(
         }
     }
 
-    BasicAlertDialog(onDismissRequest = onDismissRequest) {
-        val dialogShape = RoundedCornerShape(22.dp)
-        Surface(
-            // 弹层是独立窗口，页面那层灰阶罩不到，这里再贴一次
-            modifier = modifier.fillMaxWidth().eInkGrayscale(),
-            shape = dialogShape,
-            color = MaterialTheme.colorScheme.surface.copy(alpha = 0.88f),
-            border = androidx.compose.foundation.BorderStroke(1.dp, Color.White.copy(alpha = 0.45f)),
+    // 全宽底部玻璃面板：与全工程弹窗统一，不再用居中 BasicAlertDialog 的平台默认宽度
+    // （选项行会被窗口宽度切成半截）。黑金主题走同一组件，仅颜色跟随主题，不另设弹窗。
+    ModalBottomSheet(
+        onDismissRequest = onDismissRequest,
+        sheetState = rememberModalBottomSheetState(skipPartiallyExpanded = true),
+        modifier = modifier,
+        containerColor = Color.Transparent,
+        shape = RoundedCornerShape(topStart = 28.dp, topEnd = 28.dp),
+        contentColor = MaterialTheme.colorScheme.onSurface,
+        dragHandle = {
+            BottomSheetDefaults.DragHandle(color = pageAccentColor().copy(alpha = 0.72f))
+        },
+        contentWindowInsets = { WindowInsets(0, 0, 0, 0) },
+    ) {
+        AppGlassSurface(
+            modifier = Modifier.fillMaxWidth(),
+            shape = RoundedCornerShape(topStart = 28.dp, topEnd = 28.dp),
         ) {
-          Box(modifier = Modifier.fillMaxWidth().clip(dialogShape)) {
-            GradientGlowCanvas(Modifier.fillMaxSize())
-            Column(modifier = Modifier.fillMaxWidth()) {
+            // 灰阶贴内容根：sheet 宿主带 offset 平移，贴外层会把内容切掉半截
+            Column(modifier = Modifier.fillMaxWidth().eInkGrayscale().navigationBarsPadding()) {
                 Text(
                     text = title,
                     style = MaterialTheme.typography.titleLarge,
@@ -195,7 +205,6 @@ fun AppSearchableChoiceDialog(
                     }
                 }
             }
-          }
         }
     }
 }

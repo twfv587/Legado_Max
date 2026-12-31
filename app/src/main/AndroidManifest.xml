@@ -247,11 +247,12 @@
             android:name=".ui.book.source.debug.BookSourceDebugActivity"
             android:launchMode="singleTop"
             android:screenOrientation="behind" />
-        <!-- 目录 -->
+        <!-- 目录（底部升起弹窗，功能与原目录页一致） -->
         <activity
             android:name=".ui.book.toc.TocActivity"
             android:launchMode="singleTop"
-            android:screenOrientation="behind" />
+            android:screenOrientation="behind"
+            android:theme="@style/AppTheme.TocSheet" />
         <!-- 正文搜索 -->
         <activity
             android:name=".ui.book.searchContent.SearchContentActivity"

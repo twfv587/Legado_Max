@@ -3,9 +3,14 @@
 package io.legado.app.ui.book.toc
 
 import android.content.Intent
+import android.graphics.Color
+import android.graphics.Outline
+import android.graphics.drawable.ColorDrawable
 import android.os.Bundle
 import android.view.Menu
 import android.view.MenuItem
+import android.view.View
+import android.view.ViewOutlineProvider
 import androidx.activity.viewModels
 import androidx.appcompat.widget.SearchView
 import androidx.fragment.app.Fragment
@@ -17,12 +22,15 @@ import io.legado.app.data.entities.Book
 import io.legado.app.databinding.ActivityChapterListBinding
 import io.legado.app.help.book.isLocalTxt
 import io.legado.app.help.config.AppConfig
+import io.legado.app.help.config.ThemeConfig
 import io.legado.app.lib.theme.accentColor
+import io.legado.app.lib.theme.backgroundColor
 import io.legado.app.lib.theme.primaryTextColor
 import io.legado.app.model.ReadBook
 import io.legado.app.ui.about.AppLogDialog
 import io.legado.app.ui.book.toc.rule.TxtTocRuleDialog
 import io.legado.app.ui.file.HandleFileContract
+import io.legado.app.ui.theme.GradientBackground
 import io.legado.app.ui.widget.dialog.WaitDialog
 import io.legado.app.utils.applyTint
 import io.legado.app.utils.gone
@@ -31,9 +39,18 @@ import io.legado.app.utils.viewbindingdelegate.viewBinding
 import io.legado.app.utils.visible
 
 /**
- * 目录
+ * 目录（底部升起弹窗）
+ *
+ * 仍是完整目录页：目录/书签双页签、搜索、溢出菜单（倒序、替换、字数、
+ * 折叠卷名、完整章节名、TXT 目录规则、书签导出与搜索范围等）全部保留，
+ * 只是窗口改为透明压暗 + 内容锚定底部，点击上方空白或返回关闭。
+ * imageBg/gradientBg 关闭，避免 BaseActivity 把整窗铺成不透明背景盖住原页面，
+ * 主题背景改铺在弹窗容器上（见 setupSheet）。
  */
-class TocActivity : VMBaseActivity<ActivityChapterListBinding, TocViewModel>(),
+class TocActivity : VMBaseActivity<ActivityChapterListBinding, TocViewModel>(
+    imageBg = false,
+    gradientBg = false
+),
     TxtTocRuleDialog.CallBack {
 
     override val binding by viewBinding(ActivityChapterListBinding::inflate)
@@ -53,6 +70,7 @@ class TocActivity : VMBaseActivity<ActivityChapterListBinding, TocViewModel>(),
     }
 
     override fun onActivityCreated(savedInstanceState: Bundle?) {
+        setupSheet()
         tabLayout = binding.titleBar.findViewById(R.id.tab_layout)
         tabLayout.isTabIndicatorFullWidth = false
         tabLayout.setSelectedTabIndicatorColor(accentColor)
@@ -65,6 +83,29 @@ class TocActivity : VMBaseActivity<ActivityChapterListBinding, TocViewModel>(),
         intent.getStringExtra("bookUrl")?.let {
             viewModel.initBook(it)
         }
+    }
+
+    /**
+     * 底部弹窗外观：窗口与 decor 透明（透出并压暗原页面），主题背景只铺弹窗容器，
+     * 顶部 28dp 圆角裁剪；点击上方空白关闭。目录页原有功能一律不动。
+     */
+    private fun setupSheet() {
+        window.setBackgroundDrawable(ColorDrawable(Color.TRANSPARENT))
+        window.decorView.background = ColorDrawable(Color.TRANSPARENT)
+        binding.tocDismissArea.setOnClickListener { finish() }
+        val sheet = binding.tocSheet
+        val signature = ThemeConfig.getBackgroundSignature(this)
+        sheet.background = signature?.let { ThemeConfig.getCachedBgImage(it) }
+            ?: GradientBackground.drawable(this, backgroundColor, accentColor)
+            ?: ColorDrawable(backgroundColor)
+        val radius = 28f * resources.displayMetrics.density
+        sheet.outlineProvider = object : ViewOutlineProvider() {
+            override fun getOutline(view: View, outline: Outline) {
+                // 底部多伸出一个圆角半径，只让顶部两角变圆
+                outline.setRoundRect(0, 0, view.width, view.height + radius.toInt(), radius)
+            }
+        }
+        sheet.clipToOutline = true
     }
 
     override fun onCompatCreateOptionsMenu(menu: Menu): Boolean {

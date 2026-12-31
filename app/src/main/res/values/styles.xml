@@ -26,6 +26,20 @@
         <item name="android:windowBackground">@android:color/transparent</item>
     </style>
 
+    <!-- 目录底部弹窗：窗口透明透出原页面并压暗，从底部升起；目录页全部功能保留 -->
+    <style name="AppTheme.TocSheet" parent="Base.AppTheme">
+        <item name="android:windowIsTranslucent">true</item>
+        <item name="android:windowBackground">@android:color/transparent</item>
+        <item name="android:backgroundDimEnabled">true</item>
+        <item name="android:backgroundDimAmount">0.45</item>
+        <item name="android:windowAnimationStyle">@style/Animation.TocSheet</item>
+    </style>
+
+    <style name="Animation.TocSheet">
+        <item name="android:windowEnterAnimation">@anim/toc_sheet_enter</item>
+        <item name="android:windowExitAnimation">@anim/toc_sheet_exit</item>
+    </style>
+
     <!--
       主界面专用主题。
 

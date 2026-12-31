@@ -63,8 +63,8 @@ internal fun VideoInfoPanel(
 ) {
     val colors = MaterialTheme.colorScheme
     Column(
+        // 不设实色底：透出页面主题背景/渐变，换主题即生效
         Modifier.fillMaxWidth()
-            .background(colors.background)
             .padding(start = 16.dp, end = 16.dp, top = 14.dp, bottom = 8.dp)
     ) {
         Text(

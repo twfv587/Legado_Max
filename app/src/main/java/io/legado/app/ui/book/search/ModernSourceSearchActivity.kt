@@ -722,8 +722,9 @@ private fun SearchGridResults(
         state = state,
         modifier = Modifier.fillMaxSize(),
         contentPadding = PaddingValues(bottom = 20.dp),
-        horizontalArrangement = Arrangement.spacedBy(10.dp),
-        verticalArrangement = Arrangement.spacedBy(12.dp),
+        // 卡片自带 7dp 阴影预留，外间距收紧避免间隙叠加。
+        horizontalArrangement = Arrangement.spacedBy(2.dp),
+        verticalArrangement = Arrangement.spacedBy(4.dp),
     ) {
         itemsIndexed(books, key = { index, book -> "${book.origin}_${book.bookUrl}_$index" }) { index, book ->
             NewWorkGridCard(
@@ -765,7 +766,7 @@ private fun SearchListResults(
         state = state,
         modifier = Modifier.fillMaxSize(),
         contentPadding = PaddingValues(bottom = 20.dp),
-        verticalArrangement = Arrangement.spacedBy(4.dp),
+        verticalArrangement = Arrangement.spacedBy(2.dp),
     ) {
         itemsIndexed(books, key = { index, book -> "${book.origin}_${book.bookUrl}_$index" }) { index, book ->
             NewWorkRowCard(book, cards[index], Modifier.fillMaxWidth(), onClick = { onOpenBook(book) }, onLongClick = { onLongClickBook(book) })

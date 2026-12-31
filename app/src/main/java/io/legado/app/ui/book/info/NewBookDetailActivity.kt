@@ -125,11 +125,20 @@ class NewBookDetailActivity : VMBaseActivity<ComposeOnlyBinding, BookInfoViewMod
     private val tocResult = registerForActivityResult(TocActivityResult()) { result ->
         result?.let {
             val book = viewModel.getBook(false) ?: return@registerForActivityResult
-            book.durChapterIndex = it[0] as Int
-            book.durChapterPos = it[1] as Int
-            book.durVolumeIndex = it[3] as Int
-            book.chapterInVolumeIndex = it[4] as Int
+            val chapterIndex = it[0] as Int
+            val chapterPos = it[1] as Int
+            val durVolumeIndex = it[3] as Int
+            val chapterInVolumeIndex = it[4] as Int
             viewModel.saveBook(book) {
+                // saveBook 会用库中旧进度覆盖 durChapter*，选章必须在保存后写入。
+                applyChapterSelection(
+                    book,
+                    chapterIndex,
+                    chapterPos,
+                    durVolumeIndex,
+                    chapterInVolumeIndex,
+                )
+                book.save()
                 openReader(book)
             }
         }
@@ -156,6 +165,9 @@ class NewBookDetailActivity : VMBaseActivity<ComposeOnlyBinding, BookInfoViewMod
                             authorWorksError = authorWorksError,
                             onRead = { detailBook?.let(::readBook) },
                             onOpenToc = { detailBook?.let(::openToc) },
+                            onOpenChapter = { chapter ->
+                                detailBook?.let { openChapter(it, chapter) }
+                            },
                             onShelf = { detailBook?.let(::toggleShelf) },
                             inBookshelf = isInBookshelf,
                             onDownload = { detailBook?.let(::showDownloadDialog) },
@@ -312,6 +324,88 @@ class NewBookDetailActivity : VMBaseActivity<ComposeOnlyBinding, BookInfoViewMod
                 openReader(book)
             }
         }
+    }
+
+    private fun openChapter(book: Book, chapter: BookChapter) {
+        if (book.isWebFile) {
+            toastOnUi("该网络文件需要先完成下载或导入")
+            return
+        }
+        val targetChapter = if (chapter.isVolume) {
+            val position = detailChapters.indexOfFirst { it.index == chapter.index }
+            detailChapters.drop(position + 1).firstOrNull { !it.isVolume }
+        } else {
+            chapter
+        }
+        if (targetChapter == null) {
+            toastOnUi("该卷下没有可打开的章节")
+            return
+        }
+        if (!viewModel.inBookshelf) {
+            book.addType(BookType.notShelf)
+        }
+        val (durVolumeIndex, chapterInVolumeIndex) = volumeIndicesOf(targetChapter)
+        viewModel.saveBook(book) {
+            viewModel.saveChapterList {
+                // saveBook 会用库中旧进度覆盖 durChapter*，选章必须在保存后写入，
+                // 否则点哪章都会回到旧进度而不是所选章节正文。
+                applyChapterSelection(
+                    book,
+                    targetChapter.index,
+                    0,
+                    durVolumeIndex,
+                    chapterInVolumeIndex,
+                )
+                book.save()
+                openReader(book)
+            }
+        }
+    }
+
+    private fun applyChapterSelection(
+        book: Book,
+        chapterIndex: Int,
+        chapterPos: Int,
+        durVolumeIndex: Int,
+        chapterInVolumeIndex: Int,
+    ) {
+        book.durChapterIndex = chapterIndex
+        book.durChapterPos = chapterPos
+        detailChapters.firstOrNull { it.index == chapterIndex }?.let {
+            book.durChapterTitle = it.title
+        }
+        book.durVolumeIndex = durVolumeIndex
+        book.chapterInVolumeIndex = chapterInVolumeIndex
+    }
+
+    /** 与目录页 ChapterListFragment.openChapter 相同的卷内序号口径。 */
+    private fun volumeIndicesOf(chapter: BookChapter): Pair<Int, Int> {
+        val chapters = detailChapters
+        val volumes = chapters.filter { it.isVolume }
+        val chapterPosition = chapters.indexOfFirst { it.index == chapter.index }
+        if (volumes.isEmpty() || chapterPosition < 0) {
+            return 0 to chapter.index
+        }
+        for ((index, volume) in volumes.withIndex()) {
+            val volumePosition =
+                chapters.indexOfFirst { it.isVolume && it.index == volume.index }
+            if (volumePosition < 0 || volumePosition > chapterPosition) {
+                continue
+            }
+            val nextVolumePosition = volumes.getOrNull(index + 1)
+                ?.let { nextVolume ->
+                    chapters.indexOfFirst { it.isVolume && it.index == nextVolume.index }
+                }
+                ?.takeIf { it > volumePosition }
+                ?: chapters.size
+            if (chapterPosition < nextVolumePosition) {
+                val chapterInVolumeIndex = chapters
+                    .subList(volumePosition + 1, chapterPosition + 1)
+                    .count { !it.isVolume } - 1
+                return index to chapterInVolumeIndex.coerceAtLeast(0)
+            }
+        }
+        return 0 to 0
     }
 
     private fun openReader(book: Book) {

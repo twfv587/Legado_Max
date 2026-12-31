@@ -147,6 +147,7 @@ internal fun DetailPagesScreen(
     onOpenProfile: (String) -> Boolean,
     coverRevision: Int = 0,
     modifier: Modifier = Modifier,
+    onOpenChapter: (BookChapter) -> Unit = {},
 ) {
     var showAuthorProfile by rememberSaveable(book.bookUrl) { mutableStateOf(false) }
     var profileName by rememberSaveable(book.bookUrl) { mutableStateOf("") }
@@ -384,30 +385,11 @@ internal fun DetailPagesScreen(
                     action = "全部",
                     onAction = onOpenToc,
                 ) {
-                    chapters.take(8).forEachIndexed { index, chapter ->
-                        // 章节行不铺实色底：DetailSection 容器已是一层玻璃，内层只留分隔线，
-                        // 否则每行都是容器里的内层白框。
-                        Row(
-                            Modifier.fillMaxWidth()
-                                .clip(RoundedCornerShape(10.dp))
-                                .clickable(onClick = onOpenToc)
-                                .padding(horizontal = 10.dp, vertical = 13.dp),
-                            verticalAlignment = Alignment.CenterVertically,
-                        ) {
-                            Text((index + 1).toString().padStart(2, '0'), style = MaterialTheme.typography.labelMedium, color = MaterialTheme.colorScheme.primary)
-                            Spacer(Modifier.width(14.dp))
-                            Text(chapter.title, modifier = Modifier.weight(1f), style = MaterialTheme.typography.bodyMedium, color = MaterialTheme.colorScheme.onSurface, maxLines = 1, overflow = TextOverflow.Ellipsis)
-                            Icon(
-                                if (book.isVideo) Icons.Default.PlayArrow else Icons.Default.ChevronRight,
-                                contentDescription = null,
-                                tint = MaterialTheme.colorScheme.onSurfaceVariant,
-                                modifier = Modifier.size(18.dp),
-                            )
-                        }
-                        if (index != chapters.take(8).lastIndex) {
-                            HorizontalDivider(color = MaterialTheme.colorScheme.outlineVariant.copy(alpha = 0.55f))
-                        }
-                    }
+                    DetailChapterList(
+                        book = book,
+                        chapters = chapters,
+                        onOpenChapter = onOpenChapter,
+                    )
                 }
             }
         }
@@ -906,6 +888,78 @@ internal fun ProfileDetailPage(
         if (works.isNotEmpty() && error != null) {
             item { Text(error, color = MaterialTheme.colorScheme.error) }
         }
+    }
+}
+
+/**
+ * 详情页章节目录：超过 8 章时在限高区域内上下滑动查看全部章节，
+ * 不再只固定显示前 8 章；8 章以内直接铺开不占额外高度。
+ * 内层 LazyColumn 有固定高度，与外层详情页 LazyColumn 嵌套滚动互不冲突。
+ */
+@Composable
+private fun DetailChapterList(
+    book: Book,
+    chapters: List<BookChapter>,
+    onOpenChapter: (BookChapter) -> Unit,
+) {
+    val chapterListState = rememberLazyListState()
+    if (chapters.size > 8) {
+        LazyColumn(
+            state = chapterListState,
+            modifier = Modifier.fillMaxWidth().height(368.dp),
+        ) {
+            itemsIndexed(chapters, key = { index, _ -> index }) { index, chapter ->
+                DetailChapterRow(
+                    book = book,
+                    index = index,
+                    chapter = chapter,
+                    showDivider = index != chapters.lastIndex,
+                    onOpenChapter = onOpenChapter,
+                )
+            }
+        }
+    } else {
+        chapters.forEachIndexed { index, chapter ->
+            DetailChapterRow(
+                book = book,
+                index = index,
+                chapter = chapter,
+                showDivider = index != chapters.lastIndex,
+                onOpenChapter = onOpenChapter,
+            )
+        }
+    }
+}
+
+@Composable
+private fun DetailChapterRow(
+    book: Book,
+    index: Int,
+    chapter: BookChapter,
+    showDivider: Boolean,
+    onOpenChapter: (BookChapter) -> Unit,
+) {
+    // 章节行不铺实色底：DetailSection 容器已是一层玻璃，内层只留分隔线，
+    // 否则每行都是容器里的内层白框。
+    Row(
+        Modifier.fillMaxWidth()
+            .clip(RoundedCornerShape(10.dp))
+            .clickable { onOpenChapter(chapter) }
+            .padding(horizontal = 10.dp, vertical = 13.dp),
+        verticalAlignment = Alignment.CenterVertically,
+    ) {
+        Text((index + 1).toString().padStart(2, '0'), style = MaterialTheme.typography.labelMedium, color = MaterialTheme.colorScheme.primary)
+        Spacer(Modifier.width(14.dp))
+        Text(chapter.title, modifier = Modifier.weight(1f), style = MaterialTheme.typography.bodyMedium, color = MaterialTheme.colorScheme.onSurface, maxLines = 1, overflow = TextOverflow.Ellipsis)
+        Icon(
+            if (book.isVideo) Icons.Default.PlayArrow else Icons.Default.ChevronRight,
+            contentDescription = null,
+            tint = MaterialTheme.colorScheme.onSurfaceVariant,
+            modifier = Modifier.size(18.dp),
+        )
+    }
+    if (showDivider) {
+        HorizontalDivider(color = MaterialTheme.colorScheme.outlineVariant.copy(alpha = 0.55f))
     }
 }
 
