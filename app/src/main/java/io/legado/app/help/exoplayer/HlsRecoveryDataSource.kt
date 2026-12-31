@@ -1,12 +1,15 @@
 package io.legado.app.help.exoplayer
 
 import android.net.Uri
+import android.util.Base64
 import androidx.media3.datasource.DataSpec
 import androidx.media3.datasource.DataSource
+import androidx.media3.datasource.HttpDataSource
 import androidx.media3.datasource.TransferListener
 import io.legado.app.model.jsSource.HlsAdapterConfig
 import io.legado.app.constant.AppLog
 import java.io.IOException
+import java.nio.charset.StandardCharsets
 
 /**
  * HLS 网络上游恢复包装器。
@@ -52,16 +55,42 @@ internal class HlsRecoveryDataSource(
             adapterConfig != null && adapterConfig.maxRetries > 0 &&
             adapterConfig.matches(originalUrl)
         val proxyUrl = if (matched) adapterConfig?.buildProxyUrl(originalUrl) else null
+        val queryNames = spec.uri.queryParameterNames.sorted()
         AppLog.put(
             "[HLS恢复] open：adapter=${adapterConfig?.adapterId ?: "none"}, " +
-                "matched=$matched, proxyAvailable=${proxyUrl != null}, url=${spec.uri.host}${spec.uri.encodedPath}",
+                "matched=$matched, proxyAvailable=${proxyUrl != null}, " +
+                "url=${safeUri(spec.uri)}, urlLength=${originalUrl.length}, " +
+                "queryNames=${queryNames.joinToString(",")}, queryCount=${queryNames.size}",
         )
-        val candidates = mutableListOf(spec)
-        candidates += spec
-        if (proxyUrl != null) candidates += spec.buildUpon().setUri(Uri.parse(proxyUrl)).build()
 
-        candidates.forEachIndexed { index, candidate ->
-            val route = if (index < 2) "direct-${index + 1}" else "adapter-proxy"
+        // 同一个原始 DataSpec 只请求一次；只有书源显式声明适配器且 URL 命中时才追加代理候选。
+        val candidates = mutableListOf("direct" to spec)
+        if (proxyUrl != null) {
+            val proxyUri = Uri.parse(proxyUrl)
+            val encodedOriginal = proxyUri.getQueryParameter("u")
+            val decodedOriginal = encodedOriginal?.let {
+                runCatching {
+                    String(
+                        Base64.decode(
+                            it,
+                            Base64.URL_SAFE or Base64.NO_WRAP or Base64.NO_PADDING,
+                        ),
+                        StandardCharsets.UTF_8,
+                    )
+                }.getOrNull()
+            }
+            val roundTripMatches = decodedOriginal == originalUrl
+            AppLog.put(
+                "[HLS恢复] adapter-proxy生成：uri=${safeUri(proxyUri)}, " +
+                    "encodedLength=${encodedOriginal?.length ?: -1}, " +
+                    "decodedLength=${decodedOriginal?.length ?: -1}, " +
+                    "roundTripMatches=$roundTripMatches, " +
+                    "decodedQueryNames=${decodedOriginal?.let(::queryParameterNames).orEmpty().joinToString(",")}",
+            )
+            candidates += "adapter-proxy" to spec.buildUpon().setUri(proxyUri).build()
+        }
+
+        candidates.forEachIndexed { index, (route, candidate) ->
             try {
                 closeUpstream()
                 val next = upstreamFactory.createDataSource()
@@ -69,11 +98,21 @@ internal class HlsRecoveryDataSource(
                 upstream = next
                 val length = next.open(candidate)
                 opened = true
-                AppLog.put("[HLS恢复] $route open成功：length=$length, uri=${candidate.uri.host}${candidate.uri.encodedPath}")
+                AppLog.put(
+                    "[HLS恢复] $route open成功：length=$length, uri=${safeUri(candidate.uri)}",
+                )
                 return length
             } catch (error: IOException) {
                 lastError = error
-                AppLog.put("[HLS恢复] $route open失败：${error.javaClass.simpleName}: ${error.message}")
+                val responseHeaders = runCatching { upstream?.responseHeaders.orEmpty() }.getOrDefault(emptyMap())
+                val finalUri = runCatching { upstream?.uri }.getOrNull() ?: candidate.uri
+                val status = (error as? HttpDataSource.InvalidResponseCodeException)?.responseCode
+                AppLog.put(
+                    "[HLS恢复] $route open失败：${error.javaClass.simpleName}: ${error.message}, " +
+                        "httpStatus=${status ?: -1}, finalUri=${safeUri(finalUri)}, " +
+                        "responseHeaderNames=${responseHeaders.keys.sorted().joinToString(",")}, " +
+                        "safeResponseHeaders=${safeResponseHeaderSummary(responseHeaders)}",
+                )
                 closeUpstream()
                 if (index == candidates.lastIndex) throw error
             }
@@ -135,6 +174,21 @@ internal class HlsRecoveryDataSource(
         val current = upstream
         upstream = null
         current?.close()
+    }
+
+    private fun safeUri(uri: Uri): String = "${uri.scheme}://${uri.host}${uri.encodedPath}"
+
+    private fun queryParameterNames(url: String): List<String> =
+        Uri.parse(url).queryParameterNames.sorted()
+
+    private fun safeResponseHeaderSummary(headers: Map<String, List<String>>): String {
+        val safeNames = setOf("server", "via", "content-type", "content-length")
+        return headers.entries
+            .filter { it.key.lowercase() in safeNames }
+            .sortedBy { it.key.lowercase() }
+            .joinToString(";") { (name, values) ->
+                "$name=${values.joinToString(",").take(160)}"
+            }
     }
 
     class Factory(
