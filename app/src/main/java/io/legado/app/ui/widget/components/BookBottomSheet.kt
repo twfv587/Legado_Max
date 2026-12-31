@@ -439,14 +439,15 @@ fun BookBottomSheet(
             val fullHeightPx = with(density) { maxHeight.toPx() }
             val statusTop = WindowInsets.statusBars.asPaddingValues().calculateTopPadding()
             val navBottom = WindowInsets.navigationBars.asPaddingValues().calculateBottomPadding()
-            // 窗口高度随进度从内容高长到全屏，底边贴屏幕底，顶边向上升。
+            // 窗口始终全高，只用 translationY 平移展开，不逐帧改布局高度。
+            // 逐帧改高度会让全屏模糊背景层反复重建尺寸，部分机型上旧图层
+            // 残留在原位置，形成上滑时的双层重影；平移不触发重排/重建。
             val collapsedPx = (if (headerHeightPx > 0) {
                 headerHeightPx.toFloat()
             } else {
                 fullHeightPx * 0.72f
             }).coerceAtMost(fullHeightPx * 0.88f)
-            val sheetHeightPx = collapsedPx + progress.value * (fullHeightPx - collapsedPx)
-            val sheetHeight = with(density) { sheetHeightPx.toDp() }
+            val statusTopPx = with(density) { statusTop.toPx() }
             val corner = (28f * (1f - progress.value)).dp
 
             // 遮罩：展开成页面后消失。
@@ -459,10 +460,11 @@ fun BookBottomSheet(
 
             Box(
                 modifier = Modifier
-                    .align(Alignment.BottomCenter)
-                    .fillMaxWidth()
-                    .height(sheetHeight)
-                    .graphicsLayer { translationY = (1f - entry.value) * fullHeightPx * 0.6f + dismissOffset.value }
+                    .fillMaxSize()
+                    .graphicsLayer {
+                        translationY = (1f - progress.value) * (fullHeightPx - collapsedPx) +
+                            (1f - entry.value) * fullHeightPx * 0.6f + dismissOffset.value
+                    }
                     .clip(RoundedCornerShape(topStart = corner, topEnd = corner))
                     .then(
                         if (!expanded) {
@@ -537,6 +539,7 @@ fun BookBottomSheet(
                 Column(
                     Modifier
                         .fillMaxSize()
+                        .graphicsLayer { translationY = statusTopPx * progress.value }
                         .verticalScroll(rememberScrollState(), enabled = expanded),
                 ) {
                     // 头部：封面 + 标题 + 双按钮，展开前后同一套、位置不变。
@@ -547,16 +550,11 @@ fun BookBottomSheet(
                                 if (progress.value < 0.01f) headerHeightPx = it.height
                             }
                             .padding(horizontal = 16.dp)
-                            .padding(
-                                top = 20.dp + statusTop * progress.value,
-                                bottom = 16.dp + navBottom * (1f - progress.value),
-                            ),
+                            .padding(top = 20.dp, bottom = 16.dp + navBottom),
                     ) {
-                        val coverMax = if (isPortraitCover) {
-                            (400f - 120f * progress.value).dp
-                        } else {
-                            (320f - 80f * progress.value).dp
-                        }
+                        // 封面限高固定，不随展开进度逐帧变化，避免封面模糊填充层
+                        // 反复改尺寸产生残影；展开后详情区在下方滚动查看。
+                        val coverMax = if (isPortraitCover) 320.dp else 260.dp
                         // 封面框：同图放大模糊铺满打底，前景完整不裁；
                         // 限高后 fitCenter 两侧/上下不再露出浅色底（白边）。
                         Box(
@@ -757,7 +755,7 @@ fun BookBottomSheet(
                                 chapters = detailChapters,
                                 error = detailError,
                                 scrollEnabled = expanded,
-                                bottomPadding = 16.dp + navBottom,
+                                bottomPadding = 16.dp + navBottom + statusTop,
                                 onRetry = {
                                     detailError = null
                                     detailStarted = false
@@ -814,7 +812,8 @@ fun BookBottomSheet(
                 Column(
                     modifier = Modifier
                         .align(Alignment.TopCenter)
-                        .padding(top = 10.dp + statusTop * progress.value)
+                        .graphicsLayer { translationY = statusTopPx * progress.value }
+                        .padding(top = 10.dp)
                         .then(
                             if (expanded) {
                                 Modifier
@@ -861,7 +860,8 @@ fun BookBottomSheet(
                     Row(
                         modifier = Modifier
                             .align(Alignment.TopEnd)
-                            .padding(top = 18.dp + statusTop * progress.value, end = 16.dp),
+                            .graphicsLayer { translationY = statusTopPx * progress.value }
+                            .padding(top = 18.dp, end = 16.dp),
                         horizontalArrangement = Arrangement.spacedBy(8.dp),
                     ) {
                         SheetRoundButton(Icons.Default.Download, "下载") {
