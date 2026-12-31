@@ -32,7 +32,6 @@ import androidx.compose.foundation.layout.fillMaxHeight
 import androidx.compose.foundation.layout.fillMaxSize
 import androidx.compose.foundation.layout.fillMaxWidth
 import androidx.compose.foundation.layout.height
-import androidx.compose.foundation.layout.heightIn
 import androidx.compose.foundation.layout.navigationBars
 import androidx.compose.foundation.layout.padding
 import androidx.compose.foundation.layout.size
@@ -65,6 +64,7 @@ import androidx.compose.runtime.DisposableEffect
 import androidx.compose.runtime.LaunchedEffect
 import androidx.compose.runtime.SideEffect
 import androidx.compose.runtime.getValue
+import androidx.compose.runtime.mutableFloatStateOf
 import androidx.compose.runtime.mutableIntStateOf
 import androidx.compose.runtime.mutableStateOf
 import androidx.compose.runtime.remember
@@ -168,7 +168,6 @@ fun BookBottomSheet(
     LaunchedEffect(book.bookUrl) { entry.animateTo(1f, tween(280)) }
     val expanded = progress.value > 0.98f
 
-    var isPortraitCover by remember(book.bookUrl) { mutableStateOf(false) }
     var showMoreMenu by remember(book.bookUrl) { mutableStateOf(false) }
     var headerHeightPx by remember(book.bookUrl) { mutableIntStateOf(0) }
     val coverViewHolder = remember(book.bookUrl) { arrayOfNulls<CoverImageView>(1) }
@@ -435,20 +434,81 @@ fun BookBottomSheet(
                 decorView.setPadding(0, 0, 0, 0)
             }
         }
-        BoxWithConstraints(Modifier.fillMaxSize()) {
+        // 拖动目标同步累计，避免每帧 launch 的 snapTo 读到旧 progress 乱序回跳。
+        var dragTarget by remember(book.bookUrl) { mutableFloatStateOf(0f) }
+        var dismissTarget by remember(book.bookUrl) { mutableFloatStateOf(0f) }
+        var dragStartProgress by remember(book.bookUrl) { mutableFloatStateOf(0f) }
+        // 回调持有者：手势挂静止父层，回调在内容区按最新尺寸/进度刷新。
+        val dragShouldHandle = remember(book.bookUrl) {
+            mutableStateOf<(Float) -> Boolean>({ false })
+        }
+        val dragOnStart = remember(book.bookUrl) { mutableStateOf<() -> Unit>({}) }
+        val dragOnDrag = remember(book.bookUrl) { mutableStateOf<(Float) -> Unit>({}) }
+        val dragOnEnd = remember(book.bookUrl) { mutableStateOf<() -> Unit>({}) }
+        BoxWithConstraints(
+            Modifier
+                .fillMaxSize()
+                .verticalDragInitial(dragShouldHandle, dragOnStart, dragOnDrag, dragOnEnd),
+        ) {
             val fullHeightPx = with(density) { maxHeight.toPx() }
             val statusTop = WindowInsets.statusBars.asPaddingValues().calculateTopPadding()
             val navBottom = WindowInsets.navigationBars.asPaddingValues().calculateBottomPadding()
             // 窗口始终全高，只用 translationY 平移展开，不逐帧改布局高度。
-            // 逐帧改高度会让全屏模糊背景层反复重建尺寸，部分机型上旧图层
-            // 残留在原位置，形成上滑时的双层重影；平移不触发重排/重建。
             val collapsedPx = (if (headerHeightPx > 0) {
                 headerHeightPx.toFloat()
             } else {
                 fullHeightPx * 0.72f
-            }).coerceAtMost(fullHeightPx * 0.88f)
+            }).coerceAtMost(fullHeightPx)
             val statusTopPx = with(density) { statusTop.toPx() }
-            val corner = (28f * (1f - progress.value)).dp
+            val sheetTopPx = (1f - progress.value) * (fullHeightPx - collapsedPx) +
+                (1f - entry.value) * fullHeightPx * 0.6f + dismissOffset.value
+            val handleZonePx = statusTopPx + with(density) { 64.dp.toPx() }
+            // 拖动手势挂在静止的全屏父层，不挂被平移的窗口本身：
+            // 挂窗口上时手指的局部坐标随窗口移动而变化，展开动画又会
+            // 反向喂出 dragAmount，progress 来回跳，画面就是双层重影。
+            // 父层坐标是屏幕坐标，无反馈；且手势全程不因 expanded 切换被移除。
+            SideEffect {
+                dragShouldHandle.value = { y: Float ->
+                    if (expanded) y <= handleZonePx else y >= sheetTopPx
+                }
+                dragOnStart.value = {
+                    dragStartProgress = progress.value
+                    dragTarget = progress.value
+                    dismissTarget = dismissOffset.value
+                }
+            }
+            val onDragLatest: (Float) -> Unit = { dragAmount: Float ->
+                if (dragAmount < 0f) detailStarted = true
+                if (dragTarget <= 0f && dragAmount > 0f && dragStartProgress < 0.5f) {
+                    dismissTarget = (dismissTarget + dragAmount).coerceAtLeast(0f)
+                    val target = dismissTarget
+                    scope.launch { dismissOffset.snapTo(target) }
+                } else {
+                    dismissTarget = 0f
+                    dragTarget = (dragTarget - dragAmount / (fullHeightPx * 0.5f))
+                        .coerceIn(0f, 1f)
+                    val target = dragTarget
+                    scope.launch {
+                        dismissOffset.snapTo(0f)
+                        progress.snapTo(target)
+                    }
+                }
+            }
+            val onEndLatest: () -> Unit = {
+                when {
+                    dismissTarget > fullHeightPx * 0.18f -> onDismiss()
+                    dragStartProgress > 0.5f && dragTarget < 0.65f -> expandTo(0f)
+                    dragTarget > 0.35f -> expandTo(1f)
+                    else -> {
+                        scope.launch { dismissOffset.animateTo(0f, tween(200)) }
+                        expandTo(0f)
+                    }
+                }
+            }
+            SideEffect {
+                dragOnDrag.value = onDragLatest
+                dragOnEnd.value = onEndLatest
+            }
 
             // 遮罩：展开成页面后消失。
             Box(
@@ -464,43 +524,13 @@ fun BookBottomSheet(
                     .graphicsLayer {
                         translationY = (1f - progress.value) * (fullHeightPx - collapsedPx) +
                             (1f - entry.value) * fullHeightPx * 0.6f + dismissOffset.value
+                        // 裁剪放进同一图层，展开时只更新图层属性不重绘内容。
+                        clip = true
+                        shape = RoundedCornerShape(
+                            topStart = (28f * (1f - progress.value)).dp,
+                            topEnd = (28f * (1f - progress.value)).dp,
+                        )
                     }
-                    .clip(RoundedCornerShape(topStart = corner, topEnd = corner))
-                    .then(
-                        if (!expanded) {
-                            Modifier.verticalDragInitial(
-                                onDrag = { dragAmount ->
-                                    if (dragAmount < 0f) detailStarted = true
-                                    scope.launch {
-                                        if (progress.value <= 0f && dragAmount > 0f) {
-                                            // 窗口态下滑：整窗跟随下移，松手过阈值关闭。
-                                            dismissOffset.snapTo(
-                                                (dismissOffset.value + dragAmount).coerceAtLeast(0f),
-                                            )
-                                        } else {
-                                            dismissOffset.snapTo(0f)
-                                            progress.snapTo(
-                                                (progress.value - dragAmount / (fullHeightPx * 0.5f))
-                                                    .coerceIn(0f, 1f),
-                                            )
-                                        }
-                                    }
-                                },
-                                onEnd = {
-                                    when {
-                                        dismissOffset.value > fullHeightPx * 0.18f -> onDismiss()
-                                        progress.value > 0.35f -> expandTo(1f)
-                                        else -> {
-                                            scope.launch { dismissOffset.animateTo(0f, tween(200)) }
-                                            expandTo(0f)
-                                        }
-                                    }
-                                },
-                            )
-                        } else {
-                            Modifier
-                        },
-                    )
                     .eInkGrayscale(),
             ) {
                 Box(Modifier.matchParentSize().background(Color(0xFF141414)))
@@ -547,28 +577,24 @@ fun BookBottomSheet(
                         modifier = Modifier
                             .fillMaxWidth()
                             .onSizeChanged {
-                                if (progress.value < 0.01f) headerHeightPx = it.height
+                                if (progress.value < 0.01f && !detailStarted) headerHeightPx = it.height
                             }
                             .padding(horizontal = 16.dp)
                             .padding(top = 20.dp, bottom = 16.dp + navBottom),
                     ) {
-                        // 封面限高固定，不随展开进度逐帧变化，避免封面模糊填充层
-                        // 反复改尺寸产生残影；展开后详情区在下方滚动查看。
-                        val coverMax = if (isPortraitCover) 320.dp else 260.dp
-                        // 封面框：同图放大模糊铺满打底，前景完整不裁；
-                        // 限高后 fitCenter 两侧/上下不再露出浅色底（白边）。
+                        // 封面不限制大小：按原图比例占满宽度完整显示。
+                        // 封面框：同图放大模糊铺满打底，前景完整不裁，
+                        // 两侧/上下不再露出浅色底（白边）。
                         Box(
                             modifier = Modifier
                                 .fillMaxWidth()
-                                .heightIn(max = coverMax)
                                 .clip(RoundedCornerShape(16.dp))
                                 .background(Color.Black.copy(alpha = 0.35f)),
                         ) {
                             AndroidView(
                                 modifier = Modifier
                                     .matchParentSize()
-                                    .graphicsLayer { scaleX = 1.25f; scaleY = 1.25f }
-                                    .blur(28.dp),
+                                    .graphicsLayer { scaleX = 1.25f; scaleY = 1.25f; alpha = 0.55f },
                                 factory = { ctx ->
                                     CoverImageView(ctx).apply {
                                         fitOriginalAspectRatio = false
@@ -585,16 +611,7 @@ fun BookBottomSheet(
                             )
                             AndroidView(
                                 modifier = Modifier
-                                    .fillMaxWidth()
-                                    .heightIn(max = coverMax)
-                                    .onSizeChanged {
-                                        // 只按封面原图比例判断：限高后布局高度小于宽度，
-                                        // 按布局尺寸判断会把竖版封面误判成横版来回跳。
-                                        val drawable = coverViewHolder[0]?.drawable
-                                        val w = drawable?.intrinsicWidth ?: 0
-                                        val h = drawable?.intrinsicHeight ?: 0
-                                        if (w > 0 && h > 0) isPortraitCover = h > w
-                                    },
+                                    .fillMaxWidth(),
                                 factory = { ctx ->
                                     CoverImageView(ctx).apply {
                                         coverViewHolder[0] = this
@@ -608,12 +625,6 @@ fun BookBottomSheet(
                                     view.fitOriginalAspectRatio = true
                                     view.transparentCoverBackground = true
                                     view.loadActiveCover(foregroundCoverAppliedKey)
-                                    val drawable = view.drawable
-                                    val w = drawable?.intrinsicWidth ?: 0
-                                    val h = drawable?.intrinsicHeight ?: 0
-                                    if (w > 0 && h > 0 && isPortraitCover != (h > w)) {
-                                        isPortraitCover = h > w
-                                    }
                                 },
                             )
                         }
@@ -819,19 +830,6 @@ fun BookBottomSheet(
                                 Modifier
                                     .width(140.dp)
                                     .height(36.dp)
-                                    .verticalDragInitial(
-                                        onDrag = { dragAmount ->
-                                            scope.launch {
-                                                progress.snapTo(
-                                                    (progress.value - dragAmount / (fullHeightPx * 0.5f))
-                                                        .coerceIn(0f, 1f),
-                                                )
-                                            }
-                                        },
-                                        onEnd = {
-                                            if (progress.value < 0.65f) expandTo(0f) else expandTo(1f)
-                                        },
-                                    )
                                     .clickable { expandTo(0f) }
                             } else {
                                 Modifier.clickable { if (!isRssArticle) expandTo(1f) }
@@ -994,10 +992,14 @@ private fun SheetChipText(text: String, modifier: Modifier) {
     )
 }
 
-/** 整个窗口的竖向拖动（初始阶段拦截，按钮点击不受影响，拖动时不触发点击）。 */
+/** 整个窗口的竖向拖动（初始阶段拦截，按钮点击不受影响，拖动时不触发点击）。
+ * 必须挂在静止父层：挂在被平移的窗口上会因局部坐标反馈让 progress 来回跳（重影）。
+ * 回调经 State 持有，pointerInput 不重启、手势中途不被移除。 */
 private fun Modifier.verticalDragInitial(
-    onDrag: (Float) -> Unit,
-    onEnd: () -> Unit,
+    shouldHandle: androidx.compose.runtime.State<(Float) -> Boolean>,
+    onStart: androidx.compose.runtime.State<() -> Unit>,
+    onDrag: androidx.compose.runtime.State<(Float) -> Unit>,
+    onEnd: androidx.compose.runtime.State<() -> Unit>,
 ): Modifier = pointerInput(Unit) {
     val slop = viewConfiguration.touchSlop
     awaitPointerEventScope {
@@ -1005,23 +1007,26 @@ private fun Modifier.verticalDragInitial(
             val down = awaitPointerEvent(PointerEventPass.Initial)
             val change = down.changes.firstOrNull() ?: continue
             if (!change.pressed) continue
+            val handled = shouldHandle.value(change.position.y)
             var lastY = change.position.y
             var dragging = false
             var total = 0f
+            if (handled) onStart.value()
             while (true) {
                 val event = awaitPointerEvent(PointerEventPass.Initial)
                 val current = event.changes.firstOrNull() ?: break
                 if (!current.pressed) {
-                    if (dragging) onEnd()
+                    if (dragging) onEnd.value()
                     break
                 }
+                if (!handled) continue
                 val dy = current.position.y - lastY
                 lastY = current.position.y
                 total += dy
                 if (!dragging && abs(total) > slop) dragging = true
                 if (dragging) {
                     current.consume()
-                    onDrag(dy)
+                    onDrag.value(dy)
                 }
             }
         }
