@@ -3,8 +3,8 @@ name: Build releaseS Universal APK
 on:
   push:
     branches:
-      - bookshelf-new-work-cards-dev
-      - feat/magnet-center
+      - main
+      - 'feat/**'
   workflow_dispatch:
 
 permissions:
