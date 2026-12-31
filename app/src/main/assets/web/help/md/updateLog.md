@@ -4,6 +4,8 @@
 
 ### minSdk 23 | compileSdk 37 | targetSdk 37
 
+- 作品窗口开始阅读/播放改为窗口内加载后直达正文，不再打开旧详情页中转
+
 ### Kotlin版本: 2.3.10 | HtmlUnit Rhino(core-js)版本: 5.3.0-legado.4 | Compose BOM版本: 2026.08.00 | Compose UI 版本: 1.12.x | Material3 版本: 1.4.x | okhttp版本: 5.3.2
 
 ### 2026-12-31 作品窗口与详情展开

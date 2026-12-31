@@ -130,6 +130,7 @@ import io.legado.app.ui.widget.image.CoverImageView
 import io.legado.app.utils.GSON
 import kotlinx.coroutines.CoroutineScope
 import kotlinx.coroutines.Dispatchers
+import kotlinx.coroutines.delay
 import kotlinx.coroutines.launch
 import kotlin.math.abs
 
@@ -188,6 +189,7 @@ fun BookBottomSheet(
     var inShelf by remember(book.bookUrl) { mutableStateOf(shelfState == BookShelfState.IN_SHELF) }
     var showDownloadDialog by remember(book.bookUrl) { mutableStateOf(false) }
     var pendingDownload by remember(book.bookUrl) { mutableStateOf(false) }
+    var pendingStart by remember(book.bookUrl) { mutableStateOf(false) }
     // 作者/演员：同旧详情页，有人物主页地址进人物主页，否则在窗口内打开作者作品页。
     var showAuthorProfile by remember(book.bookUrl) { mutableStateOf(false) }
     var profileName by remember(book.bookUrl) { mutableStateOf("") }
@@ -299,6 +301,34 @@ fun BookBottomSheet(
     fun expandTo(target: Float) {
         if (target > 0f) detailStarted = true
         scope.launch { progress.animateTo(target, tween(320)) }
+    }
+
+    // 开始阅读/播放直达正文：窗口内加载详情与目录，齐了直接进正文，
+    // 不再打开旧详情页中转。加载失败展开窗口展示错误，可重试。
+    LaunchedEffect(pendingStart, detailBook, detailChapters, detailError) {
+        if (!pendingStart) return@LaunchedEffect
+        val loaded = detailBook
+        when {
+            loaded != null && detailChapters.isNotEmpty() -> {
+                pendingStart = false
+                readBookFromSheet(context, detailVm, loaded)
+                onDismiss()
+            }
+            detailError != null -> {
+                pendingStart = false
+                expandTo(1f)
+            }
+        }
+    }
+    LaunchedEffect(pendingStart) {
+        if (pendingStart) {
+            delay(30_000)
+            if (pendingStart) {
+                pendingStart = false
+                Toast.makeText(context, "目录加载超时，请展开重试", Toast.LENGTH_SHORT).show()
+                expandTo(1f)
+            }
+        }
     }
 
     // 同旧详情页 openProfileOrFallback：规则给了人物主页 URL 进真实人物主页，
@@ -733,19 +763,34 @@ fun BookBottomSheet(
                                 modifier = Modifier.weight(1f),
                                 icon = if (isPlayable) Icons.Default.PlayArrow else Icons.Default.MenuBook,
                                 text = when {
+                                    pendingStart -> "加载中…"
                                     isRssArticle -> viewContentText
                                     isPlayable -> "开始播放"
                                     else -> startReadText
                                 },
                             ) {
                                 when {
-                                    isRssArticle -> onViewContent?.invoke(book)
-                                    expanded && detailBook != null ->
+                                    pendingStart -> Unit
+                                    isRssArticle -> {
+                                        onViewContent?.invoke(book)
+                                        onDismiss()
+                                    }
+                                    detailBook != null && detailChapters.isNotEmpty() -> {
                                         readBookFromSheet(context, detailVm, detailBook!!)
-                                    onStart != null -> onStart.invoke(book)
-                                    else -> startBookFromSheet(context, book)
+                                        onDismiss()
+                                    }
+                                    isPlayable && onStart != null -> {
+                                        onStart.invoke(book)
+                                        onDismiss()
+                                    }
+                                    else -> {
+                                        // 小说/漫画/音频窗口内加载后直达正文，不经旧详情页。
+                                        if (detailError != null) detailStarted = false
+                                        detailError = null
+                                        pendingStart = true
+                                        detailStarted = true
+                                    }
                                 }
-                                onDismiss()
                             }
                         }
                     }
