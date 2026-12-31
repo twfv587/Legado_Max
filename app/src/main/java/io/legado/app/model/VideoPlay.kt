@@ -1085,7 +1085,7 @@ object VideoPlay : CoroutineScope by MainScope() {
                             ).getHeaderMapWithCookie()
                         }.getOrDefault(emptyMap())
                         if (!isCurrentPlaybackRequest(requestId)) return@async
-                        playVideo(player, book, cachedUrl, chapter, requestedStartPosition, cachedHeaders, shouldAutoPlay, requestId)
+                        playVideoWithHlsAdapter(bookSource, player, book, cachedUrl, chapter, requestedStartPosition, cachedHeaders, shouldAutoPlay, requestId)
                     }.onError {
                         finishPlaybackRequest(requestId)
                         AppLog.put("使用已有视频缓存地址失败", it, true)
