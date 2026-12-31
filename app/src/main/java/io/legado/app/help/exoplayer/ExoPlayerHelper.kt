@@ -895,30 +895,46 @@ object ExoPlayerHelper {
         cacheIdentity: String?,
     ) {
         if (mediaMimeTypeOfUrl(url) == null) return
+        var stage = "构建 HTTP 请求"
         runCatching {
             val requestBuilder = okhttp3.Request.Builder().url(url)
             headers.forEach { (key, value) -> requestBuilder.header(key, value) }
+            stage = "请求播放列表"
             val bytes = okHttpClient.newCall(requestBuilder.build()).execute().use { response ->
-                if (!response.isSuccessful) return@runCatching
+                if (!response.isSuccessful) {
+                    AppLog.put("[播放列表缓存刷新] HTTP失败：code=${response.code}, host=${response.request.url.host}")
+                    return@runCatching
+                }
+                stage = "读取播放列表响应"
                 response.body?.bytes() ?: return@runCatching
             }
-            if (bytes.isEmpty()) return@runCatching
+            if (bytes.isEmpty()) {
+                AppLog.put("[播放列表缓存刷新] 响应为空：host=${Uri.parse(url).host}")
+                return@runCatching
+            }
+            stage = "获取缓存实例"
             val cache = simpleCache(cacheDir, cacheMaxBytes(cacheDir))
             val normalizeHost = !cacheIdentity.isNullOrBlank()
             val cacheKey = mediaCacheKeyForIdentity(mediaCacheKey(url, normalizeHost), cacheIdentity)
+            stage = "删除旧播放列表缓存"
             cache.removeResource(cacheKey)
+            stage = "创建缓存写入器"
             val sink = CacheDataSink.Factory()
                 .setCache(cache)
                 .setFragmentSize(CacheDataSink.DEFAULT_FRAGMENT_SIZE)
                 .createDataSink()
             try {
+                stage = "打开缓存写入器"
                 sink.open(DataSpec.Builder().setUri(url).setKey(cacheKey).setLength(bytes.size.toLong()).build())
+                stage = "写入播放列表缓存"
                 sink.write(bytes, 0, bytes.size)
             } finally {
+                stage = "关闭缓存写入器"
                 sink.close()
             }
+            AppLog.put("[播放列表缓存刷新] 完成：bytes=${bytes.size}, host=${Uri.parse(url).host}")
         }.onFailure { error ->
-            AppLog.put("后台刷新播放列表缓存失败", error, true)
+            AppLog.put("后台刷新播放列表缓存失败（阶段：$stage）", error, true)
         }
     }
 
