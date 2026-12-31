@@ -6,6 +6,9 @@ import android.content.Intent
 import android.graphics.Color
 import android.graphics.Outline
 import android.graphics.drawable.ColorDrawable
+import android.graphics.drawable.GradientDrawable
+import android.graphics.drawable.InsetDrawable
+import android.graphics.drawable.StateListDrawable
 import android.os.Bundle
 import android.view.Menu
 import android.view.MenuItem
@@ -72,17 +75,50 @@ class TocActivity : VMBaseActivity<ActivityChapterListBinding, TocViewModel>(
     override fun onActivityCreated(savedInstanceState: Bundle?) {
         setupSheet()
         tabLayout = binding.titleBar.findViewById(R.id.tab_layout)
-        tabLayout.isTabIndicatorFullWidth = false
-        tabLayout.setSelectedTabIndicatorColor(accentColor)
         binding.viewPager.adapter = TabFragmentPageAdapter()
         tabLayout.setupWithViewPager(binding.viewPager)
         tabLayout.tabGravity = TabLayout.GRAVITY_CENTER
+        setupTabPills()
         viewModel.bookData.observe(this) {
             menu?.setGroupVisible(R.id.menu_group_text, it.isLocalTxt)
         }
         intent.getStringExtra("bookUrl")?.let {
             viewModel.initBook(it)
         }
+    }
+
+    /**
+     * 目录/书签页签选中背景：不用系统指示器（宽度只跟文字走、没有内边距，
+     * 选中背景会被压变形），改成每个页签自带的规整胶囊背景，
+     * 选中时单层半透强调色填充 + 淡描边，未选中透明。只动按钮形状，
+     * 不动弹窗整体背景。
+     */
+    private fun setupTabPills() {
+        tabLayout.setSelectedTabIndicatorHeight(0)
+        val density = resources.displayMetrics.density
+        fun dp(value: Int) = (value * density).toInt()
+        fun pill(): StateListDrawable {
+            val selected = GradientDrawable().apply {
+                shape = GradientDrawable.RECTANGLE
+                cornerRadius = dp(999).toFloat()
+                setColor(Color.argb(56, Color.red(accentColor), Color.green(accentColor), Color.blue(accentColor)))
+                setStroke(dp(1), Color.argb(115, Color.red(accentColor), Color.green(accentColor), Color.blue(accentColor)))
+            }
+            return StateListDrawable().apply {
+                addState(
+                    intArrayOf(android.R.attr.state_selected),
+                    InsetDrawable(selected, dp(10), dp(7), dp(10), dp(7))
+                )
+                addState(intArrayOf(), ColorDrawable(Color.TRANSPARENT))
+            }
+        }
+        for (i in 0 until tabLayout.tabCount) {
+            tabLayout.getTabAt(i)?.view?.background = pill()
+        }
+        tabLayout.setTabTextColors(
+            Color.argb(160, Color.red(primaryTextColor), Color.green(primaryTextColor), Color.blue(primaryTextColor)),
+            primaryTextColor
+        )
     }
 
     /**
