@@ -41,7 +41,8 @@ data class HlsAdapterConfig(
             val obj = JSONObject(json)
             if (obj.optString("protocol") != PROTOCOL || obj.optInt("version") != VERSION) return null
             val adapterId = obj.optString("adapterId").takeIf(String::isNotBlank) ?: return null
-            val regex = obj.optString("matchUrlRegex").takeIf(String::isNotBlank)?.let(::Regex) ?: return null
+            val regexText = obj.optString("matchUrlRegex").takeIf { it.isNotBlank() && it.length <= 512 } ?: return null
+            val regex = Regex(regexText)
             val template = obj.optString("proxyUrlTemplate").takeIf(String::isNotBlank) ?: return null
             if (!template.contains("{urlBase64Url}")) return null
             val videoId = obj.optString("videoId")
