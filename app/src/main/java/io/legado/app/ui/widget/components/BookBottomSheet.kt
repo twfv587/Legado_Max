@@ -169,6 +169,9 @@ fun BookBottomSheet(
     var showMoreMenu by remember(book.bookUrl) { mutableStateOf(false) }
     var headerHeightPx by remember(book.bookUrl) { mutableIntStateOf(0) }
     val coverViewHolder = remember(book.bookUrl) { arrayOfNulls<CoverImageView>(1) }
+    // 前景封面与模糊背景各自记录已应用的封面，避免展开动画每帧重复下发加载指令。
+    val backgroundCoverAppliedKey = remember(book.bookUrl) { arrayOfNulls<String>(1) }
+    val foregroundCoverAppliedKey = remember(book.bookUrl) { arrayOfNulls<String>(1) }
 
     // 详情数据：开始上滑时才加载，加载结果填进窗口下半部升起的内容区。
     val detailVm: BookInfoViewModel = viewModel(key = "book-sheet-${book.bookUrl}")
@@ -176,6 +179,9 @@ fun BookBottomSheet(
     var detailChapters by remember(book.bookUrl) { mutableStateOf<List<BookChapter>>(emptyList()) }
     var detailError by remember(book.bookUrl) { mutableStateOf<String?>(null) }
     var detailStarted by remember(book.bookUrl) { mutableStateOf(false) }
+    // 详情封面单独成状态：Book 对象会被原地更新，只靠 detailBook 引用变化可能漏掉新封面。
+    var detailCoverUrl by remember(book.bookUrl) { mutableStateOf<String?>(null) }
+    var detailCoverLoadKey by remember(book.bookUrl) { mutableStateOf<String?>(null) }
     var inShelf by remember(book.bookUrl) { mutableStateOf(shelfState == BookShelfState.IN_SHELF) }
     var showDownloadDialog by remember(book.bookUrl) { mutableStateOf(false) }
     var pendingDownload by remember(book.bookUrl) { mutableStateOf(false) }
@@ -191,6 +197,7 @@ fun BookBottomSheet(
     DisposableEffect(detailVm) {
         val bookObserver = Observer<Book> { loaded ->
             detailBook = loaded
+            detailCoverUrl = loaded.getDisplayCover()
             inShelf = detailVm.inBookshelf
             detailError = null
         }
@@ -244,6 +251,41 @@ fun BookBottomSheet(
             )
         }
     }
+    // 详情页封面加载指令只在窗口完整展开后触发：展开前继续显示列表封面；
+    // 若详情数据在完整展开后才返回（或封面规则后补出封面），返回时立即补触发。
+    val detailCoverCandidateKey = detailBook?.let { loaded ->
+        detailCoverUrl?.takeIf { it.isNotBlank() }?.let { cover ->
+            listOf(loaded.bookUrl, loaded.origin, cover).joinToString("|")
+        }
+    }
+    val fullyExpanded = progress.value >= 0.999f
+    LaunchedEffect(fullyExpanded, detailCoverCandidateKey) {
+        if (fullyExpanded && !isRssArticle) {
+            detailStarted = true
+            if (detailCoverCandidateKey != null) {
+                detailCoverLoadKey = detailCoverCandidateKey
+            }
+        }
+    }
+    val useDetailCover = detailCoverLoadKey != null &&
+        detailCoverLoadKey == detailCoverCandidateKey
+    val activeCoverKey = if (useDetailCover) {
+        "detail:$detailCoverLoadKey"
+    } else {
+        "list:${book.bookUrl}|${book.origin}|${book.coverUrl.orEmpty()}"
+    }
+
+    fun CoverImageView.loadActiveCover(appliedKeyHolder: Array<String?>) {
+        if (appliedKeyHolder[0] == activeCoverKey) return
+        appliedKeyHolder[0] = activeCoverKey
+        val loaded = detailBook
+        if (useDetailCover && loaded != null) {
+            load(loaded, AppConfig.loadCoverOnlyWifi)
+        } else {
+            load(book, AppConfig.loadCoverOnlyWifi)
+        }
+    }
+
     LaunchedEffect(pendingDownload, detailChapters) {
         if (pendingDownload && detailChapters.isNotEmpty()) {
             pendingDownload = false
@@ -442,12 +484,13 @@ fun BookBottomSheet(
                     factory = { ctx ->
                         CoverImageView(ctx).apply {
                             fitOriginalAspectRatio = false
-                            load(book, AppConfig.loadCoverOnlyWifi)
+                            backgroundCoverAppliedKey[0] = null
+                            loadActiveCover(backgroundCoverAppliedKey)
                         }
                     },
                     update = { view ->
                         view.fitOriginalAspectRatio = false
-                        view.load(book, AppConfig.loadCoverOnlyWifi)
+                        view.loadActiveCover(backgroundCoverAppliedKey)
                     },
                 )
                 Box(
@@ -506,12 +549,13 @@ fun BookBottomSheet(
                                 CoverImageView(ctx).apply {
                                     coverViewHolder[0] = this
                                     fitOriginalAspectRatio = true
-                                    load(book, AppConfig.loadCoverOnlyWifi)
+                                    foregroundCoverAppliedKey[0] = null
+                                    loadActiveCover(foregroundCoverAppliedKey)
                                 }
                             },
                             update = { view ->
                                 view.fitOriginalAspectRatio = true
-                                view.load(book, AppConfig.loadCoverOnlyWifi)
+                                view.loadActiveCover(foregroundCoverAppliedKey)
                             },
                         )
                         Spacer(Modifier.height(14.dp))
