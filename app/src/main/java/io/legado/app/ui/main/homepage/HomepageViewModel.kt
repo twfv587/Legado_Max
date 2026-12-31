@@ -24,7 +24,8 @@ import io.legado.app.domain.usecase.ExploreBooksUseCase
 import io.legado.app.domain.usecase.SaveSearchBooksUseCase
 import io.legado.app.help.book.BookshelfMatcher
 import io.legado.app.data.entities.rule.ExploreKind
-import io.legado.app.help.source.exploreKinds
+import io.legado.app.ui.book.explore.clearDynamicExploreKindsCache
+import io.legado.app.ui.book.explore.exploreKindsWithProfiles
 import io.legado.app.help.source.sortUrls
 import io.legado.app.model.rss.Rss
 import io.legado.app.utils.GSON
@@ -567,7 +568,8 @@ class HomepageViewModel(application: Application) : BaseViewModel(application) {
                         } else {
                             val source = appDb.bookSourceDao.getBookSource(module.sourceUrl)
                                 ?: throw Exception("Source not found")
-                            val allKinds = withContext(Dispatchers.IO) { source.exploreKinds() }
+                            val allKinds = source.exploreKindsWithProfiles()
+                                .filter { it.itemType != "profile" }
                             selectedTitles.mapNotNull { t -> allKinds.find { it.title == t } }
                         }
                     }
@@ -1231,20 +1233,28 @@ class HomepageViewModel(application: Application) : BaseViewModel(application) {
     }
 
     /**
-     * 获取书源的发现分类列表（支持 JS 动态生成的分类）
+     * 获取书源的发现分类列表（静态 exploreUrl + JS 动态分类）
      *
-     * 使用 suspend 版本的 exploreKinds()，能够执行 @js: 或 <js> 脚本
-     * 动态生成分类列表，并缓存结果。
+     * 必须走 exploreKindsWithProfiles()：只用 exploreUrl 的静态解析时，
+     * 使用 getExploreCategories() 动态分类的 JS 源 exploreUrl 为空，
+     * 模块管理里加载不出任何分类入口。该加载已做 IO 线程、并发去重与
+     * 30 分钟缓存（过期先旧后刷新），与发现页共用同一份缓存。
+     * 人物目录分类（itemType=profile）不是作品列表，首页模块无法承载，过滤掉。
      *
      * @param sourceUrl 书源 URL
-     * @return 发现分类列表，每项为 (分类标题, 分类URL) 对
+     * @param forceRefresh true 时清动态分类缓存重新加载（加载失败重试用）
+     * @return 发现分类列表
      */
-    suspend fun getExploreKinds(sourceUrl: String): List<ExploreKind> {
-        val source = _bookSourcesCache.value[sourceUrl] ?: return emptyList()
+    suspend fun getExploreKinds(
+        sourceUrl: String,
+        forceRefresh: Boolean = false,
+    ): List<ExploreKind> {
+        if (forceRefresh) clearDynamicExploreKindsCache(sourceUrl)
         return runCatching {
-            withContext(Dispatchers.IO) {
-                appDb.bookSourceDao.getBookSource(sourceUrl)?.exploreKinds() ?: emptyList()
-            }
+            appDb.bookSourceDao.getBookSource(sourceUrl)
+                ?.exploreKindsWithProfiles()
+                ?.filter { it.itemType != "profile" }
+                ?: emptyList()
         }.getOrDefault(emptyList())
     }
 

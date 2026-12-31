@@ -260,11 +260,15 @@ private fun DiscoverTab(
     targetSetId: String?,
     actions: HomepageManageActions,
 ) {
-    // 异步获取书源的发现分类列表（含样式信息，用于 flexBasisPercent 整行支持）
-    val exploreKinds by produceState<List<ExploreKind>>(emptyList(), sourceUrl) {
-        value = actions.onGetExploreKinds(sourceUrl)
+    // 异步获取书源的发现分类列表（静态 exploreUrl + JS 动态分类，后台加载不卡界面）
+    // null 表示加载中；加载完成为空表示无分类或加载失败，可重试（清缓存重新拉动态分类）
+    var kindsReloadKey by remember(sourceUrl) { mutableStateOf(0) }
+    val exploreKinds by produceState<List<ExploreKind>?>(null, sourceUrl, kindsReloadKey) {
+        value = null
+        value = actions.onGetExploreKinds(sourceUrl, kindsReloadKey > 0)
     }
-    val isLoadingKinds = exploreKinds.isEmpty()
+    val isLoadingKinds = exploreKinds == null
+    val kinds = exploreKinds.orEmpty()
 
     // 选中的模块类型
     var selectedModuleType by remember { mutableStateOf(HomepageModuleType.Grid.key) }
@@ -325,7 +329,26 @@ private fun DiscoverTab(
         Spacer(modifier = Modifier.height(8.dp))
 
         // ---- 分类选择触发区（对标 MD3-main SelectionItemCard 风格） ----
-        if (isLoadingKinds) {
+        if (!isLoadingKinds && kinds.isEmpty()) {
+            Column(
+                modifier = Modifier
+                    .fillMaxWidth()
+                    .padding(16.dp),
+                horizontalAlignment = Alignment.CenterHorizontally
+            ) {
+                Text(
+                    text = stringResource(R.string.homepage_categories_load_failed),
+                    style = MaterialTheme.typography.bodySmall,
+                    color = pageSecondaryTextColor()
+                )
+                OutlinedButton(
+                    onClick = { kindsReloadKey++ },
+                    modifier = Modifier.padding(top = 8.dp)
+                ) {
+                    Text(stringResource(R.string.retry))
+                }
+            }
+        } else if (isLoadingKinds) {
             Box(
                 modifier = Modifier
                     .fillMaxWidth()
@@ -345,8 +368,8 @@ private fun DiscoverTab(
         } else {
             // 点击触发 ExploreKindSelectSheet
             // 从 URL 还原显示标题
-            val selectedDisplayTitles = remember(selectedKindUrls, exploreKinds) {
-                selectedKindUrls.mapNotNull { url -> exploreKinds.find { k -> (k.url ?: k.title) == url }?.title }
+            val selectedDisplayTitles = remember(selectedKindUrls, kinds) {
+                selectedKindUrls.mapNotNull { url -> kinds.find { k -> (k.url ?: k.title) == url }?.title }
             }
             ExposedDropdownMenuBox(
                 expanded = false,
@@ -408,7 +431,7 @@ private fun DiscoverTab(
     ExploreKindSelectSheet(
         show = showKindSheet,
         onDismissRequest = { showKindSheet = false },
-        kinds = exploreKinds,
+        kinds = kinds,
         multiple = isMultiSelectMode,
         initialSelectedUrls = selectedKindUrls,
         onSelected = { kinds ->
