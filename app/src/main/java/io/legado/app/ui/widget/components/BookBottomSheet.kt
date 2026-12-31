@@ -10,6 +10,7 @@ import android.net.Uri
 import android.os.Build
 import android.view.Gravity
 import android.view.WindowManager
+import android.widget.ImageView
 import android.widget.Toast
 import androidx.activity.compose.BackHandler
 import androidx.activity.compose.rememberLauncherForActivityResult
@@ -174,6 +175,9 @@ fun BookBottomSheet(
     val entry = remember(book.bookUrl) { Animatable(0f) }
     val dismissOffset = remember(book.bookUrl) { Animatable(0f) }
     val expanded = progress.value > 0.98f
+    // 头部+详情共用滚动状态：展开后滚动位置必须在收回时复位，
+    // 否则收回窗口态时封面/标题还停在滚动偏移之外，只剩模糊背景和按钮。
+    val sheetScrollState = rememberScrollState()
 
     var showMoreMenu by remember(book.bookUrl) { mutableStateOf(false) }
     var headerHeightPx by remember(book.bookUrl) { mutableIntStateOf(0) }
@@ -333,12 +337,17 @@ fun BookBottomSheet(
     fun CoverImageView.loadActiveCover(
         appliedKeyHolder: Array<String?>,
         onLoadFinish: (() -> Unit)? = null,
+        onResourceAspect: ((Float) -> Unit)? = null,
     ) {
         if (appliedKeyHolder[0] == activeCoverKey) return
         appliedKeyHolder[0] = activeCoverKey
         val loaded = detailBook
         if (useDetailCover && loaded != null) {
-            load(loaded, AppConfig.loadCoverOnlyWifi, onLoadFinish = onLoadFinish)
+            load(
+                loaded, AppConfig.loadCoverOnlyWifi,
+                onLoadFinish = onLoadFinish,
+                onResourceAspect = onResourceAspect,
+            )
         } else {
             // 与 load(SearchBook) 等价的直调，借 onLoadFinish 知道封面比例已定型。
             load(
@@ -354,6 +363,7 @@ fun BookBottomSheet(
                     book.author,
                 ).joinToString("|"),
                 onLoadFinish = onLoadFinish,
+                onResourceAspect = onResourceAspect,
             )
         }
     }
@@ -367,6 +377,11 @@ fun BookBottomSheet(
 
     fun expandTo(target: Float) {
         if (target > 0f) detailStarted = true
+        if (target <= 0f) {
+            // 收回窗口态同步把滚动复位到顶部，封面/标题随收回动画回来，
+            // 不再停在展开时的滚动偏移处只剩模糊背景。
+            scope.launch { sheetScrollState.animateScrollTo(0, tween(320)) }
+        }
         scope.launch { progress.animateTo(target, tween(320)) }
     }
 
@@ -696,7 +711,7 @@ fun BookBottomSheet(
                     Modifier
                         .fillMaxSize()
                         .graphicsLayer { translationY = statusTopPx * progress.value }
-                        .verticalScroll(rememberScrollState(), enabled = expanded),
+                        .verticalScroll(sheetScrollState, enabled = expanded),
                 ) {
                     // 头部：封面 + 标题 + 双按钮，展开前后同一套、位置不变。
                     Column(
@@ -721,7 +736,8 @@ fun BookBottomSheet(
                             AndroidView(
                                 modifier = Modifier
                                     .matchParentSize()
-                                    .graphicsLayer { scaleX = 1.25f; scaleY = 1.25f; alpha = 0.55f * coverAlpha },
+                                    .graphicsLayer { scaleX = 1.25f; scaleY = 1.25f; alpha = 0.55f * coverAlpha }
+                                    .blur(28.dp),
                                 factory = { ctx ->
                                     CoverImageView(ctx).apply {
                                         fitOriginalAspectRatio = false
@@ -744,47 +760,37 @@ fun BookBottomSheet(
                                     CoverImageView(ctx).apply {
                                         coverViewHolder[0] = this
                                         fitOriginalAspectRatio = true
+                                        // 前景绝不拉伸：完整显示原比例，
+                                        // 框比例与原图不一致时两侧/上下露模糊填充。
+                                        scaleType = ImageView.ScaleType.FIT_CENTER
                                         transparentCoverBackground = true
                                         foregroundCoverAppliedKey[0] = null
-                                        loadActiveCover(foregroundCoverAppliedKey) {
-                                            // post 到 drawable 贴上之后读真实比例，
-                                            // 封面框平滑过渡，窗口不回弹。
-                                            post {
-                                                drawable?.let { d ->
-                                                    if (d.intrinsicWidth > 0 &&
-                                                        d.intrinsicHeight > 0
-                                                    ) {
-                                                        actualCoverAspect =
-                                                            (d.intrinsicWidth.toFloat() /
-                                                                d.intrinsicHeight)
-                                                                .coerceIn(0.3f, 3f)
-                                                    }
-                                                }
-                                                coverReady = true
-                                            }
-                                        }
+                                        loadActiveCover(
+                                            foregroundCoverAppliedKey,
+                                            onLoadFinish = { coverReady = true },
+                                            onResourceAspect = { aspect ->
+                                                // 取资源本身的真实比例，不读
+                                                // 交叉淡入过渡图的假尺寸。
+                                                actualCoverAspect =
+                                                    aspect.coerceIn(0.3f, 3f)
+                                            },
+                                        )
                                     }
                                 },
                                 update = { view ->
                                     view.fitOriginalAspectRatio = true
+                                    view.scaleType = ImageView.ScaleType.FIT_CENTER
                                     view.transparentCoverBackground = true
-                                    // 详情封面切换时同样读新比例平滑过渡；
+                                    // 详情封面切换时同样按新图真实比例平滑过渡；
                                     // 加载中保留旧图（CoverImageView 占位用当前图），
                                     // 不回默认占位闪一下。
-                                    view.loadActiveCover(foregroundCoverAppliedKey) {
-                                        view.post {
-                                            view.drawable?.let { d ->
-                                                if (d.intrinsicWidth > 0 &&
-                                                    d.intrinsicHeight > 0
-                                                ) {
-                                                    actualCoverAspect =
-                                                        (d.intrinsicWidth.toFloat() /
-                                                            d.intrinsicHeight)
-                                                            .coerceIn(0.3f, 3f)
-                                                }
-                                            }
-                                        }
-                                    }
+                                    view.loadActiveCover(
+                                        foregroundCoverAppliedKey,
+                                        onResourceAspect = { aspect ->
+                                            actualCoverAspect =
+                                                aspect.coerceIn(0.3f, 3f)
+                                        },
+                                    )
                                 },
                             )
                         }

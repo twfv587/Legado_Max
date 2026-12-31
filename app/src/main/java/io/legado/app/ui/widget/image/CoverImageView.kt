@@ -394,6 +394,7 @@ class CoverImageView @JvmOverloads constructor(
         overrideWidth: Int = 0,
         overrideHeight: Int = 0,
         onLoadFinish: (() -> Unit)? = null,
+        onResourceAspect: ((Float) -> Unit)? = null,
     ) {
         load(
             book.getDisplayCover(), book.name, book.author,
@@ -402,6 +403,7 @@ class CoverImageView @JvmOverloads constructor(
             overrideWidth = overrideWidth,
             overrideHeight = overrideHeight,
             onLoadFinish = onLoadFinish,
+            onResourceAspect = onResourceAspect,
         )
     }
 
@@ -455,6 +457,7 @@ class CoverImageView @JvmOverloads constructor(
         overrideWidth: Int = 0,
         overrideHeight: Int = 0,
         onLoadFinish: (() -> Unit)? = null,
+        onResourceAspect: ((Float) -> Unit)? = null,
     ) {
         CoverRequestRetry.observeDetach(this) { detachedView ->
             CoverRequestRetry.cancel(detachedView)
@@ -513,7 +516,7 @@ class CoverImageView @JvmOverloads constructor(
                 .error(currentDrawable ?: BookCover.defaultDrawable)
                 .transition(DrawableTransitionOptions.withCrossFade(180))
                 .listener(glideListener)
-            if (onLoadFinish != null) {
+            if (onLoadFinish != null || onResourceAspect != null) {
                 builder = builder.addListener(object : RequestListener<Drawable> {
                     override fun onLoadFailed(
                         e: GlideException?,
@@ -521,7 +524,7 @@ class CoverImageView @JvmOverloads constructor(
                         target: Target<Drawable?>,
                         isFirstResource: Boolean,
                     ): Boolean {
-                        onLoadFinish.invoke()
+                        onLoadFinish?.invoke()
                         return false
                     }
 
@@ -532,7 +535,15 @@ class CoverImageView @JvmOverloads constructor(
                         dataSource: DataSource,
                         isFirstResource: Boolean,
                     ): Boolean {
-                        onLoadFinish.invoke()
+                        // 比例必须取资源本身：交叉淡入期间 view.drawable 是
+                        // TransitionDrawable，固有尺寸取占位图与真图的最大值，
+                        // 宽高来自两张不同的图，算出的比例是假的、封面框变形。
+                        if (resource.intrinsicWidth > 0 && resource.intrinsicHeight > 0) {
+                            onResourceAspect?.invoke(
+                                resource.intrinsicWidth.toFloat() / resource.intrinsicHeight
+                            )
+                        }
+                        onLoadFinish?.invoke()
                         return false
                     }
                 })
