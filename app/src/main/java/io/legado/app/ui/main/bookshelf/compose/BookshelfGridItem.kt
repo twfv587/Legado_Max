@@ -10,7 +10,7 @@ import io.legado.app.ui.book.explore.compose.NewWorkGridCard
 import io.legado.app.ui.theme.AppDimens
 import io.legado.app.ui.widgets.work.WorkGridExtras
 
-private val BOOKSHELF_GRID_COVER_SLOT_HEIGHT = 144.dp
+private val BOOKSHELF_GRID_COVER_SLOT_HEIGHT = 160.dp
 
 /**
  * 网格书架使用新版作品卡片。

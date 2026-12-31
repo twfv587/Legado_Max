@@ -875,7 +875,7 @@ internal fun ProfileDetailPage(
                 key = { index, row -> index.toString() + "_" + row.joinToString("|") { it.origin + it.bookUrl } },
             ) { _, row ->
                 if (workColumnCount == 1) {
-                    // 单列模式使用更宽的卡片并居中，避免卡片仍缩在双列宽度内。
+                    // 单列模式卡片满宽展示。
                     Column(
                         Modifier.fillMaxWidth(),
                         horizontalAlignment = Alignment.CenterHorizontally,
@@ -886,7 +886,7 @@ internal fun ProfileDetailPage(
                                 book = work,
                                 data = work.toWorkCardData(),
                                 layout = if (worksLayout == "poster") UnifiedWorkLayout.POSTER else UnifiedWorkLayout.GRID,
-                                modifier = Modifier.fillMaxWidth(0.72f),
+                                modifier = Modifier.fillMaxWidth(),
                                 onClick = { onOpenWork(work) },
                                 onLongClick = { onWorkLongClick(work) },
                             )

@@ -123,8 +123,8 @@ object AppDimens {
     /** 条目默认内边距 */
     val shelfItemPadding: Dp = 8.dp
 
-    /** 书架列表左右内边距（对齐原 RecyclerView 的 8dp padding） */
-    val shelfContentHorizontalPadding: Dp = 16.dp
+    /** 书架列表左右内边距（收紧，让卡片更大） */
+    val shelfContentHorizontalPadding: Dp = 10.dp
 
     /** 首个条目的额外上边距（对齐 View 侧 ItemDecoration 的首行补偿） */
     val shelfFirstItemExtraTop: Dp = 8.dp
@@ -216,8 +216,8 @@ object AppDimens {
     /** 简介与上一行的间距 */
     val shelfIntroSpacing: Dp = 4.dp
 
-    /** 网格条目外内边距 */
-    val shelfGridItemPadding: Dp = 6.dp
+    /** 网格条目外内边距（只留阴影预留，避免与条目间距叠加成大空隙） */
+    val shelfGridItemPadding: Dp = 3.dp
 
     /** 网格书名与封面之间的间距 */
     val shelfGridNameSpacing: Dp = 6.dp

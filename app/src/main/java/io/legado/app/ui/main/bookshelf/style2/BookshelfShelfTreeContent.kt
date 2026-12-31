@@ -278,7 +278,7 @@ private fun rememberShelfSpacing(marginPx: Int, bottomPaddingPx: Int): ShelfSpac
         with(density) {
             ShelfSpacing(
                 itemMargin = marginPx.toDp(),
-                itemSpacing = (marginPx * 2).toDp(),
+                itemSpacing = marginPx.toDp(),
                 topPadding = (marginPx + AppDimens.shelfFirstItemExtraTop.toPx()).toDp(),
                 bottomPadding = (marginPx + bottomPaddingPx).toDp(),
             )
