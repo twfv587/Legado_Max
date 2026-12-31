@@ -167,6 +167,7 @@ class Exo2MediaPlayer(context: Context) : IjkExo2MediaPlayer(context) {
             // 普通直链播放写入媒体缓存，复用已缓存分片。
             writable = true,
             cacheIdentity = VideoPlay.currentVideoCacheIdentity,
+            hlsAdapter = VideoPlay.currentHlsAdapter,
         )
     }
 
