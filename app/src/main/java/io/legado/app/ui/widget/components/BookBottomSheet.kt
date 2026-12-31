@@ -13,7 +13,6 @@ import android.view.WindowManager
 import android.widget.Toast
 import androidx.activity.compose.BackHandler
 import androidx.activity.compose.rememberLauncherForActivityResult
-import androidx.compose.animation.animateContentSize
 import androidx.compose.animation.core.Animatable
 import androidx.compose.animation.core.animateFloatAsState
 import androidx.compose.animation.core.tween
@@ -185,12 +184,27 @@ fun BookBottomSheet(
     // 封面慢/失败时最多等 450ms，不让点击没反应。
     var coverReady by remember(book.bookUrl) { mutableStateOf(false) }
     var entryWaitTimedOut by remember(book.bookUrl) { mutableStateOf(false) }
+    // 入场定位高度冻结值：升起前定死，升起途中封面比例再变也不改窗口位置。
+    // 上一版只等 coverReady 就升起，但 Glide 回调在 drawable 真正贴上并完成
+    // 布局之前触发，横图封面贴上后头部变矮，定位高度在入场途中被动画改小，
+    // 窗口先冲过头再往下沉，就是真机看到的“弹一下”。
+    var frozenCollapsedPx by remember(book.bookUrl) { mutableStateOf<Float?>(null) }
     LaunchedEffect(book.bookUrl) {
         delay(450)
         entryWaitTimedOut = true
     }
-    LaunchedEffect(book.bookUrl, headerHeightPx > 0, coverReady, entryWaitTimedOut) {
-        if (headerHeightPx > 0 && (coverReady || entryWaitTimedOut)) {
+    // 稳定窗口：头部高度 90ms 内不再变化才冻结并升起；高度一变就重新计时，
+    // 保证冻结的是封面真实比例下的最终高度，而不是占位图比例的高度。
+    LaunchedEffect(book.bookUrl, headerHeightPx, coverReady, entryWaitTimedOut) {
+        if (frozenCollapsedPx == null && headerHeightPx > 0 &&
+            (coverReady || entryWaitTimedOut)
+        ) {
+            delay(90)
+            frozenCollapsedPx = headerHeightPx.toFloat()
+        }
+    }
+    LaunchedEffect(frozenCollapsedPx) {
+        if (frozenCollapsedPx != null) {
             entry.animateTo(1f, tween(280))
         }
     }
@@ -540,12 +554,11 @@ fun BookBottomSheet(
             } else {
                 fullHeightPx * 0.72f
             }).coerceAtMost(fullHeightPx)
-            // 定位高度变化平滑过渡：封面比例/头部高度后变时窗口不再瞬间跳位。
-            val collapsedPx by animateFloatAsState(
-                targetValue = targetCollapsedPx,
-                animationSpec = tween(220),
-                label = "sheetCollapsedPx",
-            )
+            // 定位高度入场前冻结、不做动画过渡：此前 animateFloatAsState 会在
+            // 入场途中把定位高度从占位比例动画到真实比例，与升起动画叠加成
+            // 先冲过头再下沉的回弹。冻结后窗口只由 entry/progress 平移。
+            val collapsedPx = (frozenCollapsedPx ?: targetCollapsedPx)
+                .coerceAtMost(fullHeightPx)
             // 三层封面（模糊背景/填充/前景）统一淡入，不再先后突然出现亮一下。
             val coverAlpha by animateFloatAsState(
                 targetValue = if (coverReady || entryWaitTimedOut) 1f else 0f,
@@ -669,7 +682,6 @@ fun BookBottomSheet(
                     Column(
                         modifier = Modifier
                             .fillMaxWidth()
-                            .animateContentSize(tween(220))
                             .onSizeChanged {
                                 if (progress.value < 0.01f && !detailStarted) headerHeightPx = it.height
                             }
@@ -682,7 +694,6 @@ fun BookBottomSheet(
                         Box(
                             modifier = Modifier
                                 .fillMaxWidth()
-                                .animateContentSize(tween(220))
                                 .clip(RoundedCornerShape(16.dp))
                                 .background(Color.Black.copy(alpha = 0.35f)),
                         ) {
