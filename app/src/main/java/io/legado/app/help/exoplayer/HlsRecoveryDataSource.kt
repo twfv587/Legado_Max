@@ -5,6 +5,7 @@ import androidx.media3.datasource.DataSpec
 import androidx.media3.datasource.DataSource
 import androidx.media3.datasource.TransferListener
 import io.legado.app.model.jsSource.HlsAdapterConfig
+import io.legado.app.constant.AppLog
 import java.io.IOException
 
 /**
@@ -45,14 +46,22 @@ internal class HlsRecoveryDataSource(
     private fun openWithRecovery(spec: DataSpec, allowAdapter: Boolean): Long {
         recoveryAttempted = true
         var lastError: IOException? = null
+        val originalUrl = spec.uri.toString()
+        val adapterConfig = adapter
+        val matched = allowAdapter && bytesRead == 0L &&
+            adapterConfig != null && adapterConfig.maxRetries > 0 &&
+            adapterConfig.matches(originalUrl)
+        val proxyUrl = if (matched) adapterConfig?.buildProxyUrl(originalUrl) else null
+        AppLog.put(
+            "[HLS恢复] open：adapter=${adapterConfig?.adapterId ?: "none"}, " +
+                "matched=$matched, proxyAvailable=${proxyUrl != null}, url=${spec.uri.host}${spec.uri.encodedPath}",
+        )
         val candidates = mutableListOf(spec)
         candidates += spec
-        val proxyUrl = if (allowAdapter && bytesRead == 0L) {
-            adapter?.takeIf { it.maxRetries > 0 }?.buildProxyUrl(spec.uri.toString())
-        } else null
         if (proxyUrl != null) candidates += spec.buildUpon().setUri(Uri.parse(proxyUrl)).build()
 
         candidates.forEachIndexed { index, candidate ->
+            val route = if (index < 2) "direct-${index + 1}" else "adapter-proxy"
             try {
                 closeUpstream()
                 val next = upstreamFactory.createDataSource()
@@ -60,9 +69,11 @@ internal class HlsRecoveryDataSource(
                 upstream = next
                 val length = next.open(candidate)
                 opened = true
+                AppLog.put("[HLS恢复] $route open成功：length=$length, uri=${candidate.uri.host}${candidate.uri.encodedPath}")
                 return length
             } catch (error: IOException) {
                 lastError = error
+                AppLog.put("[HLS恢复] $route open失败：${error.javaClass.simpleName}: ${error.message}")
                 closeUpstream()
                 if (index == candidates.lastIndex) throw error
             }
@@ -81,6 +92,7 @@ internal class HlsRecoveryDataSource(
             val spec = originalSpec ?: throw error
             if (recoveryAttempted) throw error
             recoveryAttempted = true
+            AppLog.put("[HLS恢复] read失败：bytesRead=$bytesRead, ${error.javaClass.simpleName}: ${error.message}")
             if (bytesRead == 0L) {
                 openWithRecovery(spec, allowAdapter = true)
             } else {
