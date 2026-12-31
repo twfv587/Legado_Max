@@ -928,6 +928,18 @@ class AnalyzeUrl(
     }
 
     /**
+     * 播放/下载等不经 [getStrResponseAwait] 的请求头：先注入 CookieStore 中的
+     * Cookie 与 enabledCookieJar 标记头再返回 [headerMap]。
+     * setCookie 幂等（mergeCookies 按名合并、标记头只置位/移除），可重复调用；
+     * CookieJar 标记头由 HttpHelper 网络拦截器在发请求前移除，不会发到服务器，
+     * 因此返回的请求头只能交给 okHttpClient 派生的客户端使用。
+     */
+    fun getHeaderMapWithCookie(): LinkedHashMap<String, String> {
+        setCookie()
+        return headerMap
+    }
+
+    /**
      *获取处理过阅读定义的urlOption和cookie的GlideUrl
      */
     fun getGlideUrl(): GlideUrl {

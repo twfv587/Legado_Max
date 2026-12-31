@@ -463,7 +463,7 @@ object ExoPlayerHelper {
             throw NoStackTraceException("该视频为 mpd 文本，暂不支持离线缓存")
         }
         val analyzeUrl = AnalyzeUrl(content, source = bookSource, ruleData = book, chapter = chapter)
-        return MediaRequest(analyzeUrl.url, analyzeUrl.headerMap)
+        return MediaRequest(analyzeUrl.url, analyzeUrl.getHeaderMapWithCookie())
     }
 
     /**

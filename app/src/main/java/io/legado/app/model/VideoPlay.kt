@@ -831,7 +831,7 @@ object VideoPlay : CoroutineScope by MainScope() {
                     pendingResourceGeneration = requestId
                     val activePlayer = resolveActivePlayer(player)
                     activePlayer.seekOnStart = requestedStartPosition ?: cachedPosition ?: 0L
-                    activePlayer.mapHeadData = analyzeUrl?.headerMap ?: HashMap()
+                    activePlayer.mapHeadData = analyzeUrl?.getHeaderMapWithCookie() ?: HashMap()
                     val url = analyzeUrl?.url ?: mUrl
                     applyOverrideExtension(activePlayer, url)
                     val setupSuccess = activePlayer.setUp(url, false, File(appCtx.externalCache, "exoplayer"), requestTitle)
@@ -875,7 +875,7 @@ object VideoPlay : CoroutineScope by MainScope() {
                         pendingResourceGeneration = requestId
                         val activePlayer = resolveActivePlayer(player)
                         activePlayer.seekOnStart = requestedStartPosition ?: 0L
-                        activePlayer.mapHeadData = analyzeUrl.headerMap
+                        activePlayer.mapHeadData = analyzeUrl.getHeaderMapWithCookie()
                         applyOverrideExtension(activePlayer, analyzeUrl.url)
                         val setupSuccess = activePlayer.setUp(
                             analyzeUrl.url,
@@ -925,7 +925,7 @@ object VideoPlay : CoroutineScope by MainScope() {
                             pendingResourceGeneration = requestId
                             val activePlayer = resolveActivePlayer(player)
                             activePlayer.seekOnStart = requestedStartPosition ?: 0L
-                            activePlayer.mapHeadData = analyzeUrl.headerMap
+                            activePlayer.mapHeadData = analyzeUrl.getHeaderMapWithCookie()
                             applyOverrideExtension(activePlayer, playUrl)
                             val setupSuccess = activePlayer.setUp(playUrl, false, File(appCtx.externalCache, "exoplayer"), rssArticle.title)
                             if (!setupSuccess) {
@@ -997,7 +997,7 @@ object VideoPlay : CoroutineScope by MainScope() {
                         source = bookSource,
                         ruleData = book,
                         chapter = chapter,
-                    ).headerMap
+                    ).getHeaderMapWithCookie()
                 }.getOrDefault(emptyMap())
                 if (!isCurrentPlaybackRequest(requestId)) return@async
                 playVideo(player, book, cachedUrl, chapter, requestedStartPosition, headers, shouldAutoPlay, requestId)
@@ -1022,7 +1022,7 @@ object VideoPlay : CoroutineScope by MainScope() {
                     ExternalVideoQuality(
                         quality.label,
                         qualityAnalyze.url,
-                        qualityAnalyze.headerMap.toMutableMap().apply { putAll(quality.headers) },
+                        qualityAnalyze.getHeaderMapWithCookie().toMutableMap().apply { putAll(quality.headers) },
                     )
                 }
                 val mUrl = when {
@@ -1043,7 +1043,7 @@ object VideoPlay : CoroutineScope by MainScope() {
                     chapter = chapter,
                 )
                 val playUrl = analyzeUrl.url
-                val playHeaders = analyzeUrl.headerMap.toMutableMap().apply {
+                val playHeaders = analyzeUrl.getHeaderMapWithCookie().toMutableMap().apply {
                     qualitySources?.firstOrNull()?.headers?.let { putAll(it) }
                 }
                 if (!isCurrentPlaybackRequest(requestId)) return@onSuccess
@@ -1075,7 +1075,7 @@ object VideoPlay : CoroutineScope by MainScope() {
                                 source = bookSource,
                                 ruleData = book,
                                 chapter = chapter,
-                            ).headerMap
+                            ).getHeaderMapWithCookie()
                         }.getOrDefault(emptyMap())
                         if (!isCurrentPlaybackRequest(requestId)) return@async
                         playVideo(player, book, cachedUrl, chapter, requestedStartPosition, cachedHeaders, shouldAutoPlay, requestId)
