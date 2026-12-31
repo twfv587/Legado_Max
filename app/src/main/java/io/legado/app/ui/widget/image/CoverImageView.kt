@@ -130,7 +130,7 @@ class CoverImageView @JvmOverloads constructor(
             val width = params.width
             if (width >= 0) {
                 params.height = if (fitOriginalAspectRatio) ViewGroup.LayoutParams.WRAP_CONTENT else width * 4 / 3
-            } else {
+            } else if (params.height != ViewGroup.LayoutParams.MATCH_PARENT) {
                 params.height = ViewGroup.LayoutParams.WRAP_CONTENT
             }
         }
@@ -140,12 +140,20 @@ class CoverImageView @JvmOverloads constructor(
     override fun onMeasure(widthMeasureSpec: Int, heightMeasureSpec: Int) {
         val measuredWidth = MeasureSpec.getSize(widthMeasureSpec)
         val imageDrawable = drawable
-        val measuredHeight = if (fitOriginalAspectRatio) {
+        val desiredHeight = if (fitOriginalAspectRatio) {
             val imageWidth = imageDrawable?.intrinsicWidth?.takeIf { it > 0 } ?: 3
             val imageHeight = imageDrawable?.intrinsicHeight?.takeIf { it > 0 } ?: 4
             (measuredWidth.toFloat() * imageHeight / imageWidth).toInt()
         } else {
             measuredWidth * 4 / 3
+        }
+        // 必须尊重父容器给的高度约束：EXACTLY 时铺满（如全屏模糊背景），
+        // AT_MOST 时不超过上限（如窗口内封面限高）。此前一律按比例报高，
+        // 背景只占中间一条露出黑边，前景封面则溢出布局压住下方标题。
+        val measuredHeight = when (MeasureSpec.getMode(heightMeasureSpec)) {
+            MeasureSpec.EXACTLY -> MeasureSpec.getSize(heightMeasureSpec)
+            MeasureSpec.AT_MOST -> minOf(desiredHeight, MeasureSpec.getSize(heightMeasureSpec))
+            else -> desiredHeight
         }
         super.onMeasure(
             widthMeasureSpec,

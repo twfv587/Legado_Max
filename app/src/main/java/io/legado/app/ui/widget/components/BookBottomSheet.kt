@@ -7,6 +7,7 @@ import android.content.ClipboardManager
 import android.content.Context
 import android.content.Intent
 import android.net.Uri
+import android.os.Build
 import android.view.Gravity
 import android.view.WindowManager
 import android.widget.Toast
@@ -75,7 +76,9 @@ import androidx.compose.ui.Modifier
 import androidx.compose.ui.draw.blur
 import androidx.compose.ui.draw.clip
 import androidx.compose.ui.draw.shadow
+import androidx.compose.ui.geometry.Offset
 import androidx.compose.ui.graphics.Brush
+import androidx.compose.ui.graphics.Shadow
 import androidx.compose.ui.graphics.Color
 import androidx.compose.ui.graphics.graphicsLayer
 import androidx.compose.ui.input.pointer.PointerEventPass
@@ -405,6 +408,29 @@ fun BookBottomSheet(
                 setGravity(Gravity.BOTTOM)
                 setDimAmount(0f)
                 setBackgroundDrawableResource(android.R.color.transparent)
+                // 系统栏透明、内容画到状态栏/导航栏后面，否则全屏展开时
+                // 顶部留一条黑边，模糊背景也铺不满。
+                addFlags(WindowManager.LayoutParams.FLAG_DRAWS_SYSTEM_BAR_BACKGROUNDS)
+                clearFlags(
+                    WindowManager.LayoutParams.FLAG_TRANSLUCENT_STATUS or
+                        WindowManager.LayoutParams.FLAG_TRANSLUCENT_NAVIGATION,
+                )
+                statusBarColor = android.graphics.Color.TRANSPARENT
+                navigationBarColor = android.graphics.Color.TRANSPARENT
+                if (Build.VERSION.SDK_INT >= Build.VERSION_CODES.P &&
+                    attributes.layoutInDisplayCutoutMode !=
+                    WindowManager.LayoutParams.LAYOUT_IN_DISPLAY_CUTOUT_MODE_SHORT_EDGES
+                ) {
+                    attributes = attributes.apply {
+                        layoutInDisplayCutoutMode =
+                            WindowManager.LayoutParams.LAYOUT_IN_DISPLAY_CUTOUT_MODE_SHORT_EDGES
+                    }
+                }
+                @Suppress("DEPRECATION")
+                decorView.systemUiVisibility =
+                    android.view.View.SYSTEM_UI_FLAG_LAYOUT_FULLSCREEN or
+                    android.view.View.SYSTEM_UI_FLAG_LAYOUT_HIDE_NAVIGATION or
+                    android.view.View.SYSTEM_UI_FLAG_LAYOUT_STABLE
                 decorView.setPadding(0, 0, 0, 0)
             }
         }
@@ -499,8 +525,8 @@ fun BookBottomSheet(
                         .background(
                             Brush.verticalGradient(
                                 listOf(
-                                    Color.Black.copy(alpha = 0.08f),
-                                    Color.Black.copy(alpha = 0.35f),
+                                    Color.Black.copy(alpha = 0.18f),
+                                    Color.Black.copy(alpha = 0.55f),
                                     Color.Black.copy(alpha = 0.82f),
                                 ),
                             ),
@@ -526,24 +552,22 @@ fun BookBottomSheet(
                             ),
                     ) {
                         val coverMax = if (isPortraitCover) {
-                            (460f - 180f * progress.value).dp
+                            (400f - 120f * progress.value).dp
                         } else {
-                            (380f - 140f * progress.value).dp
+                            (320f - 80f * progress.value).dp
                         }
                         AndroidView(
                             modifier = Modifier
                                 .fillMaxWidth()
                                 .heightIn(max = coverMax)
                                 .clip(RoundedCornerShape(16.dp))
-                                .onSizeChanged { size ->
+                                .onSizeChanged {
+                                    // 只按封面原图比例判断：限高后布局高度小于宽度，
+                                    // 按布局尺寸判断会把竖版封面误判成横版来回跳。
                                     val drawable = coverViewHolder[0]?.drawable
                                     val w = drawable?.intrinsicWidth ?: 0
                                     val h = drawable?.intrinsicHeight ?: 0
-                                    isPortraitCover = if (w > 0 && h > 0) {
-                                        h > w
-                                    } else {
-                                        size.height > size.width
-                                    }
+                                    if (w > 0 && h > 0) isPortraitCover = h > w
                                 },
                             factory = { ctx ->
                                 CoverImageView(ctx).apply {
@@ -556,13 +580,25 @@ fun BookBottomSheet(
                             update = { view ->
                                 view.fitOriginalAspectRatio = true
                                 view.loadActiveCover(foregroundCoverAppliedKey)
+                                val drawable = view.drawable
+                                val w = drawable?.intrinsicWidth ?: 0
+                                val h = drawable?.intrinsicHeight ?: 0
+                                if (w > 0 && h > 0 && isPortraitCover != (h > w)) {
+                                    isPortraitCover = h > w
+                                }
                             },
                         )
                         Spacer(Modifier.height(14.dp))
                         val displayTitle = detailBook?.name ?: book.name
                         Text(
                             text = displayTitle,
-                            style = MaterialTheme.typography.titleLarge,
+                            style = MaterialTheme.typography.titleLarge.copy(
+                                shadow = Shadow(
+                                    color = Color.Black.copy(alpha = 0.85f),
+                                    offset = Offset(0f, 2f),
+                                    blurRadius = 8f,
+                                ),
+                            ),
                             fontWeight = FontWeight.Bold,
                             color = Color.White,
                             modifier = Modifier.copyOnLongPress(context, "作品名称", displayTitle),
