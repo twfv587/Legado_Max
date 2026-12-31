@@ -21,7 +21,6 @@ internal class HlsRecoveryDataSource(
     private var upstream: DataSource? = null
     private var transferListener: TransferListener? = null
     private var originalSpec: DataSpec? = null
-    private var activeSpec: DataSpec? = null
     private var bytesRead = 0L
     private var opened = false
     private var recoveryAttempted = false
@@ -35,10 +34,11 @@ internal class HlsRecoveryDataSource(
     override fun open(dataSpec: DataSpec): Long {
         close()
         originalSpec = dataSpec
-        activeSpec = dataSpec
         bytesRead = 0L
         recoveryAttempted = false
-        return openWithRecovery(dataSpec, allowAdapter = true)
+        val length = openWithRecovery(dataSpec, allowAdapter = true)
+        recoveryAttempted = false
+        return length
     }
 
     @Throws(IOException::class)
@@ -58,7 +58,6 @@ internal class HlsRecoveryDataSource(
                 val next = upstreamFactory.createDataSource()
                 transferListener?.let(next::addTransferListener)
                 upstream = next
-                activeSpec = candidate
                 val length = next.open(candidate)
                 opened = true
                 return length
@@ -92,7 +91,6 @@ internal class HlsRecoveryDataSource(
                     val next = upstreamFactory.createDataSource()
                     transferListener?.let(next::addTransferListener)
                     upstream = next
-                    activeSpec = resumeSpec
                     next.open(resumeSpec)
                     opened = true
                 } catch (retryError: IOException) {
@@ -116,7 +114,6 @@ internal class HlsRecoveryDataSource(
         opened = false
         closeUpstream()
         originalSpec = null
-        activeSpec = null
         bytesRead = 0L
         recoveryAttempted = false
     }
