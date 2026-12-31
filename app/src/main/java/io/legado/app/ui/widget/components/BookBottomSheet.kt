@@ -593,19 +593,6 @@ fun BookBottomSheet(
                                     .padding(horizontal = 12.dp, vertical = 6.dp),
                             )
                         }
-                        val meta = listOfNotNull(
-                            (detailBook?.originName ?: book.originName).takeIf { it.isNotBlank() },
-                            (detailBook?.kind ?: book.kind)?.takeIf { it.isNotBlank() },
-                        ).joinToString(" · ")
-                        if (meta.isNotBlank()) {
-                            Spacer(Modifier.height(4.dp))
-                            Text(
-                                text = meta,
-                                style = MaterialTheme.typography.bodyMedium,
-                                color = Color.White.copy(alpha = 0.88f),
-                                modifier = Modifier.copyOnLongPress(context, "作品信息", meta),
-                            )
-                        }
                         if (inShelf && !isRssArticle) {
                             Spacer(Modifier.height(4.dp))
                             Text(
@@ -621,22 +608,6 @@ fun BookBottomSheet(
                                 style = MaterialTheme.typography.labelMedium,
                                 color = Color.White,
                                 fontWeight = FontWeight.Medium,
-                            )
-                        }
-                        // 简介只在窗口态显示，展开后由下方详情区完整呈现。
-                        val trimmedIntro = book.intro?.trim().orEmpty()
-                        if (trimmedIntro.isNotBlank() && progress.value < 0.5f) {
-                            Spacer(Modifier.height(8.dp))
-                            Text(
-                                text = trimmedIntro,
-                                style = MaterialTheme.typography.bodyMedium,
-                                color = Color.White.copy(alpha = 0.85f * (1f - progress.value * 2f).coerceIn(0f, 1f)),
-                                modifier = Modifier
-                                    .fillMaxWidth()
-                                    .heightIn(max = 96.dp)
-                                    .copyOnLongPress(context, "简介", trimmedIntro),
-                                maxLines = 4,
-                                overflow = TextOverflow.Ellipsis,
                             )
                         }
                         Spacer(Modifier.height(14.dp))
