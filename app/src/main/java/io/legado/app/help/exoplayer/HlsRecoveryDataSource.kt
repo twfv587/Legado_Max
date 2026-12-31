@@ -24,6 +24,7 @@ internal class HlsRecoveryDataSource(
     private var activeSpec: DataSpec? = null
     private var bytesRead = 0L
     private var opened = false
+    private var recoveryAttempted = false
 
     override fun addTransferListener(transferListener: TransferListener) {
         this.transferListener = transferListener
@@ -36,11 +37,13 @@ internal class HlsRecoveryDataSource(
         originalSpec = dataSpec
         activeSpec = dataSpec
         bytesRead = 0L
+        recoveryAttempted = false
         return openWithRecovery(dataSpec, allowAdapter = true)
     }
 
     @Throws(IOException::class)
     private fun openWithRecovery(spec: DataSpec, allowAdapter: Boolean): Long {
+        recoveryAttempted = true
         var lastError: IOException? = null
         val candidates = mutableListOf(spec)
         candidates += spec
@@ -77,6 +80,8 @@ internal class HlsRecoveryDataSource(
             count
         } catch (error: IOException) {
             val spec = originalSpec ?: throw error
+            if (recoveryAttempted) throw error
+            recoveryAttempted = true
             if (bytesRead == 0L) {
                 openWithRecovery(spec, allowAdapter = true)
             } else {
@@ -113,6 +118,7 @@ internal class HlsRecoveryDataSource(
         originalSpec = null
         activeSpec = null
         bytesRead = 0L
+        recoveryAttempted = false
     }
 
     @Throws(IOException::class)
