@@ -289,7 +289,7 @@ class GlobalSearchActivity : BaseComposeActivity() {
                     appDb.searchKeywordDao.get(word)?.let { appDb.searchKeywordDao.delete(it) }
                 }
             },
-            onOpenBook = ::openBook,
+            onOpenBook = { selectedBook = it; showBookSheet = true },
             onOpenSourceSearch = ::openSourceSearch,
             onLongClickBook = { selectedBook = it; showBookSheet = true },
         )
@@ -301,6 +301,14 @@ class GlobalSearchActivity : BaseComposeActivity() {
                 onDismiss = { showBookSheet = false },
                 onAddToShelf = { book -> lifecycleScope.launch(Dispatchers.IO) { appDb.bookDao.insert(book.toBook()) } },
                 onShowInfo = { showBookSheet = false; openBookDetail(it) },
+                onStart = { book ->
+                    showBookSheet = false
+                    if ((book.type and io.legado.app.constant.BookType.video) != 0) {
+                        openBook(book)
+                    } else {
+                        io.legado.app.ui.widget.components.startBookFromSheet(this, book)
+                    }
+                },
                 enableVideoPreview = true,
             )
         }

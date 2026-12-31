@@ -130,6 +130,7 @@ fun ModernExploreContent(
     onSearchSource: (String) -> Unit = {},
     onViewCurrentAddress: () -> Unit = {},
 ) {
+    val context = androidx.compose.ui.platform.LocalContext.current
     var showSourcePicker by remember { mutableStateOf(false) }
     var showBookSheet by remember { mutableStateOf(false) }
     var sheetBook by remember { mutableStateOf<SearchBook?>(null) }
@@ -240,7 +241,11 @@ fun ModernExploreContent(
         ) {
             WorkListContent(
                 controller = controller,
-                onOpenBook = actions.onOpenBook,
+                onOpenBook = { book ->
+                    sheetBook = book
+                    sheetShelfState = controller.getBookShelfState(book)
+                    showBookSheet = true
+                },
                 onOpenProfile = actions.onOpenProfile,
                 onBookLongClick = { book ->
                     sheetBook = book
@@ -538,6 +543,13 @@ fun ModernExploreContent(
             onDismiss = { showBookSheet = false },
             onAddToShelf = { actions.addToShelf(it) },
             onShowInfo = { actions.onShowBookInfo(it) },
+            onStart = { book ->
+                if ((book.type and io.legado.app.constant.BookType.video) != 0) {
+                    actions.onOpenBook(book)
+                } else {
+                    io.legado.app.ui.widget.components.startBookFromSheet(context, book)
+                }
+            },
             enableVideoPreview = sheetBook?.let { (it.type and io.legado.app.constant.BookType.video) != 0 } == true,
         )
     }

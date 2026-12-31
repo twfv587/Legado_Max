@@ -17,6 +17,9 @@ import android.widget.FrameLayout
 import android.widget.Toast
 import androidx.activity.result.contract.ActivityResultContracts
 import androidx.activity.viewModels
+import androidx.compose.animation.AnimatedVisibility
+import androidx.compose.animation.fadeIn
+import androidx.compose.animation.slideInVertically
 import androidx.compose.foundation.clickable
 import androidx.compose.foundation.layout.Column
 import androidx.compose.foundation.layout.Spacer
@@ -27,6 +30,7 @@ import androidx.compose.material3.BasicAlertDialog
 import androidx.compose.material3.ExperimentalMaterial3Api
 import androidx.compose.material3.MaterialTheme
 import androidx.compose.material3.Text
+import androidx.compose.runtime.LaunchedEffect
 import androidx.compose.runtime.getValue
 import androidx.compose.runtime.mutableIntStateOf
 import androidx.compose.runtime.mutableStateOf
@@ -105,6 +109,7 @@ class NewBookDetailActivity : VMBaseActivity<ComposeOnlyBinding, BookInfoViewMod
     private var loading by mutableStateOf(true)
     private var loadError by mutableStateOf<String?>(null)
     private var showMoreActionsDialog by mutableStateOf(false)
+    private var autoActionDone = false
 
     private val readResult = registerForActivityResult(
         ActivityResultContracts.StartActivityForResult(),
@@ -154,6 +159,12 @@ class NewBookDetailActivity : VMBaseActivity<ComposeOnlyBinding, BookInfoViewMod
             setViewCompositionStrategy(ViewCompositionStrategy.DisposeOnViewTreeLifecycleDestroyed)
             setContent {
                 LegadoTheme {
+                    var entered by mutableStateOf(!intent.getBooleanExtra("expandFromSheet", false))
+                    LaunchedEffect(Unit) { entered = true }
+                    AnimatedVisibility(
+                        visible = entered,
+                        enter = slideInVertically(initialOffsetY = { it }) + fadeIn(),
+                    ) {
                     when {
                         detailBook != null -> DetailPagesScreen(
                             book = detailBook!!,
@@ -249,6 +260,7 @@ class NewBookDetailActivity : VMBaseActivity<ComposeOnlyBinding, BookInfoViewMod
                             }
                         }
                     }
+                    }
                 }
             }
         }
@@ -261,9 +273,35 @@ class NewBookDetailActivity : VMBaseActivity<ComposeOnlyBinding, BookInfoViewMod
             loading = false
             loadError = null
             viewModel.prepareAuthorOtherWorks(book)
+            // 弹窗「开始播放/阅读」「下载」：详情加载完成后自动执行一次。
+            if (!autoActionDone) {
+                when (intent.getStringExtra("autoAction")) {
+                    "start" -> {
+                        if (detailChapters.isNotEmpty()) {
+                            autoActionDone = true
+                            readBook(book)
+                        }
+                    }
+                    "download" -> {
+                        // 章节列表可能晚于书籍到达，等章节非空再弹下载框。
+                        if (detailChapters.isNotEmpty()) {
+                            autoActionDone = true
+                            showDownloadDialog(book)
+                        }
+                    }
+                }
+            }
         }
         viewModel.chapterListData.observe(this) { chapters ->
             detailChapters = chapters
+            if (!autoActionDone && chapters.isNotEmpty()) {
+                detailBook?.let { book ->
+                    when (intent.getStringExtra("autoAction")) {
+                        "download" -> { autoActionDone = true; showDownloadDialog(book) }
+                        "start" -> { autoActionDone = true; readBook(book) }
+                    }
+                }
+            }
         }
         viewModel.detailLoadError.observe(this) { message ->
             if (detailBook == null && !message.isNullOrBlank()) {
@@ -308,6 +346,7 @@ class NewBookDetailActivity : VMBaseActivity<ComposeOnlyBinding, BookInfoViewMod
         authorWorks = emptyList()
         loading = true
         loadError = null
+        autoActionDone = false
         viewModel.initData(intent)
     }
 

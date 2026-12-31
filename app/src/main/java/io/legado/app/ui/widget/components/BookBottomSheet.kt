@@ -2,10 +2,15 @@ package io.legado.app.ui.widget.components
 
 import io.legado.app.lib.theme.eInkGrayscale
 
+import android.content.ClipData
+import android.content.ClipboardManager
+import android.content.Context
+import android.content.Intent
 import android.widget.Toast
 import androidx.compose.foundation.background
 import androidx.compose.foundation.border
 import androidx.compose.foundation.clickable
+import androidx.compose.foundation.gestures.detectVerticalDragGestures
 import androidx.compose.foundation.layout.Arrangement
 import androidx.compose.foundation.layout.Box
 import androidx.compose.foundation.layout.Column
@@ -31,10 +36,15 @@ import androidx.compose.foundation.verticalScroll
 import androidx.compose.material.icons.Icons
 import androidx.compose.material.icons.filled.Add
 import androidx.compose.material.icons.filled.Delete
-import androidx.compose.material.icons.filled.Info
+import androidx.compose.material.icons.filled.Download
+import androidx.compose.material.icons.filled.MenuBook
+import androidx.compose.material.icons.filled.MoreVert
+import androidx.compose.material.icons.filled.PlayArrow
 import androidx.compose.material3.ExperimentalMaterial3Api
 import androidx.compose.material3.Icon
 import androidx.compose.material3.MaterialTheme
+import androidx.compose.material3.DropdownMenu
+import androidx.compose.material3.DropdownMenuItem
 import androidx.compose.material3.ModalBottomSheet
 import androidx.compose.material3.Text
 import androidx.compose.material3.TextButton
@@ -44,6 +54,8 @@ import androidx.compose.runtime.getValue
 import androidx.compose.runtime.mutableStateOf
 import androidx.compose.runtime.remember
 import androidx.compose.runtime.setValue
+import androidx.compose.animation.core.Animatable
+import androidx.compose.runtime.rememberCoroutineScope
 import androidx.compose.ui.Alignment
 import androidx.compose.ui.Modifier
 import androidx.compose.ui.layout.onGloballyPositioned
@@ -53,7 +65,9 @@ import androidx.compose.ui.draw.shadow
 import androidx.compose.ui.graphics.Brush
 import androidx.compose.ui.graphics.Color
 import androidx.compose.ui.graphics.graphicsLayer
+import androidx.compose.ui.input.pointer.pointerInput
 import androidx.compose.ui.platform.LocalContext
+import androidx.compose.ui.platform.LocalDensity
 import androidx.compose.ui.res.stringResource
 import androidx.compose.ui.text.font.FontWeight
 import androidx.compose.ui.unit.dp
@@ -65,7 +79,11 @@ import kotlinx.coroutines.CoroutineScope
 import kotlinx.coroutines.Dispatchers
 import kotlinx.coroutines.launch
 import io.legado.app.domain.model.BookShelfState
+import io.legado.app.constant.BookType
 import io.legado.app.help.config.AppConfig
+import io.legado.app.ui.book.info.NewBookDetailActivity
+import io.legado.app.ui.browser.WebViewActivity
+import io.legado.app.ui.login.SourceLoginActivity
 import io.legado.app.ui.widget.image.CoverImageView
 import io.legado.app.ui.theme.pageAccentColor
 import io.legado.app.utils.splitNotBlank
@@ -96,6 +114,7 @@ fun BookBottomSheet(
     onDismiss: () -> Unit,
     onAddToShelf: (SearchBook) -> Unit,
     onShowInfo: (SearchBook) -> Unit,
+    onStart: ((SearchBook) -> Unit)? = null,
     isRssArticle: Boolean = false,
     onAddToFavorites: ((SearchBook) -> Unit)? = null,
     onViewContent: ((SearchBook) -> Unit)? = null,
@@ -107,6 +126,11 @@ fun BookBottomSheet(
     val scrollState = rememberScrollState()
     // 竖版封面（高>宽）全图铺满不做模糊填充；横版保留模糊填充。
     var isPortraitCover by remember(book?.bookUrl) { mutableStateOf(false) }
+    var showMoreMenu by remember(book?.bookUrl) { mutableStateOf(false) }
+    // 上滑展开详情：拖动距离（px，向上为负），松手过阈值进详情，不够回弹。
+    val expandOffset = remember(book?.bookUrl) { Animatable(0f) }
+    val sheetScope = rememberCoroutineScope()
+    val expandThresholdPx = with(LocalDensity.current) { 110.dp.toPx() }
     val coverViewHolder = remember(book?.bookUrl) { arrayOfNulls<CoverImageView>(1) }
 
     // 预先获取字符串资源，避免在onClick中调用stringResource
@@ -115,7 +139,7 @@ fun BookBottomSheet(
     val removeFromBookshelfText = stringResource(R.string.remove_from_shelf)
     val removedFromBookshelfMsg = stringResource(R.string.removed_from_shelf, book?.name ?: "")
     val addToFavoritesText = stringResource(R.string.add_to_favorites)
-    val viewDetailsText = stringResource(R.string.view_details)
+    val startReadText = stringResource(R.string.start_read)
     val viewContentText = stringResource(R.string.view_content)
 
     if (show && book != null) {
@@ -145,6 +169,7 @@ fun BookBottomSheet(
             Box(
                 modifier = Modifier
                     .fillMaxWidth()
+                    .graphicsLayer { translationY = expandOffset.value }
                     .clip(RoundedCornerShape(topStart = 28.dp, topEnd = 28.dp))
                     .eInkGrayscale(),
             ) {
@@ -192,6 +217,34 @@ fun BookBottomSheet(
                         modifier = Modifier
                             .fillMaxWidth()
                             .heightIn(max = if (isPortraitCover) 620.dp else 380.dp)
+                            .pointerInput(book.bookUrl, isRssArticle) {
+                                detectVerticalDragGestures(
+                                    onVerticalDrag = { change, dragAmount ->
+                                        // 只接管上滑展开；下滑交回 sheet 自身关闭手势。
+                                        if (dragAmount < 0f || expandOffset.value < 0f) {
+                                            change.consume()
+                                            sheetScope.launch {
+                                                expandOffset.snapTo(
+                                                    (expandOffset.value + dragAmount)
+                                                        .coerceIn(-expandThresholdPx * 1.6f, 0f),
+                                                )
+                                            }
+                                        }
+                                    },
+                                    onDragEnd = {
+                                        if (expandOffset.value <= -expandThresholdPx) {
+                                            if (isRssArticle) onViewContent?.invoke(book)
+                                            else onShowInfo(book)
+                                            onDismiss()
+                                        } else {
+                                            sheetScope.launch { expandOffset.animateTo(0f) }
+                                        }
+                                    },
+                                    onDragCancel = {
+                                        sheetScope.launch { expandOffset.animateTo(0f) }
+                                    },
+                                )
+                            }
                             .clip(
                                 if (isPortraitCover) {
                                     RoundedCornerShape(topStart = 28.dp, topEnd = 28.dp)
@@ -388,21 +441,33 @@ fun BookBottomSheet(
                                     shape = RoundedCornerShape(999.dp),
                                 )
                                 .clickable {
-                                    if (isRssArticle) onViewContent?.invoke(book) else onShowInfo(book)
+                                    when {
+                                        isRssArticle -> onViewContent?.invoke(book)
+                                        onStart != null -> onStart(book)
+                                        else -> startBookFromSheet(context, book)
+                                    }
                                     onDismiss()
                                 },
                             contentAlignment = Alignment.Center,
                         ) {
                             Row(verticalAlignment = Alignment.CenterVertically) {
                                 Icon(
-                                    Icons.Default.Info,
+                                    if ((book.type and (BookType.video or BookType.audio)) != 0) {
+                                        Icons.Default.PlayArrow
+                                    } else {
+                                        Icons.Default.MenuBook
+                                    },
                                     contentDescription = null,
                                     tint = Color.White,
                                     modifier = Modifier.size(20.dp),
                                 )
                                 Spacer(modifier = Modifier.width(6.dp))
                                 Text(
-                                    text = if (isRssArticle) viewContentText else viewDetailsText,
+                                    text = when {
+                                        isRssArticle -> viewContentText
+                                        (book.type and (BookType.video or BookType.audio)) != 0 -> "开始播放"
+                                        else -> startReadText
+                                    },
                                     color = Color.White,
                                     fontWeight = FontWeight.SemiBold,
                                     maxLines = 1,
@@ -413,14 +478,76 @@ fun BookBottomSheet(
                     }
                 }
                 // 自绘拖拽条：压在模糊/封面顶部，不占白底区域。
-                Box(
-                    modifier = Modifier
-                        .align(Alignment.TopCenter)
-                        .padding(top = 10.dp)
-                        .width(36.dp)
-                        .height(4.dp)
-                        .background(Color.White.copy(alpha = 0.55f), RoundedCornerShape(999.dp)),
-                )
+                Column(
+                    modifier = Modifier.align(Alignment.TopCenter).padding(top = 10.dp),
+                    horizontalAlignment = Alignment.CenterHorizontally,
+                ) {
+                    Box(
+                        modifier = Modifier
+                            .width(36.dp)
+                            .height(4.dp)
+                            .background(Color.White.copy(alpha = 0.55f), RoundedCornerShape(999.dp)),
+                    )
+                    Spacer(modifier = Modifier.height(4.dp))
+                    Text(
+                        text = "上滑查看详情",
+                        style = MaterialTheme.typography.labelSmall,
+                        color = Color.White.copy(alpha = 0.75f),
+                    )
+                }
+                // 下载 / 更多：封面右上角玻璃圆钮，不占底部按钮行。
+                if (!isRssArticle) {
+                    Row(
+                        modifier = Modifier
+                            .align(Alignment.TopEnd)
+                            .padding(top = 18.dp, end = 16.dp),
+                        horizontalArrangement = Arrangement.spacedBy(8.dp),
+                    ) {
+                        Box(
+                            modifier = Modifier
+                                .size(40.dp)
+                                .clip(RoundedCornerShape(999.dp))
+                                .background(Color.Black.copy(alpha = 0.35f))
+                                .border(1.dp, Color.White.copy(alpha = 0.45f), RoundedCornerShape(999.dp))
+                                .clickable {
+                                    openDetailFromSheet(context, book, autoAction = "download")
+                                    onDismiss()
+                                },
+                            contentAlignment = Alignment.Center,
+                        ) {
+                            Icon(Icons.Default.Download, contentDescription = "下载", tint = Color.White, modifier = Modifier.size(20.dp))
+                        }
+                        Box {
+                            Box(
+                                modifier = Modifier
+                                    .size(40.dp)
+                                    .clip(RoundedCornerShape(999.dp))
+                                    .background(Color.Black.copy(alpha = 0.35f))
+                                    .border(1.dp, Color.White.copy(alpha = 0.45f), RoundedCornerShape(999.dp))
+                                    .clickable { showMoreMenu = true },
+                                contentAlignment = Alignment.Center,
+                            ) {
+                                Icon(Icons.Default.MoreVert, contentDescription = "更多", tint = Color.White, modifier = Modifier.size(20.dp))
+                            }
+                            DropdownMenu(
+                                expanded = showMoreMenu,
+                                onDismissRequest = { showMoreMenu = false },
+                            ) {
+                                listOf("复制作品名称", "复制作品地址", "在浏览器中打开", "源登录")
+                                    .forEachIndexed { which, label ->
+                                        DropdownMenuItem(
+                                            text = { Text(label) },
+                                            onClick = {
+                                                showMoreMenu = false
+                                                handleSheetMoreAction(context, book, which)
+                                                onDismiss()
+                                            },
+                                        )
+                                    }
+                            }
+                        }
+                    }
+                }
             }
         }
     }
@@ -507,6 +634,59 @@ private fun CategoryRow(
                         .padding(horizontal = 8.dp, vertical = 4.dp),
                     maxLines = Int.MAX_VALUE,
                     softWrap = true,
+                )
+            }
+        }
+    }
+}
+
+
+/** 弹窗「开始播放/阅读」默认入口：进详情页并在加载完成后自动开始。 */
+fun startBookFromSheet(context: Context, book: SearchBook) {
+    openDetailFromSheet(context, book, autoAction = "start")
+}
+
+fun openDetailFromSheet(context: Context, book: SearchBook, autoAction: String? = null) {
+    context.startActivity(
+        Intent(context, NewBookDetailActivity::class.java).apply {
+            putExtra("name", book.name)
+            putExtra("author", book.author)
+            putExtra("bookUrl", book.bookUrl)
+            putExtra("origin", book.origin)
+            putExtra("expandFromSheet", true)
+            autoAction?.let { putExtra("autoAction", it) }
+        },
+    )
+}
+
+private fun handleSheetMoreAction(context: Context, book: SearchBook, which: Int) {
+    when (which) {
+        0, 1 -> {
+            val label = if (which == 0) "作品名称" else "作品地址"
+            val value = if (which == 0) book.name else book.bookUrl
+            val clipboard = context.getSystemService(Context.CLIPBOARD_SERVICE) as ClipboardManager
+            clipboard.setPrimaryClip(ClipData.newPlainText(label, value))
+            Toast.makeText(context, "已复制$label", Toast.LENGTH_SHORT).show()
+        }
+        2 -> runCatching {
+            context.startActivity(
+                Intent(context, WebViewActivity::class.java).apply {
+                    putExtra("url", book.bookUrl)
+                    putExtra("title", book.name)
+                },
+            )
+        }.onFailure { Toast.makeText(context, "无法打开作品地址", Toast.LENGTH_SHORT).show() }
+        3 -> {
+            val source = appDb.bookSourceDao.getBookSource(book.origin)
+            if (source == null || (source.loginUrl.isNullOrBlank() && source.loginUi.isNullOrBlank())) {
+                Toast.makeText(context, "该源没有登录功能", Toast.LENGTH_SHORT).show()
+            } else {
+                context.startActivity(
+                    Intent(context, SourceLoginActivity::class.java).apply {
+                        putExtra("key", book.origin)
+                        putExtra("type", "bookSource")
+                        putExtra("bookUrl", book.bookUrl)
+                    },
                 )
             }
         }

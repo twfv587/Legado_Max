@@ -426,7 +426,10 @@ fun HomepageScreen(
                                 module = module,
                                 viewModel = viewModel,
                                 onBookClick = { book ->
-                                    viewModel.onBookClick(book)
+                                    // 点击卡片先弹作品窗口，上滑进详情，按钮开始播放/阅读。
+                                    selectedBook = book
+                                    selectedBookShelfState = viewModel.getCurrentBookShelfState(book)
+                                    showBookSheet = true
                                 },
                                 onBookLongClick = { book ->
                                     selectedBook = book
@@ -485,6 +488,13 @@ fun HomepageScreen(
         shelfState = selectedBookShelfState,
         onDismiss = { showBookSheet = false },
         onAddToShelf = { book -> viewModel.onAddToShelf(book) },
+        onStart = { book ->
+            if (isRssArticle || (book.type and io.legado.app.constant.BookType.video) != 0) {
+                viewModel.onBookClick(book)
+            } else {
+                io.legado.app.ui.widget.components.startBookFromSheet(context, book)
+            }
+        },
         onShowInfo = { book ->
             // 查看详情始终进详情页，不复用点击逻辑（视频点击会直接播放）。
             // RSS 文章没有书籍详情，仍走原点击路径进文章阅读。
@@ -719,9 +729,7 @@ private fun SourceTabLayout(
                             HomepageModuleItem(
                                 module = module,
                                 viewModel = viewModel,
-                                onBookClick = { book ->
-                                    viewModel.onBookClick(book)
-                                },
+                                onBookClick = { book -> onBookLongClick(book) },
                                 onBookLongClick = onBookLongClick,
                                 onModuleHeaderClick = { title, sourceUrl, exploreUrl ->
                                     viewModel.onModuleHeaderClick(sourceUrl, exploreUrl, title)

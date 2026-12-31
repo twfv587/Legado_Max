@@ -86,6 +86,8 @@ import androidx.compose.runtime.saveable.rememberSaveable
 import androidx.compose.runtime.setValue
 import androidx.compose.ui.Alignment
 import androidx.compose.ui.geometry.Offset
+import androidx.compose.ui.draw.blur
+import androidx.compose.ui.graphics.Brush
 import androidx.compose.ui.graphics.Color
 import androidx.compose.ui.graphics.graphicsLayer
 import androidx.compose.ui.input.pointer.pointerInput
@@ -210,14 +212,44 @@ internal fun DetailPagesScreen(
         ImagePreviewDialog(url = url, sourceOrigin = book.origin, onDismiss = { previewCoverUrl = null })
     }
 
+    Box(modifier = modifier.fillMaxSize()) {
+        // 详情背景：作品封面静态模糊铺满 + 主题色渐变罩，信息区玻璃容器透出封面色。
+        key(book.bookUrl, book.getDisplayCover(), book.origin, coverRevision) {
+            AndroidView(
+                factory = { context ->
+                    ImageView(context).apply {
+                        scaleType = ImageView.ScaleType.CENTER_CROP
+                        CoverLoader.load(this, book, fixedRatio = false)
+                    }
+                },
+                update = { },
+                modifier = Modifier.fillMaxSize()
+                    .graphicsLayer { scaleX = 1.25f; scaleY = 1.25f }
+                    .blur(48.dp),
+            )
+        }
+        Box(
+            Modifier.fillMaxSize().background(
+                Brush.verticalGradient(
+                    listOf(
+                        MaterialTheme.colorScheme.background.copy(alpha = 0.55f),
+                        MaterialTheme.colorScheme.background.copy(alpha = 0.82f),
+                        MaterialTheme.colorScheme.background.copy(alpha = 0.96f),
+                    ),
+                ),
+            ),
+        )
     LazyColumn(
         state = listState,
-        modifier = modifier.fillMaxSize().windowInsetsPadding(WindowInsets.statusBars),
+        modifier = Modifier.fillMaxSize().windowInsetsPadding(WindowInsets.statusBars),
         contentPadding = PaddingValues(bottom = 32.dp),
         verticalArrangement = Arrangement.spacedBy(0.dp),
     ) {
         stickyHeader {
-            Surface(color = Color.Transparent, tonalElevation = if (compactTitle) 2.dp else 0.dp) {
+            Surface(
+                color = MaterialTheme.colorScheme.background.copy(alpha = if (compactTitle) 0.92f else 0.55f),
+                tonalElevation = if (compactTitle) 2.dp else 0.dp,
+            ) {
                 Row(
                     Modifier.fillMaxWidth().height(56.dp).padding(start = 20.dp, end = 8.dp),
                     verticalAlignment = Alignment.CenterVertically,
@@ -401,6 +433,7 @@ internal fun DetailPagesScreen(
                 InfoLine("更新状态", if (book.canUpdate) "允许更新" else "已暂停更新")
             }
         }
+    }
     }
 }
 

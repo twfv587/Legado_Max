@@ -872,6 +872,7 @@ fun WorkListScreen(
     var showMore by remember { mutableStateOf(false) }
     var showColumnSheet by remember { mutableStateOf(false) }
     var columnDraft by remember(controller.effectiveColumnCount()) { mutableIntStateOf(controller.effectiveColumnCount()) }
+    val context = LocalContext.current
     var showBookSheet by remember { mutableStateOf(false) }
     var selectedBook by remember { mutableStateOf<SearchBook?>(null) }
     var selectedShelfState by remember { mutableStateOf(BookShelfState.NOT_IN_SHELF) }
@@ -954,7 +955,11 @@ fun WorkListScreen(
                 }
                 WorkListContent(
                     controller = controller,
-                    onOpenBook = actions.onOpenBook,
+                    onOpenBook = { book ->
+                        selectedBook = book
+                        selectedShelfState = controller.getBookShelfState(book)
+                        showBookSheet = true
+                    },
                     onOpenProfile = actions.onOpenProfile,
                     filterKinds = sourceKinds,
                     filterSourceUrl = sourceUrl,
@@ -1066,6 +1071,13 @@ fun WorkListScreen(
             onDismiss = { showBookSheet = false },
             onAddToShelf = actions.addToShelf,
             onShowInfo = actions.onShowBookInfo,
+            onStart = { book ->
+                if ((book.type and io.legado.app.constant.BookType.video) != 0) {
+                    actions.onOpenBook(book)
+                } else {
+                    io.legado.app.ui.widget.components.startBookFromSheet(context, book)
+                }
+            },
             enableVideoPreview = true,
         )
     }

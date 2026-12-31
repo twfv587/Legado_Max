@@ -266,7 +266,10 @@ class ProfileDetailActivity : BaseComposeActivity() {
             error = error,
             onBack = { finish() },
             onRefresh = { refreshProfile(current) },
-            onOpenWork = ::openWork,
+            onOpenWork = { book ->
+                selectedWork = book
+                showWorkActions = true
+            },
             onSearch = { GlobalSearchActivity.start(this, current.name) },
             onWorkLongClick = { book ->
                 selectedWork = book
@@ -303,6 +306,14 @@ class ProfileDetailActivity : BaseComposeActivity() {
             onShowInfo = { book ->
                 showWorkActions = false
                 openWorkDetail(book)
+            },
+            onStart = { book ->
+                showWorkActions = false
+                if ((book.type and io.legado.app.constant.BookType.video) != 0) {
+                    openWork(book)
+                } else {
+                    io.legado.app.ui.widget.components.startBookFromSheet(this, book)
+                }
             },
             enableVideoPreview = true,
         )

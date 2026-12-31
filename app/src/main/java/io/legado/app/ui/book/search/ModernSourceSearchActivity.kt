@@ -302,7 +302,7 @@ class ModernSourceSearchActivity : BaseComposeActivity(), SearchScopeDialog.Call
             onPrecisionToggle = ::togglePrecision,
             onStop = { viewModel.stop(); searching = false },
             onLoadMore = ::loadMore,
-            onOpenBook = ::openBook,
+            onOpenBook = { selectedBook = it; showBookSheet = true },
             onLongClickBook = { selectedBook = it; showBookSheet = true },
         )
         if (showBookSheet) {
@@ -313,6 +313,14 @@ class ModernSourceSearchActivity : BaseComposeActivity(), SearchScopeDialog.Call
                 onDismiss = { showBookSheet = false },
                 onAddToShelf = { viewModel.addToBookshelf(it) },
                 onShowInfo = { showBookSheet = false; openBookDetail(it) },
+                onStart = { book ->
+                    showBookSheet = false
+                    if ((book.type and io.legado.app.constant.BookType.video) != 0) {
+                        openBook(book)
+                    } else {
+                        io.legado.app.ui.widget.components.startBookFromSheet(this, book)
+                    }
+                },
                 enableVideoPreview = true,
             )
         }
