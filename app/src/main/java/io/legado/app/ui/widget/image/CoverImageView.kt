@@ -122,6 +122,13 @@ class CoverImageView @JvmOverloads constructor(
             field = value
             requestLayout()
         }
+
+    /** 封面框内已有模糊填充层时置 true，避免 fitCenter 两侧露出主题浅色底（白边）。 */
+    var transparentCoverBackground: Boolean = false
+        set(value) {
+            field = value
+            updateCoverBackground()
+        }
     private val drawBookName = BookCover.drawBookName
     private val drawBookAuthor by lazy { BookCover.drawBookAuthor }
 
@@ -309,7 +316,9 @@ class CoverImageView @JvmOverloads constructor(
      * 关闭时设为透明，避免透明区域出现灰色/深色底色。
      */
     fun updateCoverBackground() {
-        if (AppConfig.bookCoverShadow) {
+        if (transparentCoverBackground) {
+            setBackgroundColor(Color.TRANSPARENT)
+        } else if (AppConfig.bookCoverShadow) {
             setBackgroundColor(appCtx.backgroundColor)
         } else {
             setBackgroundColor(Color.TRANSPARENT)

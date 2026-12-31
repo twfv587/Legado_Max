@@ -175,6 +175,7 @@ fun BookBottomSheet(
     // 前景封面与模糊背景各自记录已应用的封面，避免展开动画每帧重复下发加载指令。
     val backgroundCoverAppliedKey = remember(book.bookUrl) { arrayOfNulls<String>(1) }
     val foregroundCoverAppliedKey = remember(book.bookUrl) { arrayOfNulls<String>(1) }
+    val coverFillAppliedKey = remember(book.bookUrl) { arrayOfNulls<String>(1) }
 
     // 详情数据：开始上滑时才加载，加载结果填进窗口下半部升起的内容区。
     val detailVm: BookInfoViewModel = viewModel(key = "book-sheet-${book.bookUrl}")
@@ -556,38 +557,68 @@ fun BookBottomSheet(
                         } else {
                             (320f - 80f * progress.value).dp
                         }
-                        AndroidView(
+                        // 封面框：同图放大模糊铺满打底，前景完整不裁；
+                        // 限高后 fitCenter 两侧/上下不再露出浅色底（白边）。
+                        Box(
                             modifier = Modifier
                                 .fillMaxWidth()
                                 .heightIn(max = coverMax)
                                 .clip(RoundedCornerShape(16.dp))
-                                .onSizeChanged {
-                                    // 只按封面原图比例判断：限高后布局高度小于宽度，
-                                    // 按布局尺寸判断会把竖版封面误判成横版来回跳。
-                                    val drawable = coverViewHolder[0]?.drawable
+                                .background(Color.Black.copy(alpha = 0.35f)),
+                        ) {
+                            AndroidView(
+                                modifier = Modifier
+                                    .matchParentSize()
+                                    .graphicsLayer { scaleX = 1.25f; scaleY = 1.25f }
+                                    .blur(28.dp),
+                                factory = { ctx ->
+                                    CoverImageView(ctx).apply {
+                                        fitOriginalAspectRatio = false
+                                        transparentCoverBackground = true
+                                        coverFillAppliedKey[0] = null
+                                        loadActiveCover(coverFillAppliedKey)
+                                    }
+                                },
+                                update = { view ->
+                                    view.fitOriginalAspectRatio = false
+                                    view.transparentCoverBackground = true
+                                    view.loadActiveCover(coverFillAppliedKey)
+                                },
+                            )
+                            AndroidView(
+                                modifier = Modifier
+                                    .fillMaxWidth()
+                                    .heightIn(max = coverMax)
+                                    .onSizeChanged {
+                                        // 只按封面原图比例判断：限高后布局高度小于宽度，
+                                        // 按布局尺寸判断会把竖版封面误判成横版来回跳。
+                                        val drawable = coverViewHolder[0]?.drawable
+                                        val w = drawable?.intrinsicWidth ?: 0
+                                        val h = drawable?.intrinsicHeight ?: 0
+                                        if (w > 0 && h > 0) isPortraitCover = h > w
+                                    },
+                                factory = { ctx ->
+                                    CoverImageView(ctx).apply {
+                                        coverViewHolder[0] = this
+                                        fitOriginalAspectRatio = true
+                                        transparentCoverBackground = true
+                                        foregroundCoverAppliedKey[0] = null
+                                        loadActiveCover(foregroundCoverAppliedKey)
+                                    }
+                                },
+                                update = { view ->
+                                    view.fitOriginalAspectRatio = true
+                                    view.transparentCoverBackground = true
+                                    view.loadActiveCover(foregroundCoverAppliedKey)
+                                    val drawable = view.drawable
                                     val w = drawable?.intrinsicWidth ?: 0
                                     val h = drawable?.intrinsicHeight ?: 0
-                                    if (w > 0 && h > 0) isPortraitCover = h > w
+                                    if (w > 0 && h > 0 && isPortraitCover != (h > w)) {
+                                        isPortraitCover = h > w
+                                    }
                                 },
-                            factory = { ctx ->
-                                CoverImageView(ctx).apply {
-                                    coverViewHolder[0] = this
-                                    fitOriginalAspectRatio = true
-                                    foregroundCoverAppliedKey[0] = null
-                                    loadActiveCover(foregroundCoverAppliedKey)
-                                }
-                            },
-                            update = { view ->
-                                view.fitOriginalAspectRatio = true
-                                view.loadActiveCover(foregroundCoverAppliedKey)
-                                val drawable = view.drawable
-                                val w = drawable?.intrinsicWidth ?: 0
-                                val h = drawable?.intrinsicHeight ?: 0
-                                if (w > 0 && h > 0 && isPortraitCover != (h > w)) {
-                                    isPortraitCover = h > w
-                                }
-                            },
-                        )
+                            )
+                        }
                         Spacer(Modifier.height(14.dp))
                         val displayTitle = detailBook?.name ?: book.name
                         Text(
