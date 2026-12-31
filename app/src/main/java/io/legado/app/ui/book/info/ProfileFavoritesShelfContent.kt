@@ -5,20 +5,18 @@ import androidx.compose.foundation.clickable
 import androidx.compose.foundation.layout.Arrangement
 import androidx.compose.foundation.layout.Box
 import androidx.compose.foundation.layout.Column
-import androidx.compose.foundation.layout.Row
 import androidx.compose.foundation.layout.PaddingValues
 import androidx.compose.foundation.layout.fillMaxSize
 import androidx.compose.foundation.layout.fillMaxWidth
 import androidx.compose.foundation.layout.padding
 import androidx.compose.foundation.layout.size
-import androidx.compose.foundation.lazy.LazyColumn
-import androidx.compose.foundation.lazy.items
+import androidx.compose.foundation.lazy.grid.GridCells
+import androidx.compose.foundation.lazy.grid.LazyVerticalGrid
+import androidx.compose.foundation.lazy.grid.items
 import androidx.compose.foundation.shape.CircleShape
 import androidx.compose.foundation.shape.RoundedCornerShape
 import androidx.compose.material.icons.Icons
 import androidx.compose.material.icons.filled.BookmarkBorder
-import androidx.compose.material3.Card
-import androidx.compose.material3.CardDefaults
 import androidx.compose.material3.Icon
 import androidx.compose.material3.IconButton
 import androidx.compose.material3.MaterialTheme
@@ -28,16 +26,18 @@ import androidx.compose.ui.Alignment
 import androidx.compose.ui.Modifier
 import androidx.compose.ui.draw.clip
 import androidx.compose.ui.text.font.FontWeight
+import androidx.compose.ui.text.style.TextAlign
 import androidx.compose.ui.text.style.TextOverflow
 import androidx.compose.ui.unit.dp
 import io.legado.app.model.jsSource.Profile
 import io.legado.app.model.jsSource.favoriteIdentityKey
 import io.legado.app.model.jsSource.displayTypeLabel
 import io.legado.app.model.jsSource.displaySourceLabel
+import io.legado.app.ui.theme.appCardSurface
 import io.legado.app.ui.widget.components.AppImage
 import io.legado.app.ui.widgets.work.resolveWorkCoverUrl
 
-/** 书架内的人物收藏列表，不把 Profile 转换成普通 Book。 */
+/** 书架内的人物收藏网格，不把 Profile 转换成普通 Book。 */
 @Composable
 fun ProfileFavoritesShelfContent(
     profiles: List<Profile>,
@@ -56,26 +56,50 @@ fun ProfileFavoritesShelfContent(
         return
     }
 
-    LazyColumn(
-        modifier = modifier.fillMaxSize(),
+    ProfileFavoritesGrid(
+        profiles = profiles,
+        onOpen = onOpen,
+        onRemove = onRemove,
+        modifier = modifier,
         contentPadding = PaddingValues(start = 16.dp, top = 16.dp, end = 16.dp, bottom = 88.dp),
+    )
+}
+
+/**
+ * 人物收藏网格（书架与独立人物书架页共用）：
+ * 圆形头像为主、姓名在下，类型/来源小字一行；列数按宽度自适应，
+ * 手机约 4 列、宽屏更多。玻璃卡片走通用 appCardSurface，与作品卡片同材质。
+ */
+@Composable
+fun ProfileFavoritesGrid(
+    profiles: List<Profile>,
+    onOpen: (Profile) -> Unit,
+    onRemove: (Profile) -> Unit,
+    modifier: Modifier = Modifier,
+    contentPadding: PaddingValues = PaddingValues(16.dp),
+) {
+    LazyVerticalGrid(
+        columns = GridCells.Adaptive(minSize = 72.dp),
+        modifier = modifier.fillMaxSize(),
+        contentPadding = contentPadding,
+        horizontalArrangement = Arrangement.spacedBy(10.dp),
         verticalArrangement = Arrangement.spacedBy(10.dp),
     ) {
         items(
             items = profiles,
             key = { it.favoriteIdentityKey() },
         ) { profile ->
-            Card(
-                modifier = Modifier.fillMaxWidth(),
-                shape = RoundedCornerShape(16.dp),
-                colors = CardDefaults.cardColors(
-                    containerColor = MaterialTheme.colorScheme.surfaceContainerLow,
-                ),
+            val shape = RoundedCornerShape(16.dp)
+            Box(
+                Modifier.fillMaxWidth()
+                    .appCardSurface(shape)
+                    .clip(shape)
+                    .clickable { onOpen(profile) }
             ) {
-                Row(
-                    Modifier.fillMaxWidth().clickable { onOpen(profile) }.padding(12.dp),
-                    verticalAlignment = Alignment.CenterVertically,
-                    horizontalArrangement = Arrangement.spacedBy(12.dp),
+                Column(
+                    Modifier.fillMaxWidth().padding(horizontal = 6.dp, vertical = 12.dp),
+                    horizontalAlignment = Alignment.CenterHorizontally,
+                    verticalArrangement = Arrangement.spacedBy(6.dp),
                 ) {
                     Box(
                         Modifier.size(58.dp).clip(CircleShape)
@@ -92,32 +116,33 @@ fun ProfileFavoritesShelfContent(
                             ProfileAvatarImage(profile, Modifier.fillMaxSize())
                         }
                     }
-                    Column(
-                        Modifier.weight(1f),
-                        verticalArrangement = Arrangement.spacedBy(3.dp),
-                    ) {
-                        Text(
-                            profile.name,
-                            style = MaterialTheme.typography.titleMedium,
-                            fontWeight = FontWeight.SemiBold,
-                            maxLines = 1,
-                            overflow = TextOverflow.Ellipsis,
-                        )
-                        Text(
-                            "${profile.displayTypeLabel()} · ${profile.displaySourceLabel()}",
-                            style = MaterialTheme.typography.labelSmall,
-                            color = MaterialTheme.colorScheme.onSurfaceVariant,
-                            maxLines = 1,
-                            overflow = TextOverflow.Ellipsis,
-                        )
-                    }
-                    IconButton(onClick = { onRemove(profile) }) {
-                        Icon(
-                            Icons.Default.BookmarkBorder,
-                            contentDescription = "移出人物书架",
-                            tint = MaterialTheme.colorScheme.error,
-                        )
-                    }
+                    Text(
+                        profile.name,
+                        style = MaterialTheme.typography.bodyMedium,
+                        fontWeight = FontWeight.SemiBold,
+                        maxLines = 1,
+                        overflow = TextOverflow.Ellipsis,
+                        textAlign = TextAlign.Center,
+                    )
+                    Text(
+                        "${profile.displayTypeLabel()} · ${profile.displaySourceLabel()}",
+                        style = MaterialTheme.typography.labelSmall,
+                        color = MaterialTheme.colorScheme.onSurfaceVariant,
+                        maxLines = 1,
+                        overflow = TextOverflow.Ellipsis,
+                        textAlign = TextAlign.Center,
+                    )
+                }
+                IconButton(
+                    onClick = { onRemove(profile) },
+                    modifier = Modifier.align(Alignment.TopEnd).size(30.dp),
+                ) {
+                    Icon(
+                        Icons.Default.BookmarkBorder,
+                        contentDescription = "移出人物书架",
+                        tint = MaterialTheme.colorScheme.error,
+                        modifier = Modifier.size(16.dp),
+                    )
                 }
             }
         }
