@@ -264,7 +264,7 @@ object JsSourceBook {
         chapter: BookChapter,
     ): HlsAdapterConfig? {
         val context = coroutineContext
-        return runCatching {
+        val adapter = runCatching {
             val json = JsSourceEngine(source, context).callFunctionIfExists(
                 "getHlsAdapter",
                 listOf(
@@ -278,6 +278,12 @@ object JsSourceBook {
             Debug.log(source.bookSourceUrl, "≡HLS 适配器声明解析失败，继续使用通用恢复：${it.message}")
             context.ensureActive()
         }.getOrNull()
+        Debug.log(
+            source.bookSourceUrl,
+            if (adapter == null) "≡HLS 适配器：未声明或未通过校验，url=$url"
+            else "≡HLS 适配器已加载：${adapter.adapterId}，videoId=${adapter.videoId}",
+        )
+        return adapter
     }
 
     /**
