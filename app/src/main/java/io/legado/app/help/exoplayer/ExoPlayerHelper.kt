@@ -40,6 +40,7 @@ import io.legado.app.help.book.isVideo
 import io.legado.app.help.http.okHttpClient
 import io.legado.app.model.analyzeRule.AnalyzeUrl
 import io.legado.app.model.webBook.WebBook
+import io.legado.app.model.jsSource.HlsAdapterConfig
 import io.legado.app.utils.GSON
 import io.legado.app.constant.AppLog
 import io.legado.app.utils.MD5Utils
@@ -570,9 +571,18 @@ object ExoPlayerHelper {
         mimeType: String? = null,
         writable: Boolean = true,
         cacheIdentity: String? = null,
+        hlsAdapter: HlsAdapterConfig? = null,
     ): MediaSource = progressiveMediaSourceFactory(
         context,
-        mediaPlaybackDataSourceFactory(url, headers, cacheDir, writable, cacheIdentity),
+        mediaPlaybackDataSourceFactory(
+            url = url,
+            headers = headers,
+            cacheDir = cacheDir,
+            writable = writable,
+            cacheIdentity = cacheIdentity,
+            hlsAdapter = hlsAdapter,
+            isHls = mimeType == MimeTypes.APPLICATION_M3U8 || mediaMimeTypeOfUrl(url) == MimeTypes.APPLICATION_M3U8,
+        ),
     ).createMediaSource(
             MediaItem.Builder()
                 .setUri(url)
@@ -786,13 +796,16 @@ object ExoPlayerHelper {
         cacheDir: File? = null,
         writable: Boolean = true,
         cacheIdentity: String? = null,
+        hlsAdapter: HlsAdapterConfig? = null,
+        isHls: Boolean = mediaMimeTypeOfUrl(url) == MimeTypes.APPLICATION_M3U8,
     ): DataSource.Factory {
         val targetCacheDir = cacheDir ?: legacyCacheDir
         // 不写缓存、缓存目录还不存在（也没缓存可读）且是网络地址时直接走网络，
         // 避免"只是播放"在书籍缓存目录里凭空建出空目录；
         // 本地文件/内容 URI 不短路，仍走下面的缓存数据源（读侧 FileDataSource、未命中由上游的数据源按 scheme 读）
         if (!writable && !targetCacheDir.exists() && isHttpUrl(url)) {
-            return okhttpDataFactory(headers)
+            val upstream = okhttpDataFactory(headers)
+            return if (isHls) HlsRecoveryDataSource.Factory(upstream, hlsAdapter) else upstream
         }
         return mediaCacheDataSourceFactory(
             headers,
@@ -801,6 +814,8 @@ object ExoPlayerHelper {
             ignoreCacheError = true,
             freshPlaylists = true,
             cacheIdentity = cacheIdentity,
+            hlsAdapter = hlsAdapter,
+            enableHlsRecovery = isHls,
         )
     }
 
@@ -822,6 +837,8 @@ object ExoPlayerHelper {
         ignoreCacheError: Boolean = false,
         freshPlaylists: Boolean = false,
         cacheIdentity: String? = null,
+        hlsAdapter: HlsAdapterConfig? = null,
+        enableHlsRecovery: Boolean = false,
     ): CacheDataSource.Factory {
         val dataCache = simpleCache(cacheDir, cacheMaxBytes(cacheDir))
         // HLS/DASH 清单可能包含短时有效的切片签名或鉴权结果。
@@ -842,12 +859,16 @@ object ExoPlayerHelper {
                 cacheKey
             }
         }
+        val defaultUpstream = DefaultDataSource.Factory(appCtx, okhttpDataFactory(headers))
+        val upstreamFactory = if (enableHlsRecovery) {
+            HlsRecoveryDataSource.Factory(defaultUpstream, hlsAdapter)
+        } else {
+            defaultUpstream
+        }
         return CacheDataSource.Factory()
             .setCache(dataCache)
             .setCacheKeyFactory(cacheKeyFactory)
-            .setUpstreamDataSourceFactory(
-                DefaultDataSource.Factory(appCtx, okhttpDataFactory(headers)),
-            )
+            .setUpstreamDataSourceFactory(upstreamFactory)
             .setCacheReadDataSourceFactory(FileDataSource.Factory())
             .apply {
                 if (ignoreCacheError) {
