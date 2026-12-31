@@ -6,6 +6,8 @@ import android.content.ClipData
 import android.content.ClipboardManager
 import android.content.Context
 import android.content.Intent
+import android.view.Gravity
+import android.view.WindowManager
 import android.widget.Toast
 import androidx.activity.compose.BackHandler
 import androidx.activity.compose.rememberLauncherForActivityResult
@@ -32,6 +34,8 @@ import androidx.compose.foundation.layout.padding
 import androidx.compose.foundation.layout.size
 import androidx.compose.foundation.layout.statusBars
 import androidx.compose.foundation.layout.width
+import androidx.compose.foundation.lazy.LazyColumn
+import androidx.compose.foundation.lazy.itemsIndexed
 import androidx.compose.foundation.rememberScrollState
 import androidx.compose.foundation.shape.RoundedCornerShape
 import androidx.compose.foundation.verticalScroll
@@ -55,6 +59,7 @@ import androidx.compose.material3.TextButton
 import androidx.compose.runtime.Composable
 import androidx.compose.runtime.DisposableEffect
 import androidx.compose.runtime.LaunchedEffect
+import androidx.compose.runtime.SideEffect
 import androidx.compose.runtime.getValue
 import androidx.compose.runtime.mutableIntStateOf
 import androidx.compose.runtime.mutableStateOf
@@ -75,6 +80,7 @@ import androidx.compose.ui.input.pointer.pointerInput
 import androidx.compose.ui.layout.onSizeChanged
 import androidx.compose.ui.platform.LocalContext
 import androidx.compose.ui.platform.LocalDensity
+import androidx.compose.ui.platform.LocalView
 import androidx.compose.ui.res.stringResource
 import androidx.compose.ui.text.font.FontWeight
 import androidx.compose.ui.text.style.TextOverflow
@@ -82,6 +88,7 @@ import androidx.compose.ui.unit.dp
 import androidx.compose.ui.viewinterop.AndroidView
 import androidx.compose.ui.window.Dialog
 import androidx.compose.ui.window.DialogProperties
+import androidx.compose.ui.window.DialogWindowProvider
 import androidx.lifecycle.Observer
 import androidx.lifecycle.viewmodel.compose.viewModel
 import io.legado.app.R
@@ -250,16 +257,30 @@ fun BookBottomSheet(
             decorFitsSystemWindows = false,
         ),
     ) {
+        // Dialog 窗口必须真正铺满屏幕，否则展开时顶部/底部都会露出后面的列表。
+        val dialogView = LocalView.current
+        SideEffect {
+            (dialogView.parent as? DialogWindowProvider)?.window?.apply {
+                setLayout(
+                    WindowManager.LayoutParams.MATCH_PARENT,
+                    WindowManager.LayoutParams.MATCH_PARENT,
+                )
+                setGravity(Gravity.BOTTOM)
+                setDimAmount(0f)
+                setBackgroundDrawableResource(android.R.color.transparent)
+                decorView.setPadding(0, 0, 0, 0)
+            }
+        }
         BoxWithConstraints(Modifier.fillMaxSize()) {
             val fullHeightPx = with(density) { maxHeight.toPx() }
             val statusTop = WindowInsets.statusBars.asPaddingValues().calculateTopPadding()
             val navBottom = WindowInsets.navigationBars.asPaddingValues().calculateBottomPadding()
             // 窗口高度随进度从内容高长到全屏，底边贴屏幕底，顶边向上升。
-            val collapsedPx = if (headerHeightPx > 0) {
+            val collapsedPx = (if (headerHeightPx > 0) {
                 headerHeightPx.toFloat()
             } else {
                 fullHeightPx * 0.72f
-            }
+            }).coerceAtMost(fullHeightPx * 0.88f)
             val sheetHeightPx = collapsedPx + progress.value * (fullHeightPx - collapsedPx)
             val sheetHeight = with(density) { sheetHeightPx.toDp() }
             val corner = (28f * (1f - progress.value)).dp
@@ -316,6 +337,7 @@ fun BookBottomSheet(
                     )
                     .eInkGrayscale(),
             ) {
+                Box(Modifier.matchParentSize().background(Color(0xFF141414)))
                 // 背景：同一封面放大静态模糊铺满整个窗口/页面，横竖版统一。
                 AndroidView(
                     modifier = Modifier
@@ -347,7 +369,11 @@ fun BookBottomSheet(
                         ),
                 )
 
-                Column(Modifier.fillMaxSize()) {
+                Column(
+                    Modifier
+                        .fillMaxSize()
+                        .verticalScroll(rememberScrollState(), enabled = expanded),
+                ) {
                     // 头部：封面 + 标题 + 双按钮，展开前后同一套、位置不变。
                     Column(
                         modifier = Modifier
@@ -514,7 +540,6 @@ fun BookBottomSheet(
                         Box(
                             modifier = Modifier
                                 .fillMaxWidth()
-                                .weight(1f)
                                 .graphicsLayer {
                                     translationY = (1f - progress.value) * fullHeightPx * 0.25f
                                     alpha = progress.value
@@ -777,8 +802,7 @@ private fun ExpandedDetailSections(
 ) {
     Column(
         modifier = Modifier
-            .fillMaxSize()
-            .verticalScroll(rememberScrollState(), enabled = scrollEnabled)
+            .fillMaxWidth()
             .padding(horizontal = 16.dp)
             .padding(bottom = bottomPadding),
         verticalArrangement = Arrangement.spacedBy(14.dp),
@@ -858,8 +882,13 @@ private fun ExpandedDetailSections(
                     color = Color.White.copy(alpha = 0.75f),
                 )
             } else {
-                val visible = chapters.take(50)
-                visible.forEachIndexed { index, chapter ->
+                // 只露 10 条，容器内部滑动翻看全部章节。
+                LazyColumn(
+                    modifier = Modifier
+                        .fillMaxWidth()
+                        .height((minOf(chapters.size, 10) * 44).dp),
+                ) {
+                itemsIndexed(chapters) { index, chapter ->
                     Row(
                         modifier = Modifier
                             .fillMaxWidth()
@@ -892,9 +921,10 @@ private fun ExpandedDetailSections(
                         }
                     }
                 }
-                if (chapters.size > visible.size) {
+                }
+                if (chapters.size > 10) {
                     Text(
-                        "共 ${chapters.size} 章，点「全部」查看完整目录",
+                        "共 ${chapters.size} 章，在容器内滑动查看，点「全部」打开目录",
                         color = Color.White.copy(alpha = 0.65f),
                         style = MaterialTheme.typography.labelMedium,
                         modifier = Modifier.padding(top = 6.dp),
@@ -903,10 +933,40 @@ private fun ExpandedDetailSections(
             }
         }
 
-        val originName = detailBook?.originName ?: book.originName
-        if (originName.isNotBlank()) {
-            DetailGlassSection(title = "来源") {
-                Text(originName, color = Color.White.copy(alpha = 0.9f))
+        val sourceRows = listOfNotNull(
+            ("来源" to (detailBook?.originName ?: book.originName)).takeIf { it.second.isNotBlank() },
+            ("作者" to (detailBook?.author ?: book.author)).takeIf { it.second.isNotBlank() },
+            ("最新章节" to (detailBook?.latestChapterTitle ?: book.latestChapterTitle).orEmpty())
+                .takeIf { it.second.isNotBlank() },
+            ("章节数" to (detailBook?.totalChapterNum?.takeIf { it > 0 } ?: chapters.size).toString())
+                .takeIf { it.second != "0" },
+            ("字数" to (detailBook?.wordCount ?: book.wordCount).orEmpty())
+                .takeIf { it.second.isNotBlank() },
+            ("作品地址" to (detailBook?.bookUrl ?: book.bookUrl)).takeIf { it.second.isNotBlank() },
+            ("目录地址" to (detailBook?.tocUrl ?: book.tocUrl))
+                .takeIf { it.second.isNotBlank() && it.second != (detailBook?.bookUrl ?: book.bookUrl) },
+            ("来源地址" to (detailBook?.origin ?: book.origin)).takeIf { it.second.isNotBlank() },
+        )
+        if (sourceRows.isNotEmpty()) {
+            DetailGlassSection(title = "来源信息") {
+                Column(verticalArrangement = Arrangement.spacedBy(8.dp)) {
+                    sourceRows.forEach { (label, value) ->
+                        Row(Modifier.fillMaxWidth()) {
+                            Text(
+                                label,
+                                color = Color.White.copy(alpha = 0.6f),
+                                style = MaterialTheme.typography.bodyMedium,
+                                modifier = Modifier.width(76.dp),
+                            )
+                            Text(
+                                value,
+                                color = Color.White.copy(alpha = 0.92f),
+                                style = MaterialTheme.typography.bodyMedium,
+                                modifier = Modifier.weight(1f),
+                            )
+                        }
+                    }
+                }
             }
         }
     }
