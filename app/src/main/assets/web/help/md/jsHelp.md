@@ -706,6 +706,41 @@ java.openVideoPlayer(url: String, title: String, isFloat: Boolean = false)
 | `getBookInfo(book)` | 文件源必填（文本源可选） | 书籍字段对象，未定义时沿用搜索阶段字段 |
 | `getChapters(book)` | 文本源必填 | 章节目录数组（`title`/`url`） |
 | `getContent(chapter, book, nextChapterUrl)` | 文本源必填 | 正文字符串 |
+| `searchProfiles(key, page)` | 可选，需声明人物能力 `profileSearch` | 人物结果（见下） |
+
+### 人物搜索：searchProfiles（legado.profile v1 可选能力）
+
+网站搜索能搜到人物（作者/演员等）时，书源可在 `getProfileCapabilities()` 的
+`capabilities` 里声明 `profileSearch: true`，并实现：
+
+```js
+function searchProfiles(key, page) {
+    // 抓网站搜索页的人物区块，解析成人物对象数组
+    return {
+        items: [
+            {
+                name: "人物名",              // 必填
+                profileUrl: "https://example.com/actresses/xxx", // 必填，人物主页
+                avatarUrl: "https://example.com/avatar.jpg",     // 可选
+                workCount: 42,               // 可选
+                sourceProfileId: "xxx",      // 可选，来源内人物 ID
+                profileType: "actor",        // 可选：actor / author / maker
+                intro: "简介",               // 可选
+                extraInfo: { debut: "2020" } // 可选
+            }
+        ],
+        page: page || 1,
+        hasNext: false
+    };
+}
+```
+
+- 返回格式与 `getProfileList` 相同，也可直接返回人物数组。
+- App 站内搜索与全局搜索时会与作品搜索并行调用，结果显示在作品上方「人物」区，
+  点击进人物详情；人物搜索失败或超时不影响作品结果。
+- 未声明 `profileSearch` 的书源不会被调用，旧书源零影响；普通规则源暂不支持。
+- 只返回真正的人物：作品卡片里顺带出现的作者链接不要全塞进来，
+  建议只保留姓名与关键词相关的人物，避免误报。
 
 ```js
 var config = {

@@ -17,12 +17,20 @@ import io.legado.app.model.webBook.SearchModel
 import io.legado.app.model.jsSource.JsProfileFilter
 import io.legado.app.model.jsSource.JsProfileSortOption
 import io.legado.app.model.jsSource.JsSourceBook
+import io.legado.app.model.jsSource.Profile
+import io.legado.app.model.jsSource.favoriteIdentityKey
 import io.legado.app.model.jsSource.isJsSource
 import io.legado.app.model.webBook.SourceSearchRecord
 import io.legado.app.utils.ConflateLiveData
 import io.legado.app.utils.toastOnUi
 import kotlinx.coroutines.ExperimentalCoroutinesApi
+import kotlinx.coroutines.async
+import kotlinx.coroutines.awaitAll
+import kotlinx.coroutines.coroutineScope
 import kotlinx.coroutines.launch
+import kotlinx.coroutines.sync.Semaphore
+import kotlinx.coroutines.sync.withPermit
+import kotlinx.coroutines.withTimeout
 import kotlinx.coroutines.Dispatchers
 import kotlinx.coroutines.withContext
 
@@ -39,6 +47,8 @@ class SearchViewModel(application: Application) : BaseViewModel(application) {
     /** 当前单书源搜索页由书源声明的原生排序/筛选选项。 */
     val searchSortOptionsLiveData = MutableLiveData<List<JsProfileSortOption>>(emptyList())
     val searchFilterOptionsLiveData = MutableLiveData<List<JsProfileFilter>>(emptyList())
+    /** 人物搜索结果：只来自声明 profileSearch 的 JS 源，失败不影响作品结果。 */
+    val searchProfilesLiveData = MutableLiveData<List<Profile>>(emptyList())
     var searchKey: String = ""
     var hasMore = true
     private var searchID = 0L
@@ -127,6 +137,7 @@ class SearchViewModel(application: Application) : BaseViewModel(application) {
             if (searchKey.isEmpty()) return@execute
             searchModel.setSearchOptions(sortKey, filters)
             searchModel.search(searchID, searchKey)
+            searchProfiles(searchID, searchKey)
         }
     }
 
@@ -143,6 +154,43 @@ class SearchViewModel(application: Application) : BaseViewModel(application) {
                 return@execute
             }
             searchModel.search(searchID, searchKey)
+            if (key.isNotEmpty()) searchProfiles(searchID, searchKey)
+        }
+    }
+
+    /**
+     * 并行向搜索范围内声明 profileSearch 的 JS 源查人物。
+     * 未声明的源不调用；单源失败/超时只丢该源人物，作品结果照常。
+     */
+    private fun searchProfiles(id: Long, key: String) {
+        searchProfilesLiveData.postValue(emptyList())
+        viewModelScope.launch {
+            val profiles = runCatching {
+                withContext(Dispatchers.IO) {
+                    val sources = searchScope.getBookSourceParts()
+                        .mapNotNull { it.getBookSource() }
+                        .filter { it.isJsSource() }
+                    val gate = Semaphore(4)
+                    coroutineScope {
+                        sources.map { source ->
+                            async {
+                                gate.withPermit {
+                                    runCatching {
+                                        withTimeout(20_000L) {
+                                            JsSourceBook.searchProfilesAwait(source, key, 1)
+                                        }
+                                    }.getOrDefault(emptyList())
+                                }
+                            }
+                        }.awaitAll().flatten()
+                    }
+                }
+            }.getOrDefault(emptyList())
+            if (id == searchID) {
+                searchProfilesLiveData.postValue(
+                    profiles.distinctBy { it.favoriteIdentityKey() }
+                )
+            }
         }
     }
 

@@ -267,7 +267,7 @@ object JsSourceBook {
             ) ?: return@runCatching null
             JsProfileMarshaller.parseCapabilities(json)
                 ?.takeIf { it.protocol == JsProfileMarshaller.PROTOCOL && it.version == JsProfileMarshaller.VERSION }
-                ?.takeIf { it.capabilities.profileList || it.capabilities.profileDetail || it.capabilities.profileWorks || it.capabilities.profileWorkSorts || it.capabilities.profileWorkFilters }
+                ?.takeIf { it.capabilities.profileList || it.capabilities.profileDetail || it.capabilities.profileWorks || it.capabilities.profileWorkSorts || it.capabilities.profileWorkFilters || it.capabilities.profileSearch }
         }.onFailure {
             Debug.log(source.bookSourceUrl, "≡人物能力探测失败，继续使用原作品解析：${it.message}")
             context.ensureActive()
@@ -294,6 +294,27 @@ object JsSourceBook {
         )
         Debug.log(source.bookSourceUrl, json.orEmpty(), state = 10)
         return JsProfileMarshaller.parseProfilePage(json, source)
+    }
+
+    /**
+     * 人物搜索。只对声明 profileSearch 的 JS 源调用 searchProfiles(key, page)，
+     * 返回字段与 getProfileList 一致。未声明返回空列表；调用失败由上层吞掉，
+     * 不影响作品搜索结果。
+     */
+    suspend fun searchProfilesAwait(
+        source: BookSource,
+        key: String,
+        page: Int = 1,
+    ): List<Profile> {
+        val declared = getProfileCapabilitiesAwait(source) ?: return emptyList()
+        if (!declared.capabilities.profileSearch) return emptyList()
+        val json = JsSourceEngine(source, coroutineContext).callFunctionIfExists(
+            "searchProfiles",
+            listOf("key" to key, "page" to page.coerceAtLeast(1)),
+        ) ?: return emptyList()
+        Debug.log(source.bookSourceUrl, json, state = 10)
+        return JsProfileMarshaller.parseProfileSearchPage(json, source).items
+            .distinctBy { it.favoriteIdentityKey() }
     }
 
     /** 获取单个人物主页资料。 */
@@ -373,6 +394,7 @@ object JsSourceBook {
             "profileWorks" -> declared.capabilities.profileWorks
             "profileWorkSorts" -> declared.capabilities.profileWorkSorts
             "profileWorkFilters" -> declared.capabilities.profileWorkFilters
+            "profileSearch" -> declared.capabilities.profileSearch
             else -> false
         }
         if (!enabled) throw NoStackTraceException("书源未声明人物能力：$capability")

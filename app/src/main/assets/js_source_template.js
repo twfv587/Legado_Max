@@ -189,7 +189,8 @@ function getContent(chapter, book, nextChapterUrl) {
  *             profileDetail: true,
  *             profileWorks: true,
  *             profileWorkSorts: true,   // 只有网站真实支持排序时才为 true
- *             profileWorkFilters: true   // 只有网站真实支持筛选时才为 true
+ *             profileWorkFilters: true,  // 只有网站真实支持筛选时才为 true
+ *             profileSearch: true        // 网站搜索能搜到人物时才为 true
  *         },
  *         directories: []
  *     };
@@ -208,6 +209,16 @@ function getContent(chapter, book, nextChapterUrl) {
  *   - 返回 {items:[作品对象...], page:1, nextPageUrl:"...", hasNext:true}。
  *
  * 未声明排序/过滤能力或函数不存在时，App 不显示对应控件；传统 JSON / 旧 JS 源不受影响。
+ *
+ * 人物搜索（可选）：声明 profileSearch: true 后实现
+ *   function searchProfiles(key, page) { ... }
+ * - App 站内搜索与全局搜索时会并行调用（page 从 1 开始），结果显示在作品上方「人物」区，
+ *   点击进人物详情；人物搜索失败不影响作品结果。
+ * - 返回与 getProfileList 相同：{items:[{name, profileUrl, avatarUrl, workCount,
+ *   sourceProfileId, profileType, intro, extraInfo}], page:1, hasNext:false}，
+ *   也可直接返回人物数组。name 与 profileUrl 必填，其余可选。
+ * - 只返回真正的人物，不要把作品卡片里顺带出现的作者链接全塞进来；
+ *   建议只保留姓名与关键词相关的人物，避免误报。
  */
 
 /**

@@ -21,6 +21,8 @@ data class JsProfileCapabilityFlags(
     val profileWorks: Boolean = false,
     val profileWorkSorts: Boolean = false,
     val profileWorkFilters: Boolean = false,
+    /** 人物搜索：站内/全局搜索时调用 searchProfiles(key, page)。可选，旧源不声明不受影响。 */
+    val profileSearch: Boolean = false,
 )
 
 data class JsProfileSortOption(
@@ -110,6 +112,7 @@ object JsProfileMarshaller {
                 profileWorks = flags.boolean("profileWorks"),
                 profileWorkSorts = flags.boolean("profileWorkSorts"),
                 profileWorkFilters = flags.boolean("profileWorkFilters"),
+                profileSearch = flags.boolean("profileSearch"),
             ),
             directories = directories,
         )
@@ -122,6 +125,34 @@ object JsProfileMarshaller {
         val profiles = items.mapNotNull { parseProfile(it as? JsonObject, source) }
         return JsProfilePage(
             items = profiles,
+            page = root.int("page")?.coerceAtLeast(1) ?: 1,
+            nextPageUrl = root.string("nextPageUrl")?.takeIf(String::isNotBlank),
+            hasNext = root.booleanOrNull("hasNext")
+                ?: !root.string("nextPageUrl").isNullOrBlank(),
+        )
+    }
+
+    /**
+     * 人物搜索结果。约定与 getProfileList 相同：{items:[Profile], page, nextPageUrl, hasNext}；
+     * 同时容忍直接返回 Profile 数组，方便书源作者复用现有解析函数。
+     */
+    fun parseProfileSearchPage(json: String?, source: BookSource): JsProfilePage<Profile> {
+        val array = if (json.isNullOrBlank()) null else runCatching {
+            GSON.fromJson(json, com.google.gson.JsonArray::class.java)
+        }.getOrNull()
+        if (array != null) {
+            return JsProfilePage(
+                items = array.mapNotNull { parseProfile(it as? JsonObject, source) },
+                page = 1,
+                nextPageUrl = null,
+                hasNext = false,
+            )
+        }
+        val root = parsePageRoot(json, "searchProfiles")
+        val items = root.getAsJsonArray("items")
+            ?: throw NoStackTraceException("searchProfiles 缺少 items 数组")
+        return JsProfilePage(
+            items = items.mapNotNull { parseProfile(it as? JsonObject, source) },
             page = root.int("page")?.coerceAtLeast(1) ?: 1,
             nextPageUrl = root.string("nextPageUrl")?.takeIf(String::isNotBlank),
             hasNext = root.booleanOrNull("hasNext")

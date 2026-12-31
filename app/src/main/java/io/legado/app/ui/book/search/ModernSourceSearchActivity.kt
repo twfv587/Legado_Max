@@ -84,6 +84,9 @@ import io.legado.app.data.entities.SearchBook
 import io.legado.app.data.entities.SearchKeyword
 import io.legado.app.model.jsSource.JsProfileFilter
 import io.legado.app.model.jsSource.JsProfileSortOption
+import io.legado.app.model.jsSource.Profile
+import io.legado.app.ui.book.info.ProfileDetailActivity
+import io.legado.app.utils.GSON
 import io.legado.app.domain.model.BookShelfState
 import io.legado.app.model.VideoPlay
 import io.legado.app.model.blockrule.BlockRuleStore
@@ -112,6 +115,7 @@ class ModernSourceSearchActivity : BaseComposeActivity(), SearchScopeDialog.Call
 
     private var keyword by mutableStateOf("")
     private var books by mutableStateOf<List<SearchBook>>(emptyList())
+    private var profiles by mutableStateOf<List<Profile>>(emptyList())
     private var history by mutableStateOf<List<SearchKeyword>>(emptyList())
     private var searching by mutableStateOf(false)
     private var hasMore by mutableStateOf(true)
@@ -141,6 +145,7 @@ class ModernSourceSearchActivity : BaseComposeActivity(), SearchScopeDialog.Call
         scopeLabel = viewModel.searchScope.display
         viewModel.searchSortOptionsLiveData.observe(this) { searchSortOptions = it }
         viewModel.searchFilterOptionsLiveData.observe(this) { searchFilterOptions = it }
+        viewModel.searchProfilesLiveData.observe(this) { profiles = it }
         viewModel.searchBookLiveData.observe(this) { result ->
             books = BlockRuleStore.filterSearchBooks(this, result)
             hasMore = viewModel.hasMore
@@ -274,6 +279,12 @@ class ModernSourceSearchActivity : BaseComposeActivity(), SearchScopeDialog.Call
         ModernSourceSearchScreen(
             keyword = keyword,
             books = books,
+            profiles = profiles,
+            onOpenProfile = { profile ->
+                startActivity<ProfileDetailActivity> {
+                    putExtra(ProfileDetailActivity.EXTRA_PROFILE, GSON.toJson(profile))
+                }
+            },
             history = history,
             searching = searching,
             hasMore = hasMore,
@@ -368,6 +379,8 @@ class ModernSourceSearchActivity : BaseComposeActivity(), SearchScopeDialog.Call
 private fun ModernSourceSearchScreen(
     keyword: String,
     books: List<SearchBook>,
+    profiles: List<Profile>,
+    onOpenProfile: (Profile) -> Unit,
     history: List<SearchKeyword>,
     searching: Boolean,
     hasMore: Boolean,
@@ -613,6 +626,7 @@ private fun ModernSourceSearchScreen(
                 )
             }
             if (hasSearched) {
+                ProfileSearchSection(profiles = profiles, onOpenProfile = onOpenProfile)
                 Row(verticalAlignment = Alignment.CenterVertically) {
                     Text("${sortedBooks.size} 个结果", style = MaterialTheme.typography.labelLarge)
                     Spacer(Modifier.weight(1f))
@@ -672,7 +686,7 @@ private fun ModernSourceSearchScreen(
                         }
                     }
                 }
-                if (sortedBooks.isEmpty() && !searching) {
+                if (sortedBooks.isEmpty() && profiles.isEmpty() && !searching) {
                     Box(Modifier.weight(1f).fillMaxWidth(), contentAlignment = Alignment.Center) {
                         Text(
                             if (keyword.isBlank()) "输入关键词开始搜索" else if (selectedKind != null) "没有符合筛选条件的作品" else "当前搜索范围没有找到结果",

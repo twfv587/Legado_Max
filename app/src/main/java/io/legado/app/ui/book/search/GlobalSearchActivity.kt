@@ -42,6 +42,11 @@ import io.legado.app.data.entities.BookSourcePart
 import io.legado.app.data.entities.SearchBook
 import io.legado.app.data.entities.SearchKeyword
 import io.legado.app.model.webBook.WebBook
+import io.legado.app.model.jsSource.JsSourceBook
+import io.legado.app.model.jsSource.Profile
+import io.legado.app.model.jsSource.isJsSource
+import io.legado.app.ui.book.info.ProfileDetailActivity
+import io.legado.app.utils.GSON
 import io.legado.app.ui.book.info.NewBookDetailActivity
 import io.legado.app.model.VideoPlay
 import io.legado.app.ui.book.explore.compose.NewWorkGridCard
@@ -58,6 +63,7 @@ import kotlinx.coroutines.CancellationException
 import kotlinx.coroutines.Dispatchers
 import kotlinx.coroutines.Job
 import kotlinx.coroutines.async
+import kotlinx.coroutines.coroutineScope
 import kotlinx.coroutines.awaitAll
 import kotlinx.coroutines.launch
 import kotlinx.coroutines.sync.Semaphore
@@ -68,6 +74,7 @@ import kotlinx.coroutines.withTimeout
 private data class GlobalSourceResult(
     val source: BookSourcePart,
     val books: List<SearchBook> = emptyList(),
+    val profiles: List<Profile> = emptyList(),
     val loading: Boolean = false,
     val error: String? = null,
     val finished: Boolean = false,
@@ -158,6 +165,16 @@ class GlobalSearchActivity : BaseComposeActivity() {
                             try {
                                 val source = withContext(Dispatchers.IO) { part.getBookSource() }
                                     ?: throw IllegalStateException("书源不存在或已删除")
+                                // 人物搜索与作品并行；未声明 profileSearch 的源不调用，
+                                // 失败/超时只丢人物，不影响作品结果。
+                                val profilesDeferred = async {
+                                    if (!source.isJsSource()) emptyList()
+                                    else runCatching {
+                                        withTimeout(20_000L) {
+                                            JsSourceBook.searchProfilesAwait(source, key, 1)
+                                        }
+                                    }.getOrDefault(emptyList())
+                                }
                                 val books = withTimeout(30_000L) {
                                     WebBook.searchBookAwait(
                                         source, key, 1,
@@ -167,10 +184,13 @@ class GlobalSearchActivity : BaseComposeActivity() {
                                     ).filter { filterKey.matches(it) }
                                 }
                                 books.forEach { it.releaseHtmlData() }
+                                val profiles = profilesDeferred.await()
                                 withContext(Dispatchers.Main) {
                                     if (generation == searchGeneration) {
                                         results = results.toMutableList().also {
-                                            if (index in it.indices) it[index] = GlobalSourceResult(part, books, finished = true)
+                                            if (index in it.indices) it[index] = GlobalSourceResult(
+                                                part, books, profiles = profiles, finished = true
+                                            )
                                         }
                                     }
                                 }
@@ -291,6 +311,11 @@ class GlobalSearchActivity : BaseComposeActivity() {
                 }
             },
             onOpenBook = { selectedBook = it; sheetAutoStart = false; showBookSheet = true },
+            onOpenProfile = { profile ->
+                startActivity<ProfileDetailActivity> {
+                    putExtra(ProfileDetailActivity.EXTRA_PROFILE, GSON.toJson(profile))
+                }
+            },
             onOpenSourceSearch = ::openSourceSearch,
             // 长按直接进正文/播放，点击才弹窗口。
             onLongClickBook = { selectedBook = it; sheetAutoStart = true; showBookSheet = true },
@@ -387,6 +412,7 @@ private fun GlobalSearchScreen(
     onClearHistory: () -> Unit,
     onDeleteHistory: (String) -> Unit,
     onOpenBook: (SearchBook) -> Unit,
+    onOpenProfile: (Profile) -> Unit,
     onOpenSourceSearch: (BookSourcePart) -> Unit,
     onLongClickBook: (SearchBook) -> Unit,
 ) {
@@ -595,14 +621,15 @@ private fun GlobalSearchScreen(
                                                 group.loading -> "等待搜索"
                                                 group.error != null -> group.error
                                                 !group.finished -> "搜索中…"
-                                                group.books.isEmpty() -> "没有找到结果"
-                                                else -> "找到 " + group.books.size + " 个结果"
+                                                group.books.isEmpty() && group.profiles.isEmpty() -> "没有找到结果"
+                                                else -> "找到 " + group.books.size + " 个结果" +
+                                                    if (group.profiles.isNotEmpty()) " · " + group.profiles.size + " 位人物" else ""
                                             },
                                             style = MaterialTheme.typography.labelSmall,
                                             color = if (group.error != null) MaterialTheme.colorScheme.error else MaterialTheme.colorScheme.onSurfaceVariant,
                                         )
                                     }
-                                    if (group.books.isNotEmpty()) {
+                                    if (group.books.isNotEmpty() || group.profiles.isNotEmpty()) {
                                         Box(
                                             modifier = Modifier.size(36.dp)
                                                 .clip(CircleShape)
@@ -619,6 +646,13 @@ private fun GlobalSearchScreen(
                                             )
                                         }
                                     }
+                                }
+                                if (group.profiles.isNotEmpty()) {
+                                    ProfileSearchSection(
+                                        profiles = group.profiles,
+                                        onOpenProfile = onOpenProfile,
+                                        showSourceLabel = false,
+                                    )
                                 }
                                 if (group.books.isNotEmpty()) {
                                     LazyRow(
