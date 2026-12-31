@@ -6,6 +6,7 @@ import android.content.ClipData
 import android.content.ClipboardManager
 import android.content.Context
 import android.content.Intent
+import android.net.Uri
 import android.view.Gravity
 import android.view.WindowManager
 import android.widget.Toast
@@ -15,7 +16,9 @@ import androidx.compose.animation.core.Animatable
 import androidx.compose.animation.core.tween
 import androidx.compose.foundation.background
 import androidx.compose.foundation.border
+import androidx.compose.foundation.ExperimentalFoundationApi
 import androidx.compose.foundation.clickable
+import androidx.compose.foundation.combinedClickable
 import androidx.compose.foundation.layout.Arrangement
 import androidx.compose.foundation.layout.Box
 import androidx.compose.foundation.layout.BoxWithConstraints
@@ -106,9 +109,14 @@ import io.legado.app.help.book.isVideo
 import io.legado.app.help.book.isWebFile
 import io.legado.app.help.config.AppConfig
 import io.legado.app.model.CacheBook
+import io.legado.app.model.jsSource.Profile
 import io.legado.app.ui.book.audio.AudioPlayActivity
 import io.legado.app.ui.book.info.BookInfoViewModel
+import io.legado.app.ui.book.explore.WorkListActivity
 import io.legado.app.ui.book.info.NewBookDetailActivity
+import io.legado.app.ui.book.info.ProfileDetailActivity
+import io.legado.app.ui.book.info.ProfileDetailPage
+import io.legado.app.ui.book.search.GlobalSearchActivity
 import io.legado.app.ui.book.manga.ReadMangaActivity
 import io.legado.app.ui.book.read.ReadBookActivity
 import io.legado.app.ui.book.toc.TocActivityResult
@@ -116,6 +124,7 @@ import io.legado.app.ui.browser.WebViewActivity
 import io.legado.app.ui.login.SourceLoginActivity
 import io.legado.app.ui.video.VideoPlayerActivity
 import io.legado.app.ui.widget.image.CoverImageView
+import io.legado.app.utils.GSON
 import kotlinx.coroutines.CoroutineScope
 import kotlinx.coroutines.Dispatchers
 import kotlinx.coroutines.launch
@@ -170,6 +179,14 @@ fun BookBottomSheet(
     var inShelf by remember(book.bookUrl) { mutableStateOf(shelfState == BookShelfState.IN_SHELF) }
     var showDownloadDialog by remember(book.bookUrl) { mutableStateOf(false) }
     var pendingDownload by remember(book.bookUrl) { mutableStateOf(false) }
+    // 作者/演员：同旧详情页，有人物主页地址进人物主页，否则在窗口内打开作者作品页。
+    var showAuthorProfile by remember(book.bookUrl) { mutableStateOf(false) }
+    var profileName by remember(book.bookUrl) { mutableStateOf("") }
+    var pendingPersonName by remember(book.bookUrl) { mutableStateOf<String?>(null) }
+    var authorWorks by remember(book.bookUrl) { mutableStateOf<List<SearchBook>>(emptyList()) }
+    var authorWorksLoading by remember(book.bookUrl) { mutableStateOf(false) }
+    var authorWorksError by remember(book.bookUrl) { mutableStateOf<String?>(null) }
+    var authorSearchStartedFor by remember(book.bookUrl) { mutableStateOf<String?>(null) }
 
     DisposableEffect(detailVm) {
         val bookObserver = Observer<Book> { loaded ->
@@ -179,13 +196,39 @@ fun BookBottomSheet(
         }
         val chapterObserver = Observer<List<BookChapter>> { detailChapters = it }
         val errorObserver = Observer<String?> { if (detailBook == null) detailError = it }
+        val authorObserver = Observer<BookInfoViewModel.AuthorOtherWorksState> { state ->
+            when (state) {
+                is BookInfoViewModel.AuthorOtherWorksState.Success -> {
+                    authorWorks = state.books
+                    authorWorksLoading = false
+                    authorWorksError = null
+                }
+                is BookInfoViewModel.AuthorOtherWorksState.Loading -> {
+                    authorWorksLoading = true
+                    authorWorksError = null
+                }
+                is BookInfoViewModel.AuthorOtherWorksState.Error -> {
+                    authorWorksLoading = false
+                    authorWorksError = state.message
+                    authorWorks = emptyList()
+                }
+                BookInfoViewModel.AuthorOtherWorksState.Empty,
+                BookInfoViewModel.AuthorOtherWorksState.Idle -> {
+                    authorWorksLoading = false
+                    authorWorksError = null
+                    authorWorks = emptyList()
+                }
+            }
+        }
         detailVm.bookData.observeForever(bookObserver)
         detailVm.chapterListData.observeForever(chapterObserver)
         detailVm.detailLoadError.observeForever(errorObserver)
+        detailVm.authorOtherWorksData.observeForever(authorObserver)
         onDispose {
             detailVm.bookData.removeObserver(bookObserver)
             detailVm.chapterListData.removeObserver(chapterObserver)
             detailVm.detailLoadError.removeObserver(errorObserver)
+            detailVm.authorOtherWorksData.removeObserver(authorObserver)
         }
     }
     LaunchedEffect(detailStarted) {
@@ -213,6 +256,54 @@ fun BookBottomSheet(
         scope.launch { progress.animateTo(target, tween(320)) }
     }
 
+    // 同旧详情页 openProfileOrFallback：规则给了人物主页 URL 进真实人物主页，
+    // 否则窗口内打开作者作品页（搜索同源作者其他作品），不直接跳全局搜索。
+    fun openPerson(rawName: String) {
+        val name = rawName.substringBefore(',').substringBefore('，').trim()
+        if (name.isBlank()) return
+        val loaded = detailBook
+        if (loaded == null) {
+            // 详情还没加载完，先加载，拿到 variableMap 后再决定去向。
+            pendingPersonName = name
+            detailStarted = true
+            expandTo(1f)
+            return
+        }
+        val profileUrl = loaded.variableMap["profileUrl:$name"]
+            ?: loaded.variableMap["profileUrl"]?.takeIf {
+                name.equals(loaded.author.trim(), ignoreCase = true)
+            }
+        if (!profileUrl.isNullOrBlank() && loaded.origin.isNotBlank()) {
+            val profile = Profile(
+                sourceUrl = loaded.origin,
+                sourceProfileId = Uri.parse(profileUrl).lastPathSegment
+                    ?.takeIf(String::isNotBlank),
+                name = name,
+                profileUrl = profileUrl,
+            )
+            context.startActivity(
+                Intent(context, ProfileDetailActivity::class.java).apply {
+                    putExtra(ProfileDetailActivity.EXTRA_PROFILE, GSON.toJson(profile))
+                },
+            )
+        } else {
+            profileName = name
+            showAuthorProfile = true
+            if (authorSearchStartedFor != name) {
+                authorSearchStartedFor = name
+                detailVm.searchAuthorOtherWorks(name)
+            }
+        }
+    }
+
+    LaunchedEffect(detailBook, pendingPersonName) {
+        val pending = pendingPersonName
+        if (pending != null && detailBook != null) {
+            pendingPersonName = null
+            openPerson(pending)
+        }
+    }
+
     val chaptersState = rememberUpdatedState(detailChapters)
     val tocLauncher = rememberLauncherForActivityResult(TocActivityResult()) { result ->
         result?.let {
@@ -236,7 +327,11 @@ fun BookBottomSheet(
     }
 
     BackHandler {
-        if (progress.value > 0.02f) expandTo(0f) else onDismiss()
+        when {
+            showAuthorProfile -> showAuthorProfile = false
+            progress.value > 0.02f -> expandTo(0f)
+            else -> onDismiss()
+        }
     }
 
     val addedToBookshelfMsg = stringResource(R.string.added_to_bookshelf, book.name)
@@ -420,14 +515,41 @@ fun BookBottomSheet(
                             },
                         )
                         Spacer(Modifier.height(14.dp))
+                        val displayTitle = detailBook?.name ?: book.name
                         Text(
-                            text = detailBook?.name ?: book.name,
+                            text = displayTitle,
                             style = MaterialTheme.typography.titleLarge,
                             fontWeight = FontWeight.Bold,
                             color = Color.White,
+                            modifier = Modifier.copyOnLongPress(context, "作品名称", displayTitle),
                         )
+                        val displayAuthor = (detailBook?.author ?: book.author).trim()
+                        if (displayAuthor.isNotBlank() && !isRssArticle) {
+                            Spacer(Modifier.height(6.dp))
+                            Text(
+                                text = "作者：$displayAuthor",
+                                style = MaterialTheme.typography.bodyMedium,
+                                color = Color.White,
+                                maxLines = 1,
+                                overflow = TextOverflow.Ellipsis,
+                                modifier = Modifier
+                                    .clip(RoundedCornerShape(999.dp))
+                                    .background(Color.White.copy(alpha = 0.14f))
+                                    .border(
+                                        1.dp,
+                                        Color.White.copy(alpha = 0.35f),
+                                        RoundedCornerShape(999.dp),
+                                    )
+                                    .copyOnLongPress(
+                                        context,
+                                        "作者",
+                                        displayAuthor,
+                                        onClick = { openPerson(displayAuthor) },
+                                    )
+                                    .padding(horizontal = 12.dp, vertical = 6.dp),
+                            )
+                        }
                         val meta = listOfNotNull(
-                            (detailBook?.author ?: book.author).takeIf { it.isNotBlank() },
                             (detailBook?.originName ?: book.originName).takeIf { it.isNotBlank() },
                             (detailBook?.kind ?: book.kind)?.takeIf { it.isNotBlank() },
                         ).joinToString(" · ")
@@ -437,6 +559,7 @@ fun BookBottomSheet(
                                 text = meta,
                                 style = MaterialTheme.typography.bodyMedium,
                                 color = Color.White.copy(alpha = 0.88f),
+                                modifier = Modifier.copyOnLongPress(context, "作品信息", meta),
                             )
                         }
                         if (inShelf && !isRssArticle) {
@@ -466,7 +589,8 @@ fun BookBottomSheet(
                                 color = Color.White.copy(alpha = 0.85f * (1f - progress.value * 2f).coerceIn(0f, 1f)),
                                 modifier = Modifier
                                     .fillMaxWidth()
-                                    .heightIn(max = 96.dp),
+                                    .heightIn(max = 96.dp)
+                                    .copyOnLongPress(context, "简介", trimmedIntro),
                                 maxLines = 4,
                                 overflow = TextOverflow.Ellipsis,
                             )
@@ -578,6 +702,27 @@ fun BookBottomSheet(
                                         onDismiss()
                                     }
                                 },
+                                onOpenTag = { tag ->
+                                    // 同旧详情页 onOpenGenre：有分类地址进对应分类列表，
+                                    // 没有则全局搜索该标签。
+                                    val loaded = detailBook
+                                    val genreUrl = loaded?.variableMap?.get("genreUrl:$tag")
+                                    val origin = loaded?.origin?.takeIf { it.isNotBlank() }
+                                        ?: book.origin
+                                    if (!genreUrl.isNullOrBlank() && origin.isNotBlank()) {
+                                        context.startActivity(
+                                            Intent(context, WorkListActivity::class.java).apply {
+                                                putExtra("sourceUrl", origin)
+                                                putExtra("exploreUrl", genreUrl)
+                                                putExtra("exploreName", tag)
+                                                putExtra("detailWorkListStyle", true)
+                                            },
+                                        )
+                                    } else {
+                                        GlobalSearchActivity.start(context, tag)
+                                    }
+                                },
+                                onOpenPerson = { name -> openPerson(name) },
                             )
                         }
                     }
@@ -667,6 +812,34 @@ fun BookBottomSheet(
                         }
                     }
                 }
+
+                // 作者作品页：同旧详情页的作者详情，覆盖整个窗口，返回先回到作品窗口。
+                if (showAuthorProfile) {
+                    Box(
+                        Modifier
+                            .fillMaxSize()
+                            .background(MaterialTheme.colorScheme.background),
+                    ) {
+                        ProfileDetailPage(
+                            name = profileName,
+                            works = authorWorks,
+                            loading = authorWorksLoading,
+                            error = authorWorksError,
+                            onBack = { showAuthorProfile = false },
+                            onRefresh = {
+                                authorSearchStartedFor = profileName
+                                detailVm.searchAuthorOtherWorks(profileName)
+                            },
+                            onOpenWork = { work ->
+                                openDetailFromSheet(context, work)
+                                onDismiss()
+                            },
+                            onSearch = { GlobalSearchActivity.start(context, profileName) },
+                            onPageChange = {},
+                            modifier = Modifier.fillMaxSize(),
+                        )
+                    }
+                }
             }
         }
     }
@@ -702,6 +875,41 @@ fun BookBottomSheet(
             },
         )
     }
+}
+
+private fun copySheetText(context: Context, label: String, value: String) {
+    if (value.isBlank()) return
+    val clipboard = context.getSystemService(Context.CLIPBOARD_SERVICE) as ClipboardManager
+    clipboard.setPrimaryClip(ClipData.newPlainText(label, value))
+    Toast.makeText(context, "已复制$label", Toast.LENGTH_SHORT).show()
+}
+
+/** 文字长按复制；带 onClick 时点按执行原动作（标签/作者/章节），长按只复制不触发点按。 */
+@OptIn(ExperimentalFoundationApi::class)
+private fun Modifier.copyOnLongPress(
+    context: Context,
+    label: String,
+    value: String,
+    onClick: (() -> Unit)? = null,
+): Modifier = combinedClickable(
+    onClick = { onClick?.invoke() },
+    onLongClick = { copySheetText(context, label, value) },
+)
+
+@Composable
+private fun SheetChipText(text: String, modifier: Modifier) {
+    Text(
+        text,
+        color = Color.White,
+        style = MaterialTheme.typography.bodyMedium,
+        maxLines = 1,
+        modifier = Modifier
+            .clip(RoundedCornerShape(999.dp))
+            .background(Color.White.copy(alpha = 0.14f))
+            .border(1.dp, Color.White.copy(alpha = 0.35f), RoundedCornerShape(999.dp))
+            .then(modifier)
+            .padding(horizontal = 12.dp, vertical = 6.dp),
+    )
 }
 
 /** 整个窗口的竖向拖动（初始阶段拦截，按钮点击不受影响，拖动时不触发点击）。 */
@@ -799,7 +1007,10 @@ private fun ExpandedDetailSections(
     onRetry: () -> Unit,
     onOpenToc: () -> Unit,
     onOpenChapter: (BookChapter) -> Unit,
+    onOpenTag: (String) -> Unit,
+    onOpenPerson: (String) -> Unit,
 ) {
+    val context = LocalContext.current
     Column(
         modifier = Modifier
             .fillMaxWidth()
@@ -820,7 +1031,11 @@ private fun ExpandedDetailSections(
         }
         if (!error.isNullOrBlank() && detailBook == null) {
             DetailGlassSection(title = "加载失败") {
-                Text(error, color = Color.White.copy(alpha = 0.85f))
+                Text(
+                    error,
+                    color = Color.White.copy(alpha = 0.85f),
+                    modifier = Modifier.copyOnLongPress(context, "错误信息", error),
+                )
                 Spacer(Modifier.height(8.dp))
                 TextButton(onClick = onRetry) { Text("重试", color = Color.White) }
             }
@@ -834,33 +1049,58 @@ private fun ExpandedDetailSections(
                     intro,
                     style = MaterialTheme.typography.bodyMedium,
                     color = Color.White.copy(alpha = 0.9f),
+                    modifier = Modifier.copyOnLongPress(context, "简介", intro),
                 )
             }
         }
 
         val kind = detailBook?.kind ?: book.kind
-        val tags = kind.orEmpty().split(',', '，', ';', '；', '|')
+        val actors = Regex("(?:演员|女优|Actor)[:：]\\s*([^|;；]+)", RegexOption.IGNORE_CASE)
+            .find(kind.orEmpty())?.groupValues?.getOrNull(1).orEmpty()
+            .split(',', '，', ';', '；')
             .map(String::trim).filter(String::isNotBlank).distinct()
+        if (actors.isNotEmpty()) {
+            DetailGlassSection(title = "演员") {
+                Column(verticalArrangement = Arrangement.spacedBy(8.dp)) {
+                    actors.chunked(3).forEach { rowActors ->
+                        Row(horizontalArrangement = Arrangement.spacedBy(8.dp)) {
+                            rowActors.forEach { actor ->
+                                SheetChipText(
+                                    actor,
+                                    Modifier.copyOnLongPress(
+                                        context,
+                                        "演员",
+                                        actor,
+                                        onClick = { onOpenPerson(actor) },
+                                    ),
+                                )
+                            }
+                        }
+                    }
+                }
+            }
+        }
+        val tags = kind.orEmpty().split(',', '，', ';', '；', '|')
+            .map(String::trim)
+            .filter {
+                it.isNotBlank() &&
+                    !it.matches(Regex("(?:演员|女优|Actor)[:：].*", RegexOption.IGNORE_CASE))
+            }
+            .distinct()
         if (tags.isNotEmpty()) {
             DetailGlassSection(title = "分类与标签") {
                 Column(verticalArrangement = Arrangement.spacedBy(8.dp)) {
                     tags.chunked(3).forEach { rowTags ->
                         Row(horizontalArrangement = Arrangement.spacedBy(8.dp)) {
                             rowTags.forEach { tag ->
-                                Text(
+                                SheetChipText(
                                     tag,
-                                    color = Color.White,
-                                    style = MaterialTheme.typography.bodyMedium,
-                                    maxLines = 1,
-                                    modifier = Modifier
-                                        .clip(RoundedCornerShape(999.dp))
-                                        .background(Color.White.copy(alpha = 0.14f))
-                                        .border(
-                                            1.dp,
-                                            Color.White.copy(alpha = 0.35f),
-                                            RoundedCornerShape(999.dp),
-                                        )
-                                        .padding(horizontal = 12.dp, vertical = 6.dp),
+                                    Modifier.copyOnLongPress(
+                                        context,
+                                        "标签",
+                                        tag,
+                                        onClick = { onOpenTag(tag) },
+                                    ),
                                 )
                             }
                         }
@@ -893,7 +1133,12 @@ private fun ExpandedDetailSections(
                         modifier = Modifier
                             .fillMaxWidth()
                             .clip(RoundedCornerShape(10.dp))
-                            .clickable { onOpenChapter(chapter) }
+                            .copyOnLongPress(
+                                context,
+                                "章节名",
+                                chapter.title,
+                                onClick = { onOpenChapter(chapter) },
+                            )
                             .padding(horizontal = 8.dp, vertical = 10.dp),
                         verticalAlignment = Alignment.CenterVertically,
                     ) {
@@ -962,7 +1207,18 @@ private fun ExpandedDetailSections(
                                 value,
                                 color = Color.White.copy(alpha = 0.92f),
                                 style = MaterialTheme.typography.bodyMedium,
-                                modifier = Modifier.weight(1f),
+                                modifier = Modifier
+                                    .weight(1f)
+                                    .copyOnLongPress(
+                                        context,
+                                        label,
+                                        value,
+                                        onClick = if (label == "作者") {
+                                            { onOpenPerson(value) }
+                                        } else {
+                                            null
+                                        },
+                                    ),
                             )
                         }
                     }
