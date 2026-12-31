@@ -443,7 +443,7 @@ fun BookBottomSheet(
                                 .clickable {
                                     when {
                                         isRssArticle -> onViewContent?.invoke(book)
-                                        onStart != null -> onStart(book)
+                                        onStart != null -> onStart.invoke(book)
                                         else -> startBookFromSheet(context, book)
                                     }
                                     onDismiss()

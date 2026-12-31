@@ -34,6 +34,7 @@ import androidx.compose.runtime.LaunchedEffect
 import androidx.compose.runtime.getValue
 import androidx.compose.runtime.mutableIntStateOf
 import androidx.compose.runtime.mutableStateOf
+import androidx.compose.runtime.remember
 import androidx.compose.runtime.referentialEqualityPolicy
 import androidx.compose.runtime.setValue
 import androidx.compose.ui.Modifier
@@ -159,7 +160,7 @@ class NewBookDetailActivity : VMBaseActivity<ComposeOnlyBinding, BookInfoViewMod
             setViewCompositionStrategy(ViewCompositionStrategy.DisposeOnViewTreeLifecycleDestroyed)
             setContent {
                 LegadoTheme {
-                    var entered by mutableStateOf(!intent.getBooleanExtra("expandFromSheet", false))
+                    var entered by remember { mutableStateOf(!intent.getBooleanExtra("expandFromSheet", false)) }
                     LaunchedEffect(Unit) { entered = true }
                     AnimatedVisibility(
                         visible = entered,
