@@ -526,7 +526,7 @@ class CoverImageView @JvmOverloads constructor(
             // 展开换详情封面不露默认图、也不变形；首次加载占位透明，靠模糊
             // 填充层打底，不先露竖版默认封面。
             builder = if (fitOriginalAspectRatio) {
-                builder.transition(DrawableTransitionOptions.withNoTransition())
+                builder.dontAnimate()
             } else {
                 builder.transition(DrawableTransitionOptions.withCrossFade(180))
             }
