@@ -8,6 +8,7 @@ import android.graphics.Color
 import android.graphics.Outline
 import android.graphics.Paint
 import android.graphics.Typeface
+import android.graphics.drawable.ColorDrawable
 import android.graphics.drawable.Drawable
 import android.text.TextPaint
 import android.util.AttributeSet
@@ -512,10 +513,24 @@ class CoverImageView @JvmOverloads constructor(
             // 绝不先回默认占位闪一下；新图到了交叉淡入替换。
             val currentDrawable = drawable
             builder = builder.apply(options)
-                .placeholder(currentDrawable ?: BookCover.defaultDrawable)
+                .placeholder(
+                    currentDrawable
+                        ?: if (fitOriginalAspectRatio) ColorDrawable(Color.TRANSPARENT)
+                        else BookCover.defaultDrawable
+                )
                 .error(currentDrawable ?: BookCover.defaultDrawable)
-                .transition(DrawableTransitionOptions.withCrossFade(180))
-                .listener(glideListener)
+            // 原比例完整显示时绝不能交叉淡入：TransitionDrawable 的固有尺寸取
+            // 占位图（默认封面 600x900 竖版）与真图宽高的最大值，ImageView 按
+            // 这个假比例算 FIT_CENTER 显示框，过渡图再把真图拉满假框，横图被
+            // 横向压扁成竖条，淡入结束后也不恢复。保留旧图占位直接切换，
+            // 展开换详情封面不露默认图、也不变形；首次加载占位透明，靠模糊
+            // 填充层打底，不先露竖版默认封面。
+            builder = if (fitOriginalAspectRatio) {
+                builder.transition(DrawableTransitionOptions.withNoTransition())
+            } else {
+                builder.transition(DrawableTransitionOptions.withCrossFade(180))
+            }
+            builder = builder.listener(glideListener)
             if (onLoadFinish != null || onResourceAspect != null) {
                 builder = builder.addListener(object : RequestListener<Drawable> {
                     override fun onLoadFailed(
