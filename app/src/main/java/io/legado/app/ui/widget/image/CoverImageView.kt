@@ -20,6 +20,7 @@ import androidx.core.graphics.drawable.toDrawable
 import androidx.fragment.app.Fragment
 import androidx.lifecycle.Lifecycle
 import com.bumptech.glide.load.DataSource
+import com.bumptech.glide.load.resource.drawable.DrawableTransitionOptions
 import com.bumptech.glide.load.engine.GlideException
 import com.bumptech.glide.request.RequestListener
 import com.bumptech.glide.request.RequestOptions
@@ -504,9 +505,13 @@ class CoverImageView @JvmOverloads constructor(
             } else {
                 ImageLoader.load(context, actualPath)
             }
+            // 重载（如列表封面切详情封面）时占位/错误都保留当前已显示的图，
+            // 绝不先回默认占位闪一下；新图到了交叉淡入替换。
+            val currentDrawable = drawable
             builder = builder.apply(options)
-                .placeholder(BookCover.defaultDrawable)
-                .error(BookCover.defaultDrawable)
+                .placeholder(currentDrawable ?: BookCover.defaultDrawable)
+                .error(currentDrawable ?: BookCover.defaultDrawable)
+                .transition(DrawableTransitionOptions.withCrossFade(180))
                 .listener(glideListener)
             if (onLoadFinish != null) {
                 builder = builder.addListener(object : RequestListener<Drawable> {

@@ -22,6 +22,7 @@ import androidx.compose.foundation.ExperimentalFoundationApi
 import androidx.compose.foundation.clickable
 import androidx.compose.foundation.combinedClickable
 import androidx.compose.foundation.layout.Arrangement
+import androidx.compose.foundation.layout.aspectRatio
 import androidx.compose.foundation.layout.Box
 import androidx.compose.foundation.layout.BoxWithConstraints
 import androidx.compose.foundation.layout.Column
@@ -160,6 +161,8 @@ fun BookBottomSheet(
     // 长按作品卡片直达正文：打开窗口即按「开始播放/阅读」走，
     // 视频用调用方播放逻辑，小说/漫画/音频窗口内加载目录后直达，不经旧详情页。
     autoStart: Boolean = false,
+    // 列表卡片已显示封面的宽高比（调用方有则传），用于点击立即升起时预判头部高度。
+    coverAspectHint: Float? = null,
 ) {
     if (!show || book == null) return
     val context = LocalContext.current
@@ -179,33 +182,43 @@ fun BookBottomSheet(
     val backgroundCoverAppliedKey = remember(book.bookUrl) { arrayOfNulls<String>(1) }
     val foregroundCoverAppliedKey = remember(book.bookUrl) { arrayOfNulls<String>(1) }
     val coverFillAppliedKey = remember(book.bookUrl) { arrayOfNulls<String>(1) }
-    // 入场闪动修复：先等头部真实高度测出、前景封面加载完（比例定型）再升起，
-    // 避免先按兜底高度定位、封面出来后高度再变，窗口连跳两次。
-    // 封面慢/失败时最多等 450ms，不让点击没反应。
+    // 点击跟手 + 防回弹：不再串行等封面定型才升起（快也要 120-190ms、
+    // 慢 540ms 完全不动，用户感觉点了没反应）。改为封面框先按预判比例
+    // （调用方传的卡片比例，缺失时按媒体类型默认）占位，头部首帧测出
+    // 高度即冻结定位并立即升起；封面真实比例到了，封面框高度在窗口内
+    // 平滑过渡到真实比例，定位高度同步平滑跟随，单向移动不回弹。
     var coverReady by remember(book.bookUrl) { mutableStateOf(false) }
     var entryWaitTimedOut by remember(book.bookUrl) { mutableStateOf(false) }
-    // 入场定位高度冻结值：升起前定死，升起途中封面比例再变也不改窗口位置。
-    // 上一版只等 coverReady 就升起，但 Glide 回调在 drawable 真正贴上并完成
-    // 布局之前触发，横图封面贴上后头部变矮，定位高度在入场途中被动画改小，
-    // 窗口先冲过头再往下沉，就是真机看到的“弹一下”。
-    var frozenCollapsedPx by remember(book.bookUrl) { mutableStateOf<Float?>(null) }
+    val predictedCoverAspect = (coverAspectHint?.takeIf { it in 0.3f..3f }
+        ?: when {
+            (book.type and BookType.video) != 0 ||
+                (book.type and BookType.audio) != 0 -> 16f / 9f
+            (book.type and BookType.image) != 0 ||
+                (book.type and BookType.text) != 0 -> 0.72f
+            else -> 0.9f
+        })
+    var actualCoverAspect by remember(book.bookUrl) { mutableStateOf<Float?>(null) }
+    val coverAspect by animateFloatAsState(
+        targetValue = actualCoverAspect ?: predictedCoverAspect,
+        animationSpec = tween(220),
+        label = "sheetCoverAspect",
+    )
+    // 定位高度：首帧冻结后立即升起；之后头部高度变化（真实比例过渡）
+    // 用 220ms 平滑跟随，不瞬间跳位、也不冲过头。
+    val collapsedAnim = remember(book.bookUrl) { Animatable(0f) }
+    var entryStarted by remember(book.bookUrl) { mutableStateOf(false) }
     LaunchedEffect(book.bookUrl) {
-        delay(450)
+        delay(200)
         entryWaitTimedOut = true
     }
-    // 稳定窗口：头部高度 90ms 内不再变化才冻结并升起；高度一变就重新计时，
-    // 保证冻结的是封面真实比例下的最终高度，而不是占位图比例的高度。
-    LaunchedEffect(book.bookUrl, headerHeightPx, coverReady, entryWaitTimedOut) {
-        if (frozenCollapsedPx == null && headerHeightPx > 0 &&
-            (coverReady || entryWaitTimedOut)
-        ) {
-            delay(90)
-            frozenCollapsedPx = headerHeightPx.toFloat()
-        }
-    }
-    LaunchedEffect(frozenCollapsedPx) {
-        if (frozenCollapsedPx != null) {
-            entry.animateTo(1f, tween(280))
+    LaunchedEffect(headerHeightPx) {
+        if (headerHeightPx <= 0) return@LaunchedEffect
+        if (!entryStarted) {
+            entryStarted = true
+            collapsedAnim.snapTo(headerHeightPx.toFloat())
+            scope.launch { entry.animateTo(1f, tween(260)) }
+        } else if (progress.value < 0.01f) {
+            collapsedAnim.animateTo(headerHeightPx.toFloat(), tween(220))
         }
     }
 
@@ -304,7 +317,12 @@ fun BookBottomSheet(
             }
         }
     }
-    val useDetailCover = detailCoverLoadKey != null &&
+    // 详情封面与列表封面同一地址时不切换、不重载，避免展开完成瞬间
+    // 三层封面重新加载先露出默认占位图闪一下（真机录屏整屏亮一帧）。
+    val detailCoverSameAsList = detailCoverUrl?.trim()
+        ?.equals(book.coverUrl?.trim(), ignoreCase = false) == true
+    val useDetailCover = !detailCoverSameAsList &&
+        detailCoverLoadKey != null &&
         detailCoverLoadKey == detailCoverCandidateKey
     val activeCoverKey = if (useDetailCover) {
         "detail:$detailCoverLoadKey"
@@ -554,11 +572,13 @@ fun BookBottomSheet(
             } else {
                 fullHeightPx * 0.72f
             }).coerceAtMost(fullHeightPx)
-            // 定位高度入场前冻结、不做动画过渡：此前 animateFloatAsState 会在
-            // 入场途中把定位高度从占位比例动画到真实比例，与升起动画叠加成
-            // 先冲过头再下沉的回弹。冻结后窗口只由 entry/progress 平移。
-            val collapsedPx = (frozenCollapsedPx ?: targetCollapsedPx)
-                .coerceAtMost(fullHeightPx)
+            // 定位高度首帧冻结立即升起，之后只平滑跟随头部真实高度，
+            // 不再等封面定型串行等待，也不会冲过头回弹。
+            val collapsedPx = (if (entryStarted) {
+                collapsedAnim.value
+            } else {
+                targetCollapsedPx
+            }).coerceAtMost(fullHeightPx)
             // 三层封面（模糊背景/填充/前景）统一淡入，不再先后突然出现亮一下。
             val coverAlpha by animateFloatAsState(
                 targetValue = if (coverReady || entryWaitTimedOut) 1f else 0f,
@@ -683,7 +703,7 @@ fun BookBottomSheet(
                         modifier = Modifier
                             .fillMaxWidth()
                             .onSizeChanged {
-                                if (progress.value < 0.01f && !detailStarted) headerHeightPx = it.height
+                                if (progress.value < 0.01f) headerHeightPx = it.height
                             }
                             .padding(horizontal = 16.dp)
                             .padding(top = 20.dp, bottom = 16.dp + navBottom),
@@ -694,6 +714,7 @@ fun BookBottomSheet(
                         Box(
                             modifier = Modifier
                                 .fillMaxWidth()
+                                .aspectRatio(coverAspect)
                                 .clip(RoundedCornerShape(16.dp))
                                 .background(Color.Black.copy(alpha = 0.35f)),
                         ) {
@@ -717,7 +738,7 @@ fun BookBottomSheet(
                             )
                             AndroidView(
                                 modifier = Modifier
-                                    .fillMaxWidth()
+                                    .fillMaxSize()
                                     .graphicsLayer { alpha = coverAlpha },
                                 factory = { ctx ->
                                     CoverImageView(ctx).apply {
@@ -726,15 +747,44 @@ fun BookBottomSheet(
                                         transparentCoverBackground = true
                                         foregroundCoverAppliedKey[0] = null
                                         loadActiveCover(foregroundCoverAppliedKey) {
-                                            // post 到 drawable 设置/布局之后，入场时比例已定型。
-                                            post { coverReady = true }
+                                            // post 到 drawable 贴上之后读真实比例，
+                                            // 封面框平滑过渡，窗口不回弹。
+                                            post {
+                                                drawable?.let { d ->
+                                                    if (d.intrinsicWidth > 0 &&
+                                                        d.intrinsicHeight > 0
+                                                    ) {
+                                                        actualCoverAspect =
+                                                            (d.intrinsicWidth.toFloat() /
+                                                                d.intrinsicHeight)
+                                                                .coerceIn(0.3f, 3f)
+                                                    }
+                                                }
+                                                coverReady = true
+                                            }
                                         }
                                     }
                                 },
                                 update = { view ->
                                     view.fitOriginalAspectRatio = true
                                     view.transparentCoverBackground = true
-                                    view.loadActiveCover(foregroundCoverAppliedKey)
+                                    // 详情封面切换时同样读新比例平滑过渡；
+                                    // 加载中保留旧图（CoverImageView 占位用当前图），
+                                    // 不回默认占位闪一下。
+                                    view.loadActiveCover(foregroundCoverAppliedKey) {
+                                        view.post {
+                                            view.drawable?.let { d ->
+                                                if (d.intrinsicWidth > 0 &&
+                                                    d.intrinsicHeight > 0
+                                                ) {
+                                                    actualCoverAspect =
+                                                        (d.intrinsicWidth.toFloat() /
+                                                            d.intrinsicHeight)
+                                                            .coerceIn(0.3f, 3f)
+                                                }
+                                            }
+                                        }
+                                    }
                                 },
                             )
                         }
@@ -876,7 +926,9 @@ fun BookBottomSheet(
                     }
 
                     // 详情内容区：随上滑从底部升上来，展开后可滚动。
-                    if (progress.value > 0.01f) {
+                    // 始终预先组合（窗口态在屏幕下方不可见），避免展开途中
+                    // 整块插入造成布局跳变/闪动；数据到达只填内容不插布局。
+                    run {
                         Box(
                             modifier = Modifier
                                 .fillMaxWidth()
