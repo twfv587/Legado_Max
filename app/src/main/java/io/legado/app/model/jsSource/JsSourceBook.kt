@@ -253,6 +253,34 @@ object JsSourceBook {
     }
 
     /**
+     * 读取纯 JS 书源可选的 HLS 专用恢复适配器。
+     *
+     * 函数不存在、返回空值或协议无效时均不启用适配器，不影响旧书源。
+     */
+    suspend fun getHlsAdapterAwait(
+        source: BookSource,
+        url: String,
+        book: Book,
+        chapter: BookChapter,
+    ): HlsAdapterConfig? {
+        val context = coroutineContext
+        return runCatching {
+            val json = JsSourceEngine(source, context).callFunctionIfExists(
+                "getHlsAdapter",
+                listOf(
+                    "url" to url,
+                    "book" to book,
+                    "chapter" to chapter,
+                ),
+            )
+            HlsAdapterConfig.parse(json)
+        }.onFailure {
+            Debug.log(source.bookSourceUrl, "≡HLS 适配器声明解析失败，继续使用通用恢复：${it.message}")
+            context.ensureActive()
+        }.getOrNull()
+    }
+
+    /**
      * 读取纯 JS 书源的人物能力声明。
      *
      * 只有明确声明 legado.profile v1 且能力项为 true 时才启用；未声明或无效声明均视为不支持。
