@@ -28,7 +28,8 @@ internal class ExploreKindsState {
     suspend fun load(controller: ExploreKindsController, sourceUrl: String, refreshTick: Int) {
         val forceRefresh = refreshTick != lastHandledRefreshTick
         lastHandledRefreshTick = refreshTick
-        loading = true
+        // 已有分类时不亮加载指示器，避免缓存命中也闪一下转圈
+        loading = kinds.isEmpty()
         try {
             kinds = runCatching {
                 if (forceRefresh) {
