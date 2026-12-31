@@ -1,14 +1,10 @@
 package io.legado.app.ui.book.explore.compose
 
-import androidx.compose.material.icons.filled.Person
 import androidx.compose.material.icons.filled.Menu
 import androidx.compose.material.icons.automirrored.filled.ArrowBack
-import com.bumptech.glide.Glide
-import androidx.compose.ui.viewinterop.AndroidView
 import androidx.compose.ui.platform.LocalContext
 import androidx.compose.ui.draw.clip
 import androidx.compose.foundation.shape.CircleShape
-import android.widget.ImageView
 import androidx.compose.foundation.background
 import androidx.compose.foundation.border
 import io.legado.app.ui.theme.GradientGlowCanvas
@@ -57,6 +53,7 @@ import io.legado.app.data.entities.SearchBook
 import io.legado.app.data.entities.rule.ExploreKind
 import io.legado.app.ui.book.explore.compose.ExploreCategoryGroups
 import io.legado.app.model.jsSource.Profile
+import io.legado.app.ui.book.info.ProfileAvatarImage
 import io.legado.app.ui.main.explore.compose.ExploreKindsController
 import io.legado.app.ui.main.explore.compose.charsOrDefault
 import io.legado.app.ui.main.explore.compose.rememberKindName
@@ -599,7 +596,7 @@ private fun ProfileDirectoryList(
                     onClick = { onOpenProfile(profile) },
                     avatar = {
                         ProfileDirectoryAvatar(
-                            imageUrl = profile.avatarUrl,
+                            profile = profile,
                             modifier = Modifier.size(76.dp),
                         )
                     },
@@ -635,44 +632,25 @@ private fun ProfileDirectoryList(
 
 @Composable
 private fun ProfileDirectoryAvatar(
-    imageUrl: String?,
+    profile: Profile,
     modifier: Modifier = Modifier,
 ) {
-    val context = LocalContext.current
     Box(
         modifier = modifier
             .clip(CircleShape)
             .background(MaterialTheme.colorScheme.surfaceContainerHigh),
         contentAlignment = Alignment.Center,
     ) {
-        if (imageUrl.isNullOrBlank()) {
-            Icon(
-                imageVector = Icons.Default.Person,
-                contentDescription = null,
-                modifier = Modifier.size(34.dp),
-                tint = MaterialTheme.colorScheme.onSurfaceVariant,
-            )
-        } else {
-            AndroidView(
-                factory = { ctx ->
-                    ImageView(ctx).apply { scaleType = ImageView.ScaleType.CENTER_CROP }
-                },
-                // 启用 LazyVerticalGrid 的 View 复用；保留当前 URL 与已加载图片，
-                // 同一人物重新进入可视区域时不重新提交 Glide 请求。
-                onReset = {},
-                update = { image ->
-                    if (image.tag != imageUrl) {
-                        image.tag = imageUrl
-                        Glide.with(context)
-                            .load(imageUrl)
-                            .circleCrop()
-                            .placeholder(android.R.drawable.ic_menu_myplaces)
-                            .error(android.R.drawable.ic_menu_myplaces)
-                            .into(image)
-                    }
-                },
-                modifier = Modifier.fillMaxSize(),
-            )
+        // 首字垫底：头像为空或加载失败时仍有占位，不露空白圆。
+        Text(
+            profile.name.take(1),
+            style = MaterialTheme.typography.headlineMedium,
+            color = MaterialTheme.colorScheme.primary,
+        )
+        // 与书架/详情页一致走带来源的加载通道（请求头/Cookie/相对地址解析），
+        // 之前裸 Glide 加载 avatarUrl，需要来源请求头的头像在目录列表不显示。
+        if (!profile.avatarUrl.isNullOrBlank()) {
+            ProfileAvatarImage(profile, Modifier.fillMaxSize())
         }
     }
 }

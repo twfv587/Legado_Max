@@ -92,7 +92,14 @@ class ProfileDetailActivity : BaseComposeActivity() {
                         Result.success(initial)
                     }
                     // 人物类型来自目录条目；详情接口未返回类型时必须保留初始类型，确保收藏身份稳定。
-                    val resolved = detailResult.getOrDefault(initial).copy(profileType = initial.profileType)
+                    val resolved = detailResult.getOrDefault(initial).copy(
+                        profileType = initial.profileType,
+                        // 详情接口没返回头像/简介时保留列表条目已有的，避免越刷新越空。
+                        avatarUrl = detailResult.getOrNull()?.avatarUrl?.takeIf(String::isNotBlank)
+                            ?: initial.avatarUrl,
+                        intro = detailResult.getOrNull()?.intro?.takeIf(String::isNotBlank)
+                            ?: initial.intro,
+                    )
 
                     val worksResult: Result<JsProfilePage<SearchBook>?> =
                         if (capabilities.capabilities.profileWorks) {
@@ -113,7 +120,8 @@ class ProfileDetailActivity : BaseComposeActivity() {
                 }
             }.onSuccess { (resolved, firstPage, errors) ->
                 profile = resolved
-                isFavorited = ProfileFavoritesStore.contains(this@ProfileDetailActivity, resolved)
+                // 已收藏的人物把详情拉到的头像等资料回写书架，修收藏时头像为空的旧条目。
+                isFavorited = ProfileFavoritesStore.updateIfPresent(this@ProfileDetailActivity, resolved)
                 works = firstPage?.items.orEmpty()
                 page = firstPage?.page ?: 1
                 hasMore = firstPage?.hasNext == true

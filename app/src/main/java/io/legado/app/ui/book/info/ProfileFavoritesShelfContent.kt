@@ -1,6 +1,5 @@
 package io.legado.app.ui.book.info
 
-import android.widget.ImageView
 import androidx.compose.foundation.background
 import androidx.compose.foundation.clickable
 import androidx.compose.foundation.layout.Arrangement
@@ -28,16 +27,15 @@ import androidx.compose.runtime.Composable
 import androidx.compose.ui.Alignment
 import androidx.compose.ui.Modifier
 import androidx.compose.ui.draw.clip
-import androidx.compose.ui.platform.LocalContext
 import androidx.compose.ui.text.font.FontWeight
 import androidx.compose.ui.text.style.TextOverflow
 import androidx.compose.ui.unit.dp
-import androidx.compose.ui.viewinterop.AndroidView
-import com.bumptech.glide.Glide
 import io.legado.app.model.jsSource.Profile
 import io.legado.app.model.jsSource.favoriteIdentityKey
 import io.legado.app.model.jsSource.displayTypeLabel
 import io.legado.app.model.jsSource.displaySourceLabel
+import io.legado.app.ui.widget.components.AppImage
+import io.legado.app.ui.widgets.work.resolveWorkCoverUrl
 
 /** 书架内的人物收藏列表，不把 Profile 转换成普通 Book。 */
 @Composable
@@ -58,7 +56,6 @@ fun ProfileFavoritesShelfContent(
         return
     }
 
-    val context = LocalContext.current
     LazyColumn(
         modifier = modifier.fillMaxSize(),
         contentPadding = PaddingValues(start = 16.dp, top = 16.dp, end = 16.dp, bottom = 88.dp),
@@ -85,24 +82,14 @@ fun ProfileFavoritesShelfContent(
                             .background(MaterialTheme.colorScheme.surfaceContainerHigh),
                         contentAlignment = Alignment.Center,
                     ) {
+                        // 首字垫底：头像为空或加载失败时仍有占位，不露空白圆。
+                        Text(
+                            profile.name.take(1),
+                            style = MaterialTheme.typography.titleLarge,
+                            color = MaterialTheme.colorScheme.primary,
+                        )
                         if (!profile.avatarUrl.isNullOrBlank()) {
-                            AndroidView(
-                                factory = {
-                                    ImageView(it).apply {
-                                        scaleType = ImageView.ScaleType.CENTER_CROP
-                                    }
-                                },
-                                update = {
-                                    Glide.with(context).load(profile.avatarUrl).centerCrop().into(it)
-                                },
-                                modifier = Modifier.fillMaxSize(),
-                            )
-                        } else {
-                            Text(
-                                profile.name.take(1),
-                                style = MaterialTheme.typography.titleLarge,
-                                color = MaterialTheme.colorScheme.primary,
-                            )
+                            ProfileAvatarImage(profile, Modifier.fillMaxSize())
                         }
                     }
                     Column(
@@ -135,4 +122,21 @@ fun ProfileFavoritesShelfContent(
             }
         }
     }
+}
+
+/**
+ * 人物头像统一加载：与详情页一致走带来源的通道（书源请求头/Cookie/图片解码），
+ * 相对地址先按人物主页解析；带 ,{...} 请求选项的地址原样交给加载器解析。
+ * 之前书架用裸 Glide 加载 avatarUrl，需要来源请求头的头像在书架不显示、详情页却正常。
+ */
+@Composable
+fun ProfileAvatarImage(profile: Profile, modifier: Modifier = Modifier) {
+    val raw = profile.avatarUrl?.trim()?.takeIf(String::isNotBlank) ?: return
+    val model = if (raw.contains(",{")) raw else resolveWorkCoverUrl(raw, profile.profileUrl) ?: raw
+    AppImage(
+        modifier = modifier,
+        model = model,
+        contentDescription = null,
+        sourceOrigin = profile.sourceUrl,
+    )
 }

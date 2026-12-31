@@ -40,6 +40,30 @@ object ProfileFavoritesStore {
         return saved
     }
 
+    /**
+     * 人物详情拉到更新资料后回写已收藏条目：收藏时头像可能为空（列表条目没给头像、
+     * 或在详情加载完成前就收藏），详情页能显示而书架一直空白。只合并非空新值，
+     * 不覆盖已有资料；未收藏时不新增。
+     */
+    fun updateIfPresent(context: Context, profile: Profile): Boolean {
+        val current = all(context).toMutableList()
+        val index = current.indexOfFirst { identity(it) == identity(profile) }
+        if (index < 0) return false
+        val old = current[index]
+        val merged = old.copy(
+            name = profile.name.ifBlank { old.name },
+            avatarUrl = profile.avatarUrl?.takeIf(String::isNotBlank) ?: old.avatarUrl,
+            intro = profile.intro?.takeIf(String::isNotBlank) ?: old.intro,
+            workCount = profile.workCount ?: old.workCount,
+            extraInfo = profile.extraInfo.ifEmpty { old.extraInfo },
+        )
+        if (merged != old) {
+            current[index] = merged
+            preferences(context).edit().putString(KEY_PROFILES, GSON.toJson(current)).apply()
+        }
+        return true
+    }
+
     fun remove(context: Context, profile: Profile) {
         val key = identity(profile)
         val updated = all(context).filterNot { identity(it) == key }

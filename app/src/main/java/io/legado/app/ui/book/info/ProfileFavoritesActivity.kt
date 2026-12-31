@@ -1,7 +1,6 @@
 package io.legado.app.ui.book.info
 
 import android.os.Bundle
-import android.widget.ImageView
 import androidx.compose.foundation.background
 import androidx.compose.foundation.clickable
 import androidx.compose.foundation.layout.Arrangement
@@ -37,12 +36,9 @@ import androidx.compose.runtime.setValue
 import androidx.compose.ui.Alignment
 import androidx.compose.ui.Modifier
 import androidx.compose.ui.draw.clip
-import androidx.compose.ui.platform.LocalContext
 import androidx.compose.ui.text.font.FontWeight
 import androidx.compose.ui.text.style.TextOverflow
 import androidx.compose.ui.unit.dp
-import androidx.compose.ui.viewinterop.AndroidView
-import com.bumptech.glide.Glide
 import io.legado.app.base.BaseComposeActivity
 import io.legado.app.model.jsSource.Profile
 import io.legado.app.model.jsSource.favoriteIdentityKey
@@ -131,24 +127,18 @@ class ProfileFavoritesActivity : BaseComposeActivity() {
                                     verticalAlignment = Alignment.CenterVertically,
                                     horizontalArrangement = Arrangement.spacedBy(12.dp),
                                 ) {
-                                    val context = LocalContext.current
                                     Box(
                                         Modifier.size(58.dp).clip(CircleShape)
                                             .background(MaterialTheme.colorScheme.surfaceContainerHigh),
                                         contentAlignment = Alignment.Center,
                                     ) {
+                                        Text(
+                                            profile.name.take(1),
+                                            style = MaterialTheme.typography.titleLarge,
+                                            color = MaterialTheme.colorScheme.primary,
+                                        )
                                         if (!profile.avatarUrl.isNullOrBlank()) {
-                                            AndroidView(
-                                                factory = { ImageView(it).apply { scaleType = ImageView.ScaleType.CENTER_CROP } },
-                                                update = { Glide.with(context).load(profile.avatarUrl).centerCrop().into(it) },
-                                                modifier = Modifier.fillMaxSize(),
-                                            )
-                                        } else {
-                                            Text(
-                                                profile.name.take(1),
-                                                style = MaterialTheme.typography.titleLarge,
-                                                color = MaterialTheme.colorScheme.primary,
-                                            )
+                                            ProfileAvatarImage(profile, Modifier.fillMaxSize())
                                         }
                                     }
                                     Column(Modifier.weight(1f), verticalArrangement = Arrangement.spacedBy(3.dp)) {
