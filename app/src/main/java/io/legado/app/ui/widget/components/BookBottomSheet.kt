@@ -13,7 +13,9 @@ import android.view.WindowManager
 import android.widget.Toast
 import androidx.activity.compose.BackHandler
 import androidx.activity.compose.rememberLauncherForActivityResult
+import androidx.compose.animation.animateContentSize
 import androidx.compose.animation.core.Animatable
+import androidx.compose.animation.core.animateFloatAsState
 import androidx.compose.animation.core.tween
 import androidx.compose.foundation.background
 import androidx.compose.foundation.border
@@ -169,7 +171,6 @@ fun BookBottomSheet(
     val progress = remember(book.bookUrl) { Animatable(0f) }
     val entry = remember(book.bookUrl) { Animatable(0f) }
     val dismissOffset = remember(book.bookUrl) { Animatable(0f) }
-    LaunchedEffect(book.bookUrl) { entry.animateTo(1f, tween(280)) }
     val expanded = progress.value > 0.98f
 
     var showMoreMenu by remember(book.bookUrl) { mutableStateOf(false) }
@@ -179,6 +180,20 @@ fun BookBottomSheet(
     val backgroundCoverAppliedKey = remember(book.bookUrl) { arrayOfNulls<String>(1) }
     val foregroundCoverAppliedKey = remember(book.bookUrl) { arrayOfNulls<String>(1) }
     val coverFillAppliedKey = remember(book.bookUrl) { arrayOfNulls<String>(1) }
+    // 入场闪动修复：先等头部真实高度测出、前景封面加载完（比例定型）再升起，
+    // 避免先按兜底高度定位、封面出来后高度再变，窗口连跳两次。
+    // 封面慢/失败时最多等 450ms，不让点击没反应。
+    var coverReady by remember(book.bookUrl) { mutableStateOf(false) }
+    var entryWaitTimedOut by remember(book.bookUrl) { mutableStateOf(false) }
+    LaunchedEffect(book.bookUrl) {
+        delay(450)
+        entryWaitTimedOut = true
+    }
+    LaunchedEffect(book.bookUrl, headerHeightPx > 0, coverReady, entryWaitTimedOut) {
+        if (headerHeightPx > 0 && (coverReady || entryWaitTimedOut)) {
+            entry.animateTo(1f, tween(280))
+        }
+    }
 
     // 详情数据：开始上滑时才加载，加载结果填进窗口下半部升起的内容区。
     val detailVm: BookInfoViewModel = viewModel(key = "book-sheet-${book.bookUrl}")
@@ -283,14 +298,31 @@ fun BookBottomSheet(
         "list:${book.bookUrl}|${book.origin}|${book.coverUrl.orEmpty()}"
     }
 
-    fun CoverImageView.loadActiveCover(appliedKeyHolder: Array<String?>) {
+    fun CoverImageView.loadActiveCover(
+        appliedKeyHolder: Array<String?>,
+        onLoadFinish: (() -> Unit)? = null,
+    ) {
         if (appliedKeyHolder[0] == activeCoverKey) return
         appliedKeyHolder[0] = activeCoverKey
         val loaded = detailBook
         if (useDetailCover && loaded != null) {
-            load(loaded, AppConfig.loadCoverOnlyWifi)
+            load(loaded, AppConfig.loadCoverOnlyWifi, onLoadFinish = onLoadFinish)
         } else {
-            load(book, AppConfig.loadCoverOnlyWifi)
+            // 与 load(SearchBook) 等价的直调，借 onLoadFinish 知道封面比例已定型。
+            load(
+                path = book.coverUrl,
+                name = book.name,
+                author = book.author,
+                loadOnlyWifi = AppConfig.loadCoverOnlyWifi,
+                sourceOrigin = book.origin,
+                galleryIdentity = listOf(
+                    book.bookUrl,
+                    book.origin,
+                    book.name,
+                    book.author,
+                ).joinToString("|"),
+                onLoadFinish = onLoadFinish,
+            )
         }
     }
 
@@ -448,6 +480,8 @@ fun BookBottomSheet(
         val dialogView = LocalView.current
         SideEffect {
             (dialogView.parent as? DialogWindowProvider)?.window?.apply {
+                // 关掉系统 Dialog 窗口动画，只留自绘升起动画，避免两套动画叠加闪一帧。
+                attributes = attributes.apply { windowAnimations = 0 }
                 setLayout(
                     WindowManager.LayoutParams.MATCH_PARENT,
                     WindowManager.LayoutParams.MATCH_PARENT,
@@ -501,14 +535,26 @@ fun BookBottomSheet(
             val statusTop = WindowInsets.statusBars.asPaddingValues().calculateTopPadding()
             val navBottom = WindowInsets.navigationBars.asPaddingValues().calculateBottomPadding()
             // 窗口始终全高，只用 translationY 平移展开，不逐帧改布局高度。
-            val collapsedPx = (if (headerHeightPx > 0) {
+            val targetCollapsedPx = (if (headerHeightPx > 0) {
                 headerHeightPx.toFloat()
             } else {
                 fullHeightPx * 0.72f
             }).coerceAtMost(fullHeightPx)
+            // 定位高度变化平滑过渡：封面比例/头部高度后变时窗口不再瞬间跳位。
+            val collapsedPx by animateFloatAsState(
+                targetValue = targetCollapsedPx,
+                animationSpec = tween(220),
+                label = "sheetCollapsedPx",
+            )
+            // 三层封面（模糊背景/填充/前景）统一淡入，不再先后突然出现亮一下。
+            val coverAlpha by animateFloatAsState(
+                targetValue = if (coverReady || entryWaitTimedOut) 1f else 0f,
+                animationSpec = tween(180),
+                label = "sheetCoverAlpha",
+            )
             val statusTopPx = with(density) { statusTop.toPx() }
             val sheetTopPx = (1f - progress.value) * (fullHeightPx - collapsedPx) +
-                (1f - entry.value) * fullHeightPx * 0.6f + dismissOffset.value
+                (1f - entry.value) * collapsedPx + dismissOffset.value
             val handleZonePx = statusTopPx + with(density) { 64.dp.toPx() }
             // 拖动手势挂在静止的全屏父层，不挂被平移的窗口本身：
             // 挂窗口上时手指的局部坐标随窗口移动而变化，展开动画又会
@@ -570,7 +616,7 @@ fun BookBottomSheet(
                     .fillMaxSize()
                     .graphicsLayer {
                         translationY = (1f - progress.value) * (fullHeightPx - collapsedPx) +
-                            (1f - entry.value) * fullHeightPx * 0.6f + dismissOffset.value
+                            (1f - entry.value) * collapsedPx + dismissOffset.value
                         // 裁剪放进同一图层，展开时只更新图层属性不重绘内容。
                         clip = true
                         shape = RoundedCornerShape(
@@ -585,7 +631,7 @@ fun BookBottomSheet(
                 AndroidView(
                     modifier = Modifier
                         .matchParentSize()
-                        .graphicsLayer { scaleX = 1.25f; scaleY = 1.25f }
+                        .graphicsLayer { scaleX = 1.25f; scaleY = 1.25f; alpha = coverAlpha }
                         .blur(36.dp),
                     factory = { ctx ->
                         CoverImageView(ctx).apply {
@@ -623,6 +669,7 @@ fun BookBottomSheet(
                     Column(
                         modifier = Modifier
                             .fillMaxWidth()
+                            .animateContentSize(tween(220))
                             .onSizeChanged {
                                 if (progress.value < 0.01f && !detailStarted) headerHeightPx = it.height
                             }
@@ -635,13 +682,14 @@ fun BookBottomSheet(
                         Box(
                             modifier = Modifier
                                 .fillMaxWidth()
+                                .animateContentSize(tween(220))
                                 .clip(RoundedCornerShape(16.dp))
                                 .background(Color.Black.copy(alpha = 0.35f)),
                         ) {
                             AndroidView(
                                 modifier = Modifier
                                     .matchParentSize()
-                                    .graphicsLayer { scaleX = 1.25f; scaleY = 1.25f; alpha = 0.55f },
+                                    .graphicsLayer { scaleX = 1.25f; scaleY = 1.25f; alpha = 0.55f * coverAlpha },
                                 factory = { ctx ->
                                     CoverImageView(ctx).apply {
                                         fitOriginalAspectRatio = false
@@ -658,14 +706,18 @@ fun BookBottomSheet(
                             )
                             AndroidView(
                                 modifier = Modifier
-                                    .fillMaxWidth(),
+                                    .fillMaxWidth()
+                                    .graphicsLayer { alpha = coverAlpha },
                                 factory = { ctx ->
                                     CoverImageView(ctx).apply {
                                         coverViewHolder[0] = this
                                         fitOriginalAspectRatio = true
                                         transparentCoverBackground = true
                                         foregroundCoverAppliedKey[0] = null
-                                        loadActiveCover(foregroundCoverAppliedKey)
+                                        loadActiveCover(foregroundCoverAppliedKey) {
+                                            // post 到 drawable 设置/布局之后，入场时比例已定型。
+                                            post { coverReady = true }
+                                        }
                                     }
                                 },
                                 update = { view ->
