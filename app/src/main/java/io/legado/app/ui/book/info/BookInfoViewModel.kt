@@ -388,9 +388,17 @@ class BookInfoViewModel(application: Application) : BaseViewModel(application) {
                             // 保证重开详情时标签映射还在。
                             runCatching {
                                 appDb.searchBookDao.getSearchBook(it.bookUrl)?.let { record ->
-                                    record.variable = it.variable
-                                    record.kind = it.kind
-                                    record.tocUrl = it.tocUrl
+                                    // 解析结果为空时不覆盖搜索记录已有值，
+                                    // 避免一次解析失败把标签/变量/目录地址清掉。
+                                    if (!it.variable.isNullOrBlank()) {
+                                        record.variable = it.variable
+                                    }
+                                    if (!it.kind.isNullOrBlank()) {
+                                        record.kind = it.kind
+                                    }
+                                    if (it.tocUrl.isNotBlank()) {
+                                        record.tocUrl = it.tocUrl
+                                    }
                                     appDb.searchBookDao.update(record)
                                 }
                             }

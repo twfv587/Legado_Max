@@ -294,6 +294,17 @@ class AnalyzeRule(
         if (result is String) {
             result = result.split("\n")
         }
+        // @js: 规则返回 JS 数组（NativeArray）或其它集合时统一转
+        // List<String>，避免末尾 as? List<String> 把标签等列表结果丢掉。
+        if (result is Iterable<*>) {
+            result = result.mapNotNull { item ->
+                item?.toString()?.takeIf { it.isNotBlank() && it != "null" }
+            }
+        } else if (result is Array<*>) {
+            result = result.mapNotNull { item ->
+                item?.toString()?.takeIf { it.isNotBlank() && it != "null" }
+            }
+        }
         if (isUrl) {
             val urlList = ArrayList<String>()
             if (result is List<*>) {
@@ -902,7 +913,14 @@ class AnalyzeRule(
                                     infoVal.insert(0, it)
                                 }
                             } else {
-                                when (val jsEval: Any? = evalJS(ruleParam[index], result)) {
+                                // {{...}} 可能是留给后续分页等环节的字面占位
+                                // （如 @js: 脚本里拼 genreUrl 的 {{page}}），
+                                // 当前作用域求值失败时保留字面量，不能让整条
+                                // 规则（如 kind 标签解析）因此抛错失效。
+                                val jsEval: Any? = runCatching {
+                                    evalJS(ruleParam[index], result)
+                                }.getOrElse { "{{" + ruleParam[index] + "}}" }
+                                when (jsEval) {
                                     null -> Unit
                                     is String -> infoVal.insert(0, jsEval)
                                     is Double if jsEval % 1.0 == 0.0 -> infoVal.insert(
