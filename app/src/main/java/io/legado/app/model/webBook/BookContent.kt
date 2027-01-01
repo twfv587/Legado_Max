@@ -321,7 +321,7 @@ object BookContent {
                         book.isVideo -> {
                             bookChapter.putDanmaku(subContent)
                             Debug.log(bookSource.bookSourceUrl, "┌获取副文弹幕")
-                            Debug.log(bookSource.bookSourceUrl, "└\n$subContent")
+                            Debug.log(bookSource.bookSourceUrl, "└副文长度=${subContent.length}")
                         }
                     }
                 }.onFailure { e ->
