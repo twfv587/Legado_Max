@@ -3,6 +3,7 @@ package io.legado.app.model
 import android.annotation.SuppressLint
 import kotlinx.coroutines.flow.collect
 import kotlinx.coroutines.CancellationException
+import kotlinx.coroutines.Deferred
 import io.legado.app.ui.video.VideoPlayerActivity
 import androidx.lifecycle.lifecycleScope
 import android.content.Intent
@@ -235,7 +236,7 @@ object VideoPlay : CoroutineScope by MainScope() {
                     targetBook
                 }
             }
-            val tocDeferred = if (originalTocUrl.isNotBlank()) {
+            val tocDeferred: Deferred<List<BookChapter>>? = if (originalTocUrl.isNotBlank()) {
                 async(IO) {
                     runCatching {
                         val tocBook = targetBook.copy().apply { tocUrl = originalTocUrl }

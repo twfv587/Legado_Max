@@ -4,6 +4,7 @@
 
 ### minSdk 23 | compileSdk 37 | targetSdk 37
 
+- 修复构建失败：VideoPlay 目录并行预取 Deferred 类型推断错误（if/else null 推成 Nothing?），加显式类型标注
 - 重新触发构建：上一版 Build releaseS 早期失败但同提交编译检查通过，疑 CI 偶发（依赖/打包阶段），无代码变更重新出包验证
 - 播放启动提速：HLS 清单刷新改起播后后台并行（总耗时 callTimeout 真封顶 3 秒含 variant），不再串行阻塞首帧；完整缓存先播、正文重解析后台只更新记录不打断；详情与目录已知 tocUrl 时并行预取，播放器缓存预热与解析并行；线路跟随新线路正文 8 秒超时快速回退旧域名；新增 [播放启动] 分段耗时日志（prepare/getContent/setUp/清单刷新）
 - 修复上一版编译错误：播放页目录可空判断、正文规则取消异常 import
