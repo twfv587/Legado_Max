@@ -21,6 +21,7 @@ import com.shuyu.gsyvideoplayer.listener.GSYMediaPlayerListener
 import com.shuyu.gsyvideoplayer.utils.CommonUtil
 import com.shuyu.gsyvideoplayer.video.StandardGSYVideoPlayer
 import com.shuyu.gsyvideoplayer.video.base.GSYBaseVideoPlayer
+import com.shuyu.gsyvideoplayer.video.base.GSYVideoPlayer
 import io.legado.app.R
 import io.legado.app.constant.AppConst
 import io.legado.app.constant.AppLog
@@ -610,14 +611,16 @@ object VideoPlay : CoroutineScope by MainScope() {
     fun setSleepTimer(minutes: Int) {
         cancelSleepTimer()
         if (minutes <= 0) return
-        sleepTimerMinutes = minutes
+        // 钳制上限，避免 minutes * 60_000L 溢出后定时立即/永不触发。
+        val safeMinutes = minutes.coerceAtMost(24 * 60)
+        sleepTimerMinutes = safeMinutes
         sleepTimerRunnable = Runnable {
             videoManager.listener()?.onVideoPause()
             appCtx.toastOnUi("定时结束，已暂停播放")
             sleepTimerRunnable = null
             sleepTimerMinutes = 0
-        }.also { sleepTimerHandler.postDelayed(it, minutes * 60_000L) }
-        appCtx.toastOnUi("已设置 $minutes 分钟后停止播放")
+        }.also { sleepTimerHandler.postDelayed(it, safeMinutes * 60_000L) }
+        appCtx.toastOnUi("已设置 $safeMinutes 分钟后停止播放")
     }
 
     fun cancelSleepTimer() {
@@ -657,6 +660,9 @@ object VideoPlay : CoroutineScope by MainScope() {
         player.setOverrideExtension(mediaExtensionOfUrl(url))
     }
     @Volatile private var isLoading = false
+
+    /** 正文解析/媒体初始化进行中；悬浮窗、画质切换等入口据此避免与在途请求竞态。 */
+    val isPlaybackLoading: Boolean get() = isLoading
     private val loadScope = CoroutineScope(SupervisorJob() + IO)
     /** 每次切换播放目标都会递增；旧请求即使晚返回也不得覆盖当前视频。 */
     private val playbackGeneration = AtomicLong(0L)
@@ -846,12 +852,17 @@ object VideoPlay : CoroutineScope by MainScope() {
                 }
             }.onError {
                 finishPlaybackRequest(requestId)
+                if (!isCurrentPlaybackRequest(requestId)) return@onError
                 AppLog.put("加载视频链接失败", it, true)
                 appCtx.toastOnUi("加载视频链接失败：${it.localizedMessage ?: "未知错误"}")
             }
             return
         }
-        val requestSource = sourceForSingleUrl ?: return
+        val requestSource = sourceForSingleUrl ?: run {
+            finishPlaybackRequest(requestId)
+            appCtx.toastOnUi("未找到源")
+            return
+        }
         (source as? RssSource)?.let { s ->
             val rssArticle = rssStar?.toRssArticle() ?: rssRecord?.toRssArticle()
             if (rssArticle == null) {
@@ -894,6 +905,7 @@ object VideoPlay : CoroutineScope by MainScope() {
                     }
                 }.onError {
                     finishPlaybackRequest(requestId)
+                    if (!isCurrentPlaybackRequest(requestId)) return@onError
                     AppLog.put("加载订阅源视频链接失败", it, true)
                     appCtx.toastOnUi("加载订阅源视频失败：${it.localizedMessage ?: "未知错误"}")
                 }
@@ -939,6 +951,7 @@ object VideoPlay : CoroutineScope by MainScope() {
                         }
                     }.onError {
                         finishPlaybackRequest(requestId)
+                        if (!isCurrentPlaybackRequest(requestId)) return@onError
                         AppLog.put("加载订阅源为链接的正文失败", it, true)
                         appCtx.toastOnUi("获取订阅视频地址失败：${it.localizedMessage ?: "未知错误"}")
                     }
@@ -957,7 +970,7 @@ object VideoPlay : CoroutineScope by MainScope() {
             val durVolume = durVolume
             when {
                 durVolume == null -> null
-                durVolume.url.startsWith(durVolume.title) -> null // 卷章节没获取到链接（链接以标题开头）则返回null
+                durVolume.title.isNotBlank() && durVolume.url.startsWith(durVolume.title) -> null // 卷章节没获取到链接（链接以标题开头）则返回null；标题为空时不能误判
                 else -> durVolume
             }
         } else {
@@ -973,40 +986,20 @@ object VideoPlay : CoroutineScope by MainScope() {
             appCtx.toastOnUi("未找到章节")
             return
         }
-        val bookSource = requestSource as BookSource
-        // 已经离线缓存的章节直接播本地缓存，不再解析链接（链接可能已过期）；
-        // 缓存按缓存当时的地址做 key，所以这里取"确实有缓存的地址"，章节表里的地址变了也能读到缓存；
-        // 清单功能之前缓存的老书连地址都没留下，只有一章时按缓存内容反推一次
-        val cachedUrl = CacheManifestHelper.cachedMediaUrl(book, chapter)
-            ?: CacheManifestHelper.recoverLegacyMediaUrl(book)
-        // 开启边播放边缓存/激进缓冲时，优先重新解析书源正文取得最新播放地址。
-        // 媒体数据仍由 ExoPlayer 的 CacheDataSource 从同一书级缓存目录复用；
-        // 不再因找到旧缓存地址而跳过正文解析。关闭该功能时保留原有离线缓存直播放行为。
-        if (cachedUrl != null) {
-            videoUrl = cachedUrl
-            when (val danmaku = chapter.getDanmaku()) {
-                is String -> danmakuStr = danmaku
-                is File -> danmakuFile = danmaku
-            }
-            Coroutine.async(loadScope, IO) {
-                // 请求头仍按书源规则生成：缓存不完整需要回源时，缺 Referer/Cookie 会被拒。
-                // 取不到请求头不影响本地播放，失败就用空请求头
-                val headers = runCatching {
-                    AnalyzeUrl(
-                        cachedUrl,
-                        source = bookSource,
-                        ruleData = book,
-                        chapter = chapter,
-                    ).getHeaderMapWithCookie()
-                }.getOrDefault(emptyMap())
-                if (!isCurrentPlaybackRequest(requestId)) return@async
-                playVideo(player, book, cachedUrl, chapter, requestedStartPosition, headers, shouldAutoPlay, requestId)
-            }.onError {
-                finishPlaybackRequest(requestId)
-                AppLog.put("播放已有视频缓存地址失败", it, true)
-            }
+        val bookSource = requestSource as? BookSource ?: run {
+            finishPlaybackRequest(requestId)
+            appCtx.toastOnUi("当前源不支持书籍视频播放")
             return
         }
+        // 已有离线缓存也先重新解析正文取最新地址优先播：缓存地址的签名可能已过期，
+        // 直接播旧地址时缓存未覆盖的分片回源会被拒且永不自愈。媒体数据仍由
+        // playVideo 的书级缓存目录经 ExoPlayer CacheDataSource 复用，已缓存部分不重下；
+        // 只有正文解析失败时才在 onError 用缓存地址兜底（见下）。
+        // 缓存按缓存当时的地址做 key，所以这里取"确实有缓存的地址"，章节表里的地址变了也能读到缓存；
+        // 清单功能之前缓存的老书连地址都没留下，只有一章时按缓存内容反推一次。
+        // 无缓存时 cachedUrl 为 null，走与原来完全相同的解析路径，失败直接报错。
+        val cachedUrl = CacheManifestHelper.cachedMediaUrl(book, chapter)
+            ?: CacheManifestHelper.recoverLegacyMediaUrl(book)
         WebBook.getContent(loadScope, bookSource, book, chapter)
             .onSuccess(IO) { content ->
                 if (!isCurrentPlaybackRequest(requestId)) return@onSuccess
@@ -1065,9 +1058,17 @@ object VideoPlay : CoroutineScope by MainScope() {
                 playVideo(player, book, playUrl, chapter, requestedStartPosition, playHeaders, shouldAutoPlay, requestId)
             }.onError { error ->
                 if (!isCurrentPlaybackRequest(requestId)) return@onError
-                AppLog.put("获取最新资源链接出错，尝试使用已有缓存地址\n$error", error, true)
                 // 最新地址解析失败时，已有缓存仍可作为兜底；缓存缺失部分可能因旧签名失效而无法回源。
                 if (cachedUrl != null) {
+                    AppLog.put("获取最新资源链接出错，尝试使用已有缓存地址\n$error", error, true)
+                    // 与原缓存直播一致地恢复 videoUrl/弹幕，避免残留上一集状态；
+                    // pendingResource* 保持 startPlay 时的清空状态：兜底的是旧地址，
+                    // onPrepared 不应把它当新解析结果写回章节 resourceUrl/清晰度。
+                    videoUrl = cachedUrl
+                    when (val danmaku = chapter.getDanmaku()) {
+                        is String -> danmakuStr = danmaku
+                        is File -> danmakuFile = danmaku
+                    }
                     Coroutine.async(loadScope, IO) {
                         val cachedHeaders = runCatching {
                             AnalyzeUrl(
@@ -1081,10 +1082,12 @@ object VideoPlay : CoroutineScope by MainScope() {
                         playVideo(player, book, cachedUrl, chapter, requestedStartPosition, cachedHeaders, shouldAutoPlay, requestId)
                     }.onError {
                         finishPlaybackRequest(requestId)
+                        if (!isCurrentPlaybackRequest(requestId)) return@onError
                         AppLog.put("使用已有视频缓存地址失败", it, true)
                         appCtx.toastOnUi("使用已有视频缓存地址失败：${it.localizedMessage ?: "未知错误"}")
                     }
                 } else {
+                    AppLog.put("获取最新资源链接出错且无缓存地址可用\n$error", error, true)
                     finishPlaybackRequest(requestId)
                     appCtx.toastOnUi("获取视频播放地址失败：${error.localizedMessage ?: "未知错误"}")
                 }
@@ -1099,7 +1102,8 @@ object VideoPlay : CoroutineScope by MainScope() {
         val prefix = "LEGADO_VIDEO_QUALITY_V1:"
         if (!content.startsWith(prefix)) return null
         val root = JSONObject(content.substring(prefix.length))
-        val array = root.optJSONArray("sources") ?: return null
+        // 已带协议前缀却没有 sources：是坏数据，不能把整段协议串当播放地址。
+        val array = root.optJSONArray("sources") ?: throw ContentEmptyException("清晰度数据为空")
         val result = mutableListOf<ExternalVideoQuality>()
         for (index in 0 until array.length()) {
             val item = array.optJSONObject(index) ?: continue
@@ -1119,6 +1123,7 @@ object VideoPlay : CoroutineScope by MainScope() {
             result.add(ExternalVideoQuality(label, url, headers))
         }
         return result.distinctBy { it.label }.takeIf { it.isNotEmpty() }
+            ?: throw ContentEmptyException("清晰度数据为空")
     }
 
     /** MediaSource 已成功准备后，才提交清晰度标签与章节实际资源地址。 */
@@ -1133,13 +1138,13 @@ object VideoPlay : CoroutineScope by MainScope() {
         ) {
             targetChapter.resourceUrl = targetUrl
             Coroutine.async(loadScope, IO) {
-                if (isCurrentPlaybackRequest(generation)) {
-                    appDb.bookChapterDao.upResourceUrl(
-                        targetChapter.bookUrl,
-                        targetChapter.url,
-                        targetUrl,
-                    )
-                }
+                // 已 prepared 的地址对该章节恒有效；用户快速切集时也不能丢弃落库，
+                // 写入按 bookUrl+章节 url 定位，不会污染新章节。
+                appDb.bookChapterDao.upResourceUrl(
+                    targetChapter.bookUrl,
+                    targetChapter.url,
+                    targetUrl,
+                )
             }.onError {
                 AppLog.put("保存视频实际资源地址失败", it, true)
             }
@@ -1174,21 +1179,37 @@ object VideoPlay : CoroutineScope by MainScope() {
         return videoManager.getVideoQualityOptions()
     }
 
-    /** 切换到正文规则提供的独立清晰度地址，并尽量恢复原播放位置。 */
-    fun selectVideoQuality(playerView: StandardGSYVideoPlayer, option: VideoQualityOption) {
+    /**
+     * 切换到正文规则提供的独立清晰度地址，并尽量恢复原播放位置与播放/暂停状态。
+     * @return 是否已成功发起切换；失败时调用方不要再提示"已切换"。
+     */
+    fun selectVideoQuality(playerView: StandardGSYVideoPlayer, option: VideoQualityOption): Boolean {
         val externalUrl = option.externalUrl
         if (externalUrl.isNullOrBlank()) {
             playbackGeneration.incrementAndGet()
             pendingExternalQuality = null
             pendingResourceUrl = null
             pendingResourceChapter = null
+            // generation 已递增使在途解析失效，必须同步清掉 loading/pending 代次，
+            // 否则 isLoading 永远为 true，releaseAllVideos 不再重置会话状态。
+            pendingResourceGeneration = 0L
+            isLoading = false
             videoManager.selectVideoQuality(option)
-            return
+            return true
         }
-        val target = externalVideoQualities.firstOrNull { it.url == externalUrl } ?: return
+        // 同一地址可能对应多个标签，按标签+地址匹配，避免提交错误的清晰度标签。
+        val target = externalVideoQualities.firstOrNull {
+            it.url == externalUrl && it.label == option.label
+        } ?: externalVideoQualities.firstOrNull { it.url == externalUrl } ?: return false
         val requestId = playbackGeneration.incrementAndGet()
         val player = playerView.getCurrentPlayer()
         val position = videoManager.currentPosition.coerceAtLeast(0).toLong()
+        // 保留切换前的播放/暂停状态，不能用 autoPlay 偏好代替：
+        // 手动播放后切画质不应停住，手动暂停后切画质不应自动续播。
+        val wasPlaying = player.currentState == GSYVideoPlayer.CURRENT_STATE_PLAYING ||
+            player.currentState == GSYVideoPlayer.CURRENT_STATE_PLAYING_BUFFERING_START
+        val previousVideoUrl = videoUrl
+        val previousHeaders = currentMediaHeaders
         videoUrl = target.url
         pendingExternalQuality = target
         pendingResourceUrl = target.url.takeIf { it.isAbsUrl() }
@@ -1204,13 +1225,17 @@ object VideoPlay : CoroutineScope by MainScope() {
         val cacheDir = book?.let { ExoPlayerHelper.videoBookCacheDir(it) }
             ?: File(appCtx.externalCache, "exoplayer")
         val setupSuccess = player.setUp(target.url, false, cacheDir, chapter?.title ?: videoTitle)
-        currentMediaHeaders = target.headers
         if (!setupSuccess) {
+            // 初始化失败时恢复旧地址/请求头，避免复制链接、重试等入口指向未生效的画质。
+            videoUrl = previousVideoUrl
+            currentMediaHeaders = previousHeaders
             onVideoPlaybackError()
             appCtx.toastOnUi("清晰度切换失败，无法初始化视频资源")
-            return
+            return false
         }
-        if (autoPlay) startPlayLogicAfterSetup(player, requestId)
+        currentMediaHeaders = target.headers
+        if (wasPlaying) startPlayLogicAfterSetup(player, requestId)
+        return true
     }
 
     /**
@@ -1244,6 +1269,11 @@ object VideoPlay : CoroutineScope by MainScope() {
         val setupSuccess = activePlayer.setUp(playUrl, false, cacheDir, chapter.title)
         if (!setupSuccess) {
             currentVideoCacheIdentity = null
+            // 丢弃未提交的资源/清晰度状态，防止下一次 onPrepared 把无效地址写进章节记录。
+            pendingExternalQuality = null
+            pendingResourceUrl = null
+            pendingResourceChapter = null
+            pendingResourceGeneration = 0L
             finishPlaybackRequest(requestId)
             appCtx.toastOnUi("视频资源初始化失败")
             return@withContext
@@ -1265,8 +1295,9 @@ object VideoPlay : CoroutineScope by MainScope() {
      */
     fun backFromWindowFull(context: Context?): Boolean {
         var backFrom = false
+        val activity = CommonUtil.scanForActivity(context) ?: return false
         val vp =
-            (CommonUtil.scanForActivity(context)).findViewById<View?>(Window.ID_ANDROID_CONTENT) as ViewGroup
+            activity.findViewById<View?>(Window.ID_ANDROID_CONTENT) as? ViewGroup ?: return false
         val oldF = vp.findViewById<View?>(FULLSCREEN_ID)
         if (oldF != null) {
             backFrom = true
@@ -1293,6 +1324,8 @@ object VideoPlay : CoroutineScope by MainScope() {
      * 页面销毁了记得调用是否所有的video
      */
     fun releaseAllVideos() {
+        // 定时关闭属于本次会话，释放后不得再暂停下一个会话的视频。
+        cancelSleepTimer()
         stopLoading()
         flushReadTime()
         if (videoManager.listener() != null) {
@@ -1420,6 +1453,15 @@ object VideoPlay : CoroutineScope by MainScope() {
         chapterInVolumeIndex = 0
         durVolumeIndex = 0
         durChapterPos = 0
+        // 上一会话的清晰度/待提交资源/缓存身份不得泄漏到新会话的画质弹窗与 onPrepared。
+        externalVideoQualities = emptyList()
+        currentExternalQualityLabel = null
+        pendingExternalQuality = null
+        pendingResourceUrl = null
+        pendingResourceChapter = null
+        pendingResourceGeneration = 0L
+        currentVideoCacheIdentity = null
+        book = null
         source = sourceKey?.let {
             when (sourceType) {
                 SourceType.book -> appDb.bookSourceDao.getBookSource(it)
@@ -1437,30 +1479,48 @@ object VideoPlay : CoroutineScope by MainScope() {
             }
             appDb.bookDao.getBook(it) ?: appDb.searchBookDao.getSearchBook(it)?.toBook()
         }?.also { b ->
-            chapterInVolumeIndex = b.chapterInVolumeIndex
-            durVolumeIndex = b.durVolumeIndex
-            durChapterPos = b.durChapterPos
+            // 数据库中的索引/进度可能为负数（旧数据/异常写入），钳制后再参与选集与续播。
+            chapterInVolumeIndex = b.chapterInVolumeIndex.coerceAtLeast(0)
+            durVolumeIndex = b.durVolumeIndex.coerceAtLeast(0)
+            durChapterPos = b.durChapterPos.coerceAtLeast(0)
             source = appDb.bookSourceDao.getBookSource(b.origin)
-            SourceCallBack.callBackBook(SourceCallBack.START_READ, source as BookSource?, b, chapter)
+            SourceCallBack.callBackBook(SourceCallBack.START_READ, source as? BookSource, b, chapter)
         }
         upEpisodes()
         // 独立直链不依赖书源；普通书源/RSS 播放仍要求源存在。
         if (source == null && !singleUrl) {
+            isLoading = false
             appCtx.toastOnUi("未找到源")
+            return false
+        }
+        // 明确按书籍进入却找不到书籍时直接失败，避免停在无法播放的空白播放页。
+        if (!singleUrl && sourceType == SourceType.book && !bookUrl.isNullOrBlank() && book == null) {
+            isLoading = false
+            appCtx.toastOnUi("未找到书籍")
             return false
         }
         record?.let {
             // 订阅记录
             val sourceKey = sourceKey ?: return@let
             rssStar = appDb.rssStarDao.get(sourceKey, it)?.also { r ->
-                durChapterPos = r.durPos
+                durChapterPos = r.durPos.coerceAtLeast(0)
             }
             if (rssStar == null) {
                 rssRecord = appDb.rssReadRecordDao.getRecord(it, sourceKey)?.also { r ->
-                    durChapterPos = r.durPos
+                    durChapterPos = r.durPos.coerceAtLeast(0)
                 }
             }
         }
+        // 明确按订阅记录进入却找不到记录时直接失败，避免空白播放页。
+        if (!singleUrl && source is RssSource && !record.isNullOrBlank() &&
+            rssStar == null && rssRecord == null
+        ) {
+            isLoading = false
+            appCtx.toastOnUi("未找到订阅文章")
+            return false
+        }
+        // initSource 本身不是加载过程；真正的加载由随后的 startPlay 标记。
+        isLoading = false
         return true
     }
 
@@ -1471,19 +1531,42 @@ object VideoPlay : CoroutineScope by MainScope() {
             episodes = toc
             return
         }
-        val toc = toc ?: return
+        val toc = toc ?: run {
+            durVolume = null
+            episodes = null
+            return
+        }
         durVolume = volumes.getOrNull(durVolumeIndex)
         if (durVolume == null) {
             durVolumeIndex = 0
             durVolume = volumes.getOrNull(durVolumeIndex)
         }
-        val startInt = durVolume?.index ?: 0
-        val endInt = volumes.getOrNull(durVolumeIndex + 1)?.index ?: toc.size
+        // 章节 index 可能过期/重复/超出目录长度（刷新目录后尤其如此），
+        // subList 越界会直接崩溃，先把区间钳制到目录范围内。
+        val startInt = (durVolume?.index ?: 0).coerceIn(-1, toc.size - 1)
+        val endInt = (volumes.getOrNull(durVolumeIndex + 1)?.index ?: toc.size)
+            .coerceIn(startInt + 1, toc.size)
         episodes = toc.subList(startInt + 1, endInt)
     }
 
     fun upDurIndex(offset: Int, player: StandardGSYVideoPlayer): Boolean {
-        val episodes = episodes ?: return false
+        val episodes = episodes
+        // 没有分集时卷本身就是可播放条目（多线路电影等）：上一集/下一集与播完续播
+        // 都应能切换线路，而不是静默无反应。
+        if (episodes.isNullOrEmpty() && volumes.isNotEmpty()) {
+            val nextVolume = durVolumeIndex + offset
+            if (nextVolume !in volumes.indices) {
+                appCtx.toastOnUi(if (offset < 0) "已到开头" else "已播放完")
+                return false
+            }
+            durVolumeIndex = nextVolume
+            upEpisodes()
+            saveRead(0)
+            startPlay(player, forcePlay = true)
+            postEvent(EventBus.UP_VIDEO_INFO, arrayListOf(1))
+            return true
+        }
+        if (episodes.isNullOrEmpty()) return false
         val index = chapterInVolumeIndex + offset
         if (index < 0) {
             appCtx.toastOnUi("已到开头")
@@ -1506,14 +1589,25 @@ object VideoPlay : CoroutineScope by MainScope() {
         val rssStar = rssStar
         val rssRecord = rssRecord
         val explicitPos = durPos != null
-        val durPos = durPos ?: videoManager.currentPosition.toInt()
+        val reportedPos = durPos ?: videoManager.currentPosition.toInt()
+        // 非显式 saveRead() 读到的 0（或未就绪的负数）多为播放位置尚未就绪
+        // （启动后立刻保存、未播完就退出等），不能覆盖已有续播位置：
+        // 保留内存中的 durChapterPos（initSource 时由 book.durChapterPos/rss durPos 载入，
+        // 显式保存时同步更新，故不读 book 对象，避免其异步落库未完成时把上一集位置复活）。
+        // 显式 saveRead(0)（切集/循环重播）仍清零；非显式读到正数位置照常保存。
+        val durPos = if (!explicitPos && reportedPos <= 0) {
+            durChapterPos.coerceAtLeast(0)
+        } else {
+            // 显式传入的负数（目录页回传异常值等）不能写进续播进度。
+            reportedPos.coerceAtLeast(0)
+        }
         durChapterPos = durPos
         if (book == null && rssStar == null && rssRecord == null) {
             videoUrl?.let { videoUrl ->
                 // 普通直链续播位置只存 CacheManager（key 与 startPlay 读取一致：完整 URL 的 MD5）。
-                // 播放器刚启动时 saveRead() 可能在位置就绪前以 0 调用，不能覆盖已存续播位置；
+                // 非显式 0 不写，避免覆盖已存续播位置（也不能把上面保留的旧位置写到新直链的 key 下）；
                 // 显式 saveRead(0)（如循环重播）仍允许清零。
-                if (explicitPos || durPos > 0) {
+                if (explicitPos || reportedPos > 0) {
                     CacheManager.put(
                         VIDEO_POS_NAME + MD5Utils.md5Encode(videoUrl),
                         durPos,
@@ -1530,6 +1624,7 @@ object VideoPlay : CoroutineScope by MainScope() {
         val durVolume = durVolume
         val toc = toc
         Coroutine.async {
+            var savedTitle: String? = null
             book?.let { book ->
                 book.lastCheckCount = 0
                 val durTime = System.currentTimeMillis()
@@ -1544,22 +1639,35 @@ object VideoPlay : CoroutineScope by MainScope() {
                 book.durChapterIndex = durChapterIndex
                 book.durChapterPos = durPos
                 val chapter = toc?.getOrNull(durChapterIndex)
-                videoTitle = chapter?.title
+                savedTitle = chapter?.title
                 book.durChapterTitle = chapter?.title
-                SourceCallBack.callBackBook(SourceCallBack.SAVE_READ, source as BookSource?, book, chapter, durTime.toString())
+                SourceCallBack.callBackBook(SourceCallBack.SAVE_READ, source as? BookSource, book, chapter, durTime.toString())
                 book.update()
             }
             rssStar?.let {
                 it.durPos = durPos
-                videoTitle = it.title
+                savedTitle = it.title
                 appDb.rssStarDao.update(it)
             }
             rssRecord?.let {
                 it.durPos = durPos
-                videoTitle = it.title
+                savedTitle = it.title
                 appDb.rssReadRecordDao.update(it)
             }
-            postEvent(EventBus.VIDEO_SUB_TITLE, videoTitle ?: appCtx.getString(R.string.data_loading))
+            // 异步落库可能在切集/切作品之后才完成：只有仍停留在同一书籍同一集时
+            // 才更新全局标题与副标题事件，避免旧标题覆盖新视频。
+            val stillCurrent = when {
+                book != null -> VideoPlay.book === book &&
+                    VideoPlay.durVolumeIndex == durVolumeIndex &&
+                    VideoPlay.chapterInVolumeIndex == chapterInVolumeIndex
+                rssStar != null -> VideoPlay.rssStar === rssStar
+                rssRecord != null -> VideoPlay.rssRecord === rssRecord
+                else -> false
+            }
+            if (stillCurrent) {
+                videoTitle = savedTitle
+                postEvent(EventBus.VIDEO_SUB_TITLE, savedTitle ?: appCtx.getString(R.string.data_loading))
+            }
         }
     }
 

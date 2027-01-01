@@ -96,35 +96,54 @@ class BookInfoViewModel(application: Application) : BaseViewModel(application) {
             val origin = intent.getStringExtra("origin") ?: ""
             val incomingCoverUrl = intent.getStringExtra("coverUrl").orEmpty()
 
+            // 按 bookUrl 查到的记录必须校验 origin：同 URL 不同源是不同作品，
+            // 不匹配就不用该记录，落到下面用传入字段建临时 Book，避免串书。
+            fun originMatches(recordOrigin: String): Boolean =
+                origin.isBlank() || recordOrigin == origin
+
             // 优先按点击作品的精确 URL 取数据，避免同名作者的其他书源记录覆盖当前作品。
             if (bookUrl.isNotBlank()) {
-                appDb.bookDao.getBook(bookUrl)?.let { book ->
-                    inBookshelf = !book.isNotShelf
-                    applyIncomingCover(book, bookUrl, origin, incomingCoverUrl)
-                    upBook(book)
-                    return@execute
-                }
-                appDb.searchBookDao.getSearchBook(bookUrl)?.toBook()?.let { book ->
-                    applyIncomingCover(book, bookUrl, origin, incomingCoverUrl)
-                    upBook(book)
-                    return@execute
-                }
+                appDb.bookDao.getBook(bookUrl)
+                    ?.takeIf { originMatches(it.origin) }
+                    ?.let { book ->
+                        inBookshelf = !book.isNotShelf
+                        applyIncomingCover(book, bookUrl, origin, incomingCoverUrl)
+                        applyIncomingSearchFields(book, intent)
+                        upBook(book)
+                        return@execute
+                    }
+                appDb.searchBookDao.getSearchBook(bookUrl)
+                    ?.takeIf { originMatches(it.origin) }
+                    ?.toBook()?.let { book ->
+                        applyIncomingCover(book, bookUrl, origin, incomingCoverUrl)
+                        applyIncomingSearchFields(book, intent)
+                        upBook(book)
+                        return@execute
+                    }
             }
 
             // 只有没有指定作品 URL 时，才允许按名称和作者回退到本地记录。
             if (bookUrl.isBlank()) {
-                appDb.bookDao.getBook(name, author)?.let { storedBook ->
-                    inBookshelf = !storedBook.isNotShelf
-                    upBook(storedBook)
-                    return@execute
-                }
-                appDb.searchBookDao.getFirstByNameAuthor(name, author)?.toBook()?.let { book ->
-                    appDb.bookDao.getBook(book.bookUrl)?.let {
-                        inBookshelf = !it.isNotShelf
+                appDb.bookDao.getBook(name, author)
+                    ?.takeIf { originMatches(it.origin) }
+                    ?.let { storedBook ->
+                        inBookshelf = !storedBook.isNotShelf
+                        applyIncomingSearchFields(storedBook, intent)
+                        upBook(storedBook)
+                        return@execute
                     }
-                    upBook(book)
-                    return@execute
-                }
+                appDb.searchBookDao.getFirstByNameAuthor(name, author)
+                    ?.takeIf { originMatches(it.origin) }
+                    ?.toBook()?.let { book ->
+                        appDb.bookDao.getBook(book.bookUrl)
+                            ?.takeIf { it.origin == book.origin }
+                            ?.let {
+                                inBookshelf = !it.isNotShelf
+                            }
+                        applyIncomingSearchFields(book, intent)
+                        upBook(book)
+                        return@execute
+                    }
             }
 
             // 搜索记录不存在时，用点击卡片传入的数据立即建立详情对象，封面不必等待二次查询。
@@ -136,14 +155,23 @@ class BookInfoViewModel(application: Application) : BaseViewModel(application) {
                     origin = origin,
                     coverUrl = incomingCoverUrl.takeIf(String::isNotBlank),
                 ).apply {
-                    appDb.searchBookDao.getSearchBook(bookUrl)?.let { searchBook ->
-                        if (coverUrl.isNullOrBlank()) coverUrl = searchBook.coverUrl
-                        intro = searchBook.intro
-                        latestChapterTitle = searchBook.latestChapterTitle
-                        tocUrl = searchBook.tocUrl
-                        originName = searchBook.originName
-                        kind = searchBook.kind
-                    }
+                    // 先带上点击卡片传入的 SearchBook 字段（type/variable/tocUrl/
+                    // kind 等），搜索记录只补空缺且同样校验 origin，不串书。
+                    applyIncomingSearchFields(this, intent, replaceType = true)
+                    appDb.searchBookDao.getSearchBook(bookUrl)
+                        ?.takeIf { origin.isBlank() || it.origin == origin }
+                        ?.let { searchBook ->
+                            if (coverUrl.isNullOrBlank()) coverUrl = searchBook.coverUrl
+                            if (intro.isNullOrBlank()) intro = searchBook.intro
+                            if (latestChapterTitle.isNullOrBlank()) {
+                                latestChapterTitle = searchBook.latestChapterTitle
+                            }
+                            if (tocUrl.isBlank()) tocUrl = searchBook.tocUrl
+                            if (originName.isBlank()) originName = searchBook.originName
+                            if (kind.isNullOrBlank()) kind = searchBook.kind
+                            if (variable.isNullOrBlank()) variable = searchBook.variable
+                            if (type == 0) type = searchBook.type
+                        }
                     applyIncomingCover(this, bookUrl, origin, incomingCoverUrl)
                 }
                 upBook(tempBook)
@@ -172,14 +200,78 @@ class BookInfoViewModel(application: Application) : BaseViewModel(application) {
         }
     }
 
+    /**
+     * 把调用方传入的 SearchBook 字段合并到 Book：只补空缺，不覆盖库中已有值；
+     * type 只并入媒体类型位（text/image/audio/video），避免把 notShelf 等
+     * 书架状态位带进已收藏记录。临时 Book 传 replaceType=true 时整值采用。
+     * 旧调用方不传这些 extra 时全部为空/0，行为不变。
+     */
+    private fun applyIncomingSearchFields(
+        book: Book,
+        intent: Intent,
+        replaceType: Boolean = false,
+    ) {
+        val incomingType = intent.getIntExtra("type", 0)
+        if (incomingType != 0) {
+            book.type = if (replaceType) {
+                incomingType
+            } else {
+                book.type or (incomingType and
+                    (BookType.text or BookType.image or BookType.audio or BookType.video))
+            }
+        }
+        intent.getStringExtra("tocUrl")?.takeIf { it.isNotBlank() }?.let {
+            if (book.tocUrl.isBlank()) book.tocUrl = it
+        }
+        intent.getStringExtra("variable")?.takeIf { it.isNotBlank() }?.let {
+            if (book.variable.isNullOrBlank()) book.variable = it
+        }
+        intent.getStringExtra("kind")?.takeIf { it.isNotBlank() }?.let {
+            if (book.kind.isNullOrBlank()) book.kind = it
+        }
+        intent.getStringExtra("intro")?.takeIf { it.isNotBlank() }?.let {
+            if (book.intro.isNullOrBlank()) book.intro = it
+        }
+        intent.getStringExtra("latestChapterTitle")?.takeIf { it.isNotBlank() }?.let {
+            if (book.latestChapterTitle.isNullOrBlank()) book.latestChapterTitle = it
+        }
+        intent.getStringExtra("originName")?.takeIf { it.isNotBlank() }?.let {
+            if (book.originName.isBlank()) book.originName = it
+        }
+        intent.getStringExtra("wordCount")?.takeIf { it.isNotBlank() }?.let {
+            if (book.wordCount.isNullOrBlank()) book.wordCount = it
+        }
+    }
+
+    /**
+     * 详情/目录加载失败时写 detailLoadError，让等待开始播放的调用方能立刻
+     * 结束等待并展示重试；但库里有缓存目录可兜底时不写错误，直接把缓存
+     * 目录发出去，播放/阅读照常进行。
+     */
+    private fun postDetailLoadErrorIfNoCache(bookUrl: String, message: String) {
+        execute {
+            val cached = appDb.bookChapterDao.getChapterList(bookUrl)
+            if (cached.any { !it.isVolume }) {
+                chapterListData.postValue(cached)
+            } else {
+                detailLoadError.postValue(message)
+            }
+        }.onError {
+            detailLoadError.postValue(message)
+        }
+    }
+
     fun upBook(intent: Intent) {
         execute {
             val name = intent.getStringExtra("name") ?: ""
             val author = intent.getStringExtra("author") ?: ""
-            appDb.bookDao.getBook(name, author)?.let { book ->
-                inBookshelf = !book.isNotShelf
-                upBook(book)
-            }
+            val origin = intent.getStringExtra("origin") ?: ""
+            appDb.bookDao.getBook(name, author)
+                ?.takeIf { origin.isBlank() || it.origin == origin }
+                ?.let { book ->
+                    inBookshelf = !book.isNotShelf
+                    upBook(book)
+                }
         }
     }
 
@@ -352,6 +444,7 @@ class BookInfoViewModel(application: Application) : BaseViewModel(application) {
         } else {
             val bookSource = bookSource ?: let {
                 chapterListData.postValue(emptyList())
+                detailLoadError.postValue(context.getString(R.string.error_no_source))
                 context.toastOnUi(R.string.error_no_source)
                 return
             }
@@ -421,6 +514,13 @@ class BookInfoViewModel(application: Application) : BaseViewModel(application) {
                 }.onError {
                     AppLog.putReaderDebug("[TOC] loadBookInfo失败: bookUrl=${book.bookUrl}, error=${it.localizedMessage}", it)
                     context.toastOnUi(R.string.error_get_book_info)
+                    // 有缓存目录兜底时不写错误（helper 内处理），否则写
+                    // detailLoadError，等待开始播放的一方不用挂到超时。
+                    postDetailLoadErrorIfNoCache(
+                        book.bookUrl,
+                        it.localizedMessage?.takeIf(String::isNotBlank)
+                            ?: context.getString(R.string.error_get_book_info),
+                    )
                 }
         }
     }
@@ -445,10 +545,15 @@ class BookInfoViewModel(application: Application) : BaseViewModel(application) {
                 }
             }.onError {
                 context.toastOnUi("LoadTocError:${it.localizedMessage}")
+                postDetailLoadErrorIfNoCache(
+                    book.bookUrl,
+                    it.localizedMessage?.takeIf(String::isNotBlank) ?: "目录加载失败",
+                )
             }
         } else {
             val bookSource = bookSource ?: let {
                 chapterListData.postValue(emptyList())
+                detailLoadError.postValue(context.getString(R.string.error_no_source))
                 context.toastOnUi(R.string.error_no_source)
                 return
             }
@@ -467,7 +572,14 @@ class BookInfoViewModel(application: Application) : BaseViewModel(application) {
                             val chapters = partial.chapters
                             latestChapters = chapters.toList()
                             AppLog.putReaderDebug("[TOC] Flow emit: count=${chapters.size}, isComplete=${partial.isComplete}, bookUrl=${book.bookUrl}")
-                            if (chapters.isEmpty()) return@collect
+                            if (chapters.isEmpty()) {
+                                if (partial.isComplete) {
+                                    // 目录加载完成但为空是终态：写错误让等待方
+                                    // 结束等待（有缓存目录时 helper 会兜底）。
+                                    postDetailLoadErrorIfNoCache(book.bookUrl, "暂无章节目录")
+                                }
+                                return@collect
+                            }
                             val firstSize = firstEmitChapterSize
                             if (firstSize == null) {
                                 firstEmitChapterSize = chapters.size
@@ -512,6 +624,10 @@ class BookInfoViewModel(application: Application) : BaseViewModel(application) {
                         context.toastOnUi(R.string.toc_load_failed_using_cache)
                     } else {
                         chapterListData.postValue(emptyList())
+                        detailLoadError.postValue(
+                            it.localizedMessage?.takeIf(String::isNotBlank)
+                                ?: context.getString(R.string.error_get_chapter_list),
+                        )
                         AppLog.put("${context.getString(R.string.error_get_chapter_list)}\n${it.localizedMessage}", it)
                         context.toastOnUi(R.string.error_get_chapter_list)
                     }
@@ -528,15 +644,25 @@ class BookInfoViewModel(application: Application) : BaseViewModel(application) {
                             ReadBook.onChapterListUpdated(book)
                         }
                         chapterListData.postValue(it)
+                        if (it.none { chapter -> !chapter.isVolume }) {
+                            // 成功但无可用章节也是终态，写错误结束等待；
+                            // 有缓存目录时 helper 兜底不写。
+                            postDetailLoadErrorIfNoCache(book.bookUrl, "暂无章节目录")
+                        }
                     }.onError {
                         val oldChapters = appDb.bookChapterDao.getChapterList(oldBook.bookUrl)
                         if (oldChapters.isNotEmpty()) {
+                            // 有缓存目录兜底：不写 detailLoadError。
                             bookData.postValue(oldBook)
                             chapterListData.postValue(oldChapters)
                             AppLog.put("${context.getString(R.string.toc_load_failed_using_cache)}\n${it.localizedMessage}", it)
                             context.toastOnUi(R.string.toc_load_failed_using_cache)
                         } else {
                             chapterListData.postValue(emptyList())
+                            detailLoadError.postValue(
+                                it.localizedMessage?.takeIf(String::isNotBlank)
+                                    ?: context.getString(R.string.error_get_chapter_list),
+                            )
                             AppLog.put("${context.getString(R.string.error_get_chapter_list)}\n${it.localizedMessage}", it)
                             context.toastOnUi(R.string.error_get_chapter_list)
                         }
@@ -778,11 +904,17 @@ class BookInfoViewModel(application: Application) : BaseViewModel(application) {
             if (book.order == 0) {
                 book.order = appDb.bookDao.minOrder - 1
             }
-            appDb.bookDao.getBook(book.name, book.author)?.let {
-                book.durChapterIndex = it.durChapterIndex
-                book.durChapterPos = it.durChapterPos
-                book.durChapterTitle = it.durChapterTitle
-            }
+            // 进度只认同一作品（bookUrl+origin），不再按 name+author 拿
+            // 另一本书的进度覆盖；含卷内序号，保持进度口径一致。
+            appDb.bookDao.getBook(book.bookUrl)
+                ?.takeIf { book.origin.isBlank() || it.origin == book.origin }
+                ?.let {
+                    book.durChapterIndex = it.durChapterIndex
+                    book.durChapterPos = it.durChapterPos
+                    book.durChapterTitle = it.durChapterTitle
+                    book.durVolumeIndex = it.durVolumeIndex
+                    book.chapterInVolumeIndex = it.chapterInVolumeIndex
+                }
             book.save()
             if (ReadBook.book?.isSameNameAuthor(book) == true) {
                 ReadBook.book = book
@@ -842,11 +974,16 @@ class BookInfoViewModel(application: Application) : BaseViewModel(application) {
                 if (book.order == 0) {
                     book.order = appDb.bookDao.minOrder - 1
                 }
-                appDb.bookDao.getBook(book.name, book.author)?.let {
-                    book.durChapterIndex = it.durChapterIndex
-                    book.durChapterPos = it.durChapterPos
-                    book.durChapterTitle = it.durChapterTitle
-                }
+                // 同 saveBook：进度按 bookUrl+origin 查，含卷内序号。
+                appDb.bookDao.getBook(book.bookUrl)
+                    ?.takeIf { book.origin.isBlank() || it.origin == book.origin }
+                    ?.let {
+                        book.durChapterIndex = it.durChapterIndex
+                        book.durChapterPos = it.durChapterPos
+                        book.durChapterTitle = it.durChapterTitle
+                        book.durVolumeIndex = it.durVolumeIndex
+                        book.chapterInVolumeIndex = it.chapterInVolumeIndex
+                    }
                 if (ReadBook.book?.isSameNameAuthor(book) == true) {
                     ReadBook.book = book
                     ReadBook.inBookshelf = true

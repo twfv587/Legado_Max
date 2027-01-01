@@ -135,6 +135,7 @@ import kotlinx.coroutines.CoroutineScope
 import kotlinx.coroutines.Dispatchers
 import kotlinx.coroutines.delay
 import kotlinx.coroutines.launch
+import kotlinx.coroutines.withContext
 import kotlin.math.abs
 
 /**
@@ -232,6 +233,9 @@ fun BookBottomSheet(
     var detailChapters by remember(book.bookUrl) { mutableStateOf<List<BookChapter>>(emptyList()) }
     var detailError by remember(book.bookUrl) { mutableStateOf<String?>(null) }
     var detailStarted by remember(book.bookUrl) { mutableStateOf(false) }
+    // 重试计数：detailStarted 已为 true 时靠递增计数重跑 LaunchedEffect，
+    // 不能再用 false;true 同帧切换（可能被合并、effect 不重跑）。
+    var detailRetryCount by remember(book.bookUrl) { mutableIntStateOf(0) }
     // 详情封面单独成状态：Book 对象会被原地更新，只靠 detailBook 引用变化可能漏掉新封面。
     var detailCoverUrl by remember(book.bookUrl) { mutableStateOf<String?>(null) }
     var detailCoverLoadKey by remember(book.bookUrl) { mutableStateOf<String?>(null) }
@@ -253,10 +257,16 @@ fun BookBottomSheet(
             detailBook = loaded
             detailCoverUrl = loaded.getDisplayCover()
             inShelf = detailVm.inBookshelf
-            detailError = null
+            // 不在这里清 detailError：详情对象先到、目录后失败时，
+            // 后到的 bookData 不能把已写入的加载错误抹掉（pendingStart 会挂住）。
+            // 错误的清除由 initData 开始与目录到达负责。
         }
-        val chapterObserver = Observer<List<BookChapter>> { detailChapters = it }
-        val errorObserver = Observer<String?> { if (detailBook == null) detailError = it }
+        val chapterObserver = Observer<List<BookChapter>> {
+            detailChapters = it
+            if (it.isNotEmpty()) detailError = null
+        }
+        // detailBook 非空（临时对象已到）但目录失败时也要收错误，否则开始播放一直等。
+        val errorObserver = Observer<String?> { detailError = it }
         val authorObserver = Observer<BookInfoViewModel.AuthorOtherWorksState> { state ->
             when (state) {
                 is BookInfoViewModel.AuthorOtherWorksState.Success -> {
@@ -292,8 +302,9 @@ fun BookBottomSheet(
             detailVm.authorOtherWorksData.removeObserver(authorObserver)
         }
     }
-    LaunchedEffect(detailStarted) {
+    LaunchedEffect(detailStarted, detailRetryCount) {
         if (detailStarted && !isRssArticle) {
+            detailError = null
             detailVm.initData(
                 Intent().apply {
                     putExtra("name", book.name)
@@ -301,6 +312,16 @@ fun BookBottomSheet(
                     putExtra("bookUrl", book.bookUrl)
                     putExtra("origin", book.origin)
                     putExtra("coverUrl", book.coverUrl)
+                    // SearchBook 其余字段一并传给 VM：临时 Book 要带 type/variable/
+                    // tocUrl 等，否则视频类型、详情变量、目录地址在窗口内全丢。
+                    putExtra("type", book.type)
+                    putExtra("tocUrl", book.tocUrl)
+                    putExtra("variable", book.variable)
+                    putExtra("kind", book.kind)
+                    putExtra("intro", book.intro)
+                    putExtra("latestChapterTitle", book.latestChapterTitle)
+                    putExtra("originName", book.originName)
+                    putExtra("wordCount", book.wordCount)
                 },
             )
         }
@@ -385,15 +406,47 @@ fun BookBottomSheet(
         scope.launch { progress.animateTo(target, tween(320)) }
     }
 
-    // 开始阅读/播放直达正文：窗口内加载详情与目录，齐了直接进正文，
-    // 不再打开旧详情页中转。加载失败展开窗口展示错误，可重试。
+    // 视频统一走调用方 onStart（openSearchBook 注册播放列表、补视频类型、
+    // 校验书源）；把窗口内已加载的详情字段合并回 SearchBook 再交给调用方，
+    // 避免它拿着列表快照重复解析、或因 type 缺视频位被 openSearchBook 直接返回。
+    fun mergedStartBook(): SearchBook {
+        val loaded = detailBook ?: return book
+        return book.copy(
+            origin = book.origin.ifBlank { loaded.origin },
+            type = book.type or BookType.video or
+                (loaded.type and (BookType.text or BookType.image or
+                    BookType.audio or BookType.video)),
+            tocUrl = loaded.tocUrl.ifBlank { book.tocUrl },
+            variable = loaded.variable?.takeIf { it.isNotBlank() } ?: book.variable,
+            kind = loaded.kind ?: book.kind,
+            intro = loaded.intro ?: book.intro,
+            latestChapterTitle = loaded.latestChapterTitle ?: book.latestChapterTitle,
+            originName = loaded.originName.ifBlank { book.originName },
+            wordCount = loaded.wordCount ?: book.wordCount,
+            coverUrl = loaded.coverUrl ?: book.coverUrl,
+        )
+    }
+    val isVideoStart = onStart != null &&
+        ((book.type and BookType.video) != 0 || detailBook?.isVideo == true)
+
+    // 开始阅读/播放：等窗口内详情与目录齐了再走统一路径——视频走 onStart，
+    // 非视频窗口内直达正文，不再打开旧详情页中转。加载失败展开窗口展示错误，可重试。
     LaunchedEffect(pendingStart, detailBook, detailChapters, detailError) {
         if (!pendingStart) return@LaunchedEffect
         val loaded = detailBook
         when {
+            loaded != null && loaded.isWebFile -> {
+                pendingStart = false
+                readBookFromSheet(context, detailVm, loaded, detailChapters)
+                expandTo(1f)
+            }
             loaded != null && detailChapters.isNotEmpty() -> {
                 pendingStart = false
-                readBookFromSheet(context, detailVm, loaded)
+                if (isVideoStart) {
+                    onStart?.invoke(mergedStartBook())
+                } else {
+                    readBookFromSheet(context, detailVm, loaded, detailChapters)
+                }
                 onDismiss()
             }
             detailError != null -> {
@@ -407,10 +460,14 @@ fun BookBottomSheet(
     // RSS 文章不自动开始，仍停在窗口让用户选查看内容。
     LaunchedEffect(book.bookUrl, autoStart) {
         if (!autoStart || isRssArticle || pendingStart) return@LaunchedEffect
-        if ((book.type and BookType.video) != 0 && onStart != null) {
+        if ((book.type and BookType.video) != 0 && onStart != null && !detailStarted) {
+            // 详情还没开始加载：直接交调用方，不与窗口内请求重复。
             onStart.invoke(book)
             onDismiss()
         } else {
+            // 详情已在加载（或非视频）：等详情+目录齐了由 pendingStart 统一走
+            // onStart/窗口内直达，不立刻 onStart 造成重复请求竞态写库。
+            if (detailError != null) detailRetryCount++
             detailError = null
             pendingStart = true
             detailStarted = true
@@ -421,7 +478,9 @@ fun BookBottomSheet(
             delay(30_000)
             if (pendingStart) {
                 pendingStart = false
-                Toast.makeText(context, "目录加载超时，请展开重试", Toast.LENGTH_SHORT).show()
+                // 写成 detailError：展开后有重试入口，再点开始播放也会走重试计数，
+                // 而不是对着已 started 的加载再干等一个超时周期。
+                detailError = "目录加载超时，请重试"
                 expandTo(1f)
             }
         }
@@ -911,17 +970,24 @@ fun BookBottomSheet(
                                         onViewContent?.invoke(book)
                                         onDismiss()
                                     }
-                                    detailBook != null && detailChapters.isNotEmpty() -> {
-                                        readBookFromSheet(context, detailVm, detailBook!!)
+                                    isVideoStart && detailError == null && !detailStarted -> {
+                                        // 未展开、详情未加载：直接交调用方 openSearchBook。
+                                        onStart?.invoke(book)
                                         onDismiss()
                                     }
-                                    (book.type and BookType.video) != 0 && onStart != null -> {
-                                        onStart.invoke(book)
+                                    isVideoStart && detailError == null &&
+                                        detailBook != null && detailChapters.isNotEmpty() -> {
+                                        // 已展开且详情+目录齐了：仍走 onStart 注册播放列表/
+                                        // 补类型/校验源，不再窗口内直达播放器绕过调用方。
+                                        onStart?.invoke(mergedStartBook())
                                         onDismiss()
                                     }
                                     else -> {
-                                        // 小说/漫画/音频窗口内加载后直达正文，不经旧详情页。
-                                        if (detailError != null) detailStarted = false
+                                        // 详情加载中（视频/非视频都一样）：等齐了由
+                                        // pendingStart 统一处理，不立刻 onStart 重复请求；
+                                        // 已失败则递增重试计数重新加载；非视频加载后
+                                        // 窗口内直达正文，不经旧详情页。
+                                        if (detailError != null) detailRetryCount++
                                         detailError = null
                                         pendingStart = true
                                         detailStarted = true
@@ -952,8 +1018,8 @@ fun BookBottomSheet(
                                 bottomPadding = 16.dp + navBottom + statusTop,
                                 onRetry = {
                                     detailError = null
-                                    detailStarted = false
                                     detailStarted = true
+                                    detailRetryCount++
                                 },
                                 onOpenToc = {
                                     val loaded = detailBook ?: return@ExpandedDetailSections
@@ -1299,7 +1365,7 @@ private fun ExpandedDetailSections(
                 Text("正在加载详情…", color = Color.White.copy(alpha = 0.85f))
             }
         }
-        if (!error.isNullOrBlank() && detailBook == null) {
+        if (!error.isNullOrBlank() && chapters.isEmpty()) {
             DetailGlassSection(title = "加载失败") {
                 Text(
                     error,
@@ -1576,13 +1642,44 @@ private fun DownloadRangeDialog(
     )
 }
 
-private fun readBookFromSheet(context: Context, vm: BookInfoViewModel, book: Book) {
+private fun readBookFromSheet(
+    context: Context,
+    vm: BookInfoViewModel,
+    book: Book,
+    chapters: List<BookChapter> = emptyList(),
+) {
     if (book.isWebFile) {
         Toast.makeText(context, "该网络文件需要先完成下载或导入", Toast.LENGTH_SHORT).show()
         return
     }
     if (!vm.inBookshelf) book.addType(BookType.notShelf)
     vm.saveBook(book) {
+        // saveBook 会用库中同一作品的旧进度覆盖 durChapter*，定位必须在保存后做：
+        // 按当前 durChapterIndex 统一写卷内序号口径（与选章/目录页一致），
+        // 否则播放器/阅读器拿到的 durVolumeIndex/chapterInVolumeIndex 是旧值。
+        if (chapters.isNotEmpty()) {
+            val current = chapters.firstOrNull { it.index == book.durChapterIndex }
+            val target = when {
+                current != null && !current.isVolume -> current
+                current != null -> chapters
+                    .drop(chapters.indexOf(current) + 1)
+                    .firstOrNull { !it.isVolume }
+                    ?: chapters.lastOrNull { !it.isVolume }
+                else -> chapters.lastOrNull { !it.isVolume && it.index < book.durChapterIndex }
+                    ?: chapters.firstOrNull { !it.isVolume }
+            }
+            if (target != null) {
+                if (target.index != book.durChapterIndex) {
+                    book.durChapterIndex = target.index
+                    book.durChapterPos = 0
+                }
+                book.durChapterTitle = target.title
+                val (volumeIndex, inVolumeIndex) = volumeIndicesOf(chapters, target)
+                book.durVolumeIndex = volumeIndex
+                book.chapterInVolumeIndex = inVolumeIndex
+                book.save()
+            }
+        }
         vm.saveChapterList { openReaderFromSheet(context, vm, book) }
     }
 }
@@ -1658,12 +1755,27 @@ private fun volumeIndicesOf(chapters: List<BookChapter>, chapter: BookChapter): 
 }
 
 private fun openReaderFromSheet(context: Context, vm: BookInfoViewModel, book: Book) {
-    if (book.isVideo && appDb.bookChapterDao.getChapterList(book.bookUrl)
-            .none { !it.isVolume && it.url.isNotBlank() }
-    ) {
-        Toast.makeText(context, "该作品没有可播放目录章节，无法进入播放页", Toast.LENGTH_SHORT).show()
+    if (!book.isVideo) {
+        launchReaderFromSheet(context, vm, book)
         return
     }
+    // 可播放目录校验要查库：移 IO 执行，结果回主线程再提示/跳转，不堵主线程。
+    CoroutineScope(Dispatchers.IO).launch {
+        val hasPlayableChapter = appDb.bookChapterDao.getChapterList(book.bookUrl)
+            .any { !it.isVolume && it.url.isNotBlank() }
+        withContext(Dispatchers.Main) {
+            if (!hasPlayableChapter) {
+                Toast.makeText(
+                    context, "该作品没有可播放目录章节，无法进入播放页", Toast.LENGTH_SHORT,
+                ).show()
+            } else {
+                launchReaderFromSheet(context, vm, book)
+            }
+        }
+    }
+}
+
+private fun launchReaderFromSheet(context: Context, vm: BookInfoViewModel, book: Book) {
     val target = when {
         book.isAudio -> Intent(context, AudioPlayActivity::class.java)
         book.isVideo -> Intent(context, VideoPlayerActivity::class.java)
@@ -1687,6 +1799,15 @@ fun openDetailFromSheet(context: Context, book: SearchBook, autoAction: String? 
             putExtra("author", book.author)
             putExtra("bookUrl", book.bookUrl)
             putExtra("origin", book.origin)
+            putExtra("coverUrl", book.coverUrl)
+            putExtra("type", book.type)
+            putExtra("tocUrl", book.tocUrl)
+            putExtra("variable", book.variable)
+            putExtra("kind", book.kind)
+            putExtra("intro", book.intro)
+            putExtra("latestChapterTitle", book.latestChapterTitle)
+            putExtra("originName", book.originName)
+            putExtra("wordCount", book.wordCount)
             putExtra("expandFromSheet", true)
             autoAction?.let { putExtra("autoAction", it) }
         },

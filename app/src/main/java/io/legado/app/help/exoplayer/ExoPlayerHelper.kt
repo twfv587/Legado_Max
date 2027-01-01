@@ -28,7 +28,6 @@ import androidx.media3.exoplayer.offline.DownloadRequest
 import androidx.media3.exoplayer.source.ConcatenatingMediaSource2
 import androidx.media3.exoplayer.source.DefaultMediaSourceFactory
 import androidx.media3.exoplayer.source.MediaSource
-import androidx.media3.exoplayer.source.ProgressiveMediaSource
 import androidx.media3.extractor.DefaultExtractorsFactory
 import com.google.gson.reflect.TypeToken
 import io.legado.app.data.entities.Book
@@ -182,12 +181,15 @@ private fun normalizeMediaCacheUrl(url: String, normalizeHost: Boolean = false):
     // 其余 query 参数原样保留，避免不同视频/画质/变体错误共用缓存。
     val authParameters = uri.queryParameterNames.filter(::isDynamicMediaAuthParameter)
     val isHttpMedia = normalizeHost && (uri.scheme.equals("http", true) || uri.scheme.equals("https", true))
-    if (!isPornhubHls && !isHttpMedia && normalizedPath == path && authParameters.isEmpty()) {
+    // fragment 不会发给服务器，同一资源带不同 fragment 必须共用同一缓存身份
+    val hasFragment = !uri.fragment.isNullOrEmpty()
+    if (!isPornhubHls && !isHttpMedia && normalizedPath == path && authParameters.isEmpty() && !hasFragment) {
         return@runCatching url
     }
 
     val builder = uri.buildUpon()
         .encodedPath(normalizedPath)
+        .fragment(null)
         // 缓存身份不绑定 CDN authority：同一章节的同一路径媒体跨镜像域名时仍可命中。
         // 实际网络请求仍使用原始 URL；书源/书籍/章节 scope 负责隔离不同章节。
         .apply {
@@ -300,23 +302,69 @@ object ExoPlayerHelper {
             DefaultLoadControl.DEFAULT_BUFFER_FOR_PLAYBACK_MS / 10,
             DefaultLoadControl.DEFAULT_BUFFER_FOR_PLAYBACK_AFTER_REBUFFER_MS / 10,
         ).build(),
-    ).setMediaSourceFactory(progressiveMediaSourceFactory(context, resolvingDataSource)).build()
+    ).setMediaSourceFactory(progressiveMediaSourceFactory(context, createResolvingDataSource())).build()
 
-    private val resolvingDataSource: ResolvingDataSource.Factory by lazy {
-        ResolvingDataSource.Factory(cacheDataSourceFactory) {
-            var res = it
-
-            if (it.uri.toString().contains(SPLIT_TAG)) {
-                val urls = it.uri.toString().split(SPLIT_TAG)
-                val url = urls[0]
-                res = res.withUri(Uri.parse(url))
-                try {
-                    val headers: Map<String, String> = GSON.fromJson(urls[1], mapType)
-                    okhttpDataFactory.setDefaultRequestProperties(headers)
-                } catch (_: Exception) {
-                }
+    /**
+     * 清洗书源给的请求头，避免整段播放被一个坏头打挂、或把上一集的头带到别的域名：
+     * - 丢掉空名、含空白/冒号的名字，以及含 CR/LF 的值（OkHttp 建请求时会直接抛异常）；
+     * - 丢掉 Range/If-Range：分段范围由播放器按 DataSpec 自己发，书源写死的 Range
+     *   会在播放器不发 Range 时截断 MP4/分片；
+     * - 丢掉 Host/Content-Length：清单与分片/密钥常不在同一域名，写死 Host 会让
+     *   分片请求被 CDN 拒绝（403），Content-Length 对 GET 无意义且可能与实际不符。
+     * Cookie/Referer/User-Agent 等其余头原样保留，HLS 清单、分片与 EXT-X-KEY
+     * 密钥请求共用同一工厂，才能带上同一套鉴权头解密播放。
+     */
+    private fun sanitizeHeaders(headers: Map<String, String>): Map<String, String> {
+        if (headers.isEmpty()) return emptyMap()
+        val result = LinkedHashMap<String, String>()
+        headers.forEach { (rawKey, rawValue) ->
+            // Gson 反序列化出的 Map 运行时可能含 null，与声明的非空类型不符
+            val key: String? = rawKey
+            val value: String? = rawValue
+            val name = key?.trim().orEmpty()
+            if (name.isEmpty() || value.isNullOrEmpty()) return@forEach
+            if (name.any { it <= ' ' || it == ':' }) return@forEach
+            if (value.any { it == '\r' || it == '\n' }) return@forEach
+            when (name.lowercase()) {
+                "range", "if-range", "host", "content-length" -> return@forEach
             }
+            result[name] = value
+        }
+        return result
+    }
 
+    /**
+     * 每个播放器一份独立的解析数据源：请求头存在各自的 OkHttp 工厂里。
+     * 以前是全局单例工厂，两个播放器（主播放/悬浮/音频）并发时会互相覆盖
+     * Cookie/Referer，轻则 403，重则把上一源的 Cookie 发到别的域名。
+     * 缓存仍共用同一 SimpleCache 实例（同目录只允许一个）。
+     */
+    private fun createResolvingDataSource(): ResolvingDataSource.Factory {
+        val upstreamFactory = okhttpDataFactory(emptyMap())
+        val playbackCache = simpleCache(legacyCacheDir, PLAYBACK_CACHE_MAX_BYTES)
+        val cacheFactory = CacheDataSource.Factory()
+            .setCache(playbackCache)
+            .setUpstreamDataSourceFactory(upstreamFactory)
+            .setCacheReadDataSourceFactory(FileDataSource.Factory())
+            .setCacheWriteDataSinkFactory(
+                CacheDataSink.Factory()
+                    .setCache(playbackCache)
+                    .setFragmentSize(CacheDataSink.DEFAULT_FRAGMENT_SIZE),
+            )
+        return ResolvingDataSource.Factory(cacheFactory) {
+            var res = it
+            val uriString = it.uri.toString()
+            if (uriString.contains(SPLIT_TAG)) {
+                // limit=2：请求头 JSON 里万一出现分隔符也不能把 JSON 截断
+                val urls = uriString.split(SPLIT_TAG, limit = 2)
+                res = res.withUri(Uri.parse(urls[0]))
+                val headers = runCatching {
+                    val parsed: Map<String, String>? = GSON.fromJson(urls.getOrNull(1), mapType)
+                    sanitizeHeaders(parsed.orEmpty())
+                }.getOrDefault(emptyMap())
+                // 解析失败也必须清空：保留上一集的 Cookie/Referer 发给新地址是串源
+                upstreamFactory.setDefaultRequestProperties(headers)
+            }
             res
         }
     }
@@ -356,7 +404,7 @@ object ExoPlayerHelper {
             .callTimeout(0, TimeUnit.SECONDS)
         return OkHttpDataSource.Factory(clientBuilder.build())
             .setCacheControl(CacheControl.Builder().maxAge(1, TimeUnit.DAYS).build())
-            .setDefaultRequestProperties(headers)
+            .setDefaultRequestProperties(sanitizeHeaders(headers))
     }
 
     private val databaseProvider: StandaloneDatabaseProvider by lazy {
@@ -437,7 +485,10 @@ object ExoPlayerHelper {
             val iterator = cacheMap.entries.iterator()
             while (iterator.hasNext()) {
                 val entry = iterator.next()
-                if (!entry.key.startsWith(legacyCacheDir.absolutePath)) {
+                // 带分隔符比较，避免把 exoplayer2 这类同前缀的书缓存目录误当全局缓存跳过
+                if (entry.key != legacyCacheDir.absolutePath &&
+                    !entry.key.startsWith(legacyCacheDir.absolutePath + File.separator)
+                ) {
                     entry.value.release()
                     iterator.remove()
                 }
@@ -806,7 +857,6 @@ object ExoPlayerHelper {
             targetCacheDir,
             writable,
             ignoreCacheError = true,
-            freshPlaylists = true,
             cacheIdentity = cacheIdentity,
         )
     }
@@ -827,26 +877,18 @@ object ExoPlayerHelper {
         cacheDir: File,
         writable: Boolean,
         ignoreCacheError: Boolean = false,
-        freshPlaylists: Boolean = false,
         cacheIdentity: String? = null,
     ): CacheDataSource.Factory {
         val dataCache = simpleCache(cacheDir, cacheMaxBytes(cacheDir))
-        // HLS/DASH 清单可能包含短时有效的切片签名或鉴权结果。
-        // 播放每次创建独立清单缓存 key，强制重新获取最新清单；媒体分片仍使用稳定 key 复用缓存。
-        val playlistCacheSession = if (freshPlaylists) java.util.UUID.randomUUID().toString() else null
-        val cacheKeyFactory = if (playlistCacheSession == null && cacheIdentity.isNullOrBlank()) {
+        // 清单与分片都使用稳定 scoped Key：打开先读本地缓存立即播放，
+        // 最新清单由播放开始后的后台刷新更新（见 refreshPlaylistCache）。
+        val cacheKeyFactory = if (cacheIdentity.isNullOrBlank()) {
             mediaCacheKeyFactory
         } else {
             CacheKeyFactory { dataSpec ->
-                val requestUrl = dataSpec.uri.toString()
-                val sourceKey = dataSpec.key ?: requestUrl
-                val isPlaylist = mediaMimeTypeOfUrl(requestUrl) != null
-                val normalizeHost = !cacheIdentity.isNullOrBlank()
-                val normalizedKey = mediaCacheKey(sourceKey, normalizeHost)
-                // 清单与分片都使用稳定 scoped Key：打开先读本地缓存立即播放，
-                // 最新清单由播放开始后的后台刷新更新（见 refreshPlaylistCache）。
-                val cacheKey = mediaCacheKeyForIdentity(normalizedKey, cacheIdentity)
-                cacheKey
+                val sourceKey = dataSpec.key ?: dataSpec.uri.toString()
+                val normalizedKey = mediaCacheKey(sourceKey, normalizeHost = true)
+                mediaCacheKeyForIdentity(normalizedKey, cacheIdentity)
             }
         }
         val upstreamFactory = DefaultDataSource.Factory(appCtx, okhttpDataFactory(headers))
@@ -865,6 +907,10 @@ object ExoPlayerHelper {
                             .setCache(dataCache)
                             .setFragmentSize(CacheDataSink.DEFAULT_FRAGMENT_SIZE),
                     )
+                } else {
+                    // CacheDataSource.Factory 默认自带写 sink，不显式传 null
+                    // 所谓"只读缓存"仍会边播边写，必须关掉才真的只读
+                    setCacheWriteDataSinkFactory(null)
                 }
             }
     }
@@ -879,7 +925,9 @@ object ExoPlayerHelper {
         cacheDir: File,
         cacheIdentity: String?,
     ) {
-        if (mediaMimeTypeOfUrl(url) == null) return
+        val mimeType = mediaMimeTypeOfUrl(url) ?: return
+        // 本地文件清单不需要、也不能用 OkHttp 刷新
+        if (!isHttpUrl(url)) return
         val normalizeHost = !cacheIdentity.isNullOrBlank()
         val cacheKey = mediaCacheKeyForIdentity(mediaCacheKey(url, normalizeHost), cacheIdentity)
         // 同一清单的刷新只跑一份：重试播放会反复触发刷新，并发删旧缓存/写新缓存
@@ -891,14 +939,44 @@ object ExoPlayerHelper {
         try {
             runCatching {
                 val requestBuilder = okhttp3.Request.Builder().url(url)
-                headers.forEach { (key, value) -> requestBuilder.header(key, value) }
+                // 清洗后再发：写死的 Range 会只拿到清单的一部分、Accept-Encoding
+                // 会让 OkHttp 不做透明解压，拿到 gzip 字节写进缓存就把好清单冲坏了
+                sanitizeHeaders(headers).forEach { (key, value) ->
+                    if (!key.equals("Accept-Encoding", ignoreCase = true)) {
+                        requestBuilder.header(key, value)
+                    }
+                }
                 stage = "请求播放列表"
                 val bytes = okHttpClient.newCall(requestBuilder.build()).execute().use { response ->
                     if (!response.isSuccessful) return@runCatching
                     stage = "读取播放列表响应"
-                    response.body?.bytes() ?: return@runCatching
+                    val body = response.body ?: return@runCatching
+                    // 清单再大也有限；地址被误判成清单时实际可能是媒体文件，
+                    // 无上限读进内存会 OOM，超限直接放弃刷新、保留旧清单
+                    val maxBytes = 16 * 1024 * 1024
+                    if (body.contentLength() > maxBytes) return@runCatching
+                    body.byteStream().use { input ->
+                        val buffer = java.io.ByteArrayOutputStream()
+                        val chunk = ByteArray(64 * 1024)
+                        while (true) {
+                            val read = input.read(chunk)
+                            if (read < 0) break
+                            if (buffer.size() + read > maxBytes) return@runCatching
+                            buffer.write(chunk, 0, read)
+                        }
+                        buffer.toByteArray()
+                    }
                 }
                 if (bytes.isEmpty()) return@runCatching
+                // 200 也可能是登录页/错误页 HTML，校验像清单才替换，保住旧的好清单
+                val head = String(bytes, 0, minOf(bytes.size, 4096), Charsets.UTF_8)
+                    .trimStart('\uFEFF', ' ', '\t', '\r', '\n')
+                val looksLikePlaylist = when (mimeType) {
+                    MimeTypes.APPLICATION_M3U8 -> head.startsWith("#EXTM3U")
+                    MimeTypes.APPLICATION_MPD -> head.contains("<MPD")
+                    else -> head.contains("<SmoothStreamingMedia") || head.startsWith("<?xml")
+                }
+                if (!looksLikePlaylist) return@runCatching
                 stage = "获取缓存实例"
                 val cache = simpleCache(cacheDir, cacheMaxBytes(cacheDir))
                 // 缓存写入串行执行，避免不同清单的删/写互相干扰。
@@ -1018,13 +1096,21 @@ object ExoPlayerHelper {
                 },
             )
             .setCacheReadDataSourceFactory(FileDataSource.Factory())
+            // 只读嗅探：关掉默认写 sink，且不设上游，未命中直接失败、绝不联网
+            .setCacheWriteDataSinkFactory(null)
             .setFlags(CacheDataSource.FLAG_IGNORE_CACHE_ON_ERROR)
             .createDataSource()
         return runCatching {
             dataSource.open(DataSpec(url.toUri()))
             val buffer = ByteArray(PLAYLIST_SNIFF_BYTES)
-            val read = dataSource.read(buffer, 0, buffer.size)
-            if (read <= 0) null else String(buffer, 0, read)
+            // 单次 read 不保证读满，第一个分片地址可能落在首个小块之外，循环读满为止
+            var total = 0
+            while (total < buffer.size) {
+                val read = dataSource.read(buffer, total, buffer.size - total)
+                if (read <= 0) break
+                total += read
+            }
+            if (total <= 0) null else String(buffer, 0, total, Charsets.UTF_8)
         }.also {
             runCatching { dataSource.close() }
         }.getOrNull()
@@ -1122,12 +1208,15 @@ object ExoPlayerHelper {
         writable: Boolean = true,
     ): MediaSource {
         val cacheDir = book?.let(::audioBookCacheDir)
-        val dataSourceFactory = mediaPlaybackDataSourceFactory(url, headers, cacheDir, writable)
         val uris = if (url.isJsonArray()) {
             GSON.fromJsonArray<String>(url).getOrNull()?.filter { it.isNotBlank() }.orEmpty()
         } else {
             listOf(url)
         }
+        // 工厂的"是否网络地址"判断要用真实媒体地址，JSON 数组文本不是地址
+        val dataSourceFactory = mediaPlaybackDataSourceFactory(
+            uris.firstOrNull() ?: url, headers, cacheDir, writable,
+        )
         if (uris.size <= 1) {
             val singleUrl = uris.firstOrNull() ?: url
             return progressiveMediaSourceFactory(context, dataSourceFactory).createMediaSource(
@@ -1137,13 +1226,18 @@ object ExoPlayerHelper {
                     .build(),
             )
         }
-        //多段拼接同样按恒定码率 seek，否则每段都拿不到时长、播完一段进度条就回一次 0
-        val extractorsFactory = DefaultExtractorsFactory().setConstantBitrateSeekingEnabled(true)
+        // 多段拼接与单段共用同一工厂：恒定码率 seek 不丢，
+        // 且每段按自身类型建源——数组里混有 m3u8/mpd 时以前一律按渐进式文件播，必然失败
+        val mediaSourceFactory = progressiveMediaSourceFactory(context, dataSourceFactory)
         val mediaSourceBuilder = ConcatenatingMediaSource2.Builder()
         for (uri in uris) {
             mediaSourceBuilder.add(
-                ProgressiveMediaSource.Factory(dataSourceFactory, extractorsFactory)
-                    .createMediaSource(MediaItem.fromUri(uri)),
+                mediaSourceFactory.createMediaSource(
+                    MediaItem.Builder()
+                        .setUri(uri)
+                        .setMimeType(mediaMimeTypeOfUrl(uri))
+                        .build(),
+                ),
                 3000,
             )
         }

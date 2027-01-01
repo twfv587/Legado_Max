@@ -42,7 +42,6 @@ import io.legado.app.ui.video.config.SettingsDialog
 import io.legado.app.ui.video.VideoPlayerActivity
 import io.legado.app.utils.showDialogFragment
 import master.flame.danmaku.controller.DrawHandler
-import master.flame.danmaku.danmaku.loader.IllegalDataException
 import master.flame.danmaku.danmaku.loader.android.DanmakuLoaderFactory
 import master.flame.danmaku.danmaku.model.BaseDanmaku
 import master.flame.danmaku.danmaku.model.DanmakuTimer
@@ -99,6 +98,20 @@ class VideoPlayer : StandardGSYVideoPlayer {
     private var isLongPressSpeed = false
     private var autoRetryCount = 0
     private var autoRetryRunnable: Runnable? = null
+    // 重试计时不能挂在 View 上：View 脱离窗口（全屏/悬浮窗迁移）时 postDelayed 会被
+    // 压到重新挂载才执行，旧重试可能在很久之后突然触发。用主线程 Handler 计时，
+    // release 时统一取消。
+    private val autoRetryHandler by lazy { Handler(Looper.getMainLooper()) }
+    // 本次 setUp 是否由自动重试发起；手动切集/切清晰度的 setUp 应取消待执行的旧重试并重置计数，
+    // 重试自己的 setUp 不能重置，否则重试次数永远清零、无限重试。
+    private var autoRetrySetupExpected = false
+    private var tipHideRunnable: Runnable? = null
+
+    private fun cancelAutoRetry(resetCount: Boolean) {
+        autoRetryRunnable?.let { autoRetryHandler.removeCallbacks(it) }
+        autoRetryRunnable = null
+        if (resetCount) autoRetryCount = 0
+    }
 
     // 快捷设置面板
     private var settingsPanel: View? = null
@@ -123,7 +136,7 @@ class VideoPlayer : StandardGSYVideoPlayer {
 
     // 双指捏合缩放
     private var isPinching = false
-    private var transformListenerAttached = false
+    private var transformListenerView: View? = null
     private val scaleGestureDetector by lazy {
         ScaleGestureDetector(context, object : ScaleGestureDetector.SimpleOnScaleGestureListener() {
             override fun onScale(detector: ScaleGestureDetector): Boolean {
@@ -192,21 +205,26 @@ class VideoPlayer : StandardGSYVideoPlayer {
                             return true
                         }
                         // 双击快退/快进功能
-                        if (VideoPlay.doubleTapSeekEnabled && mHadPlay && mCurrentState == CURRENT_STATE_PLAYING) {
-                            val currentPosition = getCurrentPositionWhenPlaying()
-                            val seekSeconds = VideoPlay.doubleTapSeekSeconds
-
+                        val seekSeconds = VideoPlay.doubleTapSeekSeconds
+                        if (VideoPlay.doubleTapSeekEnabled && mHadPlay &&
+                            mCurrentState == CURRENT_STATE_PLAYING && seekSeconds > 0
+                        ) {
+                            val currentPosition = getCurrentPositionWhenPlaying().coerceAtLeast(0L)
                             if (e.x < screenWidth / 2) {
                                 // 左侧双击，快退
-                                val newPosition = (currentPosition - seekSeconds * 1000).coerceAtLeast(0)
+                                val newPosition = (currentPosition - seekSeconds * 1000L).coerceAtLeast(0L)
                                 seekTo(newPosition)
                                 showOverlayTip("快退${seekSeconds}秒", 1000)
                             } else {
-                                // 右侧双击，快进
+                                // 右侧双击，快进；直播/时长未知时 duration<=0，
+                                // coerceAtMost(负数) 会 seek 到负位置，直接不跳转。
                                 val duration = getDuration()
-                                val newPosition = (currentPosition + seekSeconds * 1000).coerceAtMost(duration)
-                                seekTo(newPosition)
-                                showOverlayTip("快进${seekSeconds}秒", 1000)
+                                if (duration > 0) {
+                                    val newPosition = (currentPosition + seekSeconds * 1000L)
+                                        .coerceAtMost(duration)
+                                    seekTo(newPosition)
+                                    showOverlayTip("快进${seekSeconds}秒", 1000)
+                                }
                             }
                         } else {
                             touchDoubleUp(e)
@@ -326,8 +344,13 @@ class VideoPlayer : StandardGSYVideoPlayer {
                 // 横向滑动：调节进度
                 val screenWidth = CommonUtil.getScreenWidth(context)
                 if (Math.abs(screenWidth - mDownX) > mSeekEndOffset) {
-                    mChangePosition = true
-                    mDownPosition = getCurrentPositionWhenPlaying()
+                    // 本方法每次 MOVE 都会调用，起点位置只能在手势开始时记录一次；
+                    // 每帧重置 mDownPosition 会让 seek 目标随播放进度一起漂移。
+                    // 已进入亮度/音量手势时也不中途切换成进度手势。
+                    if (!mChangePosition && !mChangeVolume && !mBrightness) {
+                        mChangePosition = true
+                        mDownPosition = getCurrentPositionWhenPlaying()
+                    }
                 } else {
                     mShowVKey = true
                 }
@@ -463,10 +486,16 @@ class VideoPlayer : StandardGSYVideoPlayer {
     }
 
     private fun setVideoSpeed(speed: Float) {
-        setSpeed(speed, true)
-        if (mDanmakuView != null && !mDanmakuView!!.isPaused) {
-            mDanmakuContext!!.setScrollSpeedFactor(VideoPlay.danmakuSpeed - (speed - 1f) / 6f)
-            mDanmakuView!!.invalidate()
+        // 倍速来自设置项/长按配置，异常值（0、负数、NaN）传给 ExoPlayer 会抛异常或静默失效。
+        if (!speed.isFinite()) return
+        val safeSpeed = speed.coerceIn(0.25f, 5f)
+        setSpeed(safeSpeed, true)
+        val danmakuView = mDanmakuView
+        if (danmakuView != null && !danmakuView.isPaused) {
+            mDanmakuContext?.setScrollSpeedFactor(
+                (VideoPlay.danmakuSpeed - (safeSpeed - 1f) / 6f).coerceAtLeast(0.1f)
+            )
+            danmakuView.invalidate()
         }
     }
 
@@ -477,9 +506,12 @@ class VideoPlayer : StandardGSYVideoPlayer {
         super.onPrepared()
         VideoPlay.onVideoPrepared()
         (CommonUtil.scanForActivity(context) as? VideoPlayerActivity)?.refreshVideoQualityInfo()
-        autoRetryRunnable?.let(::removeCallbacks)
-        autoRetryRunnable = null
-        autoRetryCount = 0
+        cancelAutoRetry(resetCount = true)
+        autoRetrySetupExpected = false
+        // 新媒体准备完成时恢复用户选定的常规倍速：底层播放器实例可能已重建，
+        // 不重设会出现界面显示 2X、实际 1X；同时清掉可能残留的长按倍速状态。
+        isLongPressSpeed = false
+        if (playSpeed != 1.0f) setVideoSpeed(playSpeed)
         // 确保切换章节后静音状态仍然生效
         // onPrepared 是播放器完全准备好之后的回调，此时 ExoPlayer 已存在，可直接设置音量
         setMute(VideoPlay.mutePlay)
@@ -509,9 +541,11 @@ class VideoPlayer : StandardGSYVideoPlayer {
 
     /** 横竖屏切换/窗口尺寸变化后渲染视图大小会变，"铺满"需要重新计算倍率 */
     private fun attachTransformLayoutListener() {
-        if (transformListenerAttached) return
         val renderView = mTextureView?.getShowView() ?: return
-        transformListenerAttached = true
+        // 渲染视图会在悬浮窗/全屏迁移后换新实例，按实例判断而不是一次性布尔标记，
+        // 否则新视图没有监听、尺寸变化后"铺满"倍率不重算。
+        if (transformListenerView === renderView) return
+        transformListenerView = renderView
         renderView.addOnLayoutChangeListener { _, _, _, _, _, _, _, _, _ ->
             applyVideoTransform()
         }
@@ -591,7 +625,8 @@ class VideoPlayer : StandardGSYVideoPlayer {
         ) {
             val remainingMs = totalTime - currentTime
             val skipMs = VideoPlay.skipOutroSeconds * 1000L
-            if (remainingMs <= skipMs) {
+            // 短视频总时长不超过片尾秒数时不能一开播就跳过整集。
+            if (currentTime > 0 && totalTime > skipMs && remainingMs <= skipMs) {
                 skipOutroTriggered = true
                 onAutoCompletion()
             }
@@ -599,9 +634,8 @@ class VideoPlayer : StandardGSYVideoPlayer {
     }
 
     override fun onAutoCompletion() { // 播放完成
-        autoRetryRunnable?.let(::removeCallbacks)
-        autoRetryRunnable = null
-        autoRetryCount = 0
+        cancelAutoRetry(resetCount = true)
+        autoRetrySetupExpected = false
         super.onAutoCompletion()
         val completionHandler = VideoPlay.onVideoCompleted
         if (completionHandler != null) {
@@ -621,7 +655,9 @@ class VideoPlayer : StandardGSYVideoPlayer {
 
     override fun onSeekComplete() {
         super.onSeekComplete()
-        val time = mProgressBar.progress * getDuration() / 100
+        // 不能用进度条百分比反推位置：进度条可能为空（NPE），且定时刷新未到时是旧位置，
+        // 弹幕会 seek 到错误时间。直接用播放器当前实际位置。
+        val time = getCurrentPositionWhenPlaying().coerceAtLeast(0L)
         // 如果已经初始化过的，直接seek到对于位置
         if (mHadPlay && mDanmakuView != null && mDanmakuView!!.isPrepared) {
             resolveDanmakuSeek(time)
@@ -632,20 +668,24 @@ class VideoPlayer : StandardGSYVideoPlayer {
     }
 
     fun showOverlayTip(message: String? = null, delay: Long = 0) {
-        tipView?.apply {
-            message?.also {
-                text = it
-                visibility = VISIBLE
-                alpha = 1f
-                if (delay > 0) {
-                    postDelayed({
-                        alpha = 0f
-                    }, delay)
-                }
-            } ?: run {
-                visibility = INVISIBLE
-                alpha = 0f
-            }
+        val tip = tipView ?: return
+        // 先取消上一次的延迟隐藏，否则旧计时器会把刚显示的新提示提前藏掉。
+        tipHideRunnable?.let { tip.removeCallbacks(it) }
+        tipHideRunnable = null
+        if (message == null) {
+            tip.visibility = INVISIBLE
+            tip.alpha = 0f
+            return
+        }
+        tip.text = message
+        tip.visibility = VISIBLE
+        tip.alpha = 1f
+        if (delay > 0) {
+            tipHideRunnable = Runnable {
+                tip.visibility = INVISIBLE
+                tip.alpha = 0f
+                tipHideRunnable = null
+            }.also { tip.postDelayed(it, delay) }
         }
     }
 
@@ -654,15 +694,25 @@ class VideoPlayer : StandardGSYVideoPlayer {
         durationMs: Long,
         playedPercent: Long,
     ) {
-        if (!usingHlsProgressDrawable) {
-            segmentedSeekDrawable = SegmentedCacheProgressDrawable(
-                context, 3f, Color.GRAY, 0xFF29B6F6.toInt(),
-                context.accentColor,
-            )
-            segmentedBottomDrawable = SegmentedCacheProgressDrawable(
-                context, 1.5f, Color.GRAY, 0xFF29B6F6.toInt(),
-                context.accentColor,
-            )
+        // 全屏切换会把 mBottomProgressBar 置空再恢复，恢复后的进度条仍是默认 Drawable；
+        // 按实际挂载的 Drawable 判断是否需要安装，不能只看 usingHlsProgressDrawable 标记。
+        val needInstall = !usingHlsProgressDrawable ||
+            (mProgressBar != null && mProgressBar.progressDrawable !== segmentedSeekDrawable) ||
+            (mBottomProgressBar != null &&
+                mBottomProgressBar.progressDrawable !== segmentedBottomDrawable)
+        if (needInstall) {
+            if (segmentedSeekDrawable == null) {
+                segmentedSeekDrawable = SegmentedCacheProgressDrawable(
+                    context, 3f, Color.GRAY, 0xFF29B6F6.toInt(),
+                    context.accentColor,
+                )
+            }
+            if (segmentedBottomDrawable == null) {
+                segmentedBottomDrawable = SegmentedCacheProgressDrawable(
+                    context, 1.5f, Color.GRAY, 0xFF29B6F6.toInt(),
+                    context.accentColor,
+                )
+            }
             val seekProgress = mProgressBar?.progress ?: 0
             val bottomProgress = mBottomProgressBar?.progress ?: 0
             mProgressBar?.progressDrawable = segmentedSeekDrawable
@@ -681,7 +731,13 @@ class VideoPlayer : StandardGSYVideoPlayer {
     }
 
     private fun restoreDefaultProgressDrawables() {
-        if (!usingHlsProgressDrawable) return
+        // 同理：底部进度条可能在 HLS 期间被置空、切回 MP4 后才恢复，
+        // 只要任一进度条还挂着分段 Drawable 就要还原。
+        val seekIsSegmented = mProgressBar?.progressDrawable != null &&
+            mProgressBar.progressDrawable === segmentedSeekDrawable
+        val bottomIsSegmented = mBottomProgressBar?.progressDrawable != null &&
+            mBottomProgressBar.progressDrawable === segmentedBottomDrawable
+        if (!usingHlsProgressDrawable && !seekIsSegmented && !bottomIsSegmented) return
         val seekProgress = mProgressBar?.progress ?: 0
         val bottomProgress = mBottomProgressBar?.progress ?: 0
         mProgressBar?.progressDrawable =
@@ -729,6 +785,15 @@ class VideoPlayer : StandardGSYVideoPlayer {
         // initView 是在父类构造期间调用的，此时子类自己的字段还没初始化，
         // 用到这些字段的装配（设置面板、全屏控件、画面变换）必须延后到视图挂载后
         post {
+            // initView 在父类构造期间执行，其中给 tipView/centerPlayButton 等字段的赋值
+            // 会被子类字段初始化器（= null）在父类构造返回后覆盖，导致提示层与中央播放
+            // 按钮之后永远是 null。这里在构造完成后重新绑定这些字段（监听器已在 initView 设置）。
+            tipView = findViewById(R.id.tip_view)
+            centerPlayButton = findViewById(R.id.center_play_button)
+            episodeList = findViewById(R.id.episode_list)
+            btnNext = findViewById(R.id.next)
+            btnPrev = findViewById(R.id.prev)
+            btnSettings = findViewById(R.id.iv_settings)
             initSettingsPanel()
             initResetScreenButton()
             // 全屏专属控件：旋转屏幕、时间电量
@@ -769,9 +834,14 @@ class VideoPlayer : StandardGSYVideoPlayer {
         // 右侧倍速/列表图标跟随 GSY 内置锁屏按钮的显隐状态，
         // 避免播放器自动收起控制层后，自定义图标仍悬浮在画面上。
         findViewById<View>(R.id.layout_bottom)?.let { bottomView ->
+            // 全局布局回调触发很频繁，缓存目标 View 且只在状态变化时赋值，
+            // 避免每次布局都 findViewById 并触发新的布局请求。
+            val railView = findViewById<View>(R.id.right_control_column)
             val syncRailVisibility = {
-                findViewById<View>(R.id.right_control_column)?.visibility =
-                    if (mIfCurrentIsFullscreen) bottomView.visibility else GONE
+                val target = if (mIfCurrentIsFullscreen) bottomView.visibility else GONE
+                if (railView != null && railView.visibility != target) {
+                    railView.visibility = target
+                }
             }
             syncRailVisibility()
             bottomView.viewTreeObserver.addOnGlobalLayoutListener {
@@ -1050,7 +1120,13 @@ class VideoPlayer : StandardGSYVideoPlayer {
                 playlistSwipeActive = false
                 playlistSwipeDirection = 0
                 isPinching = false
-                // ACTION_CANCEL 不一定会经过 touchSurfaceUp，必须在这里兜底清理提示。
+                // ACTION_CANCEL 不一定会经过 touchSurfaceUp：长按倍速必须在这里恢复，
+                // 否则临时倍速残留且 isLongPressSpeed 一直锁住后续滑动手势。
+                if (isLongPressSpeed) {
+                    isLongPressSpeed = false
+                    setVideoSpeed(playSpeed)
+                }
+                // 必须在这里兜底清理提示。
                 showOverlayTip()
             }
             MotionEvent.ACTION_UP -> {
@@ -1353,6 +1429,8 @@ class VideoPlayer : StandardGSYVideoPlayer {
 
     private fun togglePlayPauseByDoubleTap() {
         if (!mHadPlay) return
+        // 缓冲/准备/错误状态下 clickStartIcon 可能重新走起播逻辑，双击中央只做播放/暂停切换。
+        if (mCurrentState != CURRENT_STATE_PLAYING && mCurrentState != CURRENT_STATE_PAUSE) return
         clickStartIcon()
         showCenterPlayButton(mCurrentState == CURRENT_STATE_PAUSE)
     }
@@ -1367,6 +1445,13 @@ class VideoPlayer : StandardGSYVideoPlayer {
     }
 
     override fun setUp(url: String?, cacheWithPlay: Boolean, cachePath: File?, title: String?): Boolean {
+        // 手动切集/切清晰度/重新播放时，上一集待执行的自动重试必须取消，
+        // 否则它会在几秒后把新集重启到旧位置；重试自己发起的 setUp 除外。
+        if (autoRetrySetupExpected) {
+            autoRetrySetupExpected = false
+        } else {
+            cancelAutoRetry(resetCount = true)
+        }
         initDanmaku()
         val result = super.setUp(url, cacheWithPlay, cachePath, title)
         // 应用静音播放设置，根据用户配置决定是否静音
@@ -1378,9 +1463,17 @@ class VideoPlayer : StandardGSYVideoPlayer {
         val danmakuFile = VideoPlay.danmakuFile
         val danmakuStr = VideoPlay.danmakuStr
         if (danmakuFile == null && danmakuStr.isNullOrBlank()) {
+            // 新集没有弹幕时必须停掉上一集的弹幕，否则旧弹幕会继续飘在新视频上。
+            releaseDanmaku(this)
+            mParser = null
+            mDanmakuStartSeekPosition = -1L
+            mDanmakuView?.visibility = GONE
             mToggleDanmaku?.visibility = GONE
             return
         }
+        // 同一个 DanmakuView 换新弹幕前先释放旧的绘制线程/解析器，避免叠加与泄漏。
+        releaseDanmaku(this)
+        mParser = null
         mDanmakuView = findViewById<DanmakuView>(R.id.danmaku_view)?.also {
             it.visibility = VISIBLE
         }
@@ -1410,7 +1503,27 @@ class VideoPlayer : StandardGSYVideoPlayer {
                 .setCacheStuffer(SpannedCacheStuffer(), danmakuAdapter) // 设置缓存绘制填充器 图文混排使用SpannedCacheStuffer
                 .setMaximumLines(maxLinesPair) // 设置最大行数
                 .preventOverlapping(overlappingEnablePair) // 设置是否禁止重叠
-            mParser = createParser(danmakuFile, danmakuStr) // 加载弹幕资源文件
+            if (danmakuFile == null && danmakuStr != null &&
+                danmakuStr.startsWith("http", true)
+            ) {
+                // 远程弹幕是同步网络加载，setUp 在主线程调用会阻塞甚至抛
+                // NetworkOnMainThreadException；放到后台加载，回来再 prepare。
+                val requestedStr = danmakuStr
+                Thread({
+                    val parser = createParser(null, requestedStr)
+                    post {
+                        // 加载期间已切集则丢弃，避免把旧集弹幕装到新集上。
+                        if (parser != null && VideoPlay.danmakuStr == requestedStr &&
+                            mDanmakuView != null
+                        ) {
+                            mParser = parser
+                            onPrepareDanmaku(this)
+                        }
+                    }
+                }, "DanmakuLoad").start()
+            } else {
+                mParser = createParser(danmakuFile, danmakuStr) // 加载弹幕资源文件
+            }
             mDanmakuView!!.setCallback(object : DrawHandler.Callback {
                 override fun updateTimer(timer: DanmakuTimer?) {}
                 override fun drawingFinished() {}
@@ -1467,38 +1580,46 @@ class VideoPlayer : StandardGSYVideoPlayer {
      * @param stream
      * @return
      */
-    private fun createParser(danmakuFile: File?, danmakuStr: String?): BaseDanmakuParser {
+    private fun createParser(danmakuFile: File?, danmakuStr: String?): BaseDanmakuParser? {
         val loader = DanmakuLoaderFactory.create(DanmakuLoaderFactory.TAG_BILI)
         try {
             if (danmakuFile != null) {
-                loader.load(FileInputStream(danmakuFile))
+                // loader.load 同步读完输入流，必须关闭，否则每次切集泄漏一个文件句柄。
+                FileInputStream(danmakuFile).use { loader.load(it) }
             } else if (danmakuStr != null) {
                 if (danmakuStr.startsWith("http", true)) {
                     loader.load(danmakuStr)
                 } else {
-                    loader.load(danmakuStr.byteInputStream())
+                    danmakuStr.byteInputStream().use { loader.load(it) }
                 }
+            } else {
+                return null
             }
-        } catch (e: IllegalDataException) {
+        } catch (e: Exception) {
+            // 文件损坏/网络失败/格式异常都不能让播放器崩溃，无弹幕继续播放即可。
             e.printStackTrace()
+            return null
         }
+        val dataSource = loader.dataSource ?: return null
         val parser: BaseDanmakuParser = BiliDanmukuParser()
-        val dataSource = loader.dataSource
         parser.load(dataSource)
         return parser
     }
 
     private fun showEpisodeDialog() {
-        if (!mHadPlay || VideoPlay.episodes.isNullOrEmpty()) {
+        val episodes = VideoPlay.episodes
+        if (!mHadPlay || episodes.isNullOrEmpty()) {
             return
         }
         isChanging = true
         val choiceEpisodeDialog = ChoiceEpisodeDialog(mContext)
         choiceEpisodeDialog.initList(
-            VideoPlay.episodes!!,
+            episodes,
             object :
                 ChoiceEpisodeDialog.OnListItemClickListener {
                 override fun onItemClick(position: Int) {
+                    // 弹窗打开期间目录可能已切换，越界位置不能写入当前集下标。
+                    if (position !in episodes.indices) return
                     VideoPlay.chapterInVolumeIndex = position
                     VideoPlay.saveRead(0)
                     VideoPlay.startPlay(this@VideoPlayer, forcePlay = true)
@@ -1510,7 +1631,10 @@ class VideoPlayer : StandardGSYVideoPlayer {
             },
             VideoPlay.chapterInVolumeIndex,
         )
-        choiceEpisodeDialog.show()
+        // Activity 已销毁等情况下 show 会抛 BadTokenException，不能崩溃也不能把
+        // isChanging 永久留在 true（之后选集/倍速入口全被挡住）。
+        runCatching { choiceEpisodeDialog.show() }
+            .onFailure { isChanging = false }
     }
 
     private fun showSettingsDialog() {
@@ -1545,7 +1669,8 @@ class VideoPlayer : StandardGSYVideoPlayer {
                 }
             },
         )
-        choiceSpeedDialog.show()
+        runCatching { choiceSpeedDialog.show() }
+            .onFailure { isChanging = false }
     }
 
     override fun updateStartImage() {
@@ -1585,13 +1710,16 @@ class VideoPlayer : StandardGSYVideoPlayer {
         VideoPlay.saveRead()
         mSeekOnStart = VideoPlay.durChapterPos.toLong()
         if (!VideoPlay.autoRetryEnabled || autoRetryCount >= 3) return
-        autoRetryRunnable?.let(::removeCallbacks)
+        cancelAutoRetry(resetCount = false)
         autoRetryCount += 1
         val attempt = autoRetryCount
         val position = mSeekOnStart.coerceAtLeast(0L)
         autoRetryRunnable = Runnable {
+            autoRetryRunnable = null
             if (VideoPlay.autoRetryEnabled && autoRetryCount == attempt) {
                 showOverlayTip("播放失败，正在重试（$attempt/3）", 1800)
+                // 标记下一次 setUp 来自重试，避免 setUp 把重试计数清零。
+                autoRetrySetupExpected = true
                 // 全屏实例可能在重试等待期间被销毁，重试入口必须回到 Activity 持有的根播放器。
                 val activity = CommonUtil.scanForActivity(context) as? VideoPlayerActivity
                 if (activity != null) {
@@ -1601,7 +1729,7 @@ class VideoPlayer : StandardGSYVideoPlayer {
                     VideoPlay.startPlay(this, position, forcePlay = true)
                 }
             }
-        }.also { postDelayed(it, attempt * 2000L) }
+        }.also { autoRetryHandler.postDelayed(it, attempt * 2000L) }
     }
 
     /**
@@ -1633,11 +1761,31 @@ class VideoPlayer : StandardGSYVideoPlayer {
     }
 
     override fun release() {
-        autoRetryRunnable?.let(::removeCallbacks)
-        autoRetryRunnable = null
+        cancelAutoRetry(resetCount = true)
+        autoRetrySetupExpected = false
+        stopStatusTimer()
+        tipHideRunnable?.let { tipView?.removeCallbacks(it) }
+        tipHideRunnable = null
+        // 释放后同一实例可能被复用，手势/弹窗状态不能残留：
+        // isLongPressSpeed 残留会锁住滑动，isChanging 残留会挡住选集/倍速入口。
+        if (isLongPressSpeed) {
+            isLongPressSpeed = false
+            setVideoSpeed(playSpeed)
+        }
+        isPinching = false
+        isChanging = false
+        playlistSwipeCandidate = false
+        playlistSwipeActive = false
+        playlistSwipeDirection = 0
         super.release()
         releaseDanmaku(this)
-        stopStatusTimer()
+    }
+
+    override fun onAttachedToWindow() {
+        super.onAttachedToWindow()
+        // 全屏/悬浮窗迁移会 detach 再 attach，状态栏时钟/电量定时器要恢复，
+        // 否则 detach 时停掉后全屏状态栏永远不再刷新。
+        if (mIfCurrentIsFullscreen) startStatusTimer()
     }
 
     override fun onDetachedFromWindow() {
@@ -1649,7 +1797,9 @@ class VideoPlayer : StandardGSYVideoPlayer {
     /**********以下重载GSYVideoPlayer的GSYVideoViewBridge相关实现***********/
     override fun getGSYVideoManager(): ExoVideoManager = VideoPlay.videoManager.apply { initContext(context.applicationContext) }
     public override fun backFromFull(context: Context?): Boolean {
-        (CommonUtil.scanForActivity(context) as? VideoPlayerActivity)?.requestExitFullscreen()
+        val activity = CommonUtil.scanForActivity(context) as? VideoPlayerActivity
+            ?: return false
+        activity.requestExitFullscreen()
         return true
     }
     override fun releaseVideos() {

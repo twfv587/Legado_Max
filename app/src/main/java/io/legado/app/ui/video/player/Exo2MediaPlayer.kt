@@ -91,31 +91,36 @@ class Exo2MediaPlayer(context: Context) : IjkExo2MediaPlayer(context) {
     private fun restoreHlsCacheRangesFromManifest() {
         if (!currentMediaIsHls || hlsCacheScanStarted) return
         val playlist = (mInternalPlayer?.currentManifest as? HlsManifest)?.mediaPlaylist ?: return
-        val segments = playlist.segments.mapNotNull { segment ->
-            if (segment.hasGapTag || segment.durationUs <= 0L || segment.relativeStartTimeUs < 0L) {
-                return@mapNotNull null
-            }
-            // 开放式 byte-range 无法仅凭清单确认完整长度，不作完整缓存标记。
-            if (segment.byteRangeLength == C.LENGTH_UNSET.toLong() && segment.byteRangeOffset > 0L) {
-                return@mapNotNull null
-            }
-            val resolvedUrl = runCatching {
-                URI(playlist.baseUri).resolve(segment.url).toString()
-            }.getOrNull() ?: return@mapNotNull null
-            Triple(
-                resolvedUrl,
-                segment.relativeStartTimeUs / 1000L to
-                    (segment.relativeStartTimeUs + segment.durationUs) / 1000L,
-                (segment.byteRangeOffset.coerceAtLeast(0L)) to segment.byteRangeLength,
-            )
-        }
-        if (segments.isEmpty()) return
+        // 清单已拿到就标记已扫描：分片全是 gap/开放 byte-range 时 segments 为空，
+        // 若不标记，每次 onTimelineChanged 都会在主线程重扫整份清单。
         hlsCacheScanStarted = true
         val generation = hlsCacheScanGeneration
         val cacheDir = currentVideoCacheDir
         val cacheIdentity = currentVideoCacheIdentity
         Thread({
+            // 长视频清单可达上千分片，URL 解析与缓存查询都放后台，不堵主线程。
+            val segments = playlist.segments.mapNotNull { segment ->
+                if (generation != hlsCacheScanGeneration) return@mapNotNull null
+                if (segment.hasGapTag || segment.durationUs <= 0L || segment.relativeStartTimeUs < 0L) {
+                    return@mapNotNull null
+                }
+                // 开放式 byte-range 无法仅凭清单确认完整长度，不作完整缓存标记。
+                if (segment.byteRangeLength == C.LENGTH_UNSET.toLong() && segment.byteRangeOffset > 0L) {
+                    return@mapNotNull null
+                }
+                val resolvedUrl = runCatching {
+                    URI(playlist.baseUri).resolve(segment.url).toString()
+                }.getOrNull() ?: return@mapNotNull null
+                Triple(
+                    resolvedUrl,
+                    segment.relativeStartTimeUs / 1000L to
+                        (segment.relativeStartTimeUs + segment.durationUs) / 1000L,
+                    (segment.byteRangeOffset.coerceAtLeast(0L)) to segment.byteRangeLength,
+                )
+            }
             val restored = segments.mapNotNull { (url, timeRange, byteRange) ->
+                // 已切到下一条媒体就停止扫描旧清单，不再白做磁盘查询。
+                if (generation != hlsCacheScanGeneration) return@mapNotNull null
                 if (ExoPlayerHelper.isVideoSegmentFullyCached(
                         cacheDir,
                         cacheIdentity,
@@ -145,23 +150,53 @@ class Exo2MediaPlayer(context: Context) : IjkExo2MediaPlayer(context) {
      * 本地文件（FileDescriptor）用库默认数据源即可，无需缓存
      */
     override fun setDataSource(context: Context?, uri: Uri?) {
-        val dataSource = uri?.toString() ?: return
-        mDataSource = dataSource
+        setDataSourceInternal(context, uri, mHeaders ?: emptyMap())
+    }
+
+    override fun setDataSource(context: Context?, uri: Uri?, headers: MutableMap<String, String>?) {
+        // 每次切换媒体都完整替换请求头；没有传入请求头时也必须清空上一集的 Referer/Cookie。
+        // mHeaders 可能尚未初始化，不能直接 clear() 空指针；本次请求头直接传给内部实现，
+        // 不依赖 mHeaders 字段是否已建好，避免 Referer/Cookie 被静默丢掉。
+        val requestHeaders: Map<String, String> = headers?.toMap() ?: emptyMap()
+        mHeaders?.let {
+            it.clear()
+            it.putAll(requestHeaders)
+        }
+        setDataSourceInternal(context, uri, requestHeaders)
+    }
+
+    private fun setDataSourceInternal(
+        context: Context?,
+        uri: Uri?,
+        headers: Map<String, String>,
+    ) {
         mediaSourceGeneration++
-        currentVideoCacheDir = mCacheDir
-        currentVideoCacheIdentity = VideoPlay.currentVideoCacheIdentity
-        currentMediaIsHls =
-            ExoPlayerHelper.mimeTypeOfExtension(overrideExtension) == MimeTypes.APPLICATION_M3U8 ||
-                mediaMimeTypeOfUrl(dataSource) == MimeTypes.APPLICATION_M3U8
         hlsCacheScanGeneration++
         hlsCacheScanStarted = false
         synchronized(cachedHlsSegments) {
             cachedHlsSegments.clear()
         }
+        val dataSource = uri?.toString()
+        if (dataSource.isNullOrBlank()) {
+            // 传空地址必须清掉旧媒体源，否则后续 prepare 会把上一集又播出来；
+            // 同时递增 generation 让排队中的旧 prepare 失效。
+            mDataSource = null
+            mMediaSource = null
+            currentMediaIsHls = false
+            currentVideoCacheDir = null
+            currentVideoCacheIdentity = null
+            return
+        }
+        mDataSource = dataSource
+        currentVideoCacheDir = mCacheDir
+        currentVideoCacheIdentity = VideoPlay.currentVideoCacheIdentity
+        currentMediaIsHls =
+            ExoPlayerHelper.mimeTypeOfExtension(overrideExtension) == MimeTypes.APPLICATION_M3U8 ||
+                mediaMimeTypeOfUrl(dataSource) == MimeTypes.APPLICATION_M3U8
         mMediaSource = ExoPlayerHelper.createVideoMediaSource(
             context ?: mAppContext,
             dataSource,
-            mHeaders ?: emptyMap(),
+            headers,
             mCacheDir,
             ExoPlayerHelper.mimeTypeOfExtension(overrideExtension),
             // 普通直链播放写入媒体缓存，复用已缓存分片。
@@ -170,22 +205,16 @@ class Exo2MediaPlayer(context: Context) : IjkExo2MediaPlayer(context) {
         )
     }
 
-    override fun setDataSource(context: Context?, uri: Uri?, headers: MutableMap<String, String>?) {
-        // 每次切换媒体都完整替换请求头；没有传入请求头时也必须清空上一集的 Referer/Cookie。
-        mHeaders.clear()
-        headers?.let(mHeaders::putAll)
-        setDataSource(context, uri)
-    }
-
     override fun setDataSource(dataSource: String?) {
-        val url = dataSource ?: return
-        setDataSource(mAppContext, url.toUri())
+        // 空地址同样走内部清理逻辑，不保留上一条媒体源。
+        setDataSource(mAppContext, dataSource?.toUri())
     }
 
     override fun setVolume(left: Float, right: Float) {
-        storedLeftVolume = left
-        storedRightVolume = right
-        super.setVolume(left, right)
+        // NaN/越界音量传给 ExoPlayer 行为未定义，先夹到合法范围再保存与下发。
+        storedLeftVolume = if (left.isFinite()) left.coerceIn(0f, 1f) else 1f
+        storedRightVolume = if (right.isFinite()) right.coerceIn(0f, 1f) else 1f
+        super.setVolume(storedLeftVolume, storedRightVolume)
     }
 
     override fun onPlaybackStateChanged(playbackState: Int) {
@@ -240,7 +269,9 @@ class Exo2MediaPlayer(context: Context) : IjkExo2MediaPlayer(context) {
     fun getVideoQualityOptions(): List<VideoQualityOption> {
         val player = mInternalPlayer ?: return emptyList()
         val options = mutableListOf(VideoQualityOption("自动", isAuto = true))
-        val seen = mutableSetOf<String>()
+        // 同一清晰度可能有多条不同码率轨道，只保留码率最高的一条；
+        // 先 distinctBy 会留下先遇到的低码率轨道，手动选清晰度反而降画质。
+        val bestByLabel = mutableMapOf<String, Pair<Int, VideoQualityOption>>()
         player.currentTracks.groups
             .filter { it.type == C.TRACK_TYPE_VIDEO }
             .forEach { group ->
@@ -248,20 +279,19 @@ class Exo2MediaPlayer(context: Context) : IjkExo2MediaPlayer(context) {
                     val format = group.getTrackFormat(index)
                     if (format.height <= 0) continue
                     val label = if (format.height >= 2160) "4K" else "${format.height}P"
-                    val unique = "$label-${format.bitrate}"
-                    if (seen.add(unique)) {
-                        options.add(
-                            VideoQualityOption(
-                                label = label,
-                                trackGroup = group.mediaTrackGroup,
-                                trackIndex = index,
-                                selected = group.isTrackSelected(index),
-                            )
+                    val existing = bestByLabel[label]
+                    if (existing == null || format.bitrate > existing.first) {
+                        bestByLabel[label] = format.bitrate to VideoQualityOption(
+                            label = label,
+                            trackGroup = group.mediaTrackGroup,
+                            trackIndex = index,
+                            selected = group.isTrackSelected(index),
                         )
                     }
                 }
             }
-        return options.distinctBy { it.label }.sortedWith(
+        options.addAll(bestByLabel.values.map { it.second })
+        return options.sortedWith(
             compareBy<VideoQualityOption> { if (it.isAuto) Int.MAX_VALUE else it.trackGroup?.let { _ -> it.label.removeSuffix("P").toIntOrNull() ?: if (it.label == "4K") 2160 else 0 } ?: 0 }.reversed()
         ).let { list ->
             // 自动始终放在第一项，具体清晰度从高到低排列。
@@ -274,7 +304,9 @@ class Exo2MediaPlayer(context: Context) : IjkExo2MediaPlayer(context) {
         val selector = mTrackSelector as? DefaultTrackSelector ?: return
         val builder = selector.parameters.buildUpon()
             .clearOverridesOfType(C.TRACK_TYPE_VIDEO)
-        if (!option.isAuto && option.trackGroup != null && option.trackIndex >= 0) {
+        if (!option.isAuto && option.trackGroup != null &&
+            option.trackIndex in 0 until option.trackGroup.length
+        ) {
             builder.addOverride(TrackSelectionOverride(option.trackGroup, listOf(option.trackIndex)))
         }
         selector.setParameters(builder)
@@ -307,9 +339,13 @@ class Exo2MediaPlayer(context: Context) : IjkExo2MediaPlayer(context) {
     @OptIn(UnstableApi::class)
     override fun prepareAsyncInternal() {
         val generation = mediaSourceGeneration
-        Handler(Looper.myLooper()!!).post {
+        // 调用线程不一定有 Looper，Looper.myLooper()!! 会直接空指针；
+        // 播放器回调要回主线程更新 UI，统一在主线程构建。
+        Handler(Looper.getMainLooper()).post {
             // setDataSource 可能已切到下一条媒体；丢弃排队中的旧 prepare。
             if (generation != mediaSourceGeneration) return@post
+            // 未 setDataSource（或已传空地址清掉）时没有可播的媒体源，不能硬 prepare。
+            val mediaSource = mMediaSource ?: return@post
             if (mTrackSelector == null) {
                 mTrackSelector = DefaultTrackSelector(mAppContext)
             }
@@ -334,7 +370,7 @@ class Exo2MediaPlayer(context: Context) : IjkExo2MediaPlayer(context) {
                 .setPrioritizeTimeOverSizeThresholds(false)
                 .build()
             val newPlayer =
-                ExoPlayer.Builder(mAppContext, mRendererFactory).setLooper(Looper.myLooper()!!)
+                ExoPlayer.Builder(mAppContext, mRendererFactory).setLooper(Looper.getMainLooper())
                     .setTrackSelector(mTrackSelector).setLoadControl(mLoadControl)
                     .setMediaSourceFactory(
                         DefaultMediaSourceFactory(
@@ -346,6 +382,15 @@ class Exo2MediaPlayer(context: Context) : IjkExo2MediaPlayer(context) {
             if (generation != mediaSourceGeneration) {
                 newPlayer.release()
                 return@post
+            }
+            // 重复 prepare（重试/切集未走 release）时旧 ExoPlayer 必须先释放，
+            // 否则旧实例继续出声且监听/解码器泄漏，出现双路音频。
+            mInternalPlayer?.let { oldPlayer ->
+                if (oldPlayer !== newPlayer) {
+                    oldPlayer.removeListener(this@Exo2MediaPlayer)
+                    oldPlayer.removeAnalyticsListener(this@Exo2MediaPlayer)
+                    oldPlayer.release()
+                }
             }
             mInternalPlayer = newPlayer
             mInternalPlayer.addListener(this@Exo2MediaPlayer)
@@ -359,7 +404,7 @@ class Exo2MediaPlayer(context: Context) : IjkExo2MediaPlayer(context) {
                 mInternalPlayer.repeatMode = Player.REPEAT_MODE_ALL
             }
             if (mSurface != null) mInternalPlayer.setVideoSurface(mSurface)
-            mInternalPlayer.setMediaSource(mMediaSource)
+            mInternalPlayer.setMediaSource(mediaSource)
             mInternalPlayer.prepare()
             mInternalPlayer.playWhenReady = false
         }
@@ -383,6 +428,23 @@ class Exo2MediaPlayer(context: Context) : IjkExo2MediaPlayer(context) {
         } else if (timeline.getWindow(windowIndex, window).isDynamic) {
             mInternalPlayer.seekTo(windowIndex, C.TIME_UNSET)
         }
+    }
+
+    override fun release() {
+        // 让排队中的 prepare 与 HLS 缓存扫描失效，避免 release 后又建出一个播放器实例泄漏。
+        mediaSourceGeneration++
+        hlsCacheScanGeneration++
+        super.release()
+    }
+
+    override fun reset() {
+        mediaSourceGeneration++
+        hlsCacheScanGeneration++
+        currentMediaIsHls = false
+        synchronized(cachedHlsSegments) {
+            cachedHlsSegments.clear()
+        }
+        super.reset()
     }
 
     val currentWindowIndex: Int

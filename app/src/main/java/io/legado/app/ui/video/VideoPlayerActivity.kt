@@ -180,6 +180,10 @@ class VideoPlayerActivity :
     private var videoPlaylist: List<SearchBook> = emptyList()
     private var currentPlaylistIndex = -1
     private var isPreparingPlaylistItem = false
+    /** 已为当前列表长度请求过加载更多，避免滑到末尾时重复触发来源页加载。 */
+    private var playlistLoadMoreRequestedForSize = -1
+    /** keepAsTemporary 异步收尾中，拦截重复 finish() 造成重复保存/重复回调。 */
+    private var isKeepingTemporary = false
     private var isRefreshingVideoToc by mutableStateOf(false)
     private var showPlaylistBookSheet by mutableStateOf(false)
     private var selectedPlaylistBook by mutableStateOf<SearchBook?>(null)
@@ -212,12 +216,15 @@ class VideoPlayerActivity :
         }
     private val tocActivityResult = registerForActivityResult(TocActivityResult()) {
         it?.let {
-            if (it[2] as Boolean) {
-                VideoPlay.chapterInVolumeIndex = it[0] as Int
-                val durChapterPos = it[1] as Int
-                VideoPlay.durVolumeIndex = it[3] as Int
-                VideoPlay.chapterInVolumeIndex = it[4] as Int
+            if (it.size >= 5 && it[2] as? Boolean == true) {
+                val durChapterPos = (it[1] as? Int ?: 0).coerceAtLeast(0)
+                VideoPlay.durVolumeIndex = (it[3] as? Int ?: 0).coerceAtLeast(0)
                 VideoPlay.upEpisodes()
+                // 目录可能已刷新，回传索引先钳制到当前分集范围再保存/播放，
+                // 避免把越界索引写进阅读进度。
+                val episodeCount = VideoPlay.episodes.orEmpty().size
+                VideoPlay.chapterInVolumeIndex = (it[4] as? Int ?: 0)
+                    .coerceIn(0, (episodeCount - 1).coerceAtLeast(0))
                 VideoPlay.saveRead(durChapterPos)
                 if (VideoPlay.episodes.isNullOrEmpty()) {
                     binding.chapters.visibility = View.GONE
@@ -245,7 +252,12 @@ class VideoPlayerActivity :
         videoPlaylistId = intent.getStringExtra("videoPlaylistId")
         videoPlaylist = VideoPlay.getVideoPlaylist(videoPlaylistId)
         val initialBookUrl = intent.getStringExtra("bookUrl")
-        val matchedPlaylistIndex = videoPlaylist.indexOfFirst { it.bookUrl == initialBookUrl }
+        val initialOrigin = intent.getStringExtra("sourceKey")
+        // 同一 bookUrl 可能来自不同书源，必须连 origin 一起匹配，否则列表高亮/续播串作品。
+        val matchedPlaylistIndex = videoPlaylist.indexOfFirst {
+            it.bookUrl == initialBookUrl &&
+                (initialOrigin.isNullOrBlank() || it.origin == initialOrigin)
+        }
         currentPlaylistIndex = if (matchedPlaylistIndex >= 0) {
             matchedPlaylistIndex
         } else {
@@ -303,6 +315,7 @@ class VideoPlayerActivity :
         setIntent(intent)
         // CLEAR_TOP 复用已有 Activity 时 onActivityCreated 不会再跑，播放器仍由本实例持有。
         isPlayerTransferredToService = false
+        playerView.needDestroy = true
     }
 
     /**
@@ -328,6 +341,7 @@ class VideoPlayerActivity :
         }
         // 新会话由本 Activity 持有播放器，不沿用上次转交标记。
         isPlayerTransferredToService = false
+        playerView.needDestroy = true
         intent.getStringExtra("videoTitle")?.let {
             binding.titleBar.title = it
             VideoPlay.videoTitle = it
@@ -347,7 +361,9 @@ class VideoPlayerActivity :
             activePlayer,
             forcePlay = forcePlay,
         )
-        VideoPlay.saveRead()
+        // 启动时不 saveRead()：播放位置尚未就绪，此时保存会以 0/旧位置写回
+        // durChapterPos 清掉续播。进度由 onDestroy、播完停止、切集显式 saveRead(0)
+        // 等时机保存；VideoPlay.saveRead 对非显式 0 另有 guard 兜底。
         // Activity 已经处于 resumed 状态时不会再触发一次 onResume，不能留下待清除标记。
         if (inPlaceSwitch) {
             isStartingNew = false
@@ -495,7 +511,14 @@ class VideoPlayerActivity :
                     catch (e: CancellationException) { throw e } catch (_: Throwable) { book }
                 val loaded = mutableListOf<BookChapter>()
                 WebBook.getChapterListFlow(source, detailBook, runPerJs = true, isFromBookInfo = true)
-                    .collect { loaded.clear(); loaded.addAll(it.chapters) }
+                    .collect { partial ->
+                        // 分页目录可能连续发射；保留章节数最多的一份，
+                        // 避免末尾不完整发射覆盖已解析目录并被写回数据库。
+                        if (partial.chapters.size >= loaded.size) {
+                            loaded.clear()
+                            loaded.addAll(partial.chapters)
+                        }
+                    }
                 if (loaded.isEmpty()) throw IllegalStateException("获取到的目录为空")
                 loaded.forEach { chapter -> oldStableIds[chapter.url]?.let { chapter.stableId = it } }
                 appDb.bookChapterDao.delByBook(book.bookUrl)
@@ -535,6 +558,7 @@ class VideoPlayerActivity :
 
     /** 横屏以底部横向封面卡片展示列表，播放进度栏保持可见。 */
     fun showVideoPlaylistDialog() {
+        refreshVideoPlaylist()
         if (videoPlaylist.isEmpty()) {
             toastOnUi("当前没有可切换的列表作品")
             return
@@ -574,15 +598,36 @@ class VideoPlayerActivity :
 
     private fun selectEpisodeFromInfoPanel(volumeIndex: Int, episodeIndex: Int) {
         if (VideoPlay.volumes.isNotEmpty()) {
-            VideoPlay.durVolumeIndex = volumeIndex
-            VideoPlay.chapterInVolumeIndex = episodeIndex
+            VideoPlay.durVolumeIndex = volumeIndex.coerceIn(VideoPlay.volumes.indices)
             VideoPlay.upEpisodes()
-        } else {
-            VideoPlay.chapterInVolumeIndex = episodeIndex
         }
+        // 目录刷新后 UI 索引可能过期，先钳制再保存，避免越界索引落库。
+        val episodeCount = VideoPlay.episodes.orEmpty().size
+        VideoPlay.chapterInVolumeIndex = episodeIndex
+            .coerceIn(0, (episodeCount - 1).coerceAtLeast(0))
         VideoPlay.saveRead(0)
         VideoPlay.startPlay(playerView, forcePlay = true)
         renderInfoPanel()
+        upView()
+    }
+
+    /**
+     * 来源页加载更多后会把新作品合并进 VideoPlay 的列表（新 List 实例），
+     * Activity 持有的快照不会自动更新，切集/打开列表前先同步一次。
+     */
+    private fun refreshVideoPlaylist() {
+        val latest = VideoPlay.getVideoPlaylist(videoPlaylistId)
+        if (latest.isNotEmpty() && latest !== videoPlaylist) {
+            videoPlaylist = latest
+            if (currentPlaylistIndex !in videoPlaylist.indices) {
+                val currentBook = VideoPlay.book
+                val matched = videoPlaylist.indexOfFirst {
+                    currentBook != null && it.bookUrl == currentBook.bookUrl &&
+                        it.origin == currentBook.origin
+                }
+                if (matched >= 0) currentPlaylistIndex = matched
+            }
+        }
     }
 
     private fun selectPlaylistItem(
@@ -591,6 +636,7 @@ class VideoPlayerActivity :
         activePlayer: VideoPlayer = playerView,
     ) {
         if (isPreparingPlaylistItem) return
+        refreshVideoPlaylist()
         val item = videoPlaylist.getOrNull(index) ?: return
         if (index == currentPlaylistIndex) {
             renderInfoPanel()
@@ -608,6 +654,7 @@ class VideoPlayerActivity :
             (existingBook.type and BookType.notShelf) == 0
         val targetBook = existingBook ?: item.toBook()
         targetBook.origin = item.origin
+        targetBook.type = targetBook.type or BookType.video
         val cachedChapters = appDb.bookChapterDao.getChapterList(item.bookUrl)
         if (cachedChapters.any { !it.isVolume && it.url.isNotBlank() }) {
             if (existingBook == null) {
@@ -691,6 +738,11 @@ class VideoPlayerActivity :
         forcePlay: Boolean = false,
         activePlayer: VideoPlayer = playerView,
     ) {
+        // 切换作品前先保存当前作品进度；startNewSession/initSource 会覆盖全局进度状态，
+        // 不保存则手动切走的作品续播位置丢失（播完自动切换时与退出保存口径一致）。
+        if (VideoPlay.book?.bookUrl != book.bookUrl || VideoPlay.book?.origin != book.origin) {
+            VideoPlay.saveRead()
+        }
         currentPlaylistIndex = index
         VideoPlay.updateVideoPlaylistIndex(videoPlaylistId, index)
         intent.putExtra("sourceKey", book.origin)
@@ -707,7 +759,9 @@ class VideoPlayerActivity :
         introTextView.text = ""
         // 复用已创建的简介 TextView 时，通知 showBookIntro 重新挂载到容器。
         initIntroView = false
-        startNewSession(inPlaceSwitch = true, forcePlay = forcePlay, activePlayer = playerView)
+        startNewSession(inPlaceSwitch = true, forcePlay = forcePlay, activePlayer = activePlayer)
+        // initSource 失败时 startNewSession 已 finish()，不要再对正在销毁的页面装配详情。
+        if (isFinishing) return
         val newBook = VideoPlay.book ?: return
         binding.titleBar.title = newBook.name
         binding.data.visible()
@@ -735,12 +789,22 @@ class VideoPlayerActivity :
     ) {
         if (offset == 0 || isPreparingPlaylistItem) return
         if (moveToAdjacentEpisode(offset, forcePlay, activePlayer)) return
+        refreshVideoPlaylist()
         if (currentPlaylistIndex !in videoPlaylist.indices) {
             toastOnUi(if (offset > 0) "已到目录末尾" else "已到目录开头")
             return
         }
         val target = currentPlaylistIndex + offset
         if (target !in videoPlaylist.indices) {
+            // 向后越界时先请来源页加载下一页；新作品合并后再次滑动即可继续，
+            // 同一列表长度只请求一次，避免重复触发加载。
+            if (offset > 0 && playlistLoadMoreRequestedForSize != videoPlaylist.size &&
+                VideoPlay.requestVideoPlaylistLoadMore(videoPlaylistId)
+            ) {
+                playlistLoadMoreRequestedForSize = videoPlaylist.size
+                toastOnUi("正在加载更多视频…")
+                return
+            }
             toastOnUi(if (offset > 0) "已经是列表最后一个视频" else "已经是列表第一个视频")
             return
         }
@@ -773,6 +837,7 @@ class VideoPlayerActivity :
             VideoPlay.saveRead(0)
             VideoPlay.startPlay(activePlayer, forcePlay = forcePlay)
             renderInfoPanel()
+            upView()
             return true
         }
         if (VideoPlay.volumes.isEmpty()) return false
@@ -826,6 +891,11 @@ class VideoPlayerActivity :
     }
 
     private fun showVideoQualityDialog() {
+        // 解析在途时内部轨道仍是上一集的，切换会递增 generation 使新集解析失效。
+        if (VideoPlay.isPlaybackLoading) {
+            toastOnUi("正在加载视频，请稍后再切换清晰度")
+            return
+        }
         val options = VideoPlay.getVideoQualityOptions()
         if (options.isEmpty()) {
             toastOnUi("暂未获取到视频清晰度信息")
@@ -838,9 +908,10 @@ class VideoPlayerActivity :
             .setTitle("选择分辨率")
             .setItems(labels) { _, which ->
                 val selected = options[which]
-                VideoPlay.selectVideoQuality(playerView, selected)
+                if (VideoPlay.selectVideoQuality(playerView, selected)) {
+                    toastOnUi("已切换至${selected.label}")
+                }
                 renderInfoPanel()
-                toastOnUi("已切换至${selected.label}")
             }
             .show()
     }
@@ -1139,6 +1210,9 @@ class VideoPlayerActivity :
 
     private fun scrollToDurChapter(recyclerView: RecyclerView, index: Int) {
         recyclerView.postDelayed({
+            // 目录刷新/切卷后索引可能超出当前 adapter 范围，越界滚动直接跳过。
+            val itemCount = recyclerView.adapter?.itemCount ?: 0
+            if (index !in 0 until itemCount) return@postDelayed
             val layoutManager = recyclerView.layoutManager as? LinearLayoutManager
             layoutManager?.run {
                 val smoothScroller = object : LinearSmoothScroller(this@VideoPlayerActivity) {
@@ -1253,8 +1327,10 @@ class VideoPlayerActivity :
         } else {
             requestedOrientation = orientation
             supportActionBar?.show()
+            // data 区在订阅源/直链时同样承载快捷按钮，退出全屏必须恢复；
+            // 只有书籍详情面板依赖 book 是否存在。
+            binding.data.visible()
             if (VideoPlay.book != null) {
-                binding.data.visible()
                 binding.infoPanelHost.visible()
             }
             // 快捷跳转和书籍详情无关，订阅源/直链播放退出全屏后同样要恢复
@@ -1296,7 +1372,7 @@ class VideoPlayerActivity :
 
     /** 播放器错误重试统一从 Activity 持有的普通播放器根实例发起。 */
     fun retryPlayback(position: Long) {
-        if (isFinishing) return
+        if (isFinishing || isDestroyed) return
         VideoPlay.stopLoading()
         VideoPlay.startPlay(playerView, position, forcePlay = true)
     }
@@ -1350,6 +1426,7 @@ class VideoPlayerActivity :
             override fun onPrepared(url: String?, vararg objects: Any?) {
                 super.onPrepared(url, *objects)
                 playerView.post {
+                    if (isFinishing || isDestroyed) return@post
                     val player = playerView
                     if (VideoPlay.lockCurScreen && !player.getLockCurScreen()) {
                         player.lockTouchLogic()
@@ -1373,6 +1450,8 @@ class VideoPlayerActivity :
                             toggleFullScreen()
                             return@post
                         }
+                        // 尚未完成布局时 parentWidth 为 0，算出的高度 0 会把播放器压没。
+                        if (parentWidth <= 0) return@post
                         val height = (parentWidth * aspectRatio).toInt()
                         val displayMetrics = resources.displayMetrics
                         val screenHeight = displayMetrics.heightPixels
@@ -1495,7 +1574,9 @@ class VideoPlayerActivity :
                 val intent = Intent(Intent.ACTION_VIEW).apply {
                     setDataAndType(url.toUri(), "video/*")
                 }
-                startActivity(intent)
+                // 设备上没有可处理 video/* 的应用时 startActivity 会抛 ActivityNotFoundException。
+                runCatching { startActivity(intent) }
+                    .onFailure { toastOnUi("未找到可用的外部播放器") }
             }
             R.id.menu_edit_source -> VideoPlay.source?.let { s ->
                 when (s) {
@@ -1536,6 +1617,12 @@ class VideoPlayerActivity :
     }
 
     internal fun startFloatingWindow() {
+        // 正文解析在途时转交悬浮窗，解析完成会把新媒体 setUp 到已销毁 Activity 的播放器上，
+        // 悬浮窗拿不到画面；等加载完成后再转交。
+        if (VideoPlay.isPlaybackLoading) {
+            toastOnUi("正在加载视频，请稍后再打开悬浮窗")
+            return
+        }
         if (Build.VERSION.SDK_INT >= Build.VERSION_CODES.M && !Settings.canDrawOverlays(this)) {
             toastOnUi("请先允许悬浮窗权限")
             runCatching { startActivity(Intent(Settings.ACTION_MANAGE_OVERLAY_PERMISSION, Uri.parse("package:$packageName"))) }
@@ -1595,6 +1682,8 @@ class VideoPlayerActivity :
             super.finish()
             return
         }
+        // keepAsTemporary 异步收尾期间重复按返回，不能重复保存/重复 END_READ 回调。
+        if (isKeepingTemporary) return
         val book = VideoPlay.book ?: return super.finish()
         if (VideoPlay.inBookshelf) {
             callBackBookEnd()
@@ -1602,6 +1691,7 @@ class VideoPlayerActivity :
         }
         if (!AppConfig.showAddToShelfAlert) {
             callBackBookEnd()
+            isKeepingTemporary = true
             viewModel.keepAsTemporary {
                 super.finish()
             }
@@ -1613,10 +1703,13 @@ class VideoPlayerActivity :
                     VideoPlay.book?.save()
                     VideoPlay.inBookshelf = true
                     setResult(RESULT_OK)
+                    // 加入书架同样是阅读结束，与其他退出路径一致地回调 END_READ。
+                    callBackBookEnd()
                     super.finish()
                 }
                 noButton {
                     callBackBookEnd()
+                    isKeepingTemporary = true
                     viewModel.keepAsTemporary {
                         super.finish()
                     }
@@ -1626,7 +1719,7 @@ class VideoPlayerActivity :
     }
 
     private fun callBackBookEnd() {
-        SourceCallBack.callBackBook(SourceCallBack.END_READ, VideoPlay.source as BookSource?, VideoPlay.book, VideoPlay.chapter)
+        SourceCallBack.callBackBook(SourceCallBack.END_READ, VideoPlay.source as? BookSource, VideoPlay.book, VideoPlay.chapter)
     }
 
     override fun updateFavorite(title: String?, group: String?) {
@@ -1661,13 +1754,10 @@ class VideoPlayerActivity :
         if (VideoPlay.backgroundAudioEnabled && !isFinishing && !isChangingConfigurations) {
             // 后台播放不转交播放器：播放器仍由 Activity 持有继续播放，
             // 服务只提供前台通知保活，避免接管时崩溃。
-            try {
-            VideoPlay.savePlayState(playerView)
-        } catch (error: Throwable) {
-            AppLog.put("悬浮窗保存播放状态失败", error, true)
-            toastOnUi("启动悬浮窗失败")
-            return
-        }
+            // 保存状态失败不应中断 onPause：否则既不暂停也不启动保活服务，
+            // 视频会在无通知的情况下继续播放。记录日志后继续尝试启动服务。
+            runCatching { VideoPlay.savePlayState(playerView) }
+                .onFailure { AppLog.put("后台播放保存播放状态失败", it, true) }
             val serviceIntent = Intent(this, VideoPlayService::class.java).apply {
                 putExtra("isNew", false)
                 putExtra("backgroundOnly", true)
@@ -1720,13 +1810,18 @@ class VideoPlayerActivity :
             glideImageGetter.clear()
         }
         if (!isFinishingDueToReplacement) {
-            // 仅跳过操作 VideoPlay 单例的方法（会影响新实例的播放器）
             VideoPlay.saveRead()
-            VideoPlay.stopLoading()
+            if (!isPlayerTransferredToService) {
+                // 已转交悬浮窗/后台服务时不能 stopLoading：它会递增 generation 并取消
+                // loadScope，杀掉服务侧正在进行的解析/清单刷新。定时关闭同理保留给服务会话。
+                VideoPlay.stopLoading()
+                VideoPlay.cancelSleepTimer()
+            }
         }
-        // 以下操作的是本实例自己的资源，被替换时也必须执行，否则媒体播放器资源泄漏
         val cacheBookSnapshot = VideoPlay.book?.copy()
-        if (!isPlayerTransferredToService) {
+        // 媒体管理器是 VideoPlay 单例共享的：被新实例替换时旧实例销毁可能晚于新会话
+        // setUp，此时 release 会杀掉新视频；旧媒体已由新会话 stopPlayback 释放。
+        if (!isPlayerTransferredToService && !isFinishingDueToReplacement) {
             playerView.getCurrentPlayer().release()
         }
         // 播放器释放后再刷新清单，确保本次播放写入的媒体缓存已可被缓存管理识别。
