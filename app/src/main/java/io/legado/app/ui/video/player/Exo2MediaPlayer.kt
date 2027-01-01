@@ -363,8 +363,8 @@ class Exo2MediaPlayer(context: Context) : IjkExo2MediaPlayer(context) {
                 .setBufferDurationsMs(
                     60_000,
                     if (VideoPlay.aggressiveBufferEnabled) Int.MAX_VALUE else 300_000,
-                    3_000,
-                    10_000,
+                    1_500,
+                    5_000,
                 )
                 // 保留 ExoPlayer 字节阈值，限制内存占用；激进模式只取消 300 秒时间上限。
                 .setPrioritizeTimeOverSizeThresholds(false)

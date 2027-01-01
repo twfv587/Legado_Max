@@ -1004,7 +1004,7 @@ object VideoPlay : CoroutineScope by MainScope() {
                         .getHeaderMapWithCookie()
                 }.getOrDefault(emptyMap())
                 if (!isCurrentPlaybackRequest(requestId)) return@async
-                playVideo(player, book, cachedUrl, chapter, requestedStartPosition, cachedHeaders, shouldAutoPlay, requestId, startPlayAt)
+                playVideo(player, book, cachedUrl, chapter, requestedStartPosition, cachedHeaders, shouldAutoPlay, requestId, startPlayAt, refreshPlaylist = false)
             }.onError {
                 finishPlaybackRequest(requestId)
                 if (isCurrentPlaybackRequest(requestId)) {
@@ -1013,8 +1013,8 @@ object VideoPlay : CoroutineScope by MainScope() {
                 }
             }
             // 后台重解析：只更新章节资源地址记录，不切换正在播的地址。
-            val bgChapter = chapter
-            val bgBook = book
+            val bgChapter = chapter.copy()
+            val bgBook = book.copy()
             Coroutine.async(loadScope, IO) {
                 val t0 = System.currentTimeMillis()
                 runCatching {
@@ -1025,6 +1025,15 @@ object VideoPlay : CoroutineScope by MainScope() {
                         val freshUrl = AnalyzeUrl(fresh, source = bookSource, ruleData = bgBook, chapter = bgChapter).url
                         if (freshUrl.isAbsUrl() && freshUrl != cachedUrl) {
                             appDb.bookChapterDao.upResourceUrl(bgChapter.bookUrl, bgChapter.url, freshUrl)
+                            val freshHeaders = runCatching {
+                                AnalyzeUrl(fresh, source = bookSource, ruleData = bgBook, chapter = bgChapter)
+                                    .getHeaderMapWithCookie()
+                            }.getOrDefault(emptyMap())
+                            ExoPlayerHelper.refreshPlaylistCache(
+                                freshUrl, freshHeaders,
+                                ExoPlayerHelper.videoBookCacheDir(bgBook),
+                                videoCacheIdentity(bgBook, bgChapter),
+                            )
                         }
                     }
                 }
@@ -1292,6 +1301,7 @@ object VideoPlay : CoroutineScope by MainScope() {
         shouldAutoPlay: Boolean,
         requestId: Long,
         startPlayAt: Long = System.currentTimeMillis(),
+        refreshPlaylist: Boolean = true,
     ) {
         // 清单刷新后台异步：先 setUp 起播，刷新与播放并行，签名过期靠刷新后的
         // 新清单供后续分片/下次打开，不再串行阻塞首帧。
@@ -1327,10 +1337,12 @@ object VideoPlay : CoroutineScope by MainScope() {
             startPlayLogicAfterSetup(activePlayer, requestId)
         }
         }
-        Coroutine.async(loadScope, IO) {
-            val t0 = System.currentTimeMillis()
-            runCatching { ExoPlayerHelper.refreshPlaylistCache(playUrl, headers, cacheDir, identityForRefresh) }
-            AppLog.putDebug("[播放启动] 清单后台刷新=${System.currentTimeMillis() - t0}ms")
+        if (refreshPlaylist && isCurrentPlaybackRequest(requestId)) {
+            Coroutine.async(loadScope, IO) {
+                val t0 = System.currentTimeMillis()
+                runCatching { ExoPlayerHelper.refreshPlaylistCache(playUrl, headers, cacheDir, identityForRefresh) }
+                AppLog.putDebug("[播放启动] 清单后台刷新=${System.currentTimeMillis() - t0}ms")
+            }
         }
     }
 
