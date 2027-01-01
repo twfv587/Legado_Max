@@ -381,7 +381,7 @@ class VideoPlayerActivity :
         }
         val needPrepare = intent.getBooleanExtra("prepareInPlayer", false) &&
             VideoPlay.book != null && !VideoPlay.singleUrl &&
-            VideoPlay.toc.none { !it.isVolume && it.url.isNotBlank() }
+            VideoPlay.toc.orEmpty().none { !it.isVolume && it.url.isNotBlank() }
         if (needPrepare) {
             prepareInPlayer(activePlayer, forcePlay)
         } else {
@@ -1932,7 +1932,7 @@ class VideoPlayerActivity :
         prepareInPlayerJob?.cancel()
         if (!isFinishingDueToReplacement) {
             // 页内 prepare 未完成且目录为空时不 saveRead，避免清掉续播标题/位置。
-            if (!(isPreparingInPlayer && VideoPlay.toc.isEmpty())) {
+            if (!(isPreparingInPlayer && VideoPlay.toc.isNullOrEmpty())) {
                 VideoPlay.saveRead()
             }
             if (!isPlayerTransferredToService) {
