@@ -895,48 +895,66 @@ object ExoPlayerHelper {
         cacheIdentity: String?,
     ) {
         if (mediaMimeTypeOfUrl(url) == null) return
+        val normalizeHost = !cacheIdentity.isNullOrBlank()
+        val cacheKey = mediaCacheKeyForIdentity(mediaCacheKey(url, normalizeHost), cacheIdentity)
+        // 同一清单的刷新只跑一份：重试播放会反复触发刷新，并发删旧缓存/写新缓存
+        // 互相踩踏，写入器关闭提交时文件已被另一份刷新移除而空指针。
+        synchronized(playlistRefreshLock) {
+            if (!playlistRefreshInFlight.add(cacheKey)) return
+        }
         var stage = "构建 HTTP 请求"
-        runCatching {
-            val requestBuilder = okhttp3.Request.Builder().url(url)
-            headers.forEach { (key, value) -> requestBuilder.header(key, value) }
-            stage = "请求播放列表"
-            val bytes = okHttpClient.newCall(requestBuilder.build()).execute().use { response ->
-                if (!response.isSuccessful) {
-                    AppLog.put("[播放列表缓存刷新] HTTP失败：code=${response.code}, host=${response.request.url.host}")
-                    return@runCatching
+        try {
+            runCatching {
+                val requestBuilder = okhttp3.Request.Builder().url(url)
+                headers.forEach { (key, value) -> requestBuilder.header(key, value) }
+                stage = "请求播放列表"
+                val bytes = okHttpClient.newCall(requestBuilder.build()).execute().use { response ->
+                    if (!response.isSuccessful) return@runCatching
+                    stage = "读取播放列表响应"
+                    response.body?.bytes() ?: return@runCatching
                 }
-                stage = "读取播放列表响应"
-                response.body?.bytes() ?: return@runCatching
+                if (bytes.isEmpty()) return@runCatching
+                stage = "获取缓存实例"
+                val cache = simpleCache(cacheDir, cacheMaxBytes(cacheDir))
+                // 缓存写入串行执行，避免不同清单的删/写互相干扰。
+                synchronized(playlistRefreshLock) {
+                    stage = "删除旧播放列表缓存"
+                    cache.removeResource(cacheKey)
+                    stage = "创建缓存写入器"
+                    val sink = CacheDataSink.Factory()
+                        .setCache(cache)
+                        .setFragmentSize(CacheDataSink.DEFAULT_FRAGMENT_SIZE)
+                        .createDataSink()
+                    var opened = false
+                    try {
+                        stage = "打开缓存写入器"
+                        sink.open(
+                            DataSpec.Builder().setUri(url).setKey(cacheKey)
+                                .setLength(bytes.size.toLong()).build()
+                        )
+                        opened = true
+                        stage = "写入播放列表缓存"
+                        sink.write(bytes, 0, bytes.size)
+                        stage = "关闭缓存写入器"
+                        sink.close()
+                        opened = false
+                    } finally {
+                        // 打开/写入失败时静默关闭清理，不让关闭异常盖掉原始失败阶段。
+                        if (opened) runCatching { sink.close() }
+                    }
+                }
+            }.onFailure { error ->
+                // 后台刷新失败只记日志，不弹 Toast 打扰播放。
+                AppLog.put("后台刷新播放列表缓存失败（阶段：$stage）", error)
             }
-            if (bytes.isEmpty()) {
-                AppLog.put("[播放列表缓存刷新] 响应为空：host=${Uri.parse(url).host}")
-                return@runCatching
-            }
-            stage = "获取缓存实例"
-            val cache = simpleCache(cacheDir, cacheMaxBytes(cacheDir))
-            val normalizeHost = !cacheIdentity.isNullOrBlank()
-            val cacheKey = mediaCacheKeyForIdentity(mediaCacheKey(url, normalizeHost), cacheIdentity)
-            stage = "删除旧播放列表缓存"
-            cache.removeResource(cacheKey)
-            stage = "创建缓存写入器"
-            val sink = CacheDataSink.Factory()
-                .setCache(cache)
-                .setFragmentSize(CacheDataSink.DEFAULT_FRAGMENT_SIZE)
-                .createDataSink()
-            try {
-                stage = "打开缓存写入器"
-                sink.open(DataSpec.Builder().setUri(url).setKey(cacheKey).setLength(bytes.size.toLong()).build())
-                stage = "写入播放列表缓存"
-                sink.write(bytes, 0, bytes.size)
-            } finally {
-                stage = "关闭缓存写入器"
-                sink.close()
-            }
-            AppLog.put("[播放列表缓存刷新] 完成：bytes=${bytes.size}, host=${Uri.parse(url).host}")
-        }.onFailure { error ->
-            AppLog.put("后台刷新播放列表缓存失败（阶段：$stage）", error, true)
+        } finally {
+            synchronized(playlistRefreshLock) { playlistRefreshInFlight.remove(cacheKey) }
         }
     }
+
+    /** 播放列表缓存刷新去重与写入串行锁 */
+    private val playlistRefreshLock = Any()
+    private val playlistRefreshInFlight = mutableSetOf<String>()
 
     /**
      * 缓存目录对应的容量上限：旧全局播放缓存沿用历史的 100MB，视频 4GB，音频 2GB

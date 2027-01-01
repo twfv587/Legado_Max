@@ -36,7 +36,6 @@ import com.shuyu.gsyvideoplayer.utils.CommonUtil
 import com.shuyu.gsyvideoplayer.video.StandardGSYVideoPlayer
 import com.shuyu.gsyvideoplayer.video.base.GSYVideoPlayer
 import io.legado.app.R
-import io.legado.app.constant.AppLog
 import io.legado.app.lib.theme.accentColor
 import io.legado.app.model.VideoPlay
 import io.legado.app.ui.video.config.SettingsDialog
@@ -1580,12 +1579,6 @@ class VideoPlayer : StandardGSYVideoPlayer {
     }
 
     override fun onError(what: Int, extra: Int) {
-        if (VideoPlay.singleUrl) {
-            AppLog.putDebug(
-                "[视频播放诊断] GSY播放器错误：what=$what, extra=$extra, " +
-                    "positionMs=${currentPositionWhenPlaying}"
-            )
-        }
         super.onError(what, extra)
         VideoPlay.onVideoPlaybackError()
         (CommonUtil.scanForActivity(context) as? VideoPlayerActivity)?.refreshVideoQualityInfo()

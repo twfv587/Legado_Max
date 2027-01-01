@@ -234,7 +234,6 @@ class VideoPlayerActivity :
 
     @OptIn(UnstableApi::class)
     override fun onActivityCreated(savedInstanceState: Bundle?) {
-        AppLog.putDebug("[视频播放诊断] VideoPlayerActivity onCreate：hasVideoUrl=${!intent.getStringExtra("videoUrl").isNullOrBlank()}, hasVideoTitle=${!intent.getStringExtra("videoTitle").isNullOrBlank()}, isNew=${intent.getBooleanExtra("isNew", true)}")
         // 改用 standard 启动模式后，新实例创建时自动 finish 旧实例，
         // 避免返回栈中出现多个 VideoPlayerActivity
         currentInstance?.get()?.let { old ->
@@ -339,13 +338,10 @@ class VideoPlayerActivity :
         val record = intent.getStringExtra("record")
         VideoPlay.inBookshelf = intent.getBooleanExtra("inBookshelf", true)
         val sourceReady = VideoPlay.initSource(sourceKey, sourceType, bookUrl, record)
-        AppLog.putDebug("[视频播放诊断] 播放会话初始化：singleUrl=${VideoPlay.singleUrl}, hasUrl=${!VideoPlay.videoUrl.isNullOrBlank()}, sourceReady=$sourceReady")
         if (!sourceReady) {
-            AppLog.putDebug("[视频播放诊断] initSource 返回 false，播放器将 finish")
             finish()
             return
         }
-        AppLog.putDebug("[视频播放诊断] initSource 通过，调用 VideoPlay.startPlay")
         // 普通直链续播位置由 VideoPlay.startPlay 从 CacheManager 读取，不再走 intent 传递。
         VideoPlay.startPlay(
             activePlayer,
@@ -1590,11 +1586,6 @@ class VideoPlayerActivity :
     }
 
     override fun finish() {
-        AppLog.putDebug(
-            "[视频播放诊断] VideoPlayerActivity.finish：replaced=$isFinishingDueToReplacement, " +
-                "hasBook=${VideoPlay.book != null}, isFinishing=$isFinishing, " +
-                "caller=${Throwable().stackTrace.drop(1).take(4).joinToString(" <- ") { it.methodName }}"
-        )
         if (isPlayerTransferredToService) {
             super.finish()
             return
@@ -1717,7 +1708,6 @@ class VideoPlayerActivity :
     }
 
     override fun onDestroy() {
-        AppLog.putDebug("[视频播放诊断] VideoPlayerActivity.onDestroy：finishing=$isFinishing, changingConfig=$isChangingConfigurations, transferredToService=$isPlayerTransferredToService")
         playerView.getCurrentPlayer().onPlaylistSwipe = null
         playerView.onPlaylistSwipe = null
         destroyWeb()

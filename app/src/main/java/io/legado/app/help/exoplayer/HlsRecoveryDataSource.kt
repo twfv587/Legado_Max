@@ -1,16 +1,12 @@
 package io.legado.app.help.exoplayer
 
 import android.net.Uri
-import android.util.Base64
 import androidx.media3.datasource.DataSpec
 import androidx.media3.datasource.DataSource
-import androidx.media3.datasource.HttpDataSource
 import androidx.media3.datasource.TransferListener
 import io.legado.app.model.jsSource.HlsAdapterConfig
-import io.legado.app.constant.AppLog
 import io.legado.app.help.http.CookieManager
 import java.io.IOException
-import java.nio.charset.StandardCharsets
 
 /**
  * HLS 网络上游恢复包装器。
@@ -23,8 +19,7 @@ import java.nio.charset.StandardCharsets
  * CookieJar 标记）；这里再按同源/跨站补浏览器自动带的 Sec-Fetch 头，并显式
  * 带上 CookieJar 标记，让网络拦截器按本次请求域名合并 CookieStore 的最新
  * Cookie——代理请求回到源站域名时能拿到站点 Cookie，而不是只靠默认头里
- * 播放开始时冻结的那一份。真机日志证实缺这层对齐时直连分片与本站代理
- * 都返回 403。
+ * 播放开始时冻结的那一份。
  */
 internal class HlsRecoveryDataSource(
     private val upstreamFactory: DataSource.Factory,
@@ -86,70 +81,25 @@ internal class HlsRecoveryDataSource(
             adapterConfig != null && adapterConfig.maxRetries > 0 &&
             adapterConfig.matches(originalUrl)
         val proxyUrl = if (matched) adapterConfig?.buildProxyUrl(originalUrl) else null
-        val queryNames = spec.uri.queryParameterNames.sorted()
-        AppLog.put(
-            "[HLS恢复] open：adapter=${adapterConfig?.adapterId ?: "none"}, " +
-                "matched=$matched, proxyAvailable=${proxyUrl != null}, " +
-                "url=${safeUri(spec.uri)}, urlLength=${originalUrl.length}, " +
-                "queryNames=${queryNames.joinToString(",")}, queryCount=${queryNames.size}",
-        )
 
         // 同一个原始 DataSpec 只请求一次；只有书源显式声明适配器且 URL 命中时才追加代理候选。
-        val candidates = mutableListOf("direct" to withBrowserHeaders(spec))
+        val candidates = mutableListOf(withBrowserHeaders(spec))
         if (proxyUrl != null) {
             val proxyUri = Uri.parse(proxyUrl)
-            val encodedOriginal = proxyUri.getQueryParameter("u")
-            val decodedOriginal = encodedOriginal?.let {
-                runCatching {
-                    String(
-                        Base64.decode(
-                            it,
-                            Base64.URL_SAFE or Base64.NO_WRAP or Base64.NO_PADDING,
-                        ),
-                        StandardCharsets.UTF_8,
-                    )
-                }.getOrNull()
-            }
-            val roundTripMatches = decodedOriginal == originalUrl
-            AppLog.put(
-                "[HLS恢复] adapter-proxy生成：uri=${safeUri(proxyUri)}, " +
-                    "encodedLength=${encodedOriginal?.length ?: -1}, " +
-                    "decodedLength=${decodedOriginal?.length ?: -1}, " +
-                    "roundTripMatches=$roundTripMatches, " +
-                    "decodedQueryNames=${decodedOriginal?.let(::queryParameterNames).orEmpty().joinToString(",")}",
-            )
-            candidates += "adapter-proxy" to
-                withBrowserHeaders(spec.buildUpon().setUri(proxyUri).build())
+            candidates += withBrowserHeaders(spec.buildUpon().setUri(proxyUri).build())
         }
 
-        candidates.forEachIndexed { index, (route, candidate) ->
+        candidates.forEachIndexed { index, candidate ->
             try {
                 closeUpstream()
                 val next = upstreamFactory.createDataSource()
                 transferListener?.let(next::addTransferListener)
                 upstream = next
-                AppLog.put(
-                    "[HLS恢复] 请求头对齐：route=$route, " +
-                        "secFetchSite=${candidate.httpRequestHeaders["Sec-Fetch-Site"]}, " +
-                        "headerNames=${candidate.httpRequestHeaders.keys.sorted().joinToString(",")}",
-                )
                 val length = next.open(candidate)
                 opened = true
-                AppLog.put(
-                    "[HLS恢复] $route open成功：length=$length, uri=${safeUri(candidate.uri)}",
-                )
                 return length
             } catch (error: IOException) {
                 lastError = error
-                val responseHeaders = runCatching { upstream?.responseHeaders.orEmpty() }.getOrDefault(emptyMap())
-                val finalUri = runCatching { upstream?.uri }.getOrNull() ?: candidate.uri
-                val status = (error as? HttpDataSource.InvalidResponseCodeException)?.responseCode
-                AppLog.put(
-                    "[HLS恢复] $route open失败：${error.javaClass.simpleName}: ${error.message}, " +
-                        "httpStatus=${status ?: -1}, finalUri=${safeUri(finalUri)}, " +
-                        "responseHeaderNames=${responseHeaders.keys.sorted().joinToString(",")}, " +
-                        "safeResponseHeaders=${safeResponseHeaderSummary(responseHeaders)}",
-                )
                 closeUpstream()
                 if (index == candidates.lastIndex) throw error
             }
@@ -168,7 +118,6 @@ internal class HlsRecoveryDataSource(
             val spec = originalSpec ?: throw error
             if (recoveryAttempted) throw error
             recoveryAttempted = true
-            AppLog.put("[HLS恢复] read失败：bytesRead=$bytesRead, ${error.javaClass.simpleName}: ${error.message}")
             if (bytesRead == 0L) {
                 openWithRecovery(spec, allowAdapter = true)
             } else {
@@ -211,21 +160,6 @@ internal class HlsRecoveryDataSource(
         val current = upstream
         upstream = null
         current?.close()
-    }
-
-    private fun safeUri(uri: Uri): String = "${uri.scheme}://${uri.host}${uri.encodedPath}"
-
-    private fun queryParameterNames(url: String): List<String> =
-        Uri.parse(url).queryParameterNames.sorted()
-
-    private fun safeResponseHeaderSummary(headers: Map<String, List<String>>): String {
-        val safeNames = setOf("server", "via", "content-type", "content-length")
-        return headers.entries
-            .filter { it.key.lowercase() in safeNames }
-            .sortedBy { it.key.lowercase() }
-            .joinToString(";") { (name, values) ->
-                "$name=${values.joinToString(",").take(160)}"
-            }
     }
 
     class Factory(
