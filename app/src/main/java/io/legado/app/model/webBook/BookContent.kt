@@ -315,13 +315,13 @@ object BookContent {
                         book.isAudio -> {
                             bookChapter.putLyric(subContent)
                             Debug.log(bookSource.bookSourceUrl, "┌获取副文歌词")
-                            Debug.log(bookSource.bookSourceUrl, "└副文长度=${subContent.length}")
+                            Debug.log(bookSource.bookSourceUrl, "└副文长度=${(subContent?.length ?: 0)}")
                         }
 
                         book.isVideo -> {
                             bookChapter.putDanmaku(subContent)
                             Debug.log(bookSource.bookSourceUrl, "┌获取副文弹幕")
-                            Debug.log(bookSource.bookSourceUrl, "└副文长度=${subContent.length}")
+                            Debug.log(bookSource.bookSourceUrl, "└副文长度=${(subContent?.length ?: 0)}")
                         }
                     }
                 }.onFailure { e ->
