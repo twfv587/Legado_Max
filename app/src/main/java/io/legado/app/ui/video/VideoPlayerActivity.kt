@@ -1550,8 +1550,6 @@ class VideoPlayerActivity :
             @SuppressLint("SourceLockedOrientationActivity")
             override fun onPrepared(url: String?, vararg objects: Any?) {
                 super.onPrepared(url, *objects)
-                // 记录播放器准备回调；真正首帧由 Media3 AnalyticsListener 单独记录。
-                VideoPlay.onPlayerPrepared()
                 playerView.post {
                     if (isFinishing || isDestroyed) return@post
                     val player = playerView
