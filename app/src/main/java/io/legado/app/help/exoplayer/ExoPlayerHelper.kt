@@ -183,7 +183,7 @@ private fun normalizeMediaCacheUrl(url: String, normalizeHost: Boolean = false):
     val isHttpMedia = normalizeHost && (uri.scheme.equals("http", true) || uri.scheme.equals("https", true))
     // fragment 不会发给服务器，同一资源带不同 fragment 必须共用同一缓存身份
     val hasFragment = !uri.fragment.isNullOrEmpty()
-    if (!isPornhubHls && !isHttpMedia && normalizedPath == path && authParameters.isEmpty() && !hasFragment) {
+    if (!isPornhubHls && !isHttpMedia && normalizedPath == path && authParameters.isEmpty() && !hasFragment && uri.queryParameterNames.size <= 1) {
         return@runCatching url
     }
 
@@ -199,9 +199,10 @@ private fun normalizeMediaCacheUrl(url: String, normalizeHost: Boolean = false):
             }
         }
         .clearQuery()
-    uri.queryParameterNames.forEach { name ->
+    // query 参数排序：同一媒体参数顺序不同也命中同一缓存。
+    uri.queryParameterNames.sorted().forEach { name ->
         if (!isDynamicMediaAuthParameter(name)) {
-            uri.getQueryParameters(name).forEach { value ->
+            uri.getQueryParameters(name).sorted().forEach { value ->
                 builder.appendQueryParameter(name, value)
             }
         }
@@ -924,6 +925,7 @@ object ExoPlayerHelper {
         headers: Map<String, String>,
         cacheDir: File,
         cacheIdentity: String?,
+        depth: Int = 0,
     ) {
         val mimeType = mediaMimeTypeOfUrl(url) ?: return
         // 本地文件清单不需要、也不能用 OkHttp 刷新
@@ -977,6 +979,25 @@ object ExoPlayerHelper {
                     else -> head.contains("<SmoothStreamingMedia") || head.startsWith("<?xml")
                 }
                 if (!looksLikePlaylist) return@runCatching
+                // master 清单里的 variant 清单同样刷新：分片签名在 variant 里，
+                // 只刷顶层救不了 variant 过期。相对地址按当前清单 URL 解析。
+                if (depth == 0 && mimeType == MimeTypes.APPLICATION_M3U8) {
+                    val text = String(bytes, Charsets.UTF_8)
+                    val variants = text.lineSequence()
+                        .map { it.trim() }
+                        .filter { it.isNotEmpty() && !it.startsWith("#") }
+                        .filter { mediaMimeTypeOfUrl(it.substringBefore('?')) == MimeTypes.APPLICATION_M3U8 || it.contains(".m3u8") }
+                        .take(4)
+                        .toList()
+                    variants.forEach { variant ->
+                        val absolute = runCatching {
+                            java.net.URI(url).resolve(variant).toString()
+                        }.getOrNull()
+                        if (!absolute.isNullOrBlank() && absolute != url) {
+                            refreshPlaylistCache(absolute, headers, cacheDir, cacheIdentity, 1)
+                        }
+                    }
+                }
                 stage = "获取缓存实例"
                 val cache = simpleCache(cacheDir, cacheMaxBytes(cacheDir))
                 // 缓存写入串行执行，避免不同清单的删/写互相干扰。

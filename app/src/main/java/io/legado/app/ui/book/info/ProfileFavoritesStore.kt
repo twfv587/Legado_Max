@@ -51,6 +51,11 @@ object ProfileFavoritesStore {
         if (index < 0) return false
         val old = current[index]
         val merged = old.copy(
+            // 线路跟随：详情已用新域名打开成功时，收藏的 sourceUrl/profileUrl 一并更新。
+            sourceUrl = profile.sourceUrl.ifBlank { old.sourceUrl },
+            profileUrl = profile.profileUrl.ifBlank { old.profileUrl },
+            sourceProfileId = profile.sourceProfileId?.takeIf(String::isNotBlank)
+                ?: old.sourceProfileId,
             name = profile.name.ifBlank { old.name },
             avatarUrl = profile.avatarUrl?.takeIf(String::isNotBlank) ?: old.avatarUrl,
             intro = profile.intro?.takeIf(String::isNotBlank) ?: old.intro,

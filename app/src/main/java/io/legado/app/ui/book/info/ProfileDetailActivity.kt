@@ -14,6 +14,7 @@ import io.legado.app.data.appDb
 import io.legado.app.data.entities.SearchBook
 import io.legado.app.domain.model.BookShelfState
 import io.legado.app.help.book.BookshelfMatcher
+import io.legado.app.help.book.LineFollowHelper
 import io.legado.app.exception.NoStackTraceException
 import io.legado.app.model.VideoPlay
 import io.legado.app.model.jsSource.JsProfilePage
@@ -79,26 +80,38 @@ class ProfileDetailActivity : BaseComposeActivity() {
         lifecycleScope.launch {
             runCatching {
                 withContext(Dispatchers.IO) {
-                    val source = appDb.bookSourceDao.getBookSource(sourceUrl)
+                    val source = LineFollowHelper.resolveSource(sourceUrl, profile?.extraInfo?.get("sourceName"))
                         ?: throw NoStackTraceException("找不到人物所属书源")
                     val capabilities = JsSourceBook.getProfileCapabilitiesAwait(source)
                         ?: throw NoStackTraceException("书源未声明人物能力")
+                    // 主动跟随：人物收藏域名与当前线路不同先按当前线路打开，
+                    // 失败在下方回退旧域名；成功 resolved 带新地址回写收藏。
+                    val proactiveUrl = LineFollowHelper.candidateRewrite(
+                        initial.profileUrl, source, true
+                    )
+                    val effective = if (proactiveUrl != null) {
+                        initial.copy(
+                            profileUrl = proactiveUrl,
+                            sourceUrl = source.bookSourceUrl,
+                        )
+                    } else initial
+                    val fallbackProfileUrl = if (proactiveUrl != null) initial.profileUrl else null
 
                     // 资料与作品是独立能力：任一接口失败都不能阻断另一项。
-                    val detailResult = if (capabilities.capabilities.profileDetail && initial.profileType != "maker") {
-                        runCatching { JsSourceBook.getProfileAwait(source, initial) }
+                    val detailResult = if (capabilities.capabilities.profileDetail && effective.profileType != "maker") {
+                        runCatching { JsSourceBook.getProfileAwait(source, effective) }
                     } else {
                         // 发行商只是借用 Profile 列表/作品协议，不请求女优资料页。
-                        Result.success(initial)
+                        Result.success(effective)
                     }
                     // 人物类型来自目录条目；详情接口未返回类型时必须保留初始类型，确保收藏身份稳定。
-                    val resolved = detailResult.getOrDefault(initial).copy(
-                        profileType = initial.profileType,
+                    val resolved = detailResult.getOrDefault(effective).copy(
+                        profileType = effective.profileType,
                         // 详情接口没返回头像/简介时保留列表条目已有的，避免越刷新越空。
                         avatarUrl = detailResult.getOrNull()?.avatarUrl?.takeIf(String::isNotBlank)
-                            ?: initial.avatarUrl,
+                            ?: effective.avatarUrl,
                         intro = detailResult.getOrNull()?.intro?.takeIf(String::isNotBlank)
-                            ?: initial.intro,
+                            ?: effective.intro,
                     )
 
                     val worksResult: Result<JsProfilePage<SearchBook>?> =
@@ -108,18 +121,60 @@ class ProfileDetailActivity : BaseComposeActivity() {
                             Result.success(null)
                         }
 
+                    // 收藏跟随线路：旧域名人物页失败时，按源当前线路保留 path 重试一次，
+                    // 成功后 resolved 带新 profileUrl/sourceUrl，收藏回写跟随。
+                    var finalResolved = resolved
+                    var finalWorks = worksResult
+                    var finalDetail = detailResult
+                    val firstFailed = detailResult.isFailure || worksResult.isFailure ||
+                        worksResult.getOrNull()?.items.isNullOrEmpty()
+                    if (firstFailed) {
+                        val newProfileUrl = fallbackProfileUrl?.takeIf { it != effective.profileUrl }
+                            ?: LineFollowHelper.candidateRewrite(effective.profileUrl, source)
+                        if (newProfileUrl != null) {
+                            val retryProfile = effective.copy(
+                                profileUrl = newProfileUrl,
+                                sourceUrl = source.bookSourceUrl,
+                            )
+                            val retryDetail = if (capabilities.capabilities.profileDetail && effective.profileType != "maker") {
+                                runCatching { JsSourceBook.getProfileAwait(source, retryProfile) }
+                            } else Result.success(retryProfile)
+                            val retryResolved = retryDetail.getOrDefault(retryProfile).copy(
+                                profileType = effective.profileType,
+                                profileUrl = retryDetail.getOrNull()?.profileUrl
+                                    ?.takeIf(String::isNotBlank) ?: newProfileUrl,
+                                sourceUrl = source.bookSourceUrl,
+                                avatarUrl = retryDetail.getOrNull()?.avatarUrl
+                                    ?.takeIf(String::isNotBlank) ?: effective.avatarUrl,
+                                intro = retryDetail.getOrNull()?.intro
+                                    ?.takeIf(String::isNotBlank) ?: effective.intro,
+                            )
+                            val retryWorks = if (capabilities.capabilities.profileWorks) {
+                                runCatching { JsSourceBook.getProfileWorksAwait(source, retryResolved, 1) }
+                            } else Result.success(null)
+                            val retryOk = retryWorks.getOrNull()?.items?.isNotEmpty() == true ||
+                                (retryDetail.isSuccess && worksResult.isSuccess)
+                            if (retryOk) {
+                                finalResolved = retryResolved
+                                finalWorks = retryWorks
+                                finalDetail = retryDetail
+                            }
+                        }
+                    }
+
                     val errors = listOfNotNull(
-                        detailResult.exceptionOrNull()?.let {
+                        finalDetail.exceptionOrNull()?.let {
                             "人物资料加载失败：${it.localizedMessage ?: it.javaClass.simpleName}"
                         },
-                        worksResult.exceptionOrNull()?.let {
+                        finalWorks.exceptionOrNull()?.let {
                             "人物作品加载失败：${it.localizedMessage ?: it.javaClass.simpleName}"
                         },
                     )
-                    Triple(resolved, worksResult.getOrNull(), errors)
+                    Triple(finalResolved, finalWorks.getOrNull(), errors)
                 }
             }.onSuccess { (resolved, firstPage, errors) ->
                 profile = resolved
+                sourceUrl = resolved.sourceUrl.ifBlank { sourceUrl }
                 // 已收藏的人物把详情拉到的头像等资料回写书架，修收藏时头像为空的旧条目。
                 isFavorited = ProfileFavoritesStore.updateIfPresent(this@ProfileDetailActivity, resolved)
                 works = firstPage?.items.orEmpty()
@@ -144,7 +199,7 @@ class ProfileDetailActivity : BaseComposeActivity() {
         lifecycleScope.launch {
             runCatching {
                 withContext(Dispatchers.IO) {
-                    val source = appDb.bookSourceDao.getBookSource(sourceUrl)
+                    val source = LineFollowHelper.resolveSource(sourceUrl, profile?.extraInfo?.get("sourceName"))
                         ?: throw NoStackTraceException("找不到人物所属书源")
                     JsSourceBook.getProfileWorksAwait(source, current, page + 1, nextWorksPageUrl, selectedWorkSort, selectedWorkFilters)
                 }
@@ -174,7 +229,7 @@ class ProfileDetailActivity : BaseComposeActivity() {
         lifecycleScope.launch {
             runCatching {
                 withContext(Dispatchers.IO) {
-                    val source = appDb.bookSourceDao.getBookSource(sourceUrl)
+                    val source = LineFollowHelper.resolveSource(sourceUrl, profile?.extraInfo?.get("sourceName"))
                         ?: throw NoStackTraceException("找不到人物所属书源")
                     JsSourceBook.getProfileWorksAwait(
                         source = source,
@@ -202,7 +257,7 @@ class ProfileDetailActivity : BaseComposeActivity() {
         lifecycleScope.launch {
             val options = withContext(Dispatchers.IO) {
                 runCatching {
-                    val source = appDb.bookSourceDao.getBookSource(sourceUrl)
+                    val source = LineFollowHelper.resolveSource(sourceUrl, profile?.extraInfo?.get("sourceName"))
                         ?: throw NoStackTraceException("找不到人物所属书源")
                     val capabilities = JsSourceBook.getProfileCapabilitiesAwait(source)
                     if (capabilities?.capabilities?.profileWorks != true) {
@@ -236,7 +291,7 @@ class ProfileDetailActivity : BaseComposeActivity() {
         lifecycleScope.launch {
             runCatching {
                 withContext(Dispatchers.IO) {
-                    val source = appDb.bookSourceDao.getBookSource(sourceUrl)
+                    val source = LineFollowHelper.resolveSource(sourceUrl, profile?.extraInfo?.get("sourceName"))
                         ?: throw NoStackTraceException("找不到人物所属书源")
                     JsSourceBook.getProfileWorksAwait(
                         source = source,
@@ -347,7 +402,7 @@ class ProfileDetailActivity : BaseComposeActivity() {
         // 人物作品列表也必须遵循首页规则：视频作品直接进入播放器，普通作品进入详情页。
         val resolvedOrigin = book.origin.takeIf { it.isNotBlank() } ?: sourceUrl
         val source = appDb.bookSourceDao.getBookSource(resolvedOrigin)
-            ?: appDb.bookSourceDao.getBookSource(sourceUrl)
+            ?: LineFollowHelper.resolveSource(sourceUrl, profile?.extraInfo?.get("sourceName"))
         val isVideoSource = source?.bookSourceType == BookSourceType.video
         if ((book.type and BookType.video) != 0 || isVideoSource) {
             val playlistBooks = works.map { item ->

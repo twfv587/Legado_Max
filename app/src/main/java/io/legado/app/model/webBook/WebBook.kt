@@ -8,6 +8,7 @@ import io.legado.app.data.entities.BookSourcePart
 import io.legado.app.data.entities.SearchBook
 import io.legado.app.data.repository.debug.FlowLogRecorder
 import io.legado.app.exception.NoStackTraceException
+import io.legado.app.help.book.LineFollowHelper
 import io.legado.app.help.book.addType
 import io.legado.app.help.book.removeAllBookType
 import io.legado.app.help.coroutine.Coroutine
@@ -306,6 +307,62 @@ object WebBook {
         canReName: Boolean = true,
         onAuthorParsed: ((Book) -> Unit)? = null,
     ): Book {
+        // 收藏跟随线路（主动）：收藏域名与源当前线路不同（手动因慢换线路、
+        // 旧线路还能通）时，先按当前线路保留 path 打开，成功回写收藏；
+        // 当前线路失败再回退旧域名。无线路变量时旧域名失败才按新源域名重试。
+        val oldBook = book.copy()
+        val proactiveUrl = LineFollowHelper.candidateRewrite(book.bookUrl, bookSource, true)
+        if (proactiveUrl != null) {
+            book.bookUrl = proactiveUrl
+            LineFollowHelper.rewriteToRoot(book.tocUrl, LineFollowHelper.rootOf(proactiveUrl))
+                ?.let { book.tocUrl = it }
+            book.infoHtml = null
+            book.tocHtml = null
+            try {
+                val result = getBookInfoAwaitInternal(bookSource, book, canReName, onAuthorParsed)
+                LineFollowHelper.migrateBookUrl(oldBook, result)
+                return result
+            } catch (e: kotlinx.coroutines.CancellationException) {
+                book.bookUrl = oldBook.bookUrl
+                book.tocUrl = oldBook.tocUrl
+                throw e
+            } catch (_: Throwable) {
+                book.bookUrl = oldBook.bookUrl
+                book.tocUrl = oldBook.tocUrl
+                book.infoHtml = oldBook.infoHtml
+                book.tocHtml = oldBook.tocHtml
+            }
+        }
+        return try {
+            getBookInfoAwaitInternal(bookSource, book, canReName, onAuthorParsed)
+        } catch (e: kotlinx.coroutines.CancellationException) {
+            throw e
+        } catch (e: Throwable) {
+            val newBookUrl = LineFollowHelper.candidateRewrite(book.bookUrl, bookSource)
+                ?: throw e
+            book.bookUrl = newBookUrl
+            LineFollowHelper.rewriteToRoot(book.tocUrl, LineFollowHelper.rootOf(newBookUrl))
+                ?.let { book.tocUrl = it }
+            book.infoHtml = null
+            book.tocHtml = null
+            try {
+                val result = getBookInfoAwaitInternal(bookSource, book, canReName, onAuthorParsed)
+                LineFollowHelper.migrateBookUrl(oldBook, result)
+                result
+            } catch (retryError: Throwable) {
+                book.bookUrl = oldBook.bookUrl
+                book.tocUrl = oldBook.tocUrl
+                throw retryError
+            }
+        }
+    }
+
+    private suspend fun getBookInfoAwaitInternal(
+        bookSource: BookSource,
+        book: Book,
+        canReName: Boolean = true,
+        onAuthorParsed: ((Book) -> Unit)? = null,
+    ): Book {
         FlowLogRecorder.setOperation(bookSource.bookSourceUrl, "详情")
         if (bookSource.isJsSource()) {
             return JsSourceBook.getBookInfoAwait(bookSource, book, canReName, onAuthorParsed)
@@ -440,6 +497,56 @@ object WebBook {
         runPerJs: Boolean = false,
         isFromBookInfo : Boolean = false
     ): Result<List<BookChapter>> {
+        // 主动跟随：目录域名与当前线路不同先按当前线路请求，失败/空回退旧域名。
+        val oldBook = book.copy()
+        val proactiveToc = LineFollowHelper.candidateRewrite(book.tocUrl, bookSource, true)
+        val proactiveBook = LineFollowHelper.candidateRewrite(book.bookUrl, bookSource, true)
+        if (proactiveToc != null || proactiveBook != null) {
+            if (proactiveBook != null) book.bookUrl = proactiveBook
+            if (proactiveToc != null) book.tocUrl = proactiveToc
+            book.tocHtml = null
+            val firstTry = getChapterListAwaitInternal(bookSource, book, runPerJs, isFromBookInfo)
+            if (firstTry.isSuccess && firstTry.getOrNull().orEmpty().any { !it.isVolume }) {
+                if (book.bookUrl != oldBook.bookUrl) {
+                    LineFollowHelper.migrateBookUrl(oldBook, book, firstTry.getOrNull())
+                } else if (book.tocUrl != oldBook.tocUrl) {
+                    runCatching { book.save() }
+                }
+                return firstTry
+            }
+            book.bookUrl = oldBook.bookUrl
+            book.tocUrl = oldBook.tocUrl
+            book.tocHtml = oldBook.tocHtml
+        }
+        val first = getChapterListAwaitInternal(bookSource, book, runPerJs, isFromBookInfo)
+        if (first.isSuccess && first.getOrNull().orEmpty().any { !it.isVolume }) return first
+        val newTocUrl = LineFollowHelper.candidateRewrite(book.tocUrl, bookSource)
+        val newBookUrl = LineFollowHelper.candidateRewrite(book.bookUrl, bookSource)
+        if (newTocUrl == null && newBookUrl == null) return first
+        if (newBookUrl != null) book.bookUrl = newBookUrl
+        if (newTocUrl != null) book.tocUrl = newTocUrl
+        book.tocHtml = null
+        val retry = getChapterListAwaitInternal(bookSource, book, runPerJs, isFromBookInfo)
+        return if (retry.isSuccess && retry.getOrNull().orEmpty().any { !it.isVolume }) {
+            if (book.bookUrl != oldBook.bookUrl) {
+                LineFollowHelper.migrateBookUrl(oldBook, book, retry.getOrNull())
+            } else if (book.tocUrl != oldBook.tocUrl) {
+                runCatching { book.save() }
+            }
+            retry
+        } else {
+            book.bookUrl = oldBook.bookUrl
+            book.tocUrl = oldBook.tocUrl
+            first
+        }
+    }
+
+    private suspend fun getChapterListAwaitInternal(
+        bookSource: BookSource,
+        book: Book,
+        runPerJs: Boolean = false,
+        isFromBookInfo : Boolean = false
+    ): Result<List<BookChapter>> {
         FlowLogRecorder.setOperation(bookSource.bookSourceUrl, "目录")
         if (bookSource.isJsSource()) {
             return JsSourceBook.getChapterListAwait(bookSource, book).onSuccess {
@@ -526,6 +633,95 @@ object WebBook {
      * @return Flow<PartialChapterList> 逐页发射的目录加载结果
      */
     suspend fun getChapterListFlow(
+        bookSource: BookSource,
+        book: Book,
+        runPerJs: Boolean = false,
+        isFromBookInfo: Boolean = false
+    ): Flow<PartialChapterList> {
+        // 收藏跟随线路（主动）：目录域名与当前线路不同先按当前线路请求
+        // （缓冲发射，成功才下发并回写），失败/空回退旧域名原样下发；
+        // 同域名走原路，失败再按新源域名重试。已发射有效章节不重试。
+        return flow {
+            val oldBook = book.copy()
+            val proactiveToc = LineFollowHelper.candidateRewrite(book.tocUrl, bookSource, true)
+            val proactiveBook = LineFollowHelper.candidateRewrite(book.bookUrl, bookSource, true)
+            if (proactiveToc != null || proactiveBook != null) {
+                if (proactiveBook != null) book.bookUrl = proactiveBook
+                if (proactiveToc != null) book.tocUrl = proactiveToc
+                book.tocHtml = null
+                val buffered = mutableListOf<PartialChapterList>()
+                var latest: List<BookChapter> = emptyList()
+                val proactiveOk = try {
+                    getChapterListFlowInternal(bookSource, book, runPerJs, isFromBookInfo)
+                        .collect { partial ->
+                            buffered.add(partial)
+                            if (partial.chapters.size >= latest.size) latest = partial.chapters
+                        }
+                    latest.any { !it.isVolume }
+                } catch (e: kotlinx.coroutines.CancellationException) {
+                    book.bookUrl = oldBook.bookUrl
+                    book.tocUrl = oldBook.tocUrl
+                    throw e
+                } catch (_: Throwable) {
+                    false
+                }
+                if (proactiveOk) {
+                    buffered.forEach { emit(it) }
+                    if (book.bookUrl != oldBook.bookUrl) {
+                        LineFollowHelper.migrateBookUrl(oldBook, book, latest)
+                    } else if (book.tocUrl != oldBook.tocUrl) {
+                        runCatching { book.save() }
+                    }
+                    return@flow
+                }
+                book.bookUrl = oldBook.bookUrl
+                book.tocUrl = oldBook.tocUrl
+                book.tocHtml = oldBook.tocHtml
+            }
+            var emittedUseful = false
+            try {
+                getChapterListFlowInternal(bookSource, book, runPerJs, isFromBookInfo)
+                    .collect { partial ->
+                        if (partial.chapters.any { !it.isVolume }) emittedUseful = true
+                        emit(partial)
+                    }
+            } catch (e: kotlinx.coroutines.CancellationException) {
+                throw e
+            } catch (e: Throwable) {
+                if (emittedUseful) throw e
+                val newTocUrl = LineFollowHelper.candidateRewrite(book.tocUrl, bookSource)
+                val newBookUrl = LineFollowHelper.candidateRewrite(book.bookUrl, bookSource)
+                if (newTocUrl == null && newBookUrl == null) throw e
+                if (newBookUrl != null) book.bookUrl = newBookUrl
+                if (newTocUrl != null) book.tocUrl = newTocUrl
+                book.tocHtml = null
+                try {
+                    var latest: List<BookChapter> = emptyList()
+                    getChapterListFlowInternal(bookSource, book, runPerJs, isFromBookInfo)
+                        .collect { partial ->
+                            if (partial.chapters.size >= latest.size) latest = partial.chapters
+                            emit(partial)
+                        }
+                    if (latest.any { !it.isVolume }) {
+                        if (book.bookUrl != oldBook.bookUrl) {
+                            LineFollowHelper.migrateBookUrl(oldBook, book, latest)
+                        } else if (book.tocUrl != oldBook.tocUrl) {
+                            runCatching { book.save() }
+                        }
+                    } else {
+                        book.bookUrl = oldBook.bookUrl
+                        book.tocUrl = oldBook.tocUrl
+                    }
+                } catch (retryError: Throwable) {
+                    book.bookUrl = oldBook.bookUrl
+                    book.tocUrl = oldBook.tocUrl
+                    throw retryError
+                }
+            }
+        }
+    }
+
+    private suspend fun getChapterListFlowInternal(
         bookSource: BookSource,
         book: Book,
         runPerJs: Boolean = false,
@@ -679,6 +875,88 @@ object WebBook {
      * @throws ContentEmptyException 当正文为空时抛出
      */
     suspend fun getContentAwait(
+        bookSource: BookSource,
+        book: Book,
+        bookChapter: BookChapter,
+        nextChapterUrl: String? = null,
+        needSave: Boolean = true
+    ): String {
+        // 主动跟随：章节域名与当前线路不同先按当前线路取正文，失败回退旧域名。
+        val proactiveChapterUrl =
+            LineFollowHelper.candidateRewrite(bookChapter.url, bookSource, true)
+        if (proactiveChapterUrl != null) {
+            val oldBook = book.copy()
+            val oldChapterUrl = bookChapter.url
+            val oldBaseUrl = bookChapter.baseUrl
+            val root = LineFollowHelper.rootOf(proactiveChapterUrl)
+            LineFollowHelper.rewriteToRoot(book.bookUrl, root)?.let { book.bookUrl = it }
+            LineFollowHelper.rewriteToRoot(book.tocUrl, root)?.let { book.tocUrl = it }
+            bookChapter.url = proactiveChapterUrl
+            LineFollowHelper.rewriteSameHost(bookChapter.baseUrl, oldChapterUrl, root)
+                ?.let { bookChapter.baseUrl = it }
+            bookChapter.bookUrl = book.bookUrl
+            try {
+                val result = getContentAwaitInternal(
+                    bookSource, book, bookChapter, nextChapterUrl, needSave
+                )
+                if (book.bookUrl != oldBook.bookUrl) {
+                    LineFollowHelper.migrateBookUrl(oldBook, book)
+                }
+                return result
+            } catch (e: CancellationException) {
+                book.bookUrl = oldBook.bookUrl
+                book.tocUrl = oldBook.tocUrl
+                bookChapter.url = oldChapterUrl
+                bookChapter.baseUrl = oldBaseUrl
+                bookChapter.bookUrl = oldBook.bookUrl
+                throw e
+            } catch (_: Throwable) {
+                book.bookUrl = oldBook.bookUrl
+                book.tocUrl = oldBook.tocUrl
+                bookChapter.url = oldChapterUrl
+                bookChapter.baseUrl = oldBaseUrl
+                bookChapter.bookUrl = oldBook.bookUrl
+            }
+        }
+        return try {
+            getContentAwaitInternal(bookSource, book, bookChapter, nextChapterUrl, needSave)
+        } catch (e: CancellationException) {
+            throw e
+        } catch (e: Throwable) {
+            // 长按直达正文/播放绕过详情：章节旧域名失败时按当前线路重试一次。
+            val newChapterUrl = LineFollowHelper.candidateRewrite(bookChapter.url, bookSource)
+                ?: throw e
+            val oldBook = book.copy()
+            val oldChapterUrl = bookChapter.url
+            val oldBaseUrl = bookChapter.baseUrl
+            val root = LineFollowHelper.rootOf(newChapterUrl)
+            LineFollowHelper.rewriteToRoot(book.bookUrl, root)?.let { book.bookUrl = it }
+            LineFollowHelper.rewriteToRoot(book.tocUrl, root)?.let { book.tocUrl = it }
+            bookChapter.url = newChapterUrl
+            LineFollowHelper.rewriteSameHost(bookChapter.baseUrl, oldChapterUrl, root)
+                ?.let { bookChapter.baseUrl = it }
+            bookChapter.bookUrl = book.bookUrl
+            try {
+                val result = getContentAwaitInternal(
+                    bookSource, book, bookChapter, nextChapterUrl, needSave
+                )
+                if (book.bookUrl != oldBook.bookUrl) {
+                    LineFollowHelper.migrateBookUrl(oldBook, book)
+                }
+                result
+            } catch (retryError: Throwable) {
+                if (retryError is CancellationException) throw retryError
+                book.bookUrl = oldBook.bookUrl
+                book.tocUrl = oldBook.tocUrl
+                bookChapter.url = oldChapterUrl
+                bookChapter.baseUrl = oldBaseUrl
+                bookChapter.bookUrl = oldBook.bookUrl
+                throw retryError
+            }
+        }
+    }
+
+    private suspend fun getContentAwaitInternal(
         bookSource: BookSource,
         book: Book,
         bookChapter: BookChapter,

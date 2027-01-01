@@ -180,6 +180,8 @@ class VideoPlayerActivity :
     private var videoPlaylist: List<SearchBook> = emptyList()
     private var currentPlaylistIndex = -1
     private var isPreparingPlaylistItem = false
+    private var isPreparingInPlayer = false
+    private var prepareInPlayerJob: kotlinx.coroutines.Job? = null
     /** 已为当前列表长度请求过加载更多，避免滑到末尾时重复触发来源页加载。 */
     private var playlistLoadMoreRequestedForSize = -1
     /** keepAsTemporary 异步收尾中，拦截重复 finish() 造成重复保存/重复回调。 */
@@ -356,11 +358,39 @@ class VideoPlayerActivity :
             finish()
             return
         }
+        // 点击立即跳页：目录无可播放章节时页内异步 prepare（详情+目录落库），
+        // 期间显示 loading，完成刷新选集再 startPlay 触发正文规则；
+        // 目录已有走原快路径。书架播放列表注册也在页内 IO 完成。
+        if (intent.getBooleanExtra("registerShelfPlaylist", false)) {
+            intent.removeExtra("registerShelfPlaylist")
+            val shelfBook = VideoPlay.book
+            if (shelfBook != null) {
+                lifecycleScope.launch(IO) {
+                    val id = runCatching { VideoPlay.registerShelfPlaylist(shelfBook) }.getOrNull()
+                    withContext(Main) {
+                        if (id != null && !isFinishing && !isDestroyed) {
+                            videoPlaylistId = id
+                            intent.putExtra("videoPlaylistId", id)
+                            videoPlaylist = VideoPlay.getVideoPlaylist(id)
+                            currentPlaylistIndex = VideoPlay.getVideoPlaylistIndex(id)
+                            renderInfoPanel()
+                        }
+                    }
+                }
+            }
+        }
+        val needPrepare = intent.getBooleanExtra("prepareInPlayer", false) &&
+            VideoPlay.book != null && !VideoPlay.singleUrl &&
+            VideoPlay.toc.none { !it.isVolume && it.url.isNotBlank() }
+        if (needPrepare) {
+            prepareInPlayer(activePlayer, forcePlay)
+        } else {
         // 普通直链续播位置由 VideoPlay.startPlay 从 CacheManager 读取，不再走 intent 传递。
         VideoPlay.startPlay(
             activePlayer,
             forcePlay = forcePlay,
         )
+        }
         // 启动时不 saveRead()：播放位置尚未就绪，此时保存会以 0/旧位置写回
         // durChapterPos 清掉续播。进度由 onDestroy、播完停止、切集显式 saveRead(0)
         // 等时机保存；VideoPlay.saveRead 对非显式 0 另有 guard 兜底。
@@ -368,6 +398,89 @@ class VideoPlayerActivity :
         if (inPlaceSwitch) {
             isStartingNew = false
             VideoPlay.markReadStart()
+        }
+    }
+
+    /**
+     * 页内准备：详情+目录落库后刷新选集再起播。
+     * 失败页内 toast，面板「刷新目录」可重试（refreshVideoToc 成功后补起播）；
+     * 退出时 lifecycleScope 取消请求。prepare 期间拦截播放列表切换防串作品。
+     */
+    private fun prepareInPlayer(activePlayer: VideoPlayer, forcePlay: Boolean) {
+        if (isPreparingInPlayer) return
+        val book = VideoPlay.book ?: return
+        isPreparingInPlayer = true
+        isPreparingPlaylistItem = true
+        isRefreshingVideoToc = true
+        playerView.showOverlayTip("正在获取目录…")
+        val targetUrl = book.bookUrl
+        val targetOrigin = book.origin
+        prepareInPlayerJob = lifecycleScope.launch(IO) {
+            try {
+                val item = videoPlaylist.firstOrNull {
+                    it.bookUrl == targetUrl && it.origin == targetOrigin
+                }
+                val (prepared, inShelf) = if (item != null) {
+                    VideoPlay.prepareSearchBookForPlayback(item)
+                } else {
+                    VideoPlay.prepareBookForPlayback(book) to true
+                }
+                withContext(Main) {
+                    if (isFinishing || isDestroyed) return@withContext
+                    // 准备期间作品已被切走则不抢画面。
+                    if (VideoPlay.book?.bookUrl != targetUrl &&
+                        VideoPlay.book?.bookUrl != prepared.bookUrl
+                    ) return@withContext
+                    VideoPlay.inBookshelf = inShelf
+                    intent.putExtra("inBookshelf", inShelf)
+                    intent.putExtra("bookUrl", prepared.bookUrl)
+                    intent.putExtra("sourceKey", prepared.origin)
+                    intent.removeExtra("prepareInPlayer")
+                    if (!VideoPlay.initSource(prepared.origin, SourceType.book, prepared.bookUrl, null)) {
+                        return@withContext
+                    }
+                    val newBook = VideoPlay.book ?: return@withContext
+                    binding.titleBar.title = newBook.name
+                    binding.data.visible()
+                    binding.infoPanelHost.visible()
+                    binding.tvIntroTitle.visible()
+                    binding.scrollViewR.visible()
+                    showBook(newBook)
+                    binding.tvName.gone()
+                    binding.tvAuthor.gone()
+                    binding.playActions.gone()
+                    binding.chaptersContainer.gone()
+                    renderInfoPanel()
+                    upView()
+                    invalidateOptionsMenu()
+                    playerView.showOverlayTip(null)
+                    VideoPlay.startPlay(activePlayer, forcePlay = true)
+                }
+            } catch (e: CancellationException) {
+                throw e
+            } catch (e: Throwable) {
+                withContext(Main) {
+                    if (!isFinishing && !isDestroyed) {
+                        playerView.showOverlayTip(null)
+                        val message = e.localizedMessage.orEmpty()
+                        toastOnUi(
+                            if (message.contains("没有可播放目录章节")) {
+                                "该作品没有可播放目录章节，可点「刷新目录」重试或返回"
+                            } else {
+                                "获取目录失败：${message.ifBlank { "未知错误" }}，可点「刷新目录」重试"
+                            }
+                        )
+                        renderInfoPanel()
+                    }
+                }
+            } finally {
+                withContext(Main) {
+                    isPreparingInPlayer = false
+                    isPreparingPlaylistItem = false
+                    isRefreshingVideoToc = false
+                    renderInfoPanel()
+                }
+            }
         }
     }
 
@@ -549,6 +662,13 @@ class VideoPlayerActivity :
                     renderInfoPanel()
                     upView()
                     toastOnUi("目录已刷新，共 ${loaded.size} 项")
+                    // 页内 prepare 失败后靠刷新目录重试：尚未起播则补起播触发正文。
+                    if (!VideoPlay.isPlaybackLoading &&
+                        playerView.getCurrentPlayer().currentState == 0 &&
+                        VideoPlay.episodes?.any { it.url.isNotBlank() } == true
+                    ) {
+                        VideoPlay.startPlay(playerView, forcePlay = true)
+                    }
                 }
             } catch (e: CancellationException) { throw e }
             catch (e: Throwable) { withContext(Main) { toastOnUi("刷新目录失败：${e.localizedMessage ?: "未知错误"}") } }
@@ -1809,8 +1929,12 @@ class VideoPlayerActivity :
         if (initGetter) {
             glideImageGetter.clear()
         }
+        prepareInPlayerJob?.cancel()
         if (!isFinishingDueToReplacement) {
-            VideoPlay.saveRead()
+            // 页内 prepare 未完成且目录为空时不 saveRead，避免清掉续播标题/位置。
+            if (!(isPreparingInPlayer && VideoPlay.toc.isEmpty())) {
+                VideoPlay.saveRead()
+            }
             if (!isPlayerTransferredToService) {
                 // 已转交悬浮窗/后台服务时不能 stopLoading：它会递增 generation 并取消
                 // loadScope，杀掉服务侧正在进行的解析/清单刷新。定时关闭同理保留给服务会话。

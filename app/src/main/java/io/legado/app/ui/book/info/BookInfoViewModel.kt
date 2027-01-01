@@ -1,5 +1,6 @@
 package io.legado.app.ui.book.info
 
+import io.legado.app.help.book.LineFollowHelper
 import android.app.Application
 import android.content.Intent
 import android.net.Uri
@@ -280,7 +281,7 @@ class BookInfoViewModel(application: Application) : BaseViewModel(application) {
             bookSource = if (book.isLocal) {
                 null
             } else {
-                appDb.bookSourceDao.getBookSource(book.origin)?.also {
+                LineFollowHelper.resolveSourceForBook(book)?.also {
                     hasCustomBtn = it.customButton
                     // 后台异步预下载 jsLib URL，避免首次 useweb 渲染时主线程 runBlocking 卡住
                     SharedJsScope.prefetch(it.jsLib)
@@ -407,7 +408,7 @@ class BookInfoViewModel(application: Application) : BaseViewModel(application) {
             } else {
                 // 刷新时重新从数据库解析书源，避免依赖 upBook() 的异步初始化状态。
                 bookSource = null
-                bookSource = appDb.bookSourceDao.getBookSource(book.origin)
+                bookSource = LineFollowHelper.resolveSourceForBook(book)
                     ?: throw NoStackTraceException("找不到作品对应的书源")
                 if (book.originName != bookSource?.bookSourceName) {
                     book.originName = bookSource?.bookSourceName.orEmpty()

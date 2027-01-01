@@ -40,6 +40,7 @@ import io.legado.app.data.entities.RssStar
 import io.legado.app.model.BookCover
 import io.legado.app.exception.ContentEmptyException
 import io.legado.app.help.CacheManager
+import io.legado.app.help.book.LineFollowHelper
 import io.legado.app.help.book.CacheManifestHelper
 import io.legado.app.help.book.getDanmaku
 import io.legado.app.help.book.update
@@ -120,9 +121,23 @@ object VideoPlay : CoroutineScope by MainScope() {
         return id
     }
 
+    /** 连点防重复：同一作品 1 秒内只跳一次播放页。 */
+    private val openingKeys = HashMap<String, Long>()
+
+    @Synchronized
+    private fun tryMarkOpening(origin: String, bookUrl: String): Boolean {
+        val now = System.currentTimeMillis()
+        openingKeys.entries.removeIf { now - it.value > 1_000 }
+        val key = "$origin|$bookUrl"
+        if (openingKeys.containsKey(key)) return false
+        openingKeys[key] = now
+        return true
+    }
+
     /**
-     * 从搜索/发现等视频作品列表直接进入播放器。
-     * 先确保书籍详情与目录已落库，避免 VideoPlayerActivity 启动时找不到可播放章节。
+     * 从搜索/发现等视频作品列表直接进入播放器：点击立即跳播放页，
+     * 详情+目录准备在播放页内异步完成（prepareInPlayer），不再停在原页面等。
+     * 跳转前只做同步轻活：校验类型、算 inBookshelf、临时书落库、注册播放列表。
      */
     fun openSearchBook(
         activity: FragmentActivity,
@@ -131,103 +146,77 @@ object VideoPlay : CoroutineScope by MainScope() {
         onLoadMore: ((String) -> Unit)? = null,
     ) {
         if ((item.type and BookType.video) == 0) return
-        activity.toastOnUi("正在准备播放视频")
-        val playlistId = registerVideoPlaylist(books, item.bookUrl, item.origin, onLoadMore)
-        activity.lifecycleScope.launch {
-            try {
-                val (book, inBookshelf) = withContext(IO) {
-                    prepareSearchBookForPlayback(item)
-                }
-                if (activity.isFinishing || activity.isDestroyed) return@launch
-                activity.startActivity(
-                    Intent(activity, VideoPlayerActivity::class.java)
-                        .putExtra("sourceKey", book.origin)
-                        .putExtra("sourceType", SourceType.book)
-                        .putExtra("bookUrl", book.bookUrl)
-                        .putExtra("inBookshelf", inBookshelf)
-                        .apply {
-                            playlistId?.let { putExtra("videoPlaylistId", it) }
-                        }
-                )
-            } catch (e: CancellationException) {
-                throw e
-            } catch (e: Throwable) {
-                if (!activity.isFinishing && !activity.isDestroyed) {
-                    val message = e.localizedMessage.orEmpty()
-                    activity.toastOnUi(if (message.contains("没有可播放目录章节")) "该作品没有可播放目录章节，无法进入播放页" else "准备视频失败：${message.ifBlank { "未知错误" }}")
-                }
-            }
+        if (!tryMarkOpening(item.origin, item.bookUrl)) return
+        val existingBook = appDb.bookDao.getBook(item.bookUrl)
+            ?.takeIf { it.origin == item.origin }
+        val inBookshelf = existingBook != null &&
+            (existingBook.type and BookType.notShelf) == 0
+        if (existingBook == null) {
+            // 播放页 initSource 按 bookUrl 读库，临时书必须先落库（带 notShelf）。
+            val tempBook = item.toBook()
+            tempBook.type = tempBook.type or BookType.video or BookType.notShelf
+            runCatching { appDb.bookDao.insert(tempBook) }
         }
+        val playlistId = registerVideoPlaylist(books, item.bookUrl, item.origin, onLoadMore)
+        activity.startActivity(
+            Intent(activity, VideoPlayerActivity::class.java)
+                .putExtra("sourceKey", item.origin)
+                .putExtra("sourceType", SourceType.book)
+                .putExtra("bookUrl", item.bookUrl)
+                .putExtra("inBookshelf", inBookshelf)
+                .putExtra("prepareInPlayer", true)
+                .putExtra("videoTitle", item.name)
+                .apply {
+                    playlistId?.let { putExtra("videoPlaylistId", it) }
+                }
+        )
     }
 
     /**
-     * 书架视频点击入口：先异步确认目录已获取并落库，再启动播放器。
-     * 目录为空时尝试重新获取详情与目录，避免书架中已有书籍但目录尚未初始化导致无法播放。
+     * 书架视频点击入口：点击立即跳播放页，目录准备与书架播放列表注册
+     * 在播放页内异步完成。
      */
     fun openBookFromShelf(
         context: Context,
         book: Book,
         configIntent: Intent.() -> Unit = {},
     ) {
-        context.toastOnUi("正在准备播放视频")
-        launch {
-            try {
-                val preparedBook = withContext(IO) {
-                    prepareBookForPlayback(book)
-                }
-                // 书架入口也注册当前书架中的视频作品，播放器「列表」可在作品之间切换。
-                val shelfVideoBooks = withContext(IO) {
-                    appDb.bookDao.all
-                        .filter {
-                            (it.type and BookType.video) != 0 &&
-                                (it.type and BookType.notShelf) == 0
-                        }
-                        .map { it.toSearchBook() }
-                        .toMutableList()
-                        .apply {
-                            if (none { it.bookUrl == preparedBook.bookUrl && it.origin == preparedBook.origin }) {
-                                add(preparedBook.toSearchBook())
-                            }
-                        }
-                }
-                val playlistId = registerVideoPlaylist(
-                    shelfVideoBooks,
-                    preparedBook.bookUrl,
-                    preparedBook.origin
-                )
-                val activity = context as? android.app.Activity
-                if (activity?.isFinishing == true || activity?.isDestroyed == true) return@launch
-                val intent = Intent(context, VideoPlayerActivity::class.java)
-                    .addFlags(Intent.FLAG_ACTIVITY_NEW_TASK)
-                    .putExtra("sourceKey", preparedBook.origin)
-                    .putExtra("sourceType", SourceType.book)
-                    .putExtra("bookUrl", preparedBook.bookUrl)
-                    .putExtra("inBookshelf", true)
-                    .apply {
-                        playlistId?.let { putExtra("videoPlaylistId", it) }
-                    }
-                    .apply(configIntent)
-                context.startActivity(intent)
-            } catch (e: CancellationException) {
-                throw e
-            } catch (e: Throwable) {
-                val message = e.localizedMessage.orEmpty()
-                context.toastOnUi(
-                    if (message.contains("没有可播放目录章节")) {
-                        "该作品没有可播放目录章节，无法进入播放页"
-                    } else {
-                        "准备视频失败：${message.ifBlank { "未知错误" }}"
-                    }
-                )
+        if (!tryMarkOpening(book.origin, book.bookUrl)) return
+        val intent = Intent(context, VideoPlayerActivity::class.java)
+            .addFlags(Intent.FLAG_ACTIVITY_NEW_TASK)
+            .putExtra("sourceKey", book.origin)
+            .putExtra("sourceType", SourceType.book)
+            .putExtra("bookUrl", book.bookUrl)
+            .putExtra("inBookshelf", true)
+            .putExtra("prepareInPlayer", true)
+            .putExtra("registerShelfPlaylist", true)
+            .putExtra("videoTitle", book.name)
+            .apply(configIntent)
+        context.startActivity(intent)
+    }
+
+    /** 书架播放列表注册（播放页 IO 调用）：当前书架全部视频作品。 */
+    fun registerShelfPlaylist(book: Book): String? {
+        val shelfVideoBooks = appDb.bookDao.all
+            .filter {
+                (it.type and BookType.video) != 0 &&
+                    (it.type and BookType.notShelf) == 0
             }
-        }
+            .map { it.toSearchBook() }
+            .toMutableList()
+            .apply {
+                if (none { it.bookUrl == book.bookUrl && it.origin == book.origin }) {
+                    add(book.toSearchBook())
+                }
+            }
+        return registerVideoPlaylist(shelfVideoBooks, book.bookUrl, book.origin)
     }
 
     /**
      * 确保书架中的视频书籍有可播放目录，并将最新详情和目录保存到数据库。
      */
     suspend fun prepareBookForPlayback(book: Book): Book {
-        val source = appDb.bookSourceDao.getBookSource(book.origin)
+        val source = LineFollowHelper.resolveSourceForBook(book)
             ?: throw IllegalStateException("找不到视频书源")
         val cachedChapters = appDb.bookChapterDao.getChapterList(book.bookUrl)
         if (cachedChapters.any { !it.isVolume && it.url.isNotBlank() }) {
@@ -285,8 +274,9 @@ object VideoPlay : CoroutineScope by MainScope() {
     }
 
     suspend fun prepareSearchBookForPlayback(item: SearchBook): Pair<Book, Boolean> {
-        val source = appDb.bookSourceDao.getBookSource(item.origin)
+        val source = LineFollowHelper.resolveSource(item.origin, item.originName)
             ?: throw IllegalStateException("找不到视频书源")
+        if (source.bookSourceUrl != item.origin) item.origin = source.bookSourceUrl
         val existingBook = appDb.bookDao.getBook(item.bookUrl)
             ?.takeIf { it.origin == item.origin }
         val inBookshelf = existingBook != null &&
@@ -1234,6 +1224,10 @@ object VideoPlay : CoroutineScope by MainScope() {
             return false
         }
         currentMediaHeaders = target.headers
+        val qualityIdentity = currentVideoCacheIdentity
+        Coroutine.async(loadScope, IO) {
+            ExoPlayerHelper.refreshPlaylistCache(target.url, target.headers, cacheDir, qualityIdentity)
+        }
         if (wasPlaying) startPlayLogicAfterSetup(player, requestId)
         return true
     }
@@ -1253,9 +1247,20 @@ object VideoPlay : CoroutineScope by MainScope() {
         headers: Map<String, String>,
         shouldAutoPlay: Boolean,
         requestId: Long,
-    ) = withContext(Main) {
-        if (!isCurrentPlaybackRequest(requestId)) return@withContext
+    ) {
+        // 开播前先刷新清单（3 秒封顶，失败/超时用旧清单起播）：
+        // 签名过期时当前会话就用新清单，不再等下次打开。
         val cacheDir = ExoPlayerHelper.videoBookCacheDir(book)
+        val identityForRefresh = videoCacheIdentity(book, chapter)
+        runCatching {
+            kotlinx.coroutines.withTimeoutOrNull(3_000) {
+                withContext(IO) {
+                    ExoPlayerHelper.refreshPlaylistCache(playUrl, headers, cacheDir, identityForRefresh)
+                }
+            }
+        }
+        withContext(Main) {
+        if (!isCurrentPlaybackRequest(requestId)) return@withContext
         pendingResourceGeneration = requestId
         currentVideoCacheIdentity = videoCacheIdentity(
             book,
@@ -1281,10 +1286,6 @@ object VideoPlay : CoroutineScope by MainScope() {
         if (shouldAutoPlay) {
             startPlayLogicAfterSetup(activePlayer, requestId)
         }
-        // 先用本地缓存清单立即播放，后台刷新最新清单供后续分片与下次打开使用。
-        val identity = currentVideoCacheIdentity
-        Coroutine.async(loadScope, IO) {
-            ExoPlayerHelper.refreshPlaylistCache(playUrl, headers, cacheDir, identity)
         }
     }
 

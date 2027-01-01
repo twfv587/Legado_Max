@@ -251,7 +251,9 @@ class AudioPlayService : BaseService(),
         val cachedUrl = book?.let { b ->
             AudioPlay.durChapter?.let { chapter -> CacheManifestHelper.cachedMediaUrl(b, chapter) }
         }
-        val playUrl = cachedUrl ?: url
+        // 与视频一致：新鲜地址优先（签名不过期），缓存地址只在新鲜为空时兜底；
+        // 已缓存分片仍按 key 命中，不因换新地址重下。
+        val playUrl = url.ifBlank { cachedUrl.orEmpty() }
         execute(context = Main) {
             AudioPlay.status = Status.STOP
             postEvent(EventBus.AUDIO_STATE, Status.STOP)
@@ -262,6 +264,7 @@ class AudioPlayService : BaseService(),
                         this@AudioPlayService,
                         playUrl,
                         book,
+                        headers = runCatching { AnalyzeUrl(playUrl, source = AudioPlay.bookSource, ruleData = book, chapter = AudioPlay.durChapter).getHeaderMapWithCookie() }.getOrDefault(emptyMap()),
                         writable = playCacheEnabled
                     )
                 )

@@ -51,11 +51,22 @@ data class JsProfileFilter(
  * name 只用于显示，不作为跨来源合并依据。
  */
 /** Stable identity shared by persistence, deduplication and Compose list keys. */
-fun Profile.favoriteIdentityKey(): String = listOf(
-    sourceUrl.trim(),
-    profileType.trim().lowercase(),
-    sourceProfileId?.takeIf(String::isNotBlank) ?: profileUrl.trim(),
-).joinToString("|")
+fun Profile.favoriteIdentityKey(): String {
+    // 身份键不含易变的 sourceUrl/profileUrl 域名：源换线路或 bookSourceUrl
+    // 变更后同一人物仍是同一收藏，不产生重复条目。有源内 ID 时用
+    // 类型+ID+姓名；没有时用类型+profileUrl 的 path/query（域名可变）。
+    val type = profileType.trim().lowercase()
+    val id = sourceProfileId?.takeIf(String::isNotBlank)
+    return if (id != null) {
+        listOf(type, id.trim(), name.trim().lowercase()).joinToString("|")
+    } else {
+        val path = runCatching {
+            val uri = java.net.URI(profileUrl.trim())
+            (uri.rawPath.orEmpty()) + (uri.rawQuery?.let { "?$it" } ?: "")
+        }.getOrDefault(profileUrl.trim())
+        listOf(type, path, name.trim().lowercase()).joinToString("|")
+    }
+}
 
 /** Consistent human-readable type label for all profile collection surfaces. */
 fun Profile.displayTypeLabel(): String = when (profileType.trim().lowercase()) {
