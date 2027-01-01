@@ -56,8 +56,6 @@ import io.legado.app.ui.video.player.VideoPlayer
 import io.legado.app.model.analyzeRule.AnalyzeUrl
 import io.legado.app.model.rss.Rss
 import io.legado.app.model.webBook.WebBook
-import io.legado.app.model.jsSource.JsSourceBook
-import io.legado.app.model.jsSource.HlsAdapterConfig
 import io.legado.app.service.TempVideoCacheCleanupWorker
 import io.legado.app.utils.FileUtils
 import io.legado.app.utils.MD5Utils
@@ -687,11 +685,6 @@ object VideoPlay : CoroutineScope by MainScope() {
     var currentVideoCacheIdentity: String? = null
         private set
 
-    /** 当前播放会话的书源 HLS 专用恢复适配器；无声明时使用通用恢复。 */
-    @Volatile
-    var currentHlsAdapter: HlsAdapterConfig? = null
-        private set
-
     fun videoCacheIdentity(
         book: Book,
         chapter: BookChapter,
@@ -1007,7 +1000,7 @@ object VideoPlay : CoroutineScope by MainScope() {
                     ).getHeaderMapWithCookie()
                 }.getOrDefault(emptyMap())
                 if (!isCurrentPlaybackRequest(requestId)) return@async
-                playVideoWithHlsAdapter(bookSource, player, book, cachedUrl, chapter, requestedStartPosition, headers, shouldAutoPlay, requestId)
+                playVideo(player, book, cachedUrl, chapter, requestedStartPosition, headers, shouldAutoPlay, requestId)
             }.onError {
                 finishPlaybackRequest(requestId)
                 AppLog.put("播放已有视频缓存地址失败", it, true)
@@ -1069,7 +1062,7 @@ object VideoPlay : CoroutineScope by MainScope() {
                 pendingResourceUrl = playUrl.takeIf { it.isAbsUrl() }
                 pendingResourceChapter = chapter.takeIf { pendingResourceUrl != null }
                 pendingResourceGeneration = requestId
-                playVideoWithHlsAdapter(bookSource, player, book, playUrl, chapter, requestedStartPosition, playHeaders, shouldAutoPlay, requestId)
+                playVideo(player, book, playUrl, chapter, requestedStartPosition, playHeaders, shouldAutoPlay, requestId)
             }.onError { error ->
                 if (!isCurrentPlaybackRequest(requestId)) return@onError
                 AppLog.put("获取最新资源链接出错，尝试使用已有缓存地址\n$error", error, true)
@@ -1085,7 +1078,7 @@ object VideoPlay : CoroutineScope by MainScope() {
                             ).getHeaderMapWithCookie()
                         }.getOrDefault(emptyMap())
                         if (!isCurrentPlaybackRequest(requestId)) return@async
-                        playVideoWithHlsAdapter(bookSource, player, book, cachedUrl, chapter, requestedStartPosition, cachedHeaders, shouldAutoPlay, requestId)
+                        playVideo(player, book, cachedUrl, chapter, requestedStartPosition, cachedHeaders, shouldAutoPlay, requestId)
                     }.onError {
                         finishPlaybackRequest(requestId)
                         AppLog.put("使用已有视频缓存地址失败", it, true)
@@ -1221,40 +1214,6 @@ object VideoPlay : CoroutineScope by MainScope() {
     }
 
     /**
-     * 先读取纯 JS 书源可选的 HLS 适配器声明，再进入原播放流程。
-     * 声明缺失或无效时仍播放原始地址，仅保留通用 HLS 恢复能力。
-     */
-    private fun playVideoWithHlsAdapter(
-        bookSource: BookSource,
-        player: GSYBaseVideoPlayer,
-        book: Book,
-        playUrl: String,
-        chapter: BookChapter,
-        startPosition: Long?,
-        headers: Map<String, String>,
-        shouldAutoPlay: Boolean,
-        requestId: Long,
-    ) {
-        currentHlsAdapter = null
-        Coroutine.async(loadScope, IO) {
-            val adapter = if (!bookSource.mainJs.isNullOrBlank()) {
-                JsSourceBook.getHlsAdapterAwait(bookSource, playUrl, book, chapter)
-            } else {
-                null
-            }
-            if (!isCurrentPlaybackRequest(requestId)) return@async
-            currentHlsAdapter = adapter
-            playVideo(player, book, playUrl, chapter, startPosition, headers, shouldAutoPlay, requestId)
-        }.onError {
-            if (!isCurrentPlaybackRequest(requestId)) return@onError
-            currentHlsAdapter = null
-            finishPlaybackRequest(requestId)
-            AppLog.put("读取 HLS 适配器或初始化播放失败", it, true)
-            appCtx.toastOnUi("视频播放初始化失败：${it.localizedMessage ?: "未知错误"}")
-        }
-    }
-
-    /**
      * 播放已解析出的媒体地址
      *
      * 缓存目录指向书级视频缓存目录：已离线缓存的章节直接读本地，
@@ -1347,7 +1306,6 @@ object VideoPlay : CoroutineScope by MainScope() {
             externalVideoQualities = emptyList()
             currentExternalQualityLabel = null
             currentVideoCacheIdentity = null
-            currentHlsAdapter = null
             singleUrl = false
             videoTitle = null
             source = null
