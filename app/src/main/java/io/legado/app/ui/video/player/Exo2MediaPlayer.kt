@@ -49,9 +49,6 @@ class Exo2MediaPlayer(context: Context) : IjkExo2MediaPlayer(context) {
         private const val TAG = "GSYExo2MediaPlayer"
         private const val MAX_POSITION_FOR_SEEK_TO_PREVIOUS: Long = 3000
     }
-
-    // 在播放器实例创建时绑定播放请求，避免旧实例延迟回调污染新请求的首帧计时。
-    private val startupTraceRequestId = VideoPlay.currentStartupTraceId()
     private val window = Timeline.Window()
     private var storedLeftVolume = 1f
     private var storedRightVolume = 1f
@@ -226,17 +223,6 @@ class Exo2MediaPlayer(context: Context) : IjkExo2MediaPlayer(context) {
             mInternalPlayer?.setVolume((storedLeftVolume + storedRightVolume) / 2f)
             restoreHlsCacheRangesFromManifest()
         }
-    }
-
-    /** Media3 在视频首帧真正提交到输出 surface 时回调；不同于 STATE_READY/onPrepared。 */
-    @OptIn(UnstableApi::class)
-    override fun onRenderedFirstFrame(
-        eventTime: AnalyticsListener.EventTime,
-        output: Any,
-        renderTimeMs: Long,
-    ) {
-        super.onRenderedFirstFrame(eventTime, output, renderTimeMs)
-        VideoPlay.onFirstFrameRendered(startupTraceRequestId)
     }
 
     override fun onTimelineChanged(timeline: Timeline, reason: Int) {
