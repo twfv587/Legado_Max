@@ -1102,7 +1102,7 @@ object VideoPlay : CoroutineScope by MainScope() {
         val getContentAt = SystemClock.elapsedRealtime()
         WebBook.getContent(loadScope, bookSource, book, chapter)
             .onSuccess(IO) { content ->
-                recordStartupTrace(requestId, "T1_T6_content_parse_and_address", SystemClock.elapsedRealtime() - getContentAt)
+                recordStartupTrace(requestId, "T1_content_parse", SystemClock.elapsedRealtime() - getContentAt)
                 AppLog.putDebug("[播放启动] getContent=${SystemClock.elapsedRealtime() - getContentAt}ms")
                 if (!isCurrentPlaybackRequest(requestId)) return@onSuccess
                 val content = content.trim()
@@ -1141,6 +1141,11 @@ object VideoPlay : CoroutineScope by MainScope() {
                 val playHeaders = analyzeUrl.getHeaderMapWithCookie().toMutableMap().apply {
                     qualitySources?.firstOrNull()?.headers?.let { putAll(it) }
                 }
+                recordStartupTrace(
+                    requestId,
+                    "T6_media_url_headers_ready",
+                    SystemClock.elapsedRealtime() - getContentAt,
+                )
                 if (!isCurrentPlaybackRequest(requestId)) return@onSuccess
                 // 只有当前请求才能修改全局播放状态，避免旧请求晚返回时覆盖新视频。
                 if (qualitySources != null) {
