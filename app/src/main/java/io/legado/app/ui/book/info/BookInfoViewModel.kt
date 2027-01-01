@@ -208,6 +208,14 @@ class BookInfoViewModel(application: Application) : BaseViewModel(application) {
             if (book.tocUrl.isEmpty() && !book.isLocal) {
                 AppLog.putReaderDebug("[TOC] upBook: tocUrl为空, 走loadBookInfo分支")
                 loadBookInfo(book, runPreUpdateJs = inBookshelf)
+            } else if (!book.isLocal && needsDetailVariableRefresh(book)) {
+                // 已有 tocUrl 时原本只刷新目录、不重解析详情，详情规则写入的
+                // genreUrl/profileUrl 变量（如 JSON 源 kind 规则里
+                // book.putVariable("genreUrl:<标签>", url)）永远不会落到这份
+                // book 上，标签点击只能回退全局搜索。源声明了这类映射而当前
+                // book 缺失时，补跑一次详情解析把变量写回来。
+                AppLog.putReaderDebug("[TOC] upBook: 缺详情联动变量, 补loadBookInfo")
+                loadBookInfo(book, runPreUpdateJs = inBookshelf)
             } else {
                 val chapterList = appDb.bookChapterDao.getChapterList(book.bookUrl)
                 AppLog.putReaderDebug("[TOC] upBook: DB已有${chapterList.size}章, isTocPartialLoad=${AppConfig.isTocPartialLoad}")
@@ -225,6 +233,51 @@ class BookInfoViewModel(application: Application) : BaseViewModel(application) {
             detailLoadError.postValue(message)
             context.toastOnUi(message)
         }
+    }
+
+    /**
+     * 源的详情规则声明了 genreUrl/profileUrl 联动映射（JSON 源在
+     * ruleBookInfo 的 @js: 里 book.putVariable，或纯 JS 源 getBookInfo
+     * 返回 variable），但当前 book 的 variableMap 里没有对应映射时返回 true。
+     * 只看已显示的 kind 标签是否缺映射，避免无映射源每次打开都重解析详情。
+     */
+    private fun needsDetailVariableRefresh(book: Book): Boolean {
+        val source = bookSource ?: return false
+        val ruleText = buildString {
+            source.mainJs?.let { append(it) }
+            val info = source.ruleBookInfo
+            if (info != null) {
+                append(info.kind.orEmpty())
+                append(info.author.orEmpty())
+                append(info.init.orEmpty())
+                append(info.intro.orEmpty())
+            }
+            append(source.jsLib.orEmpty())
+        }
+        val declaresGenre = ruleText.contains("genreUrl")
+        val declaresProfile = ruleText.contains("profileUrl")
+        if (!declaresGenre && !declaresProfile) return false
+        if (declaresGenre) {
+            val tags = book.kind.orEmpty()
+                .split(",", "\n", "|")
+                .map { it.trim() }
+                .filter { it.isNotBlank() }
+                .filterNot {
+                    it.startsWith("演员:") || it.startsWith("演员：") ||
+                        it.startsWith("女优:") || it.startsWith("女优：") ||
+                        it.startsWith("Actor:", ignoreCase = true) ||
+                        it.startsWith("Actor：", ignoreCase = true)
+                }
+            // kind 还没解析出来（为空）时也要补解析，否则标签和映射都不会有
+            if (tags.isEmpty()) return true
+            if (tags.any { book.variableMap["genreUrl:$it"].isNullOrBlank() }) return true
+        }
+        if (declaresProfile && book.author.isNotBlank()) {
+            val hasProfile = !book.variableMap["profileUrl:${book.author.trim()}"]
+                .isNullOrBlank() || !book.variableMap["profileUrl"].isNullOrBlank()
+            if (!hasProfile) return true
+        }
+        return false
     }
 
     private fun upCoverByRule(book: Book) {
@@ -328,6 +381,19 @@ class BookInfoViewModel(application: Application) : BaseViewModel(application) {
                         bookData.postValue(it)
                         if (inBookshelf) {
                             it.save()
+                        } else {
+                            // 未收藏时详情解析结果不落库，下次打开又回到旧
+                            // SearchBook 快照，规则写入的 genreUrl/profileUrl
+                            // 变量随之丢失。把变量/kind/tocUrl 回写搜索记录，
+                            // 保证重开详情时标签映射还在。
+                            runCatching {
+                                appDb.searchBookDao.getSearchBook(it.bookUrl)?.let { record ->
+                                    record.variable = it.variable
+                                    record.kind = it.kind
+                                    record.tocUrl = it.tocUrl
+                                    appDb.searchBookDao.update(record)
+                                }
+                            }
                         }
                         if (it.isWebFile) {
                             AppLog.putReaderDebug("[TOC] loadBookInfo: isWebFile=true, 走loadWebFile分支")

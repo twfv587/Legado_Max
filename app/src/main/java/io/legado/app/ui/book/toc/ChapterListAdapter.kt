@@ -196,11 +196,16 @@ class ChapterListAdapter(context: Context, val callback: Callback) :
             val replaceBook = book.toReplaceBook()
             val useReplace = AppConfig.tocUiUseReplace && book.getUseReplaceRule()
             val items = getItems()
+            if (items.isEmpty()) return@async
+            // startIndex 来自旧列表的首个可见位置/当前章位置，列表刷新后可能
+            // 已清空或变短；倒序循环直接 items[startIndex] 会越界崩溃
+            // （Index 10 out of bounds for length 0），先钳到当前列表范围内。
+            val safeStartIndex = startIndex.coerceIn(0, items.lastIndex)
             // 收集需要刷新的位置, 计算完后批量 notifyItemRangeChanged, 避免逐项刷新引发闪烁
             val changedForward = mutableListOf<Int>()
             val changedBackward = mutableListOf<Int>()
             launch {
-                for (i in startIndex until items.size) {
+                for (i in safeStartIndex until items.size) {
                     val item = items[i]
                     if (displayTitleMap[item.title] == null) {
                         ensureActive()
@@ -213,7 +218,7 @@ class ChapterListAdapter(context: Context, val callback: Callback) :
                 flushChangedItems(changedForward)
             }
             launch {
-                for (i in startIndex downTo 0) {
+                for (i in safeStartIndex downTo 0) {
                     val item = items[i]
                     if (displayTitleMap[item.title] == null) {
                         ensureActive()
