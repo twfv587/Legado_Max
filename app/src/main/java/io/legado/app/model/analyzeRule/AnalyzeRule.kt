@@ -414,7 +414,7 @@ class AnalyzeRule(
                 resultStr
             }
         } catch (e: Exception) {
-            if (FlowLogRecorder.isEnabled && tracker.hasSteps()) {
+            if (tracker.hasSteps()) {
                 tracker.failStep(e)
                 val duration = System.currentTimeMillis() - startTime
                 val tree = tracker.buildTree()
@@ -432,7 +432,7 @@ class AnalyzeRule(
         }
         
         val duration = System.currentTimeMillis() - startTime
-        if (FlowLogRecorder.isEnabled && tracker.hasSteps()) {
+        if (tracker.hasSteps()) {
             val tree = tracker.buildTree()
             FlowLogRecorder.logRuleExecution(
                 source = source,
@@ -510,7 +510,7 @@ class AnalyzeRule(
             }
         }
         
-        if (FlowLogRecorder.isEnabled && tracker.hasSteps()) {
+        if (tracker.hasSteps()) {
             val tree = tracker.buildTree()
             FlowLogRecorder.logRuleExecution(
                 source = source,
@@ -576,7 +576,7 @@ class AnalyzeRule(
         
         val resultList = result?.let { it as List<Any> } ?: ArrayList()
         
-        if (FlowLogRecorder.isEnabled && tracker.hasSteps()) {
+        if (tracker.hasSteps()) {
             val tree = tracker.buildTree()
             FlowLogRecorder.logRuleExecution(
                 source = source,
