@@ -48,10 +48,21 @@ internal fun clearDynamicExploreKindsCache(sourceUrl: String) {
  * 结果缓存 30 分钟；过期先返回旧分类、后台刷新，下次进入即为新分类，
  * 不让用户等脚本；长按刷新清缓存后则同步等待新结果。
  */
+/**
+ * 静态分类过滤：保留带 url 的分类，以及整行 text 分组标题
+ * （type=text 且 layout_flexBasisPercent>=0.95、无 url）。
+ * 分组标题被滤掉的话，JSON 源 exploreUrl 的分组折叠在弹窗里会消失、只剩平铺。
+ */
+private fun List<ExploreKind>.filterUsableKinds(): List<ExploreKind> = filter { kind ->
+    !kind.url.isNullOrBlank() ||
+        (kind.type == ExploreKind.Type.text &&
+            kind.style().layout_flexBasisPercent >= 0.95f)
+}
+
 internal suspend fun BookSource.exploreKindsWithProfiles(): List<ExploreKind> {
     if (!isJsSource()) {
         return withContext(Dispatchers.IO) {
-            exploreKinds().filter { !it.url.isNullOrBlank() }
+            exploreKinds().filterUsableKinds()
         }
     }
 
@@ -105,7 +116,7 @@ private suspend fun BookSource.loadDynamicKinds(
             }
         }
         val result = withContext(Dispatchers.IO) {
-            val configuredKinds = exploreKinds().filter { !it.url.isNullOrBlank() }
+            val configuredKinds = exploreKinds().filterUsableKinds()
             loadExploreKindsWithProfiles(configuredKinds)
         }
         dynamicKindsCache[cacheKey] =
@@ -136,7 +147,9 @@ private suspend fun BookSource.loadExploreKindsWithProfiles(
     // 先保留书源原有分类，再追加动态菜单项；相同 URL 只保留原有配置项。
     val dynamicKinds = dynamicKindsDeferred.await()
     val kinds = configuredKinds + dynamicKinds.filterNot { dynamic ->
-        configuredKinds.any { it.url == dynamic.url }
+        // 分组标题 url 为空，不能按 url 去重，否则静态标题会把动态标题全挡掉
+        !dynamic.url.isNullOrBlank() &&
+            configuredKinds.any { it.url == dynamic.url }
     }
 
     val capabilities = capabilitiesDeferred.await() ?: return@coroutineScope kinds
