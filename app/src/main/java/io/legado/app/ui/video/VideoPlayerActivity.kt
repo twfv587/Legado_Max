@@ -74,6 +74,7 @@ import io.legado.app.help.webView.WebViewPool.prepareForInlineContent
 import io.legado.app.help.webView.WebViewPool.scheduleInlineContentFit
 import io.legado.app.lib.dialogs.alert
 import io.legado.app.model.CacheBook
+import io.legado.app.help.exoplayer.ExoPlayerHelper
 import io.legado.app.model.VideoPlay
 import io.legado.app.model.webBook.WebBook
 import io.legado.app.domain.model.BookShelfState
@@ -357,6 +358,10 @@ class VideoPlayerActivity :
         if (!sourceReady) {
             finish()
             return
+        }
+        // 播放器缓存预热与 prepare/正文解析并行，不阻塞起播。
+        VideoPlay.book?.let { warmBook ->
+            lifecycleScope.launch(IO) { ExoPlayerHelper.warmUpVideoCache(warmBook) }
         }
         // 点击立即跳页：目录无可播放章节时页内异步 prepare（详情+目录落库），
         // 期间显示 loading，完成刷新选集再 startPlay 触发正文规则；

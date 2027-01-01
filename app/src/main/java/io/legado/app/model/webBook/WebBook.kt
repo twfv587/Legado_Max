@@ -30,6 +30,8 @@ import kotlinx.coroutines.CoroutineStart
 import kotlinx.coroutines.Dispatchers
 import kotlinx.coroutines.currentCoroutineContext
 import kotlinx.coroutines.ensureActive
+import kotlinx.coroutines.TimeoutCancellationException
+import kotlinx.coroutines.withTimeout
 import kotlinx.coroutines.flow.Flow
 import kotlinx.coroutines.flow.flow
 import kotlinx.coroutines.sync.Semaphore
@@ -897,13 +899,21 @@ object WebBook {
                 ?.let { bookChapter.baseUrl = it }
             bookChapter.bookUrl = book.bookUrl
             try {
-                val result = getContentAwaitInternal(
-                    bookSource, book, bookChapter, nextChapterUrl, needSave
-                )
+                // 新线路连接挂起时快速回退旧域名，不等整条规则超时。
+                val result = withTimeout(8_000) {
+                    getContentAwaitInternal(bookSource, book, bookChapter, nextChapterUrl, needSave)
+                }
                 if (book.bookUrl != oldBook.bookUrl) {
                     LineFollowHelper.migrateBookUrl(oldBook, book)
                 }
                 return result
+            } catch (e: TimeoutCancellationException) {
+                AppLog.putDebug("[线路跟随] 新线路正文超时，快速回退旧域名")
+                book.bookUrl = oldBook.bookUrl
+                book.tocUrl = oldBook.tocUrl
+                bookChapter.url = oldChapterUrl
+                bookChapter.baseUrl = oldBaseUrl
+                bookChapter.bookUrl = oldBook.bookUrl
             } catch (e: CancellationException) {
                 book.bookUrl = oldBook.bookUrl
                 book.tocUrl = oldBook.tocUrl

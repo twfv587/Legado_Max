@@ -436,6 +436,14 @@ object ExoPlayerHelper {
      */
     fun videoBookCacheDir(book: Book): File = File(BookHelp.getCacheDir(book), VIDEO_BOOK_CACHE_DIR)
 
+    /** 预热书级 SimpleCache（IO 线程调用），与正文解析并行，省 setUp 时建缓存等待。 */
+    fun warmUpVideoCache(book: Book) {
+        runCatching {
+            val dir = videoBookCacheDir(book)
+            simpleCache(dir, cacheMaxBytes(dir))
+        }
+    }
+
     /**
      * 整书换源且 bookUrl 未变化时，旧来源与新来源会共用物理目录。
      * 清除旧视频缓存，避免旧来源的历史 scoped key 被新来源误认并复用。
@@ -926,6 +934,7 @@ object ExoPlayerHelper {
         cacheDir: File,
         cacheIdentity: String?,
         depth: Int = 0,
+        deadlineNanos: Long = System.nanoTime() + TimeUnit.SECONDS.toNanos(3),
     ) {
         val mimeType = mediaMimeTypeOfUrl(url) ?: return
         // 本地文件清单不需要、也不能用 OkHttp 刷新
@@ -949,7 +958,11 @@ object ExoPlayerHelper {
                     }
                 }
                 stage = "请求播放列表"
-                val bytes = okHttpClient.newCall(requestBuilder.build()).execute().use { response ->
+                val remainingMs = TimeUnit.NANOSECONDS.toMillis(deadlineNanos - System.nanoTime())
+                if (remainingMs <= 50) return@runCatching
+                val call = okHttpClient.newBuilder().callTimeout(remainingMs, TimeUnit.MILLISECONDS).build()
+                    .newCall(requestBuilder.build())
+                val bytes = call.execute().use { response ->
                     if (!response.isSuccessful) return@runCatching
                     stage = "读取播放列表响应"
                     val body = response.body ?: return@runCatching
@@ -987,6 +1000,7 @@ object ExoPlayerHelper {
                         .map { it.trim() }
                         .filter { it.isNotEmpty() && !it.startsWith("#") }
                         .filter { mediaMimeTypeOfUrl(it.substringBefore('?')) == MimeTypes.APPLICATION_M3U8 || it.contains(".m3u8") }
+                        .distinct()
                         .take(4)
                         .toList()
                     variants.forEach { variant ->
@@ -994,7 +1008,7 @@ object ExoPlayerHelper {
                             java.net.URI(url).resolve(variant).toString()
                         }.getOrNull()
                         if (!absolute.isNullOrBlank() && absolute != url) {
-                            refreshPlaylistCache(absolute, headers, cacheDir, cacheIdentity, 1)
+                            refreshPlaylistCache(absolute, headers, cacheDir, cacheIdentity, 1, deadlineNanos)
                         }
                     }
                 }

@@ -72,6 +72,8 @@ import kotlinx.coroutines.Dispatchers.Main
 import kotlinx.coroutines.MainScope
 import kotlinx.coroutines.SupervisorJob
 import kotlinx.coroutines.cancelChildren
+import kotlinx.coroutines.async
+import kotlinx.coroutines.coroutineScope
 import kotlinx.coroutines.launch
 import kotlinx.coroutines.withContext
 import splitties.init.appCtx
@@ -215,6 +217,55 @@ object VideoPlay : CoroutineScope by MainScope() {
     /**
      * 确保书架中的视频书籍有可播放目录，并将最新详情和目录保存到数据库。
      */
+
+    /** 详情与目录并行预取：已知 tocUrl 时目录不等详情，失败回退串行原路径。 */
+    private suspend fun fetchDetailAndChapters(
+        source: BookSource,
+        targetBook: Book,
+        originalTocUrl: String,
+    ): Pair<Book, List<BookChapter>> {
+        val t0 = System.currentTimeMillis()
+        return coroutineScope {
+            val detailDeferred = async(IO) {
+                try {
+                    WebBook.getBookInfoAwait(source, targetBook)
+                } catch (e: CancellationException) {
+                    throw e
+                } catch (_: Throwable) {
+                    targetBook
+                }
+            }
+            val tocDeferred = if (originalTocUrl.isNotBlank()) {
+                async(IO) {
+                    runCatching {
+                        val tocBook = targetBook.copy().apply { tocUrl = originalTocUrl }
+                        var result: List<BookChapter> = emptyList()
+                        WebBook.getChapterListFlow(source, tocBook, runPerJs = true, isFromBookInfo = true)
+                            .collect { partial ->
+                                if (partial.chapters.size >= result.size) result = partial.chapters
+                            }
+                        result
+                    }.getOrDefault(emptyList())
+                }
+            } else null
+            val detailBook = detailDeferred.await()
+            if (detailBook.tocUrl.isBlank()) {
+                detailBook.tocUrl = originalTocUrl.ifBlank { detailBook.bookUrl }
+            }
+            var chapters = tocDeferred?.await().orEmpty()
+            if (chapters.none { !it.isVolume && it.url.isNotBlank() }) {
+                chapters = emptyList()
+                WebBook.getChapterListFlow(source, detailBook, runPerJs = true, isFromBookInfo = true)
+                    .collect { partial ->
+                        if (partial.chapters.size >= chapters.size) chapters = partial.chapters
+                    }
+            }
+            chapters.forEach { it.bookUrl = detailBook.bookUrl }
+            AppLog.putDebug("[播放启动] prepare详情目录=${System.currentTimeMillis() - t0}ms chapters=${chapters.size}")
+            detailBook to chapters
+        }
+    }
+
     suspend fun prepareBookForPlayback(book: Book): Book {
         val source = LineFollowHelper.resolveSourceForBook(book)
             ?: throw IllegalStateException("找不到视频书源")
@@ -223,31 +274,9 @@ object VideoPlay : CoroutineScope by MainScope() {
             return book
         }
 
-        val originalTocUrl = book.tocUrl
-        val detailBook = try {
-            WebBook.getBookInfoAwait(source, book)
-        } catch (e: CancellationException) {
-            throw e
-        } catch (_: Throwable) {
-            book
-        }
-        if (detailBook.tocUrl.isBlank()) {
-            detailBook.tocUrl = originalTocUrl.ifBlank { detailBook.bookUrl }
-        }
+        val (detailBook, chapters) = fetchDetailAndChapters(source, book, book.tocUrl)
         detailBook.origin = book.origin
         detailBook.type = detailBook.type or BookType.video
-
-        var chapters: List<BookChapter> = emptyList()
-        WebBook.getChapterListFlow(
-            source,
-            detailBook,
-            runPerJs = true,
-            isFromBookInfo = true
-        ).collect { partial ->
-            if (partial.chapters.size >= chapters.size) {
-                chapters = partial.chapters
-            }
-        }
         if (chapters.none { !it.isVolume && it.url.isNotBlank() }) {
             throw IllegalStateException("该作品没有可播放目录章节")
         }
@@ -296,34 +325,9 @@ object VideoPlay : CoroutineScope by MainScope() {
             return targetBook to inBookshelf
         }
 
-        val originalTocUrl = targetBook.tocUrl
-        val detailBook = try {
-            WebBook.getBookInfoAwait(source, targetBook)
-        } catch (e: CancellationException) {
-            throw e
-        } catch (_: Throwable) {
-            // 搜索/发现结果可能已经携带 tocUrl；详情规则失败时仍尝试读取目录。
-            targetBook
-        }
-        if (detailBook.tocUrl.isBlank()) {
-            detailBook.tocUrl = originalTocUrl.ifBlank { detailBook.bookUrl }
-        }
+        val (detailBook, chapters) = fetchDetailAndChapters(source, targetBook, targetBook.tocUrl)
         detailBook.origin = item.origin
         detailBook.type = detailBook.type or BookType.video
-
-        // 目录 Flow 可能连续发射分页结果；保留章节数最多的一份，避免末尾空/不完整发射
-        // 覆盖前面已经解析出的有效章节。
-        var chapters: List<BookChapter> = emptyList()
-        WebBook.getChapterListFlow(
-            source,
-            detailBook,
-            runPerJs = true,
-            isFromBookInfo = true
-        ).collect { partial ->
-            if (partial.chapters.size >= chapters.size) {
-                chapters = partial.chapters
-            }
-        }
         if (chapters.none { !it.isVolume && it.url.isNotBlank() }) {
             throw IllegalStateException("该作品没有可播放目录章节")
         }
@@ -788,6 +792,7 @@ object VideoPlay : CoroutineScope by MainScope() {
         val requestBook = book
         val requestTitle = videoTitle
         val requestId = playbackGeneration.incrementAndGet()
+        val startPlayAt = System.currentTimeMillis()
         isLoading = true
         val shouldAutoPlay = autoPlay || forcePlay
         currentVideoCacheIdentity = null
@@ -981,17 +986,56 @@ object VideoPlay : CoroutineScope by MainScope() {
             appCtx.toastOnUi("当前源不支持书籍视频播放")
             return
         }
-        // 已有离线缓存也先重新解析正文取最新地址优先播：缓存地址的签名可能已过期，
-        // 直接播旧地址时缓存未覆盖的分片回源会被拒且永不自愈。媒体数据仍由
-        // playVideo 的书级缓存目录经 ExoPlayer CacheDataSource 复用，已缓存部分不重下；
-        // 只有正文解析失败时才在 onError 用缓存地址兜底（见下）。
-        // 缓存按缓存当时的地址做 key，所以这里取"确实有缓存的地址"，章节表里的地址变了也能读到缓存；
-        // 清单功能之前缓存的老书连地址都没留下，只有一章时按缓存内容反推一次。
-        // 无缓存时 cachedUrl 为 null，走与原来完全相同的解析路径，失败直接报错。
+        // 完整缓存先播：cachedMediaUrl 只返回完整可用缓存地址，先用它起播，
+        // 正文重解析后台跑只更新资源记录不打断播放（签名过期靠清单后台刷新自愈，
+        // 完整缓存不回源）。无缓存走正文解析，失败仍用缓存兜底（见 onError）。
         val cachedUrl = CacheManifestHelper.cachedMediaUrl(book, chapter)
             ?: CacheManifestHelper.recoverLegacyMediaUrl(book)
+        AppLog.putDebug("[播放启动] prepare=${System.currentTimeMillis() - startPlayAt}ms cached=${cachedUrl != null}")
+        if (cachedUrl != null) {
+            videoUrl = cachedUrl
+            when (val danmaku = chapter.getDanmaku()) {
+                is String -> danmakuStr = danmaku
+                is File -> danmakuFile = danmaku
+            }
+            Coroutine.async(loadScope, IO) {
+                val cachedHeaders = runCatching {
+                    AnalyzeUrl(cachedUrl, source = bookSource, ruleData = book, chapter = chapter)
+                        .getHeaderMapWithCookie()
+                }.getOrDefault(emptyMap())
+                if (!isCurrentPlaybackRequest(requestId)) return@async
+                playVideo(player, book, cachedUrl, chapter, requestedStartPosition, cachedHeaders, shouldAutoPlay, requestId, startPlayAt)
+            }.onError {
+                finishPlaybackRequest(requestId)
+                if (isCurrentPlaybackRequest(requestId)) {
+                    AppLog.put("使用已有视频缓存地址失败", it, true)
+                    appCtx.toastOnUi("使用已有视频缓存地址失败：${it.localizedMessage ?: "未知错误"}")
+                }
+            }
+            // 后台重解析：只更新章节资源地址记录，不切换正在播的地址。
+            val bgChapter = chapter
+            val bgBook = book
+            Coroutine.async(loadScope, IO) {
+                val t0 = System.currentTimeMillis()
+                runCatching {
+                    val content = WebBook.getContentAwait(bookSource, bgBook, bgChapter).trim()
+                    val fresh = parseExternalVideoQualities(content)?.firstOrNull()?.url
+                        ?: content.takeIf { it.isNotBlank() && !it.startsWith("<") }
+                    if (!fresh.isNullOrBlank()) {
+                        val freshUrl = AnalyzeUrl(fresh, source = bookSource, ruleData = bgBook, chapter = bgChapter).url
+                        if (freshUrl.isAbsUrl() && freshUrl != cachedUrl) {
+                            appDb.bookChapterDao.upResourceUrl(bgChapter.bookUrl, bgChapter.url, freshUrl)
+                        }
+                    }
+                }
+                AppLog.putDebug("[播放启动] 后台重解析=${System.currentTimeMillis() - t0}ms")
+            }
+            return
+        }
+        val getContentAt = System.currentTimeMillis()
         WebBook.getContent(loadScope, bookSource, book, chapter)
             .onSuccess(IO) { content ->
+                AppLog.putDebug("[播放启动] getContent=${System.currentTimeMillis() - getContentAt}ms")
                 if (!isCurrentPlaybackRequest(requestId)) return@onSuccess
                 val content = content.trim()
                 val parsedQualitySources = parseExternalVideoQualities(content)
@@ -1045,7 +1089,7 @@ object VideoPlay : CoroutineScope by MainScope() {
                 pendingResourceUrl = playUrl.takeIf { it.isAbsUrl() }
                 pendingResourceChapter = chapter.takeIf { pendingResourceUrl != null }
                 pendingResourceGeneration = requestId
-                playVideo(player, book, playUrl, chapter, requestedStartPosition, playHeaders, shouldAutoPlay, requestId)
+                playVideo(player, book, playUrl, chapter, requestedStartPosition, playHeaders, shouldAutoPlay, requestId, startPlayAt)
             }.onError { error ->
                 if (!isCurrentPlaybackRequest(requestId)) return@onError
                 // 最新地址解析失败时，已有缓存仍可作为兜底；缓存缺失部分可能因旧签名失效而无法回源。
@@ -1247,18 +1291,13 @@ object VideoPlay : CoroutineScope by MainScope() {
         headers: Map<String, String>,
         shouldAutoPlay: Boolean,
         requestId: Long,
+        startPlayAt: Long = System.currentTimeMillis(),
     ) {
-        // 开播前先刷新清单（3 秒封顶，失败/超时用旧清单起播）：
-        // 签名过期时当前会话就用新清单，不再等下次打开。
+        // 清单刷新后台异步：先 setUp 起播，刷新与播放并行，签名过期靠刷新后的
+        // 新清单供后续分片/下次打开，不再串行阻塞首帧。
         val cacheDir = ExoPlayerHelper.videoBookCacheDir(book)
         val identityForRefresh = videoCacheIdentity(book, chapter)
-        runCatching {
-            kotlinx.coroutines.withTimeoutOrNull(3_000) {
-                withContext(IO) {
-                    ExoPlayerHelper.refreshPlaylistCache(playUrl, headers, cacheDir, identityForRefresh)
-                }
-            }
-        }
+        val setupAt = System.currentTimeMillis()
         withContext(Main) {
         if (!isCurrentPlaybackRequest(requestId)) return@withContext
         pendingResourceGeneration = requestId
@@ -1283,9 +1322,15 @@ object VideoPlay : CoroutineScope by MainScope() {
             appCtx.toastOnUi("视频资源初始化失败")
             return@withContext
         }
+        AppLog.putDebug("[播放启动] setUp=${System.currentTimeMillis() - setupAt}ms total=${System.currentTimeMillis() - startPlayAt}ms")
         if (shouldAutoPlay) {
             startPlayLogicAfterSetup(activePlayer, requestId)
         }
+        }
+        Coroutine.async(loadScope, IO) {
+            val t0 = System.currentTimeMillis()
+            runCatching { ExoPlayerHelper.refreshPlaylistCache(playUrl, headers, cacheDir, identityForRefresh) }
+            AppLog.putDebug("[播放启动] 清单后台刷新=${System.currentTimeMillis() - t0}ms")
         }
     }
 
