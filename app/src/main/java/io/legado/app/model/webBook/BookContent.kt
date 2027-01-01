@@ -69,7 +69,7 @@ object BookContent {
             appCtx.getString(R.string.error_get_web_content, baseUrl),
         )
         Debug.log(bookSource.bookSourceUrl, "≡获取成功:$baseUrl")
-        Debug.log(bookSource.bookSourceUrl, body, state = 40)
+        Debug.log(bookSource.bookSourceUrl, "响应正文已获取，长度=${body.length}")
 
         val mNextChapterUrl = if (nextChapterUrl.isNullOrEmpty()) {
             appDb.bookChapterDao.getChapter(book.bookUrl, bookChapter.index + 1)?.url
@@ -315,7 +315,7 @@ object BookContent {
                         book.isAudio -> {
                             bookChapter.putLyric(subContent)
                             Debug.log(bookSource.bookSourceUrl, "┌获取副文歌词")
-                            Debug.log(bookSource.bookSourceUrl, "└\n$subContent")
+                            Debug.log(bookSource.bookSourceUrl, "└副文长度=${subContent.length}")
                         }
 
                         book.isVideo -> {
@@ -385,7 +385,7 @@ object BookContent {
         Debug.log(bookSource.bookSourceUrl, "┌获取章节名称")
         Debug.log(bookSource.bookSourceUrl, "└${bookChapter.title}")
         Debug.log(bookSource.bookSourceUrl, "┌获取正文内容")
-        Debug.log(bookSource.bookSourceUrl, "└\n$contentStr")
+        Debug.log(bookSource.bookSourceUrl, "└正文长度=${contentStr.length}")
         if (!bookChapter.isVolume && contentStr.isBlank()) {
             throw ContentEmptyException("内容为空")
         }
