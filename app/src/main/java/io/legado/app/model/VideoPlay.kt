@@ -14,7 +14,6 @@ import android.content.SharedPreferences
 import android.net.Uri
 import android.os.Handler
 import android.os.Looper
-import android.os.SystemClock
 import android.view.View
 import android.view.ViewGroup
 import android.view.Window
@@ -662,56 +661,8 @@ object VideoPlay : CoroutineScope by MainScope() {
     private val loadScope = CoroutineScope(SupervisorJob() + IO)
     /** 每次切换播放目标都会递增；旧请求即使晚返回也不得覆盖当前视频。 */
     private val playbackGeneration = AtomicLong(0L)
-
-    /** 当前首播计时上下文。只记录阶段耗时，不参与播放决策。 */
-    @Volatile private var startupTraceRequestId = 0L
-    @Volatile private var startupTraceStartedAtMs = 0L
-    @Volatile private var startupTracePreparedLogged = false
-    @Volatile private var startupTraceFirstFrameLogged = false
-
     private fun isCurrentPlaybackRequest(requestId: Long): Boolean =
         playbackGeneration.get() == requestId
-
-    private fun beginStartupTrace(requestId: Long) {
-        startupTraceRequestId = requestId
-        startupTraceStartedAtMs = SystemClock.elapsedRealtime()
-        startupTracePreparedLogged = false
-        startupTraceFirstFrameLogged = false
-        AppLog.putDebug("[首播计时] request=$requestId stage=T0_play_click elapsed=0ms")
-    }
-
-    private fun recordStartupTrace(
-        requestId: Long,
-        stage: String,
-        durationMs: Long? = null,
-        detail: String? = null,
-    ) {
-        if (requestId == 0L || requestId != startupTraceRequestId || !isCurrentPlaybackRequest(requestId)) return
-        val elapsed = (SystemClock.elapsedRealtime() - startupTraceStartedAtMs).coerceAtLeast(0L)
-        val duration = durationMs?.let { " duration=${it.coerceAtLeast(0L)}ms" }.orEmpty()
-        val extra = detail?.let { " $it" }.orEmpty()
-        AppLog.putDebug("[首播计时] request=$requestId stage=$stage elapsed=${elapsed}ms$duration$extra")
-    }
-
-    /** 由 Exo2MediaPlayer 在创建时绑定，避免旧播放器的首帧事件记入新播放请求。 */
-    fun currentStartupTraceId(): Long = startupTraceRequestId
-
-    /** GSY 播放器准备回调；只记录一次，且不把它当作首帧。 */
-    @Synchronized
-    fun onPlayerPrepared() {
-        val requestId = startupTraceRequestId
-        if (requestId == 0L || startupTracePreparedLogged) return
-        startupTracePreparedLogged = true
-        recordStartupTrace(requestId, "T7_player_prepared")
-    }
-
-    /** Media3 的真实首帧渲染回调。 */
-    @Synchronized
-    fun onFirstFrameRendered(requestId: Long) {
-        if (requestId == 0L || startupTraceFirstFrameLogged) return
-        startupTraceFirstFrameLogged = true
-        recordStartupTrace(requestId, "T8_first_frame")
-    }
 
     private fun finishPlaybackRequest(requestId: Long) {
         if (isCurrentPlaybackRequest(requestId)) isLoading = false
@@ -843,7 +794,6 @@ object VideoPlay : CoroutineScope by MainScope() {
         val requestTitle = videoTitle
         val requestId = playbackGeneration.incrementAndGet()
         val startPlayAt = System.currentTimeMillis()
-        beginStartupTrace(requestId)
         isLoading = true
         val shouldAutoPlay = autoPlay || forcePlay
         currentVideoCacheIdentity = null
@@ -1040,15 +990,8 @@ object VideoPlay : CoroutineScope by MainScope() {
         // 完整缓存先播：cachedMediaUrl 只返回完整可用缓存地址，先用它起播，
         // 正文重解析后台跑只更新资源记录不打断播放（签名过期靠清单后台刷新自愈，
         // 完整缓存不回源）。无缓存走正文解析，失败仍用缓存兜底（见 onError）。
-        val cacheCheckAt = SystemClock.elapsedRealtime()
         val cachedUrl = CacheManifestHelper.cachedMediaUrl(book, chapter)
             ?: CacheManifestHelper.recoverLegacyMediaUrl(book)
-        recordStartupTrace(
-            requestId,
-            "T0_5_media_cache_check",
-            SystemClock.elapsedRealtime() - cacheCheckAt,
-            "cached=${cachedUrl != null}",
-        )
         AppLog.putDebug("[播放启动] prepare=${System.currentTimeMillis() - startPlayAt}ms cached=${cachedUrl != null}")
         if (cachedUrl != null) {
             videoUrl = cachedUrl
@@ -1099,11 +1042,10 @@ object VideoPlay : CoroutineScope by MainScope() {
             }
             return
         }
-        val getContentAt = SystemClock.elapsedRealtime()
+        val getContentAt = System.currentTimeMillis()
         WebBook.getContent(loadScope, bookSource, book, chapter)
             .onSuccess(IO) { content ->
-                recordStartupTrace(requestId, "T1_content_parse", SystemClock.elapsedRealtime() - getContentAt)
-                AppLog.putDebug("[播放启动] getContent=${SystemClock.elapsedRealtime() - getContentAt}ms")
+                AppLog.putDebug("[播放启动] getContent=${System.currentTimeMillis() - getContentAt}ms")
                 if (!isCurrentPlaybackRequest(requestId)) return@onSuccess
                 val content = content.trim()
                 val parsedQualitySources = parseExternalVideoQualities(content)
@@ -1141,11 +1083,6 @@ object VideoPlay : CoroutineScope by MainScope() {
                 val playHeaders = analyzeUrl.getHeaderMapWithCookie().toMutableMap().apply {
                     qualitySources?.firstOrNull()?.headers?.let { putAll(it) }
                 }
-                recordStartupTrace(
-                    requestId,
-                    "T6_media_url_headers_ready",
-                    SystemClock.elapsedRealtime() - getContentAt,
-                )
                 if (!isCurrentPlaybackRequest(requestId)) return@onSuccess
                 // 只有当前请求才能修改全局播放状态，避免旧请求晚返回时覆盖新视频。
                 if (qualitySources != null) {
@@ -1371,7 +1308,7 @@ object VideoPlay : CoroutineScope by MainScope() {
         // 新清单供后续分片/下次打开，不再串行阻塞首帧。
         val cacheDir = ExoPlayerHelper.videoBookCacheDir(book)
         val identityForRefresh = videoCacheIdentity(book, chapter)
-        val setupAt = SystemClock.elapsedRealtime()
+        val setupAt = System.currentTimeMillis()
         withContext(Main) {
         if (!isCurrentPlaybackRequest(requestId)) return@withContext
         pendingResourceGeneration = requestId
@@ -1396,9 +1333,7 @@ object VideoPlay : CoroutineScope by MainScope() {
             appCtx.toastOnUi("视频资源初始化失败")
             return@withContext
         }
-        val setupDuration = SystemClock.elapsedRealtime() - setupAt
-        recordStartupTrace(requestId, "T7a_player_set_up_call", setupDuration)
-        AppLog.putDebug("[播放启动] setUp=${setupDuration}ms total=${System.currentTimeMillis() - startPlayAt}ms")
+        AppLog.putDebug("[播放启动] setUp=${System.currentTimeMillis() - setupAt}ms total=${System.currentTimeMillis() - startPlayAt}ms")
         if (shouldAutoPlay) {
             startPlayLogicAfterSetup(activePlayer, requestId)
         }
