@@ -710,8 +710,15 @@ object VideoPlay : CoroutineScope by MainScope() {
             MD5Utils.md5Encode(chapter.url).take(15).toLong(16)
         }
         val stableChapterId = chapterId.toString().padStart(5, '0')
+        // 身份不含域名：换线路后 bookUrl/origin 域名变化，若把完整 URL 算进身份，
+        // scoped 缓存 key 前缀随之改变，之前缓存的分片全部变孤儿、判定不到也播不了。
+        // 只取源名 + bookUrl 路径（视频 ID 在路径里）+ 章节永久编号，换线路不变；
+        // 旧身份的缓存由 ExoPlayerHelper 按 key 后缀别名解析找回。
+        val bookPath = runCatching {
+            Uri.parse(book.bookUrl).encodedPath.orEmpty()
+        }.getOrDefault(book.bookUrl)
         val stableVideoId = MD5Utils.md5Encode(
-            "${book.origin}\n${book.bookUrl}\n$stableChapterId",
+            "${book.originName}\n$bookPath\n$stableChapterId",
         )
         val videoIdentity = "video-$stableVideoId"
         return videoIdentity

@@ -577,7 +577,13 @@ object ExoPlayerHelper {
                 cached = bytesCached
                 progress?.invoke(bytesCached, newBytesCached)
             }
-            markMediaComplete(url, cacheDir, cacheIdentity)
+            val resolvedIdentity = if (useVideoCache) {
+                resolveCacheIdentity(
+                    simpleCache(cacheDir, cacheMaxBytes(cacheDir)), cacheDir,
+                    cacheIdentity, mediaCacheKey(url, normalizeHost = true),
+                )
+            } else cacheIdentity
+            markMediaComplete(url, cacheDir, resolvedIdentity)
             totalCached += cached
         }
         return totalCached
@@ -610,7 +616,8 @@ object ExoPlayerHelper {
             val cache = simpleCache(targetCacheDir, cacheMaxBytes(targetCacheDir))
             val normalizeHost = !cacheIdentity.isNullOrBlank()
             val normalizedKey = mediaCacheKey(segmentUrl, normalizeHost)
-            val cacheKey = mediaCacheKeyForIdentity(normalizedKey, cacheIdentity)
+            val resolved = resolveCacheIdentity(cache, targetCacheDir, cacheIdentity, normalizedKey)
+            val cacheKey = mediaCacheKeyForIdentity(normalizedKey, resolved)
             val verifiedLength = if (length > 0L) {
                 length
             } else if (position == 0L) {
@@ -763,6 +770,49 @@ object ExoPlayerHelper {
         }
     }
 
+    /** 身份别名记忆：cacheDir + 当前身份 -> 实际存缓存的旧身份前缀 */
+    private val identityAlias = ConcurrentHashMap<String, String>()
+
+    /**
+     * 解析实际存缓存的身份前缀。
+     *
+     * 换线路/身份公式变更后，当前身份算出的 scoped key 前缀与缓存时不同，
+     * 分片明明在磁盘上却判定不到。当前 key 无数据时按 key 后缀
+     * （`::<归一化媒体地址>`）在该书缓存里找旧前缀，找到就记别名，
+     * 之后分片/清单/标记都按旧前缀走，旧缓存继续可用；
+     * 新缓存仍写在旧前缀下，避免同一章两套 key 分裂。
+     */
+    private fun resolveCacheIdentity(
+        cache: Cache,
+        cacheDir: File,
+        cacheIdentity: String?,
+        normalizedKey: String,
+    ): String? {
+        val identity = cacheIdentity?.takeIf { it.isNotBlank() } ?: return cacheIdentity
+        val aliasKey = cacheDir.absolutePath + "\n" + identity
+        identityAlias[aliasKey]?.let { return it }
+        val exactKey = mediaCacheKeyForIdentity(normalizedKey, identity)
+        if (runCatching { cache.getCachedBytes(exactKey, 0, Long.MAX_VALUE) }.getOrDefault(0L) > 0L) {
+            return identity
+        }
+        val suffix = "::$normalizedKey"
+        val oldPrefix = runCatching {
+            cache.keys.asSequence()
+                .filter { it.endsWith(suffix) && !it.startsWith("$identity::") }
+                .map { it.removeSuffix(suffix) }
+                .filter { it.startsWith("video-") }
+                .maxByOrNull { prefix ->
+                    cache.getCachedBytes("$prefix$suffix", 0, Long.MAX_VALUE)
+                }
+                ?.takeIf { prefix ->
+                    cache.getCachedBytes("$prefix$suffix", 0, Long.MAX_VALUE) > 0L
+                }
+        }.getOrNull() ?: return identity
+        identityAlias[aliasKey] = oldPrefix
+        AppLog.putDebug("[视频缓存] 身份别名 $identity -> $oldPrefix")
+        return oldPrefix
+    }
+
     /**
      * 缓存被 LRU 淘汰后完成标记可能残留，所以判定时都要求缓存里确实还有数据
      */
@@ -774,6 +824,7 @@ object ExoPlayerHelper {
         cacheIdentity: String? = null,
     ): Boolean {
         val normalizedKey = mediaCacheKey(url, normalizeHost)
+        val cacheIdentity = resolveCacheIdentity(cache, cacheDir, cacheIdentity, normalizedKey)
         val cacheKey = mediaCacheKeyForIdentity(normalizedKey, cacheIdentity)
         val cachedBytes = cache.getCachedBytes(cacheKey, 0, Long.MAX_VALUE)
         if (cachedBytes <= 0) return false
@@ -833,6 +884,9 @@ object ExoPlayerHelper {
         val cache = simpleCache(cacheDir, cacheMaxBytes(cacheDir))
         getMediaUrls(url).forEach { mediaUrl ->
             val normalizedUrl = normalizeMediaCacheUrl(mediaUrl, useVideoCache)
+            val cacheIdentity = if (useVideoCache) {
+                resolveCacheIdentity(cache, cacheDir, cacheIdentity, normalizedUrl)
+            } else cacheIdentity
             val groupPrefix = mediaCacheGroupPrefix(mediaUrl, normalizeHost = useVideoCache)
             cache.keys
                 .filter { key ->
@@ -907,7 +961,10 @@ object ExoPlayerHelper {
             CacheKeyFactory { dataSpec ->
                 val sourceKey = dataSpec.key ?: dataSpec.uri.toString()
                 val normalizedKey = mediaCacheKey(sourceKey, normalizeHost = true)
-                mediaCacheKeyForIdentity(normalizedKey, cacheIdentity)
+                // 换线路/身份变更后旧缓存挂在旧前缀下，别名解析找回（清单先请求先解析，
+                // 分片随后命中别名记忆，不逐片扫 key）
+                val resolved = resolveCacheIdentity(dataCache, cacheDir, cacheIdentity, normalizedKey)
+                mediaCacheKeyForIdentity(normalizedKey, resolved)
             }
         }
         val upstreamFactory = DefaultDataSource.Factory(appCtx, okhttpDataFactory(headers))
@@ -950,7 +1007,14 @@ object ExoPlayerHelper {
         // 本地文件清单不需要、也不能用 OkHttp 刷新
         if (!isHttpUrl(url)) return
         val normalizeHost = !cacheIdentity.isNullOrBlank()
-        val cacheKey = mediaCacheKeyForIdentity(mediaCacheKey(url, normalizeHost), cacheIdentity)
+        val normalizedRefreshKey = mediaCacheKey(url, normalizeHost)
+        val resolvedIdentity = if (normalizeHost) {
+            resolveCacheIdentity(
+                simpleCache(cacheDir, cacheMaxBytes(cacheDir)), cacheDir,
+                cacheIdentity, normalizedRefreshKey,
+            )
+        } else cacheIdentity
+        val cacheKey = mediaCacheKeyForIdentity(normalizedRefreshKey, resolvedIdentity)
         // 同一清单的刷新只跑一份：重试播放会反复触发刷新，并发删旧缓存/写新缓存
         // 互相踩踏，写入器关闭提交时文件已被另一份刷新移除而空指针。
         synchronized(playlistRefreshLock) {
@@ -1018,7 +1082,7 @@ object ExoPlayerHelper {
                             java.net.URI(url).resolve(variant).toString()
                         }.getOrNull()
                         if (!absolute.isNullOrBlank() && absolute != url) {
-                            refreshPlaylistCache(absolute, headers, cacheDir, cacheIdentity, 1, deadlineNanos)
+                            refreshPlaylistCache(absolute, headers, cacheDir, resolvedIdentity, 1, deadlineNanos)
                         }
                     }
                 }
