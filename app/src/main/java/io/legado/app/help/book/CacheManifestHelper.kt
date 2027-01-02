@@ -273,6 +273,13 @@ object CacheManifestHelper {
         return (recorded.resourceUrl ?: recorded.url).takeIf { it.isNotBlank() }
     }
 
+    /** 章节记录的媒体地址（不判定完整性）：离线正文解析失败时兜底播放用 */
+    fun recordedMediaUrl(book: Book, chapter: BookChapter): String? =
+        sequenceOf(
+            chapter.resourceUrl,
+            read(book)?.let { manifestMediaUrl(it, chapter) },
+        ).filterNotNull().firstOrNull { it.isNotBlank() }
+
     /** 地址在该书的媒体缓存里是否完整可用 */
     fun isMediaCached(url: String, book: Book, chapter: BookChapter? = null): Boolean = when {
         book.isVideo -> chapter?.let {

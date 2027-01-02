@@ -783,8 +783,18 @@ object ExoPlayerHelper {
             // 标记里必须写着同一个自适应流类型，才算真的按自适应流下过（见 [markMediaComplete]）
             val mark = readCompleteMarker(url, cacheDir, cacheIdentity)
             if (mark == mediaMimeType) return true
-            // 没落过标记：只是边播边写的缓存，不算完整
-            if (mark == null) return false
+            // 边播边缓存播完整集不会落完成标记（只有离线下载才落）：按缓存清单
+            // 核对分片/密钥/初始化段是否全部落盘，全在才算完整并补标记，
+            // 否则已缓存完的视频离线时会被判定无缓存、去跑正文规则失败。
+            if (mark == null) {
+                if (mediaMimeType == MimeTypes.APPLICATION_M3U8 &&
+                    hlsCacheComplete(cache, url, normalizeHost, cacheIdentity)
+                ) {
+                    markMediaComplete(url, cacheDir, cacheIdentity)
+                    return true
+                }
+                return false
+            }
             // 旧版本的标记没记类型，按内容确认一次：
             // 确认是"只下到播放列表"的假缓存才清掉；读不准的一律当真缓存，绝不误删用户下好的内容
             if (adaptiveCacheLooksFake(cache, url, normalizeHost, cacheIdentity)) {
@@ -1082,9 +1092,72 @@ object ExoPlayerHelper {
             completeMarker(url, cacheDir).takeIf { it.isFile }
                 ?: legacyCompleteMarker(url, cacheDir).takeIf { it.isFile }
         } else {
+            // 新标记按 host 归一化身份落盘（与 scoped 缓存 key 口径一致，换 CDN
+            // 域名仍命中）；旧标记按原域名落盘，两个都认。
             completeMarker(url, cacheDir, cacheIdentity).takeIf { it.isFile }
+                ?: legacyScopedCompleteMarker(url, cacheDir, cacheIdentity).takeIf { it.isFile }
         } ?: return null
         return runCatching { marker.readText().trim() }.getOrNull()
+    }
+
+    /** 旧版完成标记：身份未做 host 归一化 */
+    private fun legacyScopedCompleteMarker(url: String, cacheDir: File, cacheIdentity: String): File =
+        File(
+            completeMarkerDir(cacheDir),
+            MD5Utils.md5Encode("$cacheIdentity\n${stableMediaCacheIdentity(url)}"),
+        )
+
+    /**
+     * 边播边缓存的 HLS 是否已全部落盘：读缓存清单（不联网），
+     * variant 清单递归一层，分片/密钥/初始化段逐个核对缓存完整性。
+     * 任一缺失或清单读不到都返回 false，不误判完整。
+     */
+    private fun hlsCacheComplete(
+        cache: Cache,
+        url: String,
+        normalizeHost: Boolean,
+        cacheIdentity: String?,
+        depth: Int = 0,
+    ): Boolean {
+        if (depth > 1) return false
+        val playlist = readCachedText(cache, url, cacheIdentity, normalizeHost, maxBytes = 8 * 1024 * 1024)
+            ?: return false
+        if (!playlist.trimStart().startsWith("#EXTM3U")) return false
+        var sawSegment = false
+        for (rawLine in playlist.lineSequence()) {
+            val line = rawLine.trim()
+            if (line.isEmpty()) continue
+            val uriRef = when {
+                line.startsWith("#EXT-X-KEY:") || line.startsWith("#EXT-X-MAP:") ||
+                    line.startsWith("#EXT-X-MEDIA:") ->
+                    Regex("URI=\"([^\"]+)\"").find(line)?.groupValues?.getOrNull(1)
+                line.startsWith("#") -> null
+                else -> line
+            } ?: continue
+            val absolute = runCatching { URI(url).resolve(uriRef).toString() }.getOrNull()
+                ?: return false
+            if (mediaMimeTypeOfUrl(absolute) == MimeTypes.APPLICATION_M3U8) {
+                // variant 清单：递归核对它引用的分片
+                if (!hlsCacheComplete(cache, absolute, normalizeHost, cacheIdentity, depth + 1)) {
+                    return false
+                }
+                sawSegment = true
+            } else {
+                sawSegment = true
+                val key = mediaCacheKeyForIdentity(
+                    mediaCacheKey(absolute, normalizeHost),
+                    cacheIdentity,
+                )
+                val length = ContentMetadata.getContentLength(cache.getContentMetadata(key))
+                val complete = if (length > 0) {
+                    cache.isCached(key, 0, length)
+                } else {
+                    cache.getCachedBytes(key, 0, Long.MAX_VALUE) > 0
+                }
+                if (!complete) return false
+            }
+        }
+        return sawSegment
     }
 
     /**
@@ -1119,6 +1192,7 @@ object ExoPlayerHelper {
         url: String,
         cacheIdentity: String? = null,
         normalizeHost: Boolean = false,
+        maxBytes: Int = PLAYLIST_SNIFF_BYTES,
     ): String? {
         val dataSource = CacheDataSource.Factory()
             .setCache(cache)
@@ -1137,13 +1211,18 @@ object ExoPlayerHelper {
             .createDataSource()
         return runCatching {
             dataSource.open(DataSpec(url.toUri()))
-            val buffer = ByteArray(PLAYLIST_SNIFF_BYTES)
+            val buffer = ByteArray(maxBytes)
             // 单次 read 不保证读满，第一个分片地址可能落在首个小块之外，循环读满为止
             var total = 0
             while (total < buffer.size) {
                 val read = dataSource.read(buffer, total, buffer.size - total)
                 if (read <= 0) break
                 total += read
+            }
+            // 读满上限仍有数据说明清单被截断，完整性核对不能拿半份清单判定
+            if (maxBytes > PLAYLIST_SNIFF_BYTES && total == buffer.size &&
+                dataSource.read(ByteArray(1), 0, 1) > 0) {
+                return@runCatching null
             }
             if (total <= 0) null else String(buffer, 0, total, Charsets.UTF_8)
         }.also {
@@ -1177,7 +1256,13 @@ object ExoPlayerHelper {
         File(completeMarkerDir(cacheDir), MD5Utils.md5Encode(url))
 
     private fun completeMarker(url: String, cacheDir: File, cacheIdentity: String? = null): File {
-        val stableIdentity = stableMediaCacheIdentity(url)
+        // 视频 scoped 缓存 key 已做 host 归一化，完成标记身份同步归一化，
+        // 否则换 CDN 域名后分片明明命中、标记却对不上，完整判定假阴性。
+        val stableIdentity = if (cacheIdentity.isNullOrBlank()) {
+            stableMediaCacheIdentity(url)
+        } else {
+            normalizeMediaCacheUrl(url, normalizeHost = true)
+        }
         val markerIdentity = cacheIdentity?.takeIf { it.isNotBlank() }
             ?.let { "$it\n$stableIdentity" }
             ?: stableIdentity

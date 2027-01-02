@@ -274,6 +274,15 @@ object VideoPlay : CoroutineScope by MainScope() {
         if (cachedChapters.any { !it.isVolume && it.url.isNotBlank() }) {
             return book
         }
+        // 离线且目录表为空时先用缓存清单恢复目录，不联网也能进已缓存章节播放。
+        val manifestChapters = CacheManifestHelper.read(book)
+            ?.let { CacheManifestHelper.toChapters(it, book.bookUrl) }
+            .orEmpty()
+        if (manifestChapters.any { !it.isVolume && it.url.isNotBlank() }) {
+            appDb.bookDao.insert(book)
+            appDb.bookChapterDao.insert(*manifestChapters.toTypedArray())
+            return book
+        }
 
         val (detailBook, chapters) = fetchDetailAndChapters(source, book, book.tocUrl)
         detailBook.origin = book.origin
@@ -1103,7 +1112,12 @@ object VideoPlay : CoroutineScope by MainScope() {
             }.onError { error ->
                 if (!isCurrentPlaybackRequest(requestId)) return@onError
                 // 最新地址解析失败时，已有缓存仍可作为兜底；缓存缺失部分可能因旧签名失效而无法回源。
-                if (cachedUrl != null) {
+                // cachedUrl 非空时前面已直接起播不会走到这里，兜底要用章节记录的
+                // 地址（边播缓存完但完整判定未过时，记录地址仍能命中本地分片离线播）。
+                val fallbackUrl = cachedUrl
+                    ?: CacheManifestHelper.recordedMediaUrl(book, chapter)
+                if (fallbackUrl != null) {
+                    val cachedUrl = fallbackUrl
                     AppLog.put("获取最新资源链接出错，尝试使用已有缓存地址\n$error", error, true)
                     // 与原缓存直播一致地恢复 videoUrl/弹幕，避免残留上一集状态；
                     // pendingResource* 保持 startPlay 时的清空状态：兜底的是旧地址，
