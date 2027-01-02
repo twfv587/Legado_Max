@@ -319,6 +319,8 @@ object CacheBook {
         /** 已解析地址直传，下载时优先用，失败重试时清除改走规则重解析。 */
         private val resolvedMediaRequests = mutableMapOf<Int, ExoPlayerHelper.MediaRequest>()
         private val mediaTasks = mutableMapOf<Int, Coroutine<*>>()
+        /** 媒体章节下载百分比（章节索引 -> 0~100），缓存页进度条实时读；成功后清除改由已缓存章节数计。 */
+        val mediaProgress = ConcurrentHashMap<Int, Float>()
         /** 已被退出播放停掉的自动章节：取消/失败回调不得把它重新排队。 */
         private val stoppedAutoSet = linkedSetOf<Int>()
         private val tasks = CompositeCoroutine()
@@ -449,6 +451,7 @@ object CacheBook {
         @Synchronized
         private fun onSuccess(chapter: BookChapter) {
             onDownloadSet.remove(chapter.index)
+            mediaProgress.remove(chapter.index)
             autoDownloadSet.remove(chapter.index)
             resolvedMediaRequests.remove(chapter.index)
             mediaTasks.remove(chapter.index)
@@ -679,7 +682,10 @@ object CacheBook {
                     useVideoCache = useVideoCache,
                     book = book,
                     cacheIdentity = if (useVideoCache) VideoPlay.videoCacheIdentity(book, chapter) else null,
-                    progress = { _, _ ->
+                    progress = { _, percent ->
+                        if (percent >= 0f) {
+                            mediaProgress[chapter.index] = percent.coerceIn(0f, 100f)
+                        }
                         val now = System.currentTimeMillis()
                         if (now - lastPostTime > 500) {
                             lastPostTime = now

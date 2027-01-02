@@ -68,19 +68,40 @@ class CacheAdapter(context: Context, private val callBack: CallBack) :
             var downloadComplete = false
             if (item.isLocal) {
                 tvDownload.setText(R.string.local_book)
+                progressDownload.gone()
             } else {
                 val cs = callBack.cacheChapters[item.bookUrl]
                 if (cs == null && payloads.isEmpty()) {
                     tvDownload.setText(R.string.loading)
+                    progressDownload.gone()
                 } else {
                     val cachedCount = cs?.size ?: 0
                     val sizeText = formatCacheSize(callBack.cacheSizes[item.bookUrl] ?: 0L)
                     downloadComplete =
                         item.totalChapterNum > 0 && cachedCount >= item.totalChapterNum
+                    // 进度条：已完整缓存章节为底，媒体章节下载中的百分比按一章的分数叠加，
+                    // 单章视频下到一半时 cachedCount 还是 0，靠这个分数实时涨
+                    val activeFraction = CacheBook.cacheBookMap[item.bookUrl]
+                        ?.mediaProgress?.values?.sumOf { (it / 100f).toDouble() }?.toFloat() ?: 0f
+                    val percent = if (item.totalChapterNum > 0) {
+                        ((cachedCount + activeFraction) / item.totalChapterNum * 100f)
+                            .toInt().coerceIn(0, 100)
+                    } else {
+                        0
+                    }
+                    if (item.totalChapterNum > 0) {
+                        progressDownload.max = 100
+                        progressDownload.progress = percent
+                        progressDownload.visible()
+                    } else {
+                        progressDownload.gone()
+                    }
                     tvDownload.text =
                         "${context.getString(R.string.download_count, cachedCount, item.totalChapterNum)} · $sizeText" +
                             if (downloadComplete) {
                                 " · ✓ ${context.getString(R.string.download_status_completed)}"
+                            } else if (activeFraction > 0f) {
+                                " · $percent%"
                             } else {
                                 ""
                             }

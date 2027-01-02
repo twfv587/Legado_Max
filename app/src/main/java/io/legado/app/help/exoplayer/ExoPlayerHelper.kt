@@ -537,7 +537,7 @@ object ExoPlayerHelper {
         useVideoCache: Boolean = true,
         book: Book,
         cacheIdentity: String? = null,
-        progress: ((bytesCached: Long, newBytesCached: Long) -> Unit)? = null,
+        progress: ((bytesCached: Long, percentDownloaded: Float) -> Unit)? = null,
         shouldCancel: (() -> Boolean)? = null,
     ): Long {
         require(!useVideoCache || !cacheIdentity.isNullOrBlank()) {
@@ -547,7 +547,7 @@ object ExoPlayerHelper {
         require(urls.isNotEmpty()) { "媒体地址为空" }
         val cacheDir = mediaBookCacheDir(book, useVideoCache)
         var totalCached = 0L
-        urls.forEach { url ->
+        urls.forEachIndexed { urlIndex, url ->
             require(isDownloadableMediaUrl(url)) { "不支持下载的媒体地址: $url" }
             if (shouldCancel?.invoke() == true) {
                 throw kotlinx.coroutines.CancellationException("媒体缓存已取消")
@@ -569,14 +569,19 @@ object ExoPlayerHelper {
                     .setMimeType(mediaMimeTypeOfUrl(url))
                     .build(),
             )
-            downloader.download { _, bytesCached, _ ->
+            downloader.download { _, bytesCached, percentDownloaded ->
                 if (shouldCancel?.invoke() == true) {
                     downloader.cancel()
                     throw kotlinx.coroutines.CancellationException("媒体缓存已取消")
                 }
-                val newBytesCached = (bytesCached - cached).coerceAtLeast(0L)
                 cached = bytesCached
-                progress?.invoke(bytesCached, newBytesCached)
+                // 多地址时按地址个数均分总进度；percentDownloaded 未知时为负数，原样透传
+                val overallPercent = if (percentDownloaded >= 0f) {
+                    (urlIndex + percentDownloaded / 100f) / urls.size * 100f
+                } else {
+                    percentDownloaded
+                }
+                progress?.invoke(bytesCached, overallPercent)
             }
             val resolvedIdentity = if (useVideoCache) {
                 resolveCacheIdentity(
