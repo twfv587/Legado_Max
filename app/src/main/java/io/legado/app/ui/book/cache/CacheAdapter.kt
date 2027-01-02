@@ -13,6 +13,7 @@ import io.legado.app.data.entities.Book
 import io.legado.app.databinding.ItemDownloadBinding
 import androidx.core.content.ContextCompat
 import io.legado.app.help.book.isLocal
+import io.legado.app.lib.theme.accentColor
 import io.legado.app.lib.theme.backgroundColor
 import io.legado.app.model.CacheBook
 import io.legado.app.utils.ColorUtils
@@ -61,30 +62,33 @@ class CacheAdapter(context: Context, private val callBack: CallBack) :
                     if (isLightBg) ContextCompat.getColor(context, R.color.md_light_secondary)
                     else ContextCompat.getColor(context, R.color.md_dark_secondary)
                 )
-                if (item.isLocal) {
-                    tvDownload.setText(R.string.local_book)
-                } else {
-                    val cs = callBack.cacheChapters[item.bookUrl]
-                    if (cs == null) {
-                        tvDownload.setText(R.string.loading)
-                    } else {
-                        val sizeText = formatCacheSize(callBack.cacheSizes[item.bookUrl] ?: 0L)
-                        tvDownload.text =
-                            "${context.getString(R.string.download_count, cs.size, item.totalChapterNum)} · $sizeText"
-                    }
-                }
+            }
+            // 已缓存章节数对媒体是完整缓存判定结果（部分分片不计），全部章节齐了就是整部完成，
+            // 明确标出来，不能只看大小猜下完没有
+            var downloadComplete = false
+            if (item.isLocal) {
+                tvDownload.setText(R.string.local_book)
             } else {
-                if (item.isLocal) {
-                    tvDownload.setText(R.string.local_book)
+                val cs = callBack.cacheChapters[item.bookUrl]
+                if (cs == null && payloads.isEmpty()) {
+                    tvDownload.setText(R.string.loading)
                 } else {
-                    val cacheSize = callBack.cacheChapters[item.bookUrl]?.size ?: 0
+                    val cachedCount = cs?.size ?: 0
                     val sizeText = formatCacheSize(callBack.cacheSizes[item.bookUrl] ?: 0L)
+                    downloadComplete =
+                        item.totalChapterNum > 0 && cachedCount >= item.totalChapterNum
                     tvDownload.text =
-                        "${context.getString(R.string.download_count, cacheSize, item.totalChapterNum)} · $sizeText"
+                        "${context.getString(R.string.download_count, cachedCount, item.totalChapterNum)} · $sizeText" +
+                            if (downloadComplete) {
+                                " · ✓ ${context.getString(R.string.download_status_completed)}"
+                            } else {
+                                ""
+                            }
                 }
             }
             tvDownload.setTextColor(
-                if (isLightBg) ContextCompat.getColor(context, R.color.md_light_secondary)
+                if (downloadComplete) context.accentColor
+                else if (isLightBg) ContextCompat.getColor(context, R.color.md_light_secondary)
                 else ContextCompat.getColor(context, R.color.md_dark_secondary)
             )
             upDownloadIv(ivDownload, item)
