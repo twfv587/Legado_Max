@@ -119,6 +119,14 @@ internal fun stableMediaCacheIdentity(url: String): String = normalizeMediaCache
  */
 private val dynamicMediaAuthParameters = setOf(
     "hdnea",
+    // Pornhub 旧格式签名 h/e/f 与常见 token/sign：重试重解析后签名轮换，
+    // 不剥离则同一分片 key 变化、已下部分全部 miss 像重新下载。
+    "h",
+    "e",
+    "f",
+    "token",
+    "sign",
+    "auth",
     "validfrom",
     "validto",
     "ipa",
@@ -528,6 +536,46 @@ object ExoPlayerHelper {
     }
 
     /**
+     * 磁盘已缓存比例（0~100）：HLS 按清单分片落盘数占比（master 递归 variant 一层），
+     * 直链按连续缓存字节占比。供下载续下时给进度播种，避免重试百分比从头计数。
+     */
+    private fun diskMediaPercent(cacheDir: File, cacheIdentity: String?, url: String, depth: Int = 0): Float {
+        if (depth > 1 || !cacheDir.isDirectory) return 0f
+        return runCatching {
+            if (mediaMimeTypeOfUrl(url) != MimeTypes.APPLICATION_M3U8) {
+                return@runCatching diskCachedPercent(cacheDir, cacheIdentity, url).toFloat()
+            }
+            val cache = simpleCache(cacheDir, cacheMaxBytes(cacheDir))
+            val normalizeHost = !cacheIdentity.isNullOrBlank()
+            val normalizedKey = mediaCacheKey(url, normalizeHost)
+            val resolved = resolveCacheIdentity(cache, cacheDir, cacheIdentity, normalizedKey)
+            val playlist = readCachedText(
+                cache, url, resolved, normalizeHost, maxBytes = 8 * 1024 * 1024,
+            ) ?: return@runCatching 0f
+            if (!playlist.trimStart().startsWith("#EXTM3U")) return@runCatching 0f
+            var total = 0
+            var cachedCount = 0
+            for (rawLine in playlist.lineSequence()) {
+                val line = rawLine.trim()
+                if (line.isEmpty() || line.startsWith("#")) continue
+                val absolute = runCatching { URI(url).resolve(line).toString() }.getOrNull() ?: continue
+                if (mediaMimeTypeOfUrl(absolute) == MimeTypes.APPLICATION_M3U8) {
+                    return@runCatching diskMediaPercent(cacheDir, resolved, absolute, depth + 1)
+                }
+                total++
+                val segmentKey = mediaCacheKeyForIdentity(
+                    mediaCacheKey(absolute, normalizeHost), resolved,
+                )
+                val bytes = runCatching {
+                    cache.getCachedBytes(segmentKey, 0, Long.MAX_VALUE)
+                }.getOrDefault(0L)
+                if (bytes > 0L) cachedCount++
+            }
+            if (total == 0) 0f else cachedCount * 100f / total
+        }.getOrDefault(0f)
+    }
+
+    /**
      * 把一章的媒体文件完整下载进缓存目录
      * @param useVideoCache true 缓存进视频目录，false 缓存进音频目录
      * @return 本次实际下载到的字节数
@@ -553,6 +601,20 @@ object ExoPlayerHelper {
                 throw kotlinx.coroutines.CancellationException("媒体缓存已取消")
             }
             var cached = 0L
+            // 重试/续下前先刷新清单：缓存里的旧清单含过期分片签名，下载器直接读它
+            // 会让未下分片全部 403、已下分片也对不上新签名 key，像无视本地部分重新开始。
+            // 刷新失败保留旧清单，下载器照常走缓存。
+            refreshPlaylistCache(
+                url, request.headers, cacheDir, cacheIdentity,
+                deadlineNanos = System.nanoTime() + TimeUnit.SECONDS.toNanos(15),
+            )
+            // 进度以磁盘已缓存比例播种且只增不减：下载器 percentDownloaded 从本次
+            // 任务重新计数，重试时会把已下过半的进度打回 1%。
+            var bestPercent = diskMediaPercent(cacheDir, cacheIdentity, url)
+            if (bestPercent > 0f) {
+                val seedOverall = (urlIndex + bestPercent / 100f) / urls.size * 100f
+                progress?.invoke(0L, seedOverall)
+            }
             // DownloadRequest 的 id 只是下载索引里的主键（本项目不写索引）；缓存 key 仍是地址本身，
             // 所以判定/删除/找回都能直接拿地址当 key 用
             val downloadId = if (cacheIdentity.isNullOrBlank()) MD5Utils.md5Encode(url) else MD5Utils.md5Encode("$cacheIdentity\n$url")
@@ -575,9 +637,11 @@ object ExoPlayerHelper {
                     throw kotlinx.coroutines.CancellationException("媒体缓存已取消")
                 }
                 cached = bytesCached
-                // 多地址时按地址个数均分总进度；percentDownloaded 未知时为负数，原样透传
-                val overallPercent = if (percentDownloaded >= 0f) {
-                    (urlIndex + percentDownloaded / 100f) / urls.size * 100f
+                // 多地址时按地址个数均分总进度；percentDownloaded 未知时为负数，原样透传。
+                // 与磁盘播种比例取大值：续下时下载器从本次计数，百分比不得倒退。
+                if (percentDownloaded > bestPercent) bestPercent = percentDownloaded
+                val overallPercent = if (bestPercent >= 0f) {
+                    (urlIndex + bestPercent / 100f) / urls.size * 100f
                 } else {
                     percentDownloaded
                 }

@@ -694,7 +694,11 @@ object CacheBook {
                     cacheIdentity = if (useVideoCache) VideoPlay.videoCacheIdentity(book, chapter) else null,
                     progress = { _, percent ->
                         if (percent >= 0f) {
-                            mediaProgress[chapter.index] = percent.coerceIn(0f, 100f)
+                            // 只增不减：重试时下载器从本次重新计数，
+                            // 不能把已下过半的进度打回 1%。
+                            mediaProgress.merge(chapter.index, percent.coerceIn(0f, 100f)) { old, new ->
+                                maxOf(old, new)
+                            }
                         }
                         val now = System.currentTimeMillis()
                         if (now - lastPostTime > 500) {
