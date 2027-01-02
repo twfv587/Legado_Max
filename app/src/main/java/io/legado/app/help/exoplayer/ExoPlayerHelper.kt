@@ -1354,13 +1354,13 @@ object ExoPlayerHelper {
                     // 播放器自己正在写入的就是最新清单，刷新没有必要。
                     stage = "探测播放列表缓存锁"
                     val probe = runCatching {
-                        cache.startReadWriteNonBlocking(cacheKey, 0)
+                        cache.startReadWriteNonBlocking(cacheKey, 0, bytes.size.toLong())
                     }.getOrNull()
                     if (probe == null) {
                         AppLog.putDebug("[视频缓存] 清单刷新跳过（播放器占用中）")
                         return@synchronized
                     }
-                    runCatching { cache.finishReadWrite(probe) }
+                    runCatching { if (!probe.isCached) cache.releaseHoleSpan(probe) }
                     stage = "删除旧播放列表缓存"
                     cache.removeResource(cacheKey)
                     stage = "创建缓存写入器"
