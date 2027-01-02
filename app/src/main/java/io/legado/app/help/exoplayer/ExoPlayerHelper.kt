@@ -47,6 +47,7 @@ import io.legado.app.utils.externalCache
 import io.legado.app.utils.fromJsonArray
 import io.legado.app.utils.isJsonArray
 import okhttp3.CacheControl
+import org.json.JSONObject
 import splitties.init.appCtx
 import java.io.File
 import java.net.URI
@@ -530,6 +531,38 @@ object ExoPlayerHelper {
         if (content.startsWith("<")) {
             // 正文返回 mpd 文本的场景，播放时会落临时文件，离线缓存暂不支持
             throw NoStackTraceException("该视频为 mpd 文本，暂不支持离线缓存")
+        }
+        // 画质协议源（Pornhub 等）正文返回多清晰度 JSON：此前整串交给 AnalyzeUrl，
+        // 地址被截断成第一档且每档自带的 Referer/UA 全部丢失，下载分片被 CDN
+        // 以 404/403 拒绝（播放走 parseExternalVideoQualities 带请求头所以正常）。
+        // 这里与播放同口径解析，取第一档地址+其请求头，源 Cookie 兜底合并。
+        if (content.startsWith("LEGADO_VIDEO_QUALITY_V1:")) {
+            val sources = runCatching {
+                JSONObject(content.removePrefix("LEGADO_VIDEO_QUALITY_V1:"))
+                    .optJSONArray("sources")
+            }.getOrNull()
+            if (sources != null) {
+                for (index in 0 until sources.length()) {
+                    val item = sources.optJSONObject(index) ?: continue
+                    val url = item.optString("url").trim()
+                    if (!url.startsWith("http", true)) continue
+                    val headers = linkedMapOf<String, String>()
+                    AnalyzeUrl(
+                        url, source = bookSource, ruleData = book, chapter = chapter,
+                    ).getHeaderMapWithCookie().forEach { (key, value) -> headers[key] = value }
+                    val headersJson = item.optJSONObject("headers")
+                    if (headersJson != null) {
+                        val keys = headersJson.keys()
+                        while (keys.hasNext()) {
+                            val key = keys.next()
+                            val value = headersJson.optString(key)
+                            if (value.isNotEmpty()) headers[key] = value
+                        }
+                    }
+                    return MediaRequest(url, headers)
+                }
+            }
+            throw NoStackTraceException("清晰度数据为空，无法缓存")
         }
         val analyzeUrl = AnalyzeUrl(content, source = bookSource, ruleData = book, chapter = chapter)
         return MediaRequest(analyzeUrl.url, analyzeUrl.getHeaderMapWithCookie())
@@ -1448,9 +1481,19 @@ object ExoPlayerHelper {
                     // 再开写入器会空指针、且旧清单已被删掉。先探锁，被锁就跳过：
                     // 播放器自己正在写入的就是最新清单，刷新没有必要。
                     stage = "探测播放列表缓存锁"
-                    val probe = runCatching {
+                    // 播放器加载清单只短暂锁 span，探不到先短重试几次再跳过：
+                    // 下载前刷新被直接跳过时下载器会读旧清单，过期分片签名 404。
+                    var probe = runCatching {
                         cache.startReadWriteNonBlocking(cacheKey, 0, bytes.size.toLong())
                     }.getOrNull()
+                    var probeRetry = 0
+                    while (probe == null && probeRetry < 4) {
+                        probeRetry++
+                        Thread.sleep(250)
+                        probe = runCatching {
+                            cache.startReadWriteNonBlocking(cacheKey, 0, bytes.size.toLong())
+                        }.getOrNull()
+                    }
                     if (probe == null) {
                         AppLog.putDebug("[视频缓存] 清单刷新跳过（播放器占用中）")
                         return@synchronized

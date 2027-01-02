@@ -710,7 +710,7 @@ object CacheBook {
                 } ?: ExoPlayerHelper.resolveMediaRequest(bookSource, book, chapter)
                 //进度回调很密集，节流后再刷新界面
                 var lastPostTime = 0L
-                // 下载中途签名过期（分片 401/403/410）不报失败：先刷新清单续下，
+                // 下载中途签名过期（分片 401/403/404/410）不报失败：先刷新清单续下，
                 // 仍不行重跑正文规则拿新签名续下，已下分片靠剥签名 key 命中不重下。
                 var signatureRetry = 0
                 while (true) {
@@ -746,11 +746,17 @@ object CacheBook {
                     } catch (e: CancellationException) {
                         throw e
                     } catch (e: Exception) {
+                        // 部分 CDN 对过期签名/缺 Referer 的分片返回 404 而非 403，
+                        // 一并按签名失效处理：刷新清单/重解析续下（有界 5 次，
+                        // 真 404 重解析后仍失败最终照常报失败）。
                         val expired = generateSequence(e as Throwable) { it.cause }.any { t ->
                             val msg = t.message.orEmpty()
-                            t.javaClass.simpleName == "InvalidResponseCodeException" &&
-                                (msg.contains("401") || msg.contains("403") || msg.contains("410")) ||
-                                msg.contains("response code: 403") || msg.contains("HTTP 403")
+                            val codes = listOf("401", "403", "404", "410")
+                            (t.javaClass.simpleName == "InvalidResponseCodeException" &&
+                                codes.any { msg.contains(it) }) ||
+                                codes.any {
+                                    msg.contains("response code: $it") || msg.contains("HTTP $it")
+                                }
                         }
                         if (!expired || signatureRetry >= 5 ||
                             isStopped || stoppedAutoSet.contains(chapter.index)
