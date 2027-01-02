@@ -1729,7 +1729,11 @@ class VideoPlayer : StandardGSYVideoPlayer {
                     VideoPlay.startPlay(this, position, forcePlay = true)
                 }
             }
-        }.also { autoRetryHandler.postDelayed(it, attempt * 2000L) }
+        }.also {
+            // 缓存先播旧地址失效且后台新地址已就绪：不等退避，立即切新地址续播。
+            val delayMs = if (VideoPlay.cacheFirstFreshReady()) 300L else attempt * 2000L
+            autoRetryHandler.postDelayed(it, delayMs)
+        }
     }
 
     /**

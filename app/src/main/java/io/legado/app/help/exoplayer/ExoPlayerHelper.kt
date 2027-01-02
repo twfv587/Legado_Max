@@ -670,6 +670,79 @@ object ExoPlayerHelper {
         isMediaCached(url, book, useVideoCache = true, cacheIdentity = cacheIdentity)
 
     /**
+     * 该地址是否有任意可用本地分片（不限比例）：部分缓存先播判定。
+     * HLS 要求清单已缓存且至少一个媒体分片落盘（只有清单不算，旧签名分片
+     * 拉不到时起播只会立刻失败）；普通文件要求起始字节已缓存。
+     */
+    fun hasPartialMediaCache(url: String?, book: Book, cacheIdentity: String? = null): Boolean {
+        if (url.isNullOrBlank()) return false
+        val useVideoCache = book.isVideo
+        if (!useVideoCache && !book.isAudio) return false
+        if (useVideoCache && cacheIdentity.isNullOrBlank()) return false
+        val cacheDir = mediaBookCacheDir(book, useVideoCache)
+        if (!cacheDir.exists()) return false
+        val cache = simpleCache(cacheDir, cacheMaxBytes(cacheDir))
+        return getMediaUrls(url).any { mediaUrl ->
+            isDownloadableMediaUrl(mediaUrl) &&
+                hasPartialMediaUrlCache(cache, mediaUrl, cacheDir, useVideoCache, cacheIdentity)
+        }
+    }
+
+    private fun hasPartialMediaUrlCache(
+        cache: Cache,
+        url: String,
+        cacheDir: File,
+        normalizeHost: Boolean,
+        cacheIdentity: String?,
+        depth: Int = 0,
+    ): Boolean {
+        if (depth > 1) return false
+        val normalizedKey = mediaCacheKey(url, normalizeHost)
+        val resolved = resolveCacheIdentity(cache, cacheDir, cacheIdentity, normalizedKey)
+        val cacheKey = mediaCacheKeyForIdentity(normalizedKey, resolved)
+        if (runCatching { cache.getCachedBytes(cacheKey, 0, Long.MAX_VALUE) }
+                .getOrDefault(0L) <= 0L
+        ) return false
+        return when (mediaMimeTypeOfUrl(url)) {
+            MimeTypes.APPLICATION_M3U8 -> {
+                val playlist = readCachedText(
+                    cache, url, resolved, normalizeHost, maxBytes = 8 * 1024 * 1024,
+                ) ?: return false
+                if (!playlist.trimStart().startsWith("#EXTM3U")) return false
+                playlist.lineSequence().any { rawLine ->
+                    val line = rawLine.trim()
+                    if (line.isEmpty() || line.startsWith("#")) return@any false
+                    val absolute = runCatching { URI(url).resolve(line).toString() }
+                        .getOrNull() ?: return@any false
+                    if (mediaMimeTypeOfUrl(absolute) == MimeTypes.APPLICATION_M3U8) {
+                        hasPartialMediaUrlCache(
+                            cache, absolute, cacheDir, normalizeHost, resolved, depth + 1,
+                        )
+                    } else {
+                        val segmentKey = mediaCacheKeyForIdentity(
+                            mediaCacheKey(absolute, normalizeHost), resolved,
+                        )
+                        runCatching { cache.isCached(segmentKey, 0, 1) }.getOrDefault(false)
+                    }
+                }
+            }
+            null -> runCatching { cache.isCached(cacheKey, 0, 1) }.getOrDefault(false)
+            else -> {
+                // DASH/SmoothStreaming：清单之外还有分片数据才算可用；
+                // 视频按章节身份前缀隔离，不会误认其他章节的分片。
+                val prefix = resolved?.takeIf { it.isNotBlank() }?.let { "$it::" }
+                    ?: return false
+                runCatching {
+                    cache.keys.any { key ->
+                        key.startsWith(prefix) && key != cacheKey &&
+                            cache.getCachedBytes(key, 0, Long.MAX_VALUE) > 0L
+                    }
+                }.getOrDefault(false)
+            }
+        }
+    }
+
+    /**
      * 该书是否有下载器写入的媒体缓存（完成标记目录非空）
      *
      * 只是目录检查，给"找回老缓存"做前置判断：整个书架里绝大多数书都没有媒体缓存，

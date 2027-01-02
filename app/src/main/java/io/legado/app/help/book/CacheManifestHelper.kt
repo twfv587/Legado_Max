@@ -256,13 +256,41 @@ object CacheManifestHelper {
      * 或清单里的地址已被新解析结果覆盖时，缓存 key 是磁盘上仅存的地址痕迹，缓存正文是另一处，
      * 靠它把地址捞回来，已下好的媒体才不会变成判定不到的孤儿缓存。
      */
-    private fun contentMediaUrl(book: Book, chapter: BookChapter): String? {
+    private fun contentMediaUrl(book: Book, chapter: BookChapter): String? =
+        contentMediaUrl(book, chapter) { isMediaCached(it, book, chapter) }
+
+    private fun contentMediaUrl(
+        book: Book,
+        chapter: BookChapter,
+        predicate: (String) -> Boolean,
+    ): String? {
         // 按当前章节直接算缓存正文的文件名去读（不列目录、不查清单）：
         // 逐章判定的热路径上，为"找回地址"多付一次目录扫描不值得，标题/序号变过的情况由清单兜底
         val file = File(BookHelp.getCacheDir(book), chapter.getFileName())
         if (!file.isFile) return null
         val content = runCatching { file.readText() }.getOrNull() ?: return null
-        return ExoPlayerHelper.mediaUrlsOf(content).firstOrNull { isMediaCached(it, book, chapter) }
+        return ExoPlayerHelper.mediaUrlsOf(content).firstOrNull(predicate)
+    }
+
+    /**
+     * 该章节有任意可用本地分片的媒体地址（不限缓存比例）：部分缓存先播用。
+     * 地址候选与 [cachedMediaUrl] 一致，只是判定从"完整"放宽到"有可用分片"。
+     */
+    fun partialMediaUrl(book: Book, chapter: BookChapter): String? {
+        if (!book.isAudio && !book.isVideo) return null
+        val identity = if (book.isVideo) VideoPlay.videoCacheIdentity(book, chapter) else null
+        val hasPartial: (String) -> Boolean = {
+            ExoPlayerHelper.hasPartialMediaCache(it, book, identity)
+        }
+        val recorded = read(book)?.let { manifestMediaUrl(it, chapter) }
+        return sequenceOf(
+            chapter.resourceUrl,
+            recorded,
+            contentMediaUrl(book, chapter, hasPartial),
+        ).filterNotNull()
+            .filter { it.isNotBlank() }
+            .distinct()
+            .firstOrNull(hasPartial)
     }
 
     /** 清单里记录的该章媒体地址（缓存时缓存用的那个） */
