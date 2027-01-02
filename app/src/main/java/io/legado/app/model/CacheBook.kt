@@ -185,6 +185,10 @@ object CacheBook {
         }
     }
 
+    /** 某章是否有下载任务在途（等待/下载中/已有进度），播放缓存先播据此不跑规则。 */
+    fun isChapterDownloading(bookUrl: String, chapterIndex: Int): Boolean =
+        cacheBookMap[bookUrl]?.isChapterDownloading(chapterIndex) == true
+
     /** 停止某章的播放自动下载（已下分片保留）；手动任务不归自动所有，不停。 */
     fun stopAuto(bookUrl: String, chapterIndex: Int) {
         stoppedAutoKeys.add(autoKey(bookUrl, chapterIndex))
@@ -331,6 +335,12 @@ object CacheBook {
         /** 下载进度回调线程会读，用 @Volatile 保证可见性 */
         @Volatile
         private var isLoading = false
+
+        @Synchronized
+        fun isChapterDownloading(chapterIndex: Int): Boolean =
+            waitDownloadSet.contains(chapterIndex) ||
+                onDownloadSet.contains(chapterIndex) ||
+                mediaProgress.containsKey(chapterIndex)
 
         val waitCount get() = waitDownloadSet.size
         val onDownloadCount get() = onDownloadSet.size

@@ -1079,11 +1079,10 @@ object VideoPlay : CoroutineScope by MainScope() {
             appCtx.toastOnUi("当前源不支持书籍视频播放")
             return
         }
-        // 缓存先播：完整缓存或任意可用本地分片（部分缓存不限比例）都先用旧地址
-        // 起播本地分片，不等正文规则；规则后台跑拿新地址更新记录与清单、不打断
-        // 播放，播到未缓存处旧地址失效时出错重试直接切新地址续播（见
-        // onVideoPlaybackError 与下方 fresh 分支）。无分片走正文解析，
-        // 解析失败仍用记录地址兜底（见 onError）。
+        // 缓存先播：完整缓存或任意可用本地分片（部分缓存不限比例）都直接用旧地址
+        // 播本地分片，不跑正文规则（完整缓存、部分缓存且下载任务在途都不后台重解析）；
+        // 只有播到未缓存处旧地址失效出错时，重试才落到下方正文解析拿新地址续播
+        // （见 onVideoPlaybackError）。无分片走正文解析，解析失败仍用记录地址兜底。
         val chapterKey = cacheFirstKeyOf(book, chapter)
         // 上次缓存先播已因旧地址失效失败、且后台新地址已就绪：直接切新地址，
         // 不再用旧地址打转、也不必重跑一遍规则。
@@ -1120,8 +1119,11 @@ object VideoPlay : CoroutineScope by MainScope() {
         val completeUrl = CacheManifestHelper.cachedMediaUrl(book, chapter)
             ?: CacheManifestHelper.recoverLegacyMediaUrl(book)
         // 旧地址已失败过且新地址还没回来：不再部分先播，落到下方重跑规则兜底。
+        val downloading = CacheBook.isChapterDownloading(book.bookUrl, chapter.index)
         val partialUrl = if (completeUrl == null && cacheFirstFailedKey != chapterKey) {
             CacheManifestHelper.partialMediaUrl(book, chapter)
+                // 正在下载的章节即使部分判定没认出，也用记录地址播本地已下分片，不跑规则。
+                ?: if (downloading) CacheManifestHelper.recordedMediaUrl(book, chapter) else null
         } else null
         val cachedUrl = completeUrl ?: partialUrl
         AppLog.putDebug(
@@ -1156,57 +1158,18 @@ object VideoPlay : CoroutineScope by MainScope() {
                     appCtx.toastOnUi("使用已有视频缓存地址失败：${it.localizedMessage ?: "未知错误"}")
                 }
             }
-            // 后台重解析：更新章节资源记录与清单，并把新地址存好供旧地址
-            // 失效时切换；不切换正在播的地址、不打断本地分片播放。
-            val bgChapter = chapter.copy()
-            val bgBook = book.copy()
-            Coroutine.async(loadScope, IO) {
-                val t0 = System.currentTimeMillis()
-                runCatching {
-                    val content = WebBook.getContentAwait(bookSource, bgBook, bgChapter).trim()
-                    val qualitySources = parseExternalVideoQualities(content)?.map { quality ->
-                        val qualityAnalyze = AnalyzeUrl(
-                            quality.url, source = bookSource, ruleData = bgBook, chapter = bgChapter,
-                        )
-                        ExternalVideoQuality(
-                            quality.label,
-                            qualityAnalyze.url,
-                            qualityAnalyze.getHeaderMapWithCookie().toMutableMap()
-                                .apply { putAll(quality.headers) },
-                        )
-                    }
-                    val fresh = qualitySources?.firstOrNull()?.url
-                        ?: content.takeIf { it.isNotBlank() && !it.startsWith("<") }
-                    if (!fresh.isNullOrBlank()) {
-                        val freshAnalyze = AnalyzeUrl(fresh, source = bookSource, ruleData = bgBook, chapter = bgChapter)
-                        val freshUrl = qualitySources?.firstOrNull()?.url ?: freshAnalyze.url
-                        if (freshUrl.isAbsUrl()) {
-                            val freshHeaders = qualitySources?.firstOrNull()?.headers
-                                ?: runCatching { freshAnalyze.getHeaderMapWithCookie() }
-                                    .getOrDefault(emptyMap())
-                            cacheFirstFresh = CacheFirstFresh(
-                                bookUrl = bgBook.bookUrl,
-                                chapterUrl = bgChapter.url,
-                                url = freshUrl,
-                                headers = freshHeaders,
-                                qualities = qualitySources.orEmpty(),
-                            )
-                            // 部分缓存先播等新地址就绪再自动下载；完整缓存下载器会判定跳过。
-                            maybeStartAutoDownload(
-                                bgBook, bgChapter, freshUrl, freshHeaders, requestId
-                            )
-                            if (freshUrl != cachedUrl) {
-                                appDb.bookChapterDao.upResourceUrl(bgChapter.bookUrl, bgChapter.url, freshUrl)
-                                ExoPlayerHelper.refreshPlaylistCache(
-                                    freshUrl, freshHeaders,
-                                    ExoPlayerHelper.videoBookCacheDir(bgBook),
-                                    videoCacheIdentity(bgBook, bgChapter),
-                                )
-                            }
-                        }
-                    }
+            // 不后台重解析跑规则：完整缓存直接播本地；部分缓存且已有下载任务在途
+            // 由下载器继续下；部分缓存无任务且开了自动下载时，用旧地址触发下载器
+            // 续下整集（已下分片命中缓存），同样不先跑规则。
+            if (completeUrl == null && !downloading) {
+                Coroutine.async(loadScope, IO) {
+                    val cachedHeaders = runCatching {
+                        AnalyzeUrl(cachedUrl, source = bookSource, ruleData = book, chapter = chapter)
+                            .getHeaderMapWithCookie()
+                    }.getOrDefault(emptyMap())
+                    if (!isCurrentPlaybackRequest(requestId)) return@async
+                    maybeStartAutoDownload(book, chapter, cachedUrl, cachedHeaders, requestId)
                 }
-                AppLog.putDebug("[播放启动] 后台重解析=${System.currentTimeMillis() - t0}ms")
             }
             return
         }
