@@ -87,7 +87,8 @@ class CacheBookService : BaseService() {
                 IntentAction.start -> addDownloadData(
                     intent.getStringExtra("bookUrl"),
                     intent.getIntExtra("start", 0),
-                    intent.getIntExtra("end", 0)
+                    intent.getIntExtra("end", 0),
+                    intent.getBooleanExtra("auto", false)
                 )
 
                 IntentAction.remove -> removeDownload(intent.getStringExtra("bookUrl"))
@@ -106,7 +107,7 @@ class CacheBookService : BaseService() {
         postEvent(EventBus.UP_DOWNLOAD, "")
     }
 
-    private fun addDownloadData(bookUrl: String?, start: Int, end: Int) {
+    private fun addDownloadData(bookUrl: String?, start: Int, end: Int, auto: Boolean = false) {
         bookUrl ?: return
         execute {
             val cacheBook = CacheBook.getOrCreate(bookUrl) ?: return@execute
@@ -150,7 +151,17 @@ class CacheBookService : BaseService() {
             } else {
                 min(end, book.lastChapterIndex)
             }
-            cacheBook.addDownload(start, end2)
+            if (auto) {
+                // 退出播放已停掉的自动任务不再落地（服务异步加任务晚于退出）。
+                if (CacheBook.isAutoStopped(bookUrl, start)) return@execute
+                // 播放自动下载：已解析地址直传，任务归自动所有，退出播放可单独停。
+                cacheBook.addAutoDownload(
+                    start,
+                    CacheBook.takePendingAutoRequest(bookUrl, start)
+                )
+            } else {
+                cacheBook.addDownload(start, end2)
+            }
             notificationContent = CacheBook.downloadSummary
             upCacheBookNotification()
         }.onFinally {

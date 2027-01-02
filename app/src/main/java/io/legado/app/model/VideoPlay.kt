@@ -504,12 +504,62 @@ object VideoPlay : CoroutineScope by MainScope() {
         return videoPrefs.getLong(key, fallback)
     }
 
-    /** 激进缓冲：取消播放器向前缓冲的 300 秒时间上限与字节封顶，持续向前缓冲，不启动独立下载任务。 */
+    /** 播放自动下载整集（原激进缓冲开关改义，存量 key 不变）：起播后后台下载当前整集写磁盘，退出停。 */
     var aggressiveBufferEnabled
         get() = videoPrefs.getBoolean("aggressiveBufferEnabled", false)
         set(value) {
             videoPrefs.edit { putBoolean("aggressiveBufferEnabled", value) }
+            if (!value) stopAutoDownload()
         }
+
+    /** 当前播放自动下载的章节（bookUrl to chapterIndex），退出/切集时只停它。 */
+    @Volatile
+    private var autoDownloadChapter: Pair<String, Int>? = null
+
+    /**
+     * 播放自动下载整集：起播拿到已解析地址后延迟几秒触发离线下载器写磁盘，
+     * 不阻塞首帧、不与起播抢带宽；已完整缓存由下载器判定跳过。
+     * 作品未入库（不在书架/目录未落库）时 CacheBook 查不到书，静默跳过。
+     */
+    private fun maybeStartAutoDownload(
+        book: Book,
+        chapter: BookChapter,
+        playUrl: String,
+        headers: Map<String, String>,
+        requestId: Long,
+    ) {
+        if (!aggressiveBufferEnabled) return
+        if (!isCurrentPlaybackRequest(requestId)) return
+        if (!playUrl.isAbsUrl()) return
+        val target = book.bookUrl to chapter.index
+        // 切集/换作品：先停上一章自动下载（手动任务不受影响）。
+        autoDownloadChapter?.takeIf { it != target }?.let {
+            CacheBook.stopAuto(it.first, it.second)
+        }
+        autoDownloadChapter = target
+        val bookCopy = book.copy()
+        Coroutine.async(loadScope, IO) {
+            kotlinx.coroutines.delay(3_000)
+            if (!aggressiveBufferEnabled) return@async
+            if (autoDownloadChapter != target) return@async
+            // 书/章节须已入库下载器才成立；查不到静默跳过不打扰播放。
+            if (appDb.bookDao.getBook(bookCopy.bookUrl) == null) return@async
+            if (appDb.bookChapterDao.getChapter(bookCopy.bookUrl, chapter.index) == null) {
+                return@async
+            }
+            AppLog.putDebug("[播放自动下载] 触发整集下载 chapter=${chapter.index}")
+            CacheBook.startAuto(
+                appCtx, bookCopy, chapter.index,
+                ExoPlayerHelper.MediaRequest(playUrl, headers),
+            )
+        }
+    }
+
+    /** 退出播放停本章自动下载，已下分片保留；手动任务不归自动所有。 */
+    private fun stopAutoDownload() {
+        autoDownloadChapter?.let { CacheBook.stopAuto(it.first, it.second) }
+        autoDownloadChapter = null
+    }
 
     /**  双击快退/快进功能开关  **/
     var doubleTapSeekEnabled
@@ -1057,7 +1107,7 @@ object VideoPlay : CoroutineScope by MainScope() {
             AppLog.putDebug("[播放启动] 缓存先播旧地址失效，切后台新地址续播")
             Coroutine.async(loadScope, IO) {
                 if (!isCurrentPlaybackRequest(requestId)) return@async
-                playVideo(player, book, freshReady.url, chapter, requestedStartPosition, freshReady.headers, shouldAutoPlay, requestId, startPlayAt)
+                playVideo(player, book, freshReady.url, chapter, requestedStartPosition, freshReady.headers, shouldAutoPlay, requestId, startPlayAt, autoDownload = true)
             }.onError {
                 finishPlaybackRequest(requestId)
                 if (isCurrentPlaybackRequest(requestId)) {
@@ -1141,6 +1191,10 @@ object VideoPlay : CoroutineScope by MainScope() {
                                 headers = freshHeaders,
                                 qualities = qualitySources.orEmpty(),
                             )
+                            // 部分缓存先播等新地址就绪再自动下载；完整缓存下载器会判定跳过。
+                            maybeStartAutoDownload(
+                                bgBook, bgChapter, freshUrl, freshHeaders, requestId
+                            )
                             if (freshUrl != cachedUrl) {
                                 appDb.bookChapterDao.upResourceUrl(bgChapter.bookUrl, bgChapter.url, freshUrl)
                                 ExoPlayerHelper.refreshPlaylistCache(
@@ -1214,7 +1268,7 @@ object VideoPlay : CoroutineScope by MainScope() {
                 pendingResourceUrl = playUrl.takeIf { it.isAbsUrl() }
                 pendingResourceChapter = chapter.takeIf { pendingResourceUrl != null }
                 pendingResourceGeneration = requestId
-                playVideo(player, book, playUrl, chapter, requestedStartPosition, playHeaders, shouldAutoPlay, requestId, startPlayAt)
+                playVideo(player, book, playUrl, chapter, requestedStartPosition, playHeaders, shouldAutoPlay, requestId, startPlayAt, autoDownload = true)
             }.onError { error ->
                 if (!isCurrentPlaybackRequest(requestId)) return@onError
                 // 最新地址解析失败时，已有缓存仍可作为兜底；缓存缺失部分可能因旧签名失效而无法回源。
@@ -1406,6 +1460,15 @@ object VideoPlay : CoroutineScope by MainScope() {
             return false
         }
         currentMediaHeaders = target.headers
+        // 切画质后自动下载跟随新画质地址：先停旧画质自动任务再触发（手动任务不受影响）。
+        stopAutoDownload()
+        book?.let { currentBook ->
+            chapter?.let { currentChapter ->
+                maybeStartAutoDownload(
+                    currentBook, currentChapter, target.url, target.headers, requestId
+                )
+            }
+        }
         val qualityIdentity = currentVideoCacheIdentity
         Coroutine.async(loadScope, IO) {
             ExoPlayerHelper.refreshPlaylistCache(target.url, target.headers, cacheDir, qualityIdentity)
@@ -1431,6 +1494,7 @@ object VideoPlay : CoroutineScope by MainScope() {
         requestId: Long,
         startPlayAt: Long = System.currentTimeMillis(),
         refreshPlaylist: Boolean = true,
+        autoDownload: Boolean = false,
     ) {
         // 清单刷新后台异步：先 setUp 起播，刷新与播放并行，签名过期靠刷新后的
         // 新清单供后续分片/下次打开，不再串行阻塞首帧。
@@ -1465,6 +1529,9 @@ object VideoPlay : CoroutineScope by MainScope() {
         if (shouldAutoPlay) {
             startPlayLogicAfterSetup(activePlayer, requestId)
         }
+        }
+        if (autoDownload && isCurrentPlaybackRequest(requestId)) {
+            maybeStartAutoDownload(book, chapter, playUrl, headers, requestId)
         }
         if (refreshPlaylist && isCurrentPlaybackRequest(requestId)) {
             Coroutine.async(loadScope, IO) {
@@ -1501,6 +1568,7 @@ object VideoPlay : CoroutineScope by MainScope() {
      * 用于新会话启动时清理旧媒体，防止 onResume 恢复旧视频
      */
     fun stopPlayback() {
+        stopAutoDownload()
         if (videoManager.listener() != null) {
             videoManager.listener().onCompletion()
         }
@@ -1511,6 +1579,7 @@ object VideoPlay : CoroutineScope by MainScope() {
      * 页面销毁了记得调用是否所有的video
      */
     fun releaseAllVideos() {
+        stopAutoDownload()
         // 定时关闭属于本次会话，释放后不得再暂停下一个会话的视频。
         cancelSleepTimer()
         stopLoading()

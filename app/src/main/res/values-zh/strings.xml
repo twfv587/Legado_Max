@@ -1616,8 +1616,8 @@
     <string name="video_cache_settings">缓存</string>
     <string name="video_play_cache">边播放边缓存</string>
     <string name="video_play_cache_summary">播放时缓存视频，看完可离线播放；关闭则只播放不缓存</string>
-    <string name="aggressive_buffer">激进缓冲</string>
-    <string name="aggressive_buffer_summary">取消前向缓冲的 300 秒时间上限与字节封顶，播放期间持续向前缓冲（下次播放生效），退出视频后停止；长视频高码率下内存与流量占用会持续增长</string>
+    <string name="aggressive_buffer">播放自动下载整集</string>
+    <string name="aggressive_buffer_summary">播放时自动在后台下载当前整集到本地缓存（进度在书架缓存/导出页查看），退出播放停止、已下载部分保留；会占用流量与存储</string>
     <string name="audio_play_cache">边播放边缓存</string>
     <string name="auto_play">自动播放</string>
     <string name="start_full">直接全屏播放</string>

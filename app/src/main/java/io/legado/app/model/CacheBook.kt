@@ -59,6 +59,23 @@ object CacheBook {
 
     private val downloadingBySource = ConcurrentHashMap<String, String>()
 
+    /** 播放自动下载直传的已解析媒体地址（同进程内传递，避免下载器重跑正文规则）。 */
+    private val pendingAutoRequests =
+        ConcurrentHashMap<String, ExoPlayerHelper.MediaRequest>()
+
+    private fun autoKey(bookUrl: String, chapterIndex: Int) = "$bookUrl#$chapterIndex"
+
+    /** 已退出停止的自动章节墓碑：服务异步加任务晚于退出时不得再落地。 */
+    private val stoppedAutoKeys: MutableSet<String> = ConcurrentHashMap.newKeySet()
+
+    internal fun isAutoStopped(bookUrl: String, chapterIndex: Int): Boolean =
+        stoppedAutoKeys.contains(autoKey(bookUrl, chapterIndex))
+
+    internal fun takePendingAutoRequest(
+        bookUrl: String,
+        chapterIndex: Int,
+    ): ExoPlayerHelper.MediaRequest? = pendingAutoRequests.remove(autoKey(bookUrl, chapterIndex))
+
     /**
      * 根据书籍URL获取或创建缓存模型
      * @param bookUrl 书籍URL
@@ -144,6 +161,35 @@ object CacheBook {
                 putExtra("end", end)
             }
         }
+    }
+
+    /**
+     * 播放自动下载整集：复用离线下载器下载当前一章，已解析地址直传不重跑规则。
+     * 任务标记为自动所有，退出播放时 [stopAuto] 只停它，手动任务不受影响。
+     */
+    fun startAuto(
+        context: Context,
+        book: Book,
+        chapterIndex: Int,
+        request: ExoPlayerHelper.MediaRequest,
+    ) {
+        if (book.isLocal) return
+        stoppedAutoKeys.remove(autoKey(book.bookUrl, chapterIndex))
+        pendingAutoRequests[autoKey(book.bookUrl, chapterIndex)] = request
+        context.startService<CacheBookService> {
+            action = IntentAction.start
+            putExtra("bookUrl", book.bookUrl)
+            putExtra("start", chapterIndex)
+            putExtra("end", chapterIndex)
+            putExtra("auto", true)
+        }
+    }
+
+    /** 停止某章的播放自动下载（已下分片保留）；手动任务不归自动所有，不停。 */
+    fun stopAuto(bookUrl: String, chapterIndex: Int) {
+        stoppedAutoKeys.add(autoKey(bookUrl, chapterIndex))
+        pendingAutoRequests.remove(autoKey(bookUrl, chapterIndex))
+        cacheBookMap[bookUrl]?.stopAutoChapter(chapterIndex)
     }
 
     /**
@@ -268,6 +314,13 @@ object CacheBook {
 
         private val waitDownloadSet = linkedSetOf<Int>()
         private val onDownloadSet = linkedSetOf<Int>()
+        /** 播放自动下载拥有的章节；手动 addDownload 会接管所有权。 */
+        private val autoDownloadSet = linkedSetOf<Int>()
+        /** 已解析地址直传，下载时优先用，失败重试时清除改走规则重解析。 */
+        private val resolvedMediaRequests = mutableMapOf<Int, ExoPlayerHelper.MediaRequest>()
+        private val mediaTasks = mutableMapOf<Int, Coroutine<*>>()
+        /** 已被退出播放停掉的自动章节：取消/失败回调不得把它重新排队。 */
+        private val stoppedAutoSet = linkedSetOf<Int>()
         private val tasks = CompositeCoroutine()
         @Volatile
         private var isStopped = false
@@ -325,6 +378,9 @@ object CacheBook {
         @Synchronized
         fun stop() {
             waitDownloadSet.clear()
+            autoDownloadSet.clear()
+            resolvedMediaRequests.clear()
+            mediaTasks.clear()
             tasks.clear()
             isStopped = true
             isLoading = false
@@ -341,6 +397,9 @@ object CacheBook {
         fun addDownload(start: Int, end: Int) {
             isStopped = false
             for (i in start..end) {
+                // 手动任务接管所有权：之后退出播放不再停这一章。
+                autoDownloadSet.remove(i)
+                stoppedAutoSet.remove(i)
                 if (!onDownloadSet.contains(i)) {
                     waitDownloadSet.add(i)
                 }
@@ -350,6 +409,39 @@ object CacheBook {
             postEvent(EventBus.UP_DOWNLOAD, book.bookUrl)
         }
 
+        /** 播放自动下载一章；已在手动队列/下载中则不抢所有权。 */
+        @Synchronized
+        fun addAutoDownload(chapterIndex: Int, request: ExoPlayerHelper.MediaRequest?) {
+            if (onDownloadSet.contains(chapterIndex) ||
+                (waitDownloadSet.contains(chapterIndex) && !autoDownloadSet.contains(chapterIndex))
+            ) return
+            isStopped = false
+            stoppedAutoSet.remove(chapterIndex)
+            autoDownloadSet.add(chapterIndex)
+            if (request != null) resolvedMediaRequests[chapterIndex] = request
+            if (!onDownloadSet.contains(chapterIndex)) {
+                waitDownloadSet.add(chapterIndex)
+            }
+            cacheBookMap[book.bookUrl] = this
+            isLoading = false
+            postEvent(EventBus.UP_DOWNLOAD, book.bookUrl)
+        }
+
+        /** 只停自动拥有的这一章：移出等待、取消在途下载，已下分片保留。 */
+        @Synchronized
+        fun stopAutoChapter(chapterIndex: Int) {
+            if (!autoDownloadSet.remove(chapterIndex)) return
+            stoppedAutoSet.add(chapterIndex)
+            waitDownloadSet.remove(chapterIndex)
+            resolvedMediaRequests.remove(chapterIndex)
+            mediaTasks.remove(chapterIndex)?.cancel()
+            postEvent(EventBus.UP_DOWNLOAD, book.bookUrl)
+            if (waitDownloadSet.isEmpty() && onDownloadSet.isEmpty()) {
+                cacheBookMap.remove(book.bookUrl)
+                downloadingBySource.remove(bookSource.bookSourceUrl)
+            }
+        }
+
         /**
          * 下载成功回调
          * @param chapter 书籍章节
@@ -357,6 +449,9 @@ object CacheBook {
         @Synchronized
         private fun onSuccess(chapter: BookChapter) {
             onDownloadSet.remove(chapter.index)
+            autoDownloadSet.remove(chapter.index)
+            resolvedMediaRequests.remove(chapter.index)
+            mediaTasks.remove(chapter.index)
             successDownloadSet.add(chapter.primaryStr())
             errorDownloadMap.remove(chapter.primaryStr())
             AppLog.putReaderDebug("✅《${book.name}》章节《${chapter.title}》缓存成功")
@@ -384,8 +479,10 @@ object CacheBook {
          */
         @Synchronized
         private fun onPostError(chapter: BookChapter, error: Throwable) {
-            //重试3次
-            if ((errorDownloadMap[chapter.primaryStr()] ?: 0) < 3 && !isStopped) {
+            //重试3次（已被退出播放停掉的自动章节不重试）
+            if ((errorDownloadMap[chapter.primaryStr()] ?: 0) < 3 && !isStopped &&
+                !stoppedAutoSet.contains(chapter.index)
+            ) {
                 waitDownloadSet.add(chapter.index)
                 AppLog.putReaderDebug("《${book.name}》章节《${chapter.title}》缓存失败，准备重试\n${error.localizedMessage}")
             } else {
@@ -415,7 +512,8 @@ object CacheBook {
         @Synchronized
         private fun onCancel(index: Int) {
             onDownloadSet.remove(index)
-            if (!isStopped) waitDownloadSet.add(index)
+            mediaTasks.remove(index)
+            if (!isStopped && !stoppedAutoSet.contains(index)) waitDownloadSet.add(index)
         }
 
         /**
@@ -565,7 +663,11 @@ object CacheBook {
             context: CoroutineContext
         ) {
             val task = Coroutine.async(scope, context, executeContext = context) {
-                val request = ExoPlayerHelper.resolveMediaRequest(bookSource, book, chapter)
+                // 播放自动下载直传的已解析地址优先，省一次规则请求且签名与播放一致；
+                // 取走即清，失败重试时改走规则拿新签名。
+                val request = synchronized(this@CacheBookModel) {
+                    resolvedMediaRequests.remove(chapter.index)
+                } ?: ExoPlayerHelper.resolveMediaRequest(bookSource, book, chapter)
                 if (chapter.resourceUrl != request.url) {
                     chapter.resourceUrl = request.url
                     appDb.bookChapterDao.upResourceUrl(chapter.bookUrl, chapter.url, request.url)
@@ -586,7 +688,7 @@ object CacheBook {
                             postEvent(EventBus.UP_DOWNLOAD, book.bookUrl)
                         }
                     },
-                    shouldCancel = { isStopped }
+                    shouldCancel = { isStopped || stoppedAutoSet.contains(chapter.index) }
                 )
             }.onSuccess {
                 onSuccess(chapter)
@@ -602,8 +704,10 @@ object CacheBook {
             }
             task.invokeOnCompletion {
                 tasks.delete(task)
+                synchronized(this@CacheBookModel) { mediaTasks.remove(chapter.index) }
             }
             tasks.add(task)
+            synchronized(this) { mediaTasks[chapter.index] = task }
         }
 
         /**
