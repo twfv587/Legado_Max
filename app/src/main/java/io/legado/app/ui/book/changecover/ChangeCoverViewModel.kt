@@ -18,6 +18,7 @@ import io.legado.app.model.BookCover
 import io.legado.app.model.webBook.WebBook
 import io.legado.app.utils.mapParallelSafe
 import kotlinx.coroutines.Dispatchers.IO
+import kotlinx.coroutines.CancellationException
 import kotlinx.coroutines.ExecutorCoroutineDispatcher
 import kotlinx.coroutines.Job
 import kotlinx.coroutines.asCoroutineDispatcher
@@ -203,7 +204,9 @@ class ChangeCoverViewModel(application: Application) : BaseViewModel(application
             }.onCompletion {
                 searchStateData.postValue(0)
             }.catch {
-                AppLog.put("封面换源搜索出错\n${it.localizedMessage}", it)
+                if (it !is CancellationException) {
+                    AppLog.put("封面换源搜索出错\n${it.localizedMessage}", it)
+                }
             }.collect()
         }
     }
@@ -237,7 +240,13 @@ class ChangeCoverViewModel(application: Application) : BaseViewModel(application
 
     private fun stopSearch() {
         task?.cancel()
-        searchPool?.close()
+        // 等在途协程结束再关池，立即 close 会让恢复执行被拒绝报错
+        val pool = searchPool
+        val job = task
+        if (pool != null) {
+            if (job == null || job.isCompleted) pool.close()
+            else job.invokeOnCompletion { pool.close() }
+        }
     }
 
     override fun onCleared() {

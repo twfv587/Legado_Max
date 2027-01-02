@@ -11,6 +11,7 @@ import io.legado.app.help.config.AppConfig
 import io.legado.app.ui.book.search.SearchScope
 import io.legado.app.utils.getPrefBoolean
 import io.legado.app.utils.mapParallelSafe
+import kotlinx.coroutines.CancellationException
 import kotlinx.coroutines.CoroutineScope
 import kotlinx.coroutines.ExecutorCoroutineDispatcher
 import kotlinx.coroutines.Job
@@ -98,7 +99,9 @@ class SearchModel(private val scope: CoroutineScope, private val callBack: CallB
      * 创建固定大小的线程池，线程数取配置值和最大线程数的较小值。
      */
     private fun initSearchPool() {
-        searchPool?.close()
+        // 旧池可能仍有在途协程要恢复执行，立即 close 会让恢复被线程池拒绝
+        // (RejectedExecutionException: The task was rejected)；等旧任务结束再关。
+        retireSearchPool()
         searchPool = Executors
             .newFixedThreadPool(min(threadCount, AppConst.MAX_THREAD)).asCoroutineDispatcher()
     }
@@ -213,7 +216,10 @@ class SearchModel(private val scope: CoroutineScope, private val callBack: CallB
             }.onCompletion {
                 if (it == null) callBack.onSearchFinish(searchBooks.isEmpty(), hasMore)
             }.catch {
-                AppLog.put("书源搜索出错\n${it.localizedMessage}", it)
+                // 取消搜索/切新搜索导致的取消不是搜索出错，不记错误日志
+                if (it !is CancellationException) {
+                    AppLog.put("书源搜索出错\n${it.localizedMessage}", it)
+                }
             }.collect()
         }
     }
@@ -344,10 +350,21 @@ class SearchModel(private val scope: CoroutineScope, private val callBack: CallB
      */
     fun close() {
         searchJob?.cancel()
-        searchPool?.close()
+        retireSearchPool()
         searchPool = null
         mSearchId = 0L
         sourceRecords.clear()
+    }
+
+    /** 旧线程池等搜索任务真正结束后再关闭，避免在途协程恢复时被已关闭的池拒绝。 */
+    private fun retireSearchPool() {
+        val pool = searchPool ?: return
+        val job = searchJob
+        if (job == null || job.isCompleted) {
+            pool.close()
+        } else {
+            job.invokeOnCompletion { pool.close() }
+        }
     }
 
     /**

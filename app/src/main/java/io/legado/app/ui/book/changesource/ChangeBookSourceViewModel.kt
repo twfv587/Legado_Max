@@ -252,7 +252,9 @@ open class ChangeBookSourceViewModel(application: Application) : BaseViewModel(a
                 searchStateData.postValue(false)
                 searchFinishCallback?.invoke(searchBooks.isEmpty())
             }.catch {
-                AppLog.put("换源搜索出错\n${it.localizedMessage}", it)
+                if (it !is CancellationException) {
+                    AppLog.put("换源搜索出错\n${it.localizedMessage}", it)
+                }
             }.collect()
         }
     }
@@ -391,7 +393,9 @@ open class ChangeBookSourceViewModel(application: Application) : BaseViewModel(a
             }.onCompletion {
                 searchStateData.postValue(false)
             }.catch {
-                AppLog.put("换源刷新列表出错\n${it.localizedMessage}", it)
+                if (it !is CancellationException) {
+                    AppLog.put("换源刷新列表出错\n${it.localizedMessage}", it)
+                }
             }.collect()
         }
     }
@@ -444,7 +448,13 @@ open class ChangeBookSourceViewModel(application: Application) : BaseViewModel(a
 
     fun stopSearch() {
         task?.cancel()
-        searchPool?.close()
+        // 等在途协程结束再关池，立即 close 会让恢复执行被拒绝报错
+        val pool = searchPool
+        val job = task
+        if (pool != null) {
+            if (job == null || job.isCompleted) pool.close()
+            else job.invokeOnCompletion { pool.close() }
+        }
         searchStateData.postValue(false)
     }
 
