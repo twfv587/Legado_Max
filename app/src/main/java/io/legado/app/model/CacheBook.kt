@@ -678,16 +678,21 @@ object CacheBook {
             val task = Coroutine.async(scope, context, executeContext = context) {
                 // 播放自动下载直传的已解析地址优先，省一次规则请求且签名与播放一致；
                 // 取走即清，失败重试时改走规则拿新签名。
-                val request = synchronized(this@CacheBookModel) {
+                var request = synchronized(this@CacheBookModel) {
                     resolvedMediaRequests.remove(chapter.index)
                 } ?: ExoPlayerHelper.resolveMediaRequest(bookSource, book, chapter)
-                if (chapter.resourceUrl != request.url) {
-                    chapter.resourceUrl = request.url
-                    appDb.bookChapterDao.upResourceUrl(chapter.bookUrl, chapter.url, request.url)
-                }
                 //进度回调很密集，节流后再刷新界面
                 var lastPostTime = 0L
-                ExoPlayerHelper.cacheMedia(
+                // 下载中途签名过期（分片 401/403/410）不报失败：先刷新清单续下，
+                // 仍不行重跑正文规则拿新签名续下，已下分片靠剥签名 key 命中不重下。
+                var signatureRetry = 0
+                while (true) {
+                    if (chapter.resourceUrl != request.url) {
+                        chapter.resourceUrl = request.url
+                        appDb.bookChapterDao.upResourceUrl(chapter.bookUrl, chapter.url, request.url)
+                    }
+                    try {
+                        ExoPlayerHelper.cacheMedia(
                     request = request,
                     useVideoCache = useVideoCache,
                     book = book,
@@ -709,7 +714,31 @@ object CacheBook {
                         }
                     },
                     shouldCancel = { isStopped || stoppedAutoSet.contains(chapter.index) }
-                )
+                        )
+                        break
+                    } catch (e: CancellationException) {
+                        throw e
+                    } catch (e: Exception) {
+                        val expired = generateSequence(e as Throwable) { it.cause }.any { t ->
+                            val msg = t.message.orEmpty()
+                            t.javaClass.simpleName == "InvalidResponseCodeException" &&
+                                (msg.contains("401") || msg.contains("403") || msg.contains("410")) ||
+                                msg.contains("response code: 403") || msg.contains("HTTP 403")
+                        }
+                        if (!expired || signatureRetry >= 5 ||
+                            isStopped || stoppedAutoSet.contains(chapter.index)
+                        ) throw e
+                        signatureRetry++
+                        AppLog.putReaderDebug(
+                            "《${book.name}》章节《${chapter.title}》下载中途签名失效，" +
+                                "刷新清单/重解析续下（第 $signatureRetry 次）"
+                        )
+                        delay(1000)
+                        if (signatureRetry >= 2) {
+                            request = ExoPlayerHelper.resolveMediaRequest(bookSource, book, chapter)
+                        }
+                    }
+                }
             }.onSuccess {
                 onSuccess(chapter)
             }.onError {
