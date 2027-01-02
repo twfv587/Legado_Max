@@ -1724,7 +1724,7 @@
     <string name="video_play_cache">Cache while playing</string>
     <string name="video_play_cache_summary">Cache while playing for offline playback; off = no caching</string>
     <string name="aggressive_buffer">Aggressive buffering</string>
-    <string name="aggressive_buffer_summary">Remove the 300-second forward-buffer limit in the player; keep buffering during playback and stop when the video is exited; automatically enables caching while playing</string>
+    <string name="aggressive_buffer_summary">Remove the 300-second and byte-size forward-buffer limits; keep buffering during playback (applies from the next playback) and stop when the video is exited; memory and data use keep growing on long high-bitrate videos</string>
     <string name="audio_play_cache">Cache while playing</string>
 
     <!-- Reading & Source Settings -->

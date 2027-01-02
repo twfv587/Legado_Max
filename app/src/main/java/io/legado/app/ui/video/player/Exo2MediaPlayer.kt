@@ -358,16 +358,25 @@ class Exo2MediaPlayer(context: Context) : IjkExo2MediaPlayer(context) {
                 mRendererFactory = DefaultRenderersFactory(mAppContext)
                 mRendererFactory.setExtensionRendererMode(extensionRendererMode)
             }
-            // 普通模式最多向前缓冲 300 秒；激进模式取消该时间上限，由播放器持续向前读取。
+            // 普通模式最多向前缓冲 300 秒且受字节阈值限制；激进模式不设时间与字节封顶，
+            // 播放期间持续向前读取（分片同时落盘缓存）。注意缓冲样本驻留内存，
+            // 长视频高码率下激进模式内存占用会持续增长，属用户主动开启的取舍。
+            // minBuffer 降为 30 秒：它是无条件加载下限，高码率下 60 秒会强制驻留
+            // 约 150MB（20Mbps），30 秒减半且不影响起播/重缓冲阈值。
+            val aggressiveBuffer = VideoPlay.aggressiveBufferEnabled
             mLoadControl = DefaultLoadControl.Builder()
                 .setBufferDurationsMs(
-                    60_000,
-                    if (VideoPlay.aggressiveBufferEnabled) Int.MAX_VALUE else 300_000,
+                    30_000,
+                    if (aggressiveBuffer) Int.MAX_VALUE else 300_000,
                     1_500,
                     5_000,
                 )
-                // 保留 ExoPlayer 字节阈值，限制内存占用；激进模式只取消 300 秒时间上限。
-                .setPrioritizeTimeOverSizeThresholds(false)
+                // 激进模式以时间阈值为准（时间上限已取消），字节目标不再截断缓冲；
+                // 普通模式保留默认字节阈值限制内存占用。
+                .setPrioritizeTimeOverSizeThresholds(aggressiveBuffer)
+                .apply {
+                    if (aggressiveBuffer) setTargetBufferBytes(Int.MAX_VALUE)
+                }
                 .build()
             val newPlayer =
                 ExoPlayer.Builder(mAppContext, mRendererFactory).setLooper(Looper.getMainLooper())

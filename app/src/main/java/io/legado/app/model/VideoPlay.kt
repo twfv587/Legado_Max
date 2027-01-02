@@ -504,7 +504,7 @@ object VideoPlay : CoroutineScope by MainScope() {
         return videoPrefs.getLong(key, fallback)
     }
 
-    /** 激进缓冲：取消播放器向前缓冲的 300 秒时间上限，不启动独立下载任务。 */
+    /** 激进缓冲：取消播放器向前缓冲的 300 秒时间上限与字节封顶，持续向前缓冲，不启动独立下载任务。 */
     var aggressiveBufferEnabled
         get() = videoPrefs.getBoolean("aggressiveBufferEnabled", false)
         set(value) {
