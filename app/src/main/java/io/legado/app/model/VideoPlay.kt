@@ -1078,6 +1078,13 @@ object VideoPlay : CoroutineScope by MainScope() {
             "[播放启动] prepare=${System.currentTimeMillis() - startPlayAt}ms " +
                 "cached=${completeUrl != null} partial=${partialUrl != null}"
         )
+        if (cachedUrl == null) {
+            // 判定失败原因一并打日志：候选来源/清单/缓存 key 命中情况，
+            // 否则真机只看到 cached=false partial=false，无从定位卡在哪一环。
+            AppLog.putDebug(
+                "[视频缓存] 判定失败 ${CacheManifestHelper.cacheDiagnostic(book, chapter)}"
+            )
+        }
         if (cachedUrl != null) {
             cacheFirstKey = chapterKey
             videoUrl = cachedUrl

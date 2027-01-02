@@ -242,11 +242,26 @@ object CacheManifestHelper {
     ): String? {
         if (!book.isAudio && !book.isVideo) return null
         val recorded = manifest?.let { manifestMediaUrl(it, chapter) }
-        return sequenceOf(chapter.resourceUrl, recorded, contentMediaUrl(book, chapter))
-            .filterNotNull()
+        // 候选先展开：画质协议串展开成各清晰度地址、带请求头后缀的剥掉后缀，
+        // 返回的必须是能直接交给播放器的纯媒体地址。
+        val candidates = listOf(chapter.resourceUrl, recorded, contentMediaUrl(book, chapter))
+            .flatMap { ExoPlayerHelper.mediaUrlsOf(it) }
             .filter { it.isNotBlank() }
             .distinct()
-            .firstOrNull { isMediaCached(it, book, chapter) }
+        candidates.firstOrNull { isMediaCached(it, book, chapter) }?.let { return it }
+        // 候选全对不上时按身份前缀从缓存 key 反查（单章书允许旧身份前缀）：
+        // 地址没落库/被覆盖时分片仍在磁盘上，不能因此判定无缓存去跑规则。
+        if (book.isVideo) {
+            val recovered = ExoPlayerHelper.recoverVideoCachedUrl(
+                book,
+                VideoPlay.videoCacheIdentity(book, chapter),
+                allowOtherIdentity = manifest != null && manifest.chapters.size <= 1,
+            )
+            if (recovered != null && isMediaCached(recovered, book, chapter)) {
+                return recovered
+            }
+        }
+        return null
     }
 
     /**
@@ -282,15 +297,46 @@ object CacheManifestHelper {
         val hasPartial: (String) -> Boolean = {
             ExoPlayerHelper.hasPartialMediaCache(it, book, identity)
         }
-        val recorded = read(book)?.let { manifestMediaUrl(it, chapter) }
-        return sequenceOf(
+        val manifest = read(book)
+        val recorded = manifest?.let { manifestMediaUrl(it, chapter) }
+        val candidates = listOf(
             chapter.resourceUrl,
             recorded,
             contentMediaUrl(book, chapter, hasPartial),
-        ).filterNotNull()
+        ).flatMap { ExoPlayerHelper.mediaUrlsOf(it) }
             .filter { it.isNotBlank() }
             .distinct()
-            .firstOrNull(hasPartial)
+        candidates.firstOrNull(hasPartial)?.let { return it }
+        if (book.isVideo && identity != null) {
+            val recovered = ExoPlayerHelper.recoverVideoCachedUrl(
+                book,
+                identity,
+                allowOtherIdentity = manifest != null && manifest.chapters.size <= 1,
+            )
+            if (recovered != null && hasPartial(recovered)) return recovered
+        }
+        return null
+    }
+
+    /**
+     * 缓存判定失败诊断（真机日志定位用）：候选来源是否为空、清单章节数、
+     * 缓存目录与 key 命中情况。不记完整地址与签名。
+     */
+    fun cacheDiagnostic(book: Book, chapter: BookChapter): String {
+        val manifest = read(book)
+        val recorded = manifest?.let { manifestMediaUrl(it, chapter) }
+        val contentFile = File(BookHelp.getCacheDir(book), chapter.getFileName())
+        val identity = if (book.isVideo) VideoPlay.videoCacheIdentity(book, chapter) else ""
+        val candidates = listOf(chapter.resourceUrl, recorded)
+            .flatMap { ExoPlayerHelper.mediaUrlsOf(it) }
+        val exo = if (book.isVideo) {
+            ExoPlayerHelper.videoCacheDiagnostic(book, identity, candidates)
+        } else "非视频"
+        return "isVideo=${book.isVideo} isAudio=${book.isAudio} type=${book.type} " +
+            "resourceUrl=${!chapter.resourceUrl.isNullOrBlank()} " +
+            "manifest=${manifest != null} manifestChapters=${manifest?.chapters?.size} " +
+            "recorded=${!recorded.isNullOrBlank()} contentFile=${contentFile.isFile} " +
+            "stableId=${chapter.stableId} identity=$identity $exo"
     }
 
     /** 清单里记录的该章媒体地址（缓存时缓存用的那个） */
@@ -303,10 +349,11 @@ object CacheManifestHelper {
 
     /** 章节记录的媒体地址（不判定完整性）：离线正文解析失败时兜底播放用 */
     fun recordedMediaUrl(book: Book, chapter: BookChapter): String? =
-        sequenceOf(
+        listOf(
             chapter.resourceUrl,
             read(book)?.let { manifestMediaUrl(it, chapter) },
-        ).filterNotNull().firstOrNull { it.isNotBlank() }
+        ).flatMap { ExoPlayerHelper.mediaUrlsOf(it) }
+            .firstOrNull { it.isNotBlank() }
 
     /** 地址在该书的媒体缓存里是否完整可用 */
     fun isMediaCached(url: String, book: Book, chapter: BookChapter? = null): Boolean = when {

@@ -689,6 +689,123 @@ object ExoPlayerHelper {
         }
     }
 
+
+    /**
+     * 候选地址全部对不上时，按章节身份前缀从缓存 key 反查可播地址。
+     *
+     * 判定此前只认章节 resourceUrl / 清单记录 / 缓存正文三个候选：任一环节
+     * 地址没落库、被新签名覆盖或正文是画质协议串，候选就全对不上，
+     * 分片明明在磁盘上也判定 cached=false partial=false、转去跑正文规则。
+     * scoped key 本身就记着归一化媒体地址，按身份前缀扫 key 即可找回；
+     * 身份也变了（换线路/stableId 变化）时，单章书允许扫其他旧前缀，
+     * 多章书不扫，避免把别的章节缓存误认成本章。
+     */
+    fun recoverVideoCachedUrl(
+        book: Book,
+        cacheIdentity: String,
+        allowOtherIdentity: Boolean,
+    ): String? {
+        if (!book.isVideo || cacheIdentity.isBlank()) return null
+        val cacheDir = videoBookCacheDir(book)
+        if (!cacheDir.exists()) return null
+        val cache = simpleCache(cacheDir, cacheMaxBytes(cacheDir))
+        val keys = runCatching { cache.keys }.getOrNull().orEmpty()
+        if (keys.isEmpty()) return null
+        val prefixes = buildList {
+            add(cacheIdentity)
+            if (allowOtherIdentity) {
+                keys.asSequence()
+                    .filter { it.startsWith("video-") && it.contains("::") }
+                    .map { it.substringBefore("::") }
+                    .distinct()
+                    .filter { it != cacheIdentity }
+                    .forEach { add(it) }
+            }
+        }
+        for (prefix in prefixes) {
+            val candidates = keys.asSequence()
+                .filter { it.startsWith("$prefix::") }
+                .map { it.removePrefix("$prefix::") }
+                .filter { it.startsWith("http") }
+                .filter {
+                    runCatching {
+                        cache.getCachedBytes("$prefix::$it", 0, Long.MAX_VALUE) > 0L
+                    }.getOrDefault(false)
+                }
+                .toList()
+            if (candidates.isEmpty()) continue
+            // HLS 清单优先：内容确为播放列表才算可播入口，分片 key 不当入口
+            val playlist = candidates
+                .filter { mediaMimeTypeOfUrl(it) == MimeTypes.APPLICATION_M3U8 }
+                .firstOrNull { url ->
+                    readCachedText(cache, url, prefix, normalizeHost = true)
+                        ?.trimStart()?.startsWith("#EXTM3U") == true
+                }
+            if (playlist != null) {
+                AppLog.putDebug("[视频缓存] 按身份前缀找回清单 prefix=$prefix")
+                return restoreMediaAuthority(playlist, book)
+            }
+            // 普通文件：排除分片类扩展名，剩下的完整/部分文件可作入口
+            val file = candidates.firstOrNull { url ->
+                mediaMimeTypeOfUrl(url) == null &&
+                    !url.substringBefore('?').lowercase().let { path ->
+                        path.endsWith(".ts") || path.endsWith(".m4s") ||
+                            path.endsWith(".aac") || path.endsWith(".key")
+                    }
+            }
+            if (file != null) {
+                AppLog.putDebug("[视频缓存] 按身份前缀找回媒体文件 prefix=$prefix")
+                return restoreMediaAuthority(file, book)
+            }
+        }
+        return null
+    }
+
+    /** 归一化 key 的域名是占位域名，找回地址时换回源域名供未缓存部分回源。 */
+    private fun restoreMediaAuthority(url: String, book: Book): String {
+        val uri = runCatching { Uri.parse(url) }.getOrNull() ?: return url
+        if (uri.host != "chapter-media-cache.invalid") return url
+        val origin = runCatching { Uri.parse(book.origin) }.getOrNull()
+        val authority = origin?.encodedAuthority?.takeIf { it.isNotBlank() } ?: return url
+        return uri.buildUpon()
+            .scheme(origin.scheme?.takeIf { it.isNotBlank() } ?: "https")
+            .encodedAuthority(authority)
+            .build().toString()
+    }
+
+    /**
+     * 缓存判定失败诊断：只记目录/key 数量与候选命中情况，
+     * 不记完整地址与签名参数，方便真机日志定位卡在哪一环。
+     */
+    fun videoCacheDiagnostic(
+        book: Book,
+        cacheIdentity: String,
+        candidates: List<String?>,
+    ): String {
+        val cacheDir = videoBookCacheDir(book)
+        if (!cacheDir.exists()) return "cacheDir不存在 folder=${cacheDir.parentFile?.name}"
+        val cache = simpleCache(cacheDir, cacheMaxBytes(cacheDir))
+        val keys = runCatching { cache.keys }.getOrNull().orEmpty()
+        val identityKeys = keys.filter { it.startsWith("$cacheIdentity::") }
+        val identityBytes = identityKeys.sumOf {
+            runCatching { cache.getCachedBytes(it, 0, Long.MAX_VALUE) }.getOrDefault(0L)
+        }
+        val prefixes = keys.asSequence()
+            .filter { it.startsWith("video-") && it.contains("::") }
+            .map { it.substringBefore("::") }.distinct().count()
+        val candidateInfo = candidates.map { candidate ->
+            if (candidate.isNullOrBlank()) return@map "空"
+            val normalized = mediaCacheKey(candidate, normalizeHost = true)
+            val suffixHit = keys.any { it.endsWith("::$normalized") }
+            val ext = candidate.substringBefore('?').substringAfterLast('.', "")
+                .take(8).ifBlank { "无扩展名" }
+            "$ext/suffixHit=$suffixHit"
+        }
+        return "folder=${cacheDir.parentFile?.name} keys=${keys.size} " +
+            "identityKeys=${identityKeys.size} identityBytes=$identityBytes " +
+            "prefixes=$prefixes candidates=$candidateInfo"
+    }
+
     private fun hasPartialMediaUrlCache(
         cache: Cache,
         url: String,
@@ -839,8 +956,17 @@ object ExoPlayerHelper {
         if (urls.any { !isDownloadableMediaUrl(it) }) return false
         val cache = simpleCache(cacheDir, cacheMaxBytes(cacheDir))
         if (useVideoCache && cacheIdentity.isNullOrBlank()) return false
-        return urls.all {
-            isMediaUrlCached(cache, it, cacheDir, normalizeHost = useVideoCache, cacheIdentity = cacheIdentity)
+        // 画质协议展开的是同一视频的多个清晰度（任一完整即可播），
+        // JSON 数组展开的是多段媒体（须全部完整），两种口径不能混。
+        val isQualityProtocol = url.trim().startsWith("LEGADO_VIDEO_QUALITY_V1:")
+        return if (isQualityProtocol) {
+            urls.any {
+                isMediaUrlCached(cache, it, cacheDir, normalizeHost = useVideoCache, cacheIdentity = cacheIdentity)
+            }
+        } else {
+            urls.all {
+                isMediaUrlCached(cache, it, cacheDir, normalizeHost = useVideoCache, cacheIdentity = cacheIdentity)
+            }
         }
     }
 
@@ -1425,13 +1551,31 @@ object ExoPlayerHelper {
     }
 
     private fun getMediaUrls(url: String): List<String> {
-        if (url.isJsonArray()) {
-            GSON.fromJsonArray<String>(url).getOrNull()?.filter { it.isNotBlank() }?.let {
-                return it
-            }
+        val trimmed = url.trim()
+        // 画质协议串（缓存正文常存整段协议）：抽出各清晰度地址，
+        // 否则整串被当单个地址判定，scheme 都对不上、缓存永远认不出。
+        if (trimmed.startsWith("LEGADO_VIDEO_QUALITY_V1:")) {
+            return Regex(""""url"\s*:\s*"([^"]+)"""")
+                .findAll(trimmed)
+                .map { it.groupValues[1].replace("\\/", "/") }
+                .map { stripMediaHeadersSuffix(it) }
+                .filter { it.isNotBlank() }
+                .distinct()
+                .toList()
         }
-        return listOf(url)
+        if (trimmed.isJsonArray()) {
+            GSON.fromJsonArray<String>(trimmed).getOrNull()
+                ?.map { stripMediaHeadersSuffix(it.trim()) }
+                ?.filter { it.isNotBlank() }?.let {
+                    return it
+                }
+        }
+        return listOf(stripMediaHeadersSuffix(trimmed))
     }
+
+    /** 地址带 `,{请求头}` 后缀时剥掉：缓存 key 按纯地址存，带后缀永远对不上。 */
+    private fun stripMediaHeadersSuffix(url: String): String =
+        url.replace(Regex(""",\{.*\}$""", RegexOption.DOT_MATCHES_ALL), "").trim()
 
     private fun isDownloadableMediaUrl(url: String): Boolean {
         val scheme = url.toUri().scheme ?: return false
