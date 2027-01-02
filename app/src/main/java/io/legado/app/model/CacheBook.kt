@@ -57,7 +57,36 @@ object CacheBook {
     private val workingState = MutableStateFlow(true)
     private val mutex = Mutex()
 
-    private val downloadingBySource = ConcurrentHashMap<String, String>()
+    /** 同一书源同时下载的作品上限；总并发仍由下载服务线程池封顶（MAX_THREAD=9）。 */
+    private const val MAX_BOOKS_PER_SOURCE = 3
+
+    /** 书源 URL -> 正在下载的作品 bookUrl 集合（同源最多 MAX_BOOKS_PER_SOURCE 部）。 */
+    private val downloadingBySource = ConcurrentHashMap<String, MutableSet<String>>()
+
+    /** 占用一个同源下载名额；已占用或同源未满 3 部时返回 true。 */
+    private fun tryAcquireSourceSlot(sourceUrl: String, bookUrl: String): Boolean =
+        synchronized(downloadingBySource) {
+            val books = downloadingBySource.getOrPut(sourceUrl) {
+                ConcurrentHashMap.newKeySet()
+            }
+            if (bookUrl in books || books.size < MAX_BOOKS_PER_SOURCE) {
+                books.add(bookUrl)
+                true
+            } else {
+                false
+            }
+        }
+
+    /** 释放本书占用的同源名额，不影响同源其他正在下载的作品。 */
+    private fun releaseSourceSlot(sourceUrl: String, bookUrl: String) {
+        synchronized(downloadingBySource) {
+            val books = downloadingBySource[sourceUrl] ?: return
+            books.remove(bookUrl)
+            if (books.isEmpty()) {
+                downloadingBySource.remove(sourceUrl)
+            }
+        }
+    }
 
     /** 播放自动下载直传的已解析媒体地址（同进程内传递，避免下载器重跑正文规则）。 */
     private val pendingAutoRequests =
@@ -252,9 +281,7 @@ object CacheBook {
                 cacheBookMap.forEach { (_, model) ->
                     if (!model.isLoading()) {
                         val sourceUrl = model.bookSource.bookSourceUrl
-                        val currentDownloading = downloadingBySource[sourceUrl]
-                        if (currentDownloading == null || currentDownloading == model.book.bookUrl) {
-                            downloadingBySource[sourceUrl] = model.book.bookUrl
+                        if (tryAcquireSourceSlot(sourceUrl, model.book.bookUrl)) {
                             emit(model)
                             emitted = true
                         }
@@ -396,7 +423,7 @@ object CacheBook {
             tasks.clear()
             isStopped = true
             isLoading = false
-            downloadingBySource.remove(bookSource.bookSourceUrl)
+            releaseSourceSlot(bookSource.bookSourceUrl, book.bookUrl)
             postEvent(EventBus.UP_DOWNLOAD, book.bookUrl)
         }
 
@@ -450,7 +477,7 @@ object CacheBook {
             postEvent(EventBus.UP_DOWNLOAD, book.bookUrl)
             if (waitDownloadSet.isEmpty() && onDownloadSet.isEmpty()) {
                 cacheBookMap.remove(book.bookUrl)
-                downloadingBySource.remove(bookSource.bookSourceUrl)
+                releaseSourceSlot(bookSource.bookSourceUrl, book.bookUrl)
             }
         }
 
@@ -536,7 +563,7 @@ object CacheBook {
         private fun onFinally() {
             if (waitDownloadSet.isEmpty() && onDownloadSet.isEmpty()) {
                 cacheBookMap.remove(book.bookUrl)
-                downloadingBySource.remove(bookSource.bookSourceUrl)
+                releaseSourceSlot(bookSource.bookSourceUrl, book.bookUrl)
                 //缓存任务收尾时统一刷新清单：中途可能成功/失败了很多章
                 CacheManifestHelper.refreshAsync(book)
             }
@@ -552,7 +579,7 @@ object CacheBook {
             if (chapterIndex == null) {
                 if (!isLoading && onDownloadSet.isEmpty()) {
                     cacheBookMap.remove(book.bookUrl)
-                    downloadingBySource.remove(bookSource.bookSourceUrl)
+                    releaseSourceSlot(bookSource.bookSourceUrl, book.bookUrl)
                 }
                 return
             }
