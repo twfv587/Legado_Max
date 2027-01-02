@@ -178,6 +178,9 @@ class ExoPlayerManager : BasePlayerManager() {
 
     fun isCurrentMediaHls(): Boolean = mediaPlayer?.isCurrentMediaHls() == true
 
+    fun getDiskCachedPercentage(): Int =
+        mediaPlayer?.getDiskCachedPercentage()?.coerceIn(0, 100) ?: 0
+
     fun getHlsCachedRanges(): List<Pair<Long, Long>> =
         mediaPlayer?.getHlsCachedRanges().orEmpty()
 

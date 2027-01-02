@@ -630,6 +630,32 @@ object ExoPlayerHelper {
         }.getOrDefault(false)
     }
 
+    /**
+     * 直链媒体（MP4 等）磁盘缓存百分比：从 0 开始连续缓存的字节占总长比例。
+     * 播放器 bufferedPercentage 只是内存缓冲（普通模式最多向前约 300 秒），
+     * 自动/手动下载器下到一半时进度条若只看它会明显少显示，故取磁盘口径。
+     * 总长未知（元数据没落）时返回 0，不猜。
+     */
+    fun diskCachedPercent(cacheDir: File?, cacheIdentity: String?, url: String): Int {
+        val targetCacheDir = cacheDir ?: legacyCacheDir
+        if (!targetCacheDir.isDirectory) return 0
+        return runCatching {
+            val cache = simpleCache(targetCacheDir, cacheMaxBytes(targetCacheDir))
+            val normalizeHost = !cacheIdentity.isNullOrBlank()
+            val normalizedKey = mediaCacheKey(url, normalizeHost)
+            val resolved = resolveCacheIdentity(cache, targetCacheDir, cacheIdentity, normalizedKey)
+            val cacheKey = mediaCacheKeyForIdentity(normalizedKey, resolved)
+            val total = ContentMetadata.getContentLength(cache.getContentMetadata(cacheKey))
+            if (total <= 0L) return@runCatching 0
+            var contiguous = 0L
+            for (span in cache.getCachedSpans(cacheKey).filter { it.isCached }.sortedBy { it.position }) {
+                if (span.position > contiguous) break
+                contiguous = maxOf(contiguous, span.position + span.length)
+            }
+            (contiguous.coerceAtMost(total) * 100L / total).toInt().coerceIn(0, 100)
+        }.getOrDefault(0)
+    }
+
     fun createVideoMediaSource(
         context: Context,
         url: String,

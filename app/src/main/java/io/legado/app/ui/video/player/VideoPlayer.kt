@@ -607,10 +607,15 @@ class VideoPlayer : StandardGSYVideoPlayer {
         } else {
             // MP4 完全保留原来的 secondaryProgress 逻辑和 Drawable。
             restoreDefaultProgressDrawables()
+            // bufferedPercentage 只是播放器内存缓冲；下载器写磁盘的进度
+            // （自动下载整集/手动缓存）要按磁盘连续缓存字节算，取两者较大。
             val bufferedPercent = if (videoManager.isCacheFile()) {
                 100
             } else {
-                videoManager.getBufferedPercentage().coerceIn(0, 100)
+                maxOf(
+                    videoManager.getBufferedPercentage().coerceIn(0, 100),
+                    exoManager?.getDiskCachedPercentage() ?: 0,
+                )
             }
             mProgressBar?.secondaryProgress = bufferedPercent
             mBottomProgressBar?.secondaryProgress = bufferedPercent

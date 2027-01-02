@@ -57,14 +57,28 @@ class Exo2MediaPlayer(context: Context) : IjkExo2MediaPlayer(context) {
     private var currentMediaIsHls = false
     @Volatile private var mediaSourceGeneration = 0L
     private val cachedHlsSegments = java.util.TreeMap<Long, Long>()
-    @Volatile private var hlsCacheScanStarted = false
+    @Volatile private var hlsCacheScanInFlight = false
+    @Volatile private var hlsCacheLastScanMs = 0L
     @Volatile private var hlsCacheScanGeneration = 0
 
     fun isCurrentMediaHls(): Boolean = currentMediaIsHls
 
+    /** MP4 等直链的磁盘缓存百分比（从头连续缓存字节/总长），供进度条与内存缓冲取大。 */
+    fun getDiskCachedPercentage(): Int {
+        val url = mDataSource ?: return 0
+        if (currentMediaIsHls) return 0
+        return ExoPlayerHelper.diskCachedPercent(
+            currentVideoCacheDir, currentVideoCacheIdentity, url,
+        )
+    }
+
     /** 返回已确认完整落盘的 HLS 时间区间（毫秒）。 */
     fun getHlsCachedRanges(): List<Pair<Long, Long>> {
         if (!currentMediaIsHls) return emptyList()
+        // 自动/手动下载器写进磁盘的分片不会走播放器 onLoadCompleted，
+        // 只在起播扫一次会让进度条停在起播时的缓存量（下了一半也只显示
+        // 播放器缓冲那一小段）。进度回调每秒调用这里，节流重扫磁盘合并。
+        restoreHlsCacheRangesFromManifest()
         val entries = synchronized(cachedHlsSegments) { cachedHlsSegments.toList() }
         if (entries.isEmpty()) return emptyList()
         val result = mutableListOf<Pair<Long, Long>>()
@@ -89,11 +103,12 @@ class Exo2MediaPlayer(context: Context) : IjkExo2MediaPlayer(context) {
      */
     @OptIn(UnstableApi::class)
     private fun restoreHlsCacheRangesFromManifest() {
-        if (!currentMediaIsHls || hlsCacheScanStarted) return
+        if (!currentMediaIsHls || hlsCacheScanInFlight) return
+        val now = System.currentTimeMillis()
+        if (now - hlsCacheLastScanMs < 4_000L) return
         val playlist = (mInternalPlayer?.currentManifest as? HlsManifest)?.mediaPlaylist ?: return
-        // 清单已拿到就标记已扫描：分片全是 gap/开放 byte-range 时 segments 为空，
-        // 若不标记，每次 onTimelineChanged 都会在主线程重扫整份清单。
-        hlsCacheScanStarted = true
+        hlsCacheScanInFlight = true
+        hlsCacheLastScanMs = now
         val generation = hlsCacheScanGeneration
         val cacheDir = currentVideoCacheDir
         val cacheIdentity = currentVideoCacheIdentity
@@ -131,6 +146,7 @@ class Exo2MediaPlayer(context: Context) : IjkExo2MediaPlayer(context) {
                 ) timeRange else null
             }
             Handler(Looper.getMainLooper()).post {
+                hlsCacheScanInFlight = false
                 if (generation != hlsCacheScanGeneration || !currentMediaIsHls) return@post
                 synchronized(cachedHlsSegments) {
                     restored.forEach { (startMs, endMs) ->
@@ -172,7 +188,8 @@ class Exo2MediaPlayer(context: Context) : IjkExo2MediaPlayer(context) {
     ) {
         mediaSourceGeneration++
         hlsCacheScanGeneration++
-        hlsCacheScanStarted = false
+        hlsCacheScanInFlight = false
+        hlsCacheLastScanMs = 0L
         synchronized(cachedHlsSegments) {
             cachedHlsSegments.clear()
         }
