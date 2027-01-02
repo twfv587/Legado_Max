@@ -972,15 +972,52 @@ object ExoPlayerHelper {
 
     /** 身份别名记忆：cacheDir + 当前身份 -> 实际存缓存的旧身份前缀 */
     private val identityAlias = ConcurrentHashMap<String, String>()
+    private val identityAliasLock = Any()
+    private val identityAliasLoadedDirs = mutableSetOf<String>()
+
+    private fun identityAliasFile(cacheDir: File): File =
+        File(cacheDir.parentFile ?: cacheDir, "video_identity_alias.properties")
+
+    /** 别名落盘：只存内存时进程重启后重新解析，若期间已有资源写进新前缀，
+     *  清单走新前缀、分片走旧前缀，同一章缓存被分裂成两套、像重新缓存。 */
+    private fun loadIdentityAliases(cacheDir: File) {
+        val dirKey = cacheDir.absolutePath
+        synchronized(identityAliasLock) {
+            if (!identityAliasLoadedDirs.add(dirKey)) return
+            runCatching {
+                val file = identityAliasFile(cacheDir)
+                if (file.isFile) {
+                    file.readLines().forEach { line ->
+                        val parts = line.split('\t')
+                        if (parts.size == 2 && parts[0].startsWith("video-") &&
+                            parts[1].startsWith("video-") && parts[0] != parts[1]
+                        ) {
+                            identityAlias[dirKey + "\n" + parts[0]] = parts[1]
+                        }
+                    }
+                }
+            }
+        }
+    }
+
+    private fun persistIdentityAlias(cacheDir: File, identity: String, oldPrefix: String) {
+        runCatching {
+            val file = identityAliasFile(cacheDir)
+            file.parentFile?.mkdirs()
+            val existing = if (file.isFile) file.readLines() else emptyList()
+            val kept = existing.filterNot { it.substringBefore('\t') == identity }
+            file.writeText((kept + "$identity\t$oldPrefix").joinToString("\n") + "\n")
+        }
+    }
 
     /**
      * 解析实际存缓存的身份前缀。
      *
      * 换线路/身份公式变更后，当前身份算出的 scoped key 前缀与缓存时不同，
-     * 分片明明在磁盘上却判定不到。当前 key 无数据时按 key 后缀
-     * （`::<归一化媒体地址>`）在该书缓存里找旧前缀，找到就记别名，
-     * 之后分片/清单/标记都按旧前缀走，旧缓存继续可用；
-     * 新缓存仍写在旧前缀下，避免同一章两套 key 分裂。
+     * 分片明明在磁盘上却判定不到。按 key 后缀（`::<归一化媒体地址>`）找候选前缀，
+     * 以该前缀下缓存总字节最多者为准（分片 bulk 在哪套前缀就统一写哪套），
+     * 即使当前前缀已有清单等少量数据也不抢跑，避免清单/分片分裂两套 key。
+     * 别名持久化，重启后仍走同一旧前缀，新分片继续写旧前缀不重新缓存。
      */
     private fun resolveCacheIdentity(
         cache: Cache,
@@ -989,28 +1026,43 @@ object ExoPlayerHelper {
         normalizedKey: String,
     ): String? {
         val identity = cacheIdentity?.takeIf { it.isNotBlank() } ?: return cacheIdentity
+        loadIdentityAliases(cacheDir)
         val aliasKey = cacheDir.absolutePath + "\n" + identity
         identityAlias[aliasKey]?.let { return it }
-        val exactKey = mediaCacheKeyForIdentity(normalizedKey, identity)
-        if (runCatching { cache.getCachedBytes(exactKey, 0, Long.MAX_VALUE) }.getOrDefault(0L) > 0L) {
-            return identity
+        synchronized(identityAliasLock) {
+            identityAlias[aliasKey]?.let { return it }
+            val suffix = "::$normalizedKey"
+            val winner = runCatching {
+                val keys = cache.keys
+                val candidates = keys.asSequence()
+                    .filter { it.endsWith(suffix) }
+                    .map { it.removeSuffix(suffix) }
+                    .filter { it.startsWith("video-") }
+                    .distinct()
+                    .filter { prefix ->
+                        cache.getCachedBytes("$prefix$suffix", 0, Long.MAX_VALUE) > 0L
+                    }
+                    .toList()
+                if (candidates.isEmpty()) return@runCatching null
+                if (candidates.size == 1) return@runCatching candidates.first()
+                // 多套前缀并存（已分裂）：选总字节最多的一套统一后续读写
+                candidates.maxByOrNull { prefix ->
+                    keys.asSequence()
+                        .filter { it.startsWith("$prefix::") }
+                        .sumOf { cache.getCachedBytes(it, 0, Long.MAX_VALUE) }
+                }
+            }.getOrNull()
+            if (winner == null || winner == identity) {
+                // 本进程内记住结论，避免逐分片扫 key；不落盘自别名，
+                // 下次启动仍可发现旧前缀 bulk 并改走别名。
+                identityAlias[aliasKey] = identity
+                return identity
+            }
+            identityAlias[aliasKey] = winner
+            persistIdentityAlias(cacheDir, identity, winner)
+            AppLog.putDebug("[视频缓存] 身份别名 $identity -> $winner")
+            return winner
         }
-        val suffix = "::$normalizedKey"
-        val oldPrefix = runCatching {
-            cache.keys.asSequence()
-                .filter { it.endsWith(suffix) && !it.startsWith("$identity::") }
-                .map { it.removeSuffix(suffix) }
-                .filter { it.startsWith("video-") }
-                .maxByOrNull { prefix ->
-                    cache.getCachedBytes("$prefix$suffix", 0, Long.MAX_VALUE)
-                }
-                ?.takeIf { prefix ->
-                    cache.getCachedBytes("$prefix$suffix", 0, Long.MAX_VALUE) > 0L
-                }
-        }.getOrNull() ?: return identity
-        identityAlias[aliasKey] = oldPrefix
-        AppLog.putDebug("[视频缓存] 身份别名 $identity -> $oldPrefix")
-        return oldPrefix
     }
 
     /**
@@ -1288,8 +1340,27 @@ object ExoPlayerHelper {
                 }
                 stage = "获取缓存实例"
                 val cache = simpleCache(cacheDir, cacheMaxBytes(cacheDir))
+                // 内容没变不重写：无谓删/写只会与播放器并发抢同一清单 span。
+                val newText = String(bytes, Charsets.UTF_8)
+                val cachedText = readCachedText(
+                    cache, url, resolvedIdentity, normalizeHost,
+                    maxBytes = bytes.size + 1,
+                )
+                if (cachedText == newText) return@runCatching
                 // 缓存写入串行执行，避免不同清单的删/写互相干扰。
                 synchronized(playlistRefreshLock) {
+                    // 播放器正在加载同一清单时 span 被其写入器锁定，此时删旧清单
+                    // 再开写入器会空指针、且旧清单已被删掉。先探锁，被锁就跳过：
+                    // 播放器自己正在写入的就是最新清单，刷新没有必要。
+                    stage = "探测播放列表缓存锁"
+                    val probe = runCatching {
+                        cache.startReadWriteNonBlocking(cacheKey, 0)
+                    }.getOrNull()
+                    if (probe == null) {
+                        AppLog.putDebug("[视频缓存] 清单刷新跳过（播放器占用中）")
+                        return@synchronized
+                    }
+                    runCatching { cache.finishReadWrite(probe) }
                     stage = "删除旧播放列表缓存"
                     cache.removeResource(cacheKey)
                     stage = "创建缓存写入器"
@@ -1316,8 +1387,15 @@ object ExoPlayerHelper {
                     }
                 }
             }.onFailure { error ->
-                // 后台刷新失败只记日志，不弹 Toast 打扰播放。
-                AppLog.put("后台刷新播放列表缓存失败（阶段：$stage）", error)
+                // 探锁与开写入器之间播放器仍可能抢先锁定 span，CacheDataSink
+                // 拿到空 span 空指针。这不是刷新失败，播放器在写最新清单，
+                // 只记调试日志，不报错误打扰用户。
+                if (error is NullPointerException && stage == "打开缓存写入器") {
+                    AppLog.putDebug("[视频缓存] 清单刷新跳过（播放器占用中）")
+                } else {
+                    // 后台刷新失败只记日志，不弹 Toast 打扰播放。
+                    AppLog.put("后台刷新播放列表缓存失败（阶段：$stage）", error)
+                }
             }
         } finally {
             synchronized(playlistRefreshLock) { playlistRefreshInFlight.remove(cacheKey) }
